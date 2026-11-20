@@ -69,6 +69,12 @@ const NEAR_MIDDLE: f32 = 0.03;
 /// enough for a frame with a little support of its own, within `STEADY`.
 /// The 2026 holder rolls hold their frames' ends to a few units.
 const SETTLED: f32 = 0.02;
+/// A capture's holder window is the roll's when its span is within this
+/// share of the roll's median one, and the roll has one when at least
+/// `HELD_LEAST` captures agree on it: the window is the holder's, the same
+/// on every capture, where a picture's line would land anywhere.
+const HELD_AGREE: f32 = 0.01;
+const HELD_LEAST: usize = 5;
 const STEADY: f32 = 0.004;
 
 /// What one setup makes the same on every capture of a roll.
@@ -91,6 +97,23 @@ pub(super) struct Axis {
     /// Where a bound line is seen on at least half the captures, units.
     pub(super) bounds: Vec<f32>,
     pub(super) place: Option<Place>,
+    /// The median span of the captures' holder windows (see
+    /// [`place::held`]), when enough of them agree on it.
+    pub(super) held: Option<f32>,
+}
+
+impl Axis {
+    /// A holder window of `span` is the roll's.
+    pub(super) fn holds(&self, span: f32) -> bool {
+        self.held
+            .is_some_and(|m| (span / m - 1.0).abs() <= HELD_AGREE)
+    }
+
+    /// A holder window that shows `span` of itself, its far side past the
+    /// capture's border, fits inside the roll's.
+    pub(super) fn within(&self, span: f32) -> bool {
+        self.held.is_some_and(|m| span <= m * (1.0 + HELD_AGREE))
+    }
 }
 
 /// Where the roll's frames lie along one axis.
@@ -148,8 +171,19 @@ impl Setup {
             axes: [0, 1].map(|axis| Axis {
                 bounds: roll_bounds(&caps, axis, extent[axis]),
                 place: None,
+                held: None,
             }),
         };
+        for axis in 0..2 {
+            let spans: Vec<f32> = caps
+                .iter()
+                .filter_map(|c| match place::held(c, &setup, axis)? {
+                    place::Held::Window(b) => Some(b.span()),
+                    place::Held::PastBorder(_) => None,
+                })
+                .collect();
+            setup.axes[axis].held = held_of(&spans);
+        }
         let n = caps.len() as f32;
         let least = (SUPPORT * n).max(LEAST_VOTES).min(0.5 * n);
         // A peak needs a capture's worth of votes, or half a lone one's.
@@ -430,6 +464,18 @@ fn choose(
         return Some(s);
     }
     None
+}
+
+/// The roll's holder window along an axis: the median span of its
+/// captures' (see [`place::held`]), when at least [`HELD_LEAST`] of them are
+/// within [`HELD_AGREE`] of it.
+fn held_of(spans: &[f32]) -> Option<f32> {
+    let m = crate::image::median_in_place(&mut spans.to_vec())?;
+    let agree = spans
+        .iter()
+        .filter(|s| (*s / m - 1.0).abs() <= HELD_AGREE)
+        .count();
+    (agree >= HELD_LEAST).then_some(m)
 }
 
 /// Where the roll's frames lie along one axis, from the near ends of the

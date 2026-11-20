@@ -52,6 +52,10 @@ const OVERLAP: f32 = 0.85;
 /// a roll placement is supported by one with `SUPPORTED`.
 const AGAIN: f32 = 0.5;
 const SUPPORTED: f32 = 0.3;
+/// A frame filling the holder's window both ways is sure when the window's
+/// aspect is within this share of the format's: an older holder's opening
+/// is a little bigger than its format.
+const HELD_SHAPE: f32 = 0.10;
 
 /// How a frame was placed along one axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +63,12 @@ pub(super) enum Mode {
     Pair,
     Fills,
     Single,
-    Roll { supported: bool },
+    Roll {
+        supported: bool,
+    },
+    /// It fills the holder's window: the opening between two holder lines,
+    /// the picture reaching both, as wide as the roll's such openings.
+    Held,
     Window,
 }
 
@@ -176,7 +185,7 @@ impl Bounds {
         }
     }
 
-    fn span(&self) -> f32 {
+    pub(super) fn span(&self) -> f32 {
         self.hi.0 - self.lo.0
     }
 
@@ -239,21 +248,103 @@ fn strong_in(
 
 /// The frame placed along `axis`, every way there is (see the module's doc).
 pub(super) fn coarse(obs: &Observation, setup: &Setup, axis: usize) -> (Placed, Bounds) {
-    let Some(size) = setup.size.map(|s| s[axis]) else {
-        let bounds = Bounds::physical(obs, axis);
-        return (window(&bounds), bounds);
+    // Only where the roll's frames don't show their own edges: elsewhere a
+    // frame with none in view is a night frame, not one the holder hides.
+    let held = held(obs, setup, axis)
+        .filter(|_| setup.axes[axis].place.is_none())
+        .and_then(|h| h.of_roll(setup, axis));
+    let placed = match setup.size.map(|s| s[axis]) {
+        Some(size) => {
+            let bounds = Bounds::of(obs, setup, axis);
+            let p = strong_in(obs, setup, axis, size, &bounds).unwrap_or_else(|| {
+                look_again(
+                    obs,
+                    setup,
+                    axis,
+                    size,
+                    weak(obs, setup, axis, size, &bounds),
+                )
+            });
+            (p, bounds)
+        }
+        None => {
+            let bounds = Bounds::physical(obs, axis);
+            (window(&bounds), bounds)
+        }
     };
+    match held {
+        // A frame not placed by its own two edges, in a window the roll's
+        // holder makes: it fills it.
+        Some(bounds) if placed.0.mode != Mode::Pair => (
+            Placed {
+                mode: Mode::Held,
+                ..window(&bounds)
+            },
+            bounds,
+        ),
+        _ => placed,
+    }
+}
+
+/// A capture's holder window along `axis`: the opening between its
+/// innermost holder lines, with the picture reaching both. Inside a holder
+/// line only its lip may lie, within [`LIP`] of the short side: the lip
+/// reads as film, and its edges, or a sliver of rebate past it, make lines
+/// that move with the picture from capture to capture, where the holder's
+/// own don't. Refinement finds the lip's inner edge (`Edge::Holder`). One
+/// side may be the capture's border, the window going on past it.
+pub(super) fn held(obs: &Observation, setup: &Setup, axis: usize) -> Option<Held> {
+    let lip = LIP * UNITS;
+    let holders = Bounds::by(obs, axis, |l| l.kind == Kind::Holder);
     let bounds = Bounds::of(obs, setup, axis);
-    let placed = strong_in(obs, setup, axis, size, &bounds).unwrap_or_else(|| {
-        look_again(
-            obs,
-            setup,
-            axis,
-            size,
-            weak(obs, setup, axis, size, &bounds),
+    let line = |l: Limit| matches!(l, Limit::Line { .. });
+    let sides = usize::from(line(holders.lo.1)) + usize::from(line(holders.hi.1));
+    // Nothing bounds the opening further in than the lip, no light (the
+    // holes, the film's edge) is there, and no clear film lies inside it:
+    // the picture reaches the holder.
+    let lit = |l: Limit| {
+        matches!(
+            l,
+            Limit::Line {
+                kind: Kind::Light,
+                ..
+            }
         )
-    });
-    (placed, bounds)
+    };
+    let lipped = bounds.lo.0 - holders.lo.0 <= lip
+        && holders.hi.0 - bounds.hi.0 <= lip
+        && !lit(bounds.lo.1)
+        && !lit(bounds.hi.1);
+    let clear_inside = obs
+        .main(axis)
+        .any(|l| l.kind == Kind::Clear && l.at > holders.lo.0 + lip && l.at < holders.hi.0 - lip);
+    match sides {
+        2 if lipped && !clear_inside => Some(Held::Window(holders)),
+        1 if lipped && !clear_inside => Some(Held::PastBorder(holders)),
+        _ => None,
+    }
+}
+
+/// A capture's holder window (see [`held`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Held {
+    /// The holder both sides.
+    Window(Bounds),
+    /// The holder one side, the capture's border the other.
+    PastBorder(Bounds),
+}
+
+impl Held {
+    /// The roll's holder window, as it shows on this capture: two-sided,
+    /// as wide as the roll's; one-sided, no wider, its far side past the
+    /// border.
+    fn of_roll(self, setup: &Setup, axis: usize) -> Option<Bounds> {
+        let roll = &setup.axes[axis];
+        match self {
+            Held::Window(b) => roll.holds(b.span()).then_some(b),
+            Held::PastBorder(b) => roll.within(b.span()).then_some(b),
+        }
+    }
 }
 
 fn window(bounds: &Bounds) -> Placed {
@@ -388,6 +479,7 @@ fn sure(placed: &Placed, bounds: &Bounds, setup: &Setup, axis: usize) -> bool {
         Mode::Pair => true,
         Mode::Fills => bounds.lo.1.physical() && bounds.hi.1.physical(),
         Mode::Roll { supported } => supported && setup.axes[axis].place.is_some_and(|p| p.steady),
+        Mode::Held => true,
         Mode::Single | Mode::Window => false,
     }
 }
@@ -416,8 +508,8 @@ fn shown(placed: &Placed, bounds: &Bounds, hi: bool) -> Shown {
         // Both ends are lines on the capture: they show, and a bound line
         // between them is the picture's.
         (Mode::Pair, _) => Shown::Edge(end),
-        (Mode::Window, Limit::Border) => Shown::Border,
-        (Mode::Window, Limit::Line { end, kind }) => Shown::Hidden(end, kind),
+        (Mode::Window | Mode::Held, Limit::Border) => Shown::Border,
+        (Mode::Window | Mode::Held, Limit::Line { end, kind }) => Shown::Hidden(end, kind),
         (_, Limit::Border) if beyond => Shown::Border,
         (_, Limit::Line { end, kind }) if beyond => Shown::Hidden(end, kind),
         _ => Shown::Edge(end),
@@ -434,7 +526,16 @@ pub(super) fn place(
 ) -> Detection {
     let (x, bx) = coarse(obs, setup, 0);
     let (y, by) = coarse(obs, setup, 1);
-    let sure = sure(&x, &bx, setup, 0) && sure(&y, &by, setup, 1);
+    // A frame that fills the holder's window both ways has the format's
+    // shape, near enough.
+    let held_shape = match (x.mode, y.mode, setup.aspect) {
+        (Mode::Held, Mode::Held, Some(aspect)) => match (setup.axes[0].held, setup.axes[1].held) {
+            (Some(x), Some(y)) => ((x / y) / aspect).ln().abs() <= HELD_SHAPE.ln_1p(),
+            _ => false,
+        },
+        _ => true,
+    };
+    let sure = sure(&x, &bx, setup, 0) && sure(&y, &by, setup, 1) && held_shape;
     let shown = Sides {
         top: shown(&y, &by, false),
         right: shown(&x, &bx, true),

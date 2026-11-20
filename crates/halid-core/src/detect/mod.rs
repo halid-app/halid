@@ -257,6 +257,34 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_filling_its_rolls_holder_window_is_sure() {
+        // The holder hides every edge, on every capture of the roll: no
+        // line tells the frame's size, but the window is the holder's, the
+        // same on every capture, and the picture fills it. (A capture whose
+        // picture is as dense as the holder somewhere along it shows a
+        // narrower window: unsure.)
+        let specs: Vec<CaptureSpec> = (0..8)
+            .map(|i| CaptureSpec {
+                seed: 21 + i,
+                holder_mm: Some([36.0, 24.0]),
+                n_centre: 0.6,
+                ..CaptureSpec::mm35(1260, 900)
+            })
+            .collect();
+        let (_, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
+        let sure = |d: &Detection| d.corners.unwrap().origin == CornerOrigin::Detected;
+        assert!(placed.iter().filter(|(d, _)| sure(d)).count() >= 6);
+        for (i, (d, truth)) in placed.iter().enumerate().filter(|(_, (d, _))| sure(d)) {
+            assert!(
+                worst_corner(d, truth) <= 2.0,
+                "{i}: {:?} vs {:?}",
+                d.corners,
+                truth.crop
+            );
+        }
+    }
+
+    #[test]
     fn a_thin_dark_frame_with_faint_edges() {
         // Shadows 0.03 above the base, and a picture barely above that.
         let film = SyntheticFilm {
