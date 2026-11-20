@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use halid_cli::convert::{convert, ConvertOptions, OutputSize};
-use halid_cli::synthroll::{self, SynthSpec};
+use halid_cli::synthroll;
 use halid_core::geometry::{ScanOptics, Stage3};
 use halid_core::model::{ExportFormat, Format, FrameId, VariantId, VariantLook};
+use halid_core::synth::CaptureSpec;
 use halid_core::{LabConfig, PrepareParams};
 use halid_engine::analysis;
 use halid_engine::previews::{render_frame, Size, View};
@@ -21,22 +22,15 @@ use halid_state::{
 #[test]
 fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     let d = tempfile::tempdir().unwrap();
-    let roll = synthroll::write_roll(
-        d.path(),
-        &SynthSpec {
-            vignetting: 0.0,
-            ..SynthSpec::c41(4, 600, 400)
-        },
-    )
-    .unwrap();
+    // Frames in a holder, with edges to find: the crop is compared too.
+    let roll =
+        synthroll::write_capture_roll(d.path(), Format::Mm35, &CaptureSpec::mm35(600, 400), 4)
+            .unwrap();
+    let first = roll.roll_dir.join(&roll.frames[0].file);
     // The folder carries its state: frame 1 has its black and white points
     // moved by hand (FR-ADJ-03), which both sides read.
     {
-        let names: Vec<String> = roll
-            .files
-            .iter()
-            .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
-            .collect();
+        let names: Vec<String> = roll.frames.iter().map(|f| f.file.clone()).collect();
         let file = halid_core::model::ScanFile::new(
             halid_core::model::Scan::new("s-parity".into(), &names),
             halid_core::model::RollMeta::new("r-parity".into(), "parity"),
@@ -145,9 +139,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
             && app_frame.fine_tune == report.variant.frames[&frame].fine_tune,
         "the frame's own points, on both sides"
     );
-    // The chart fills each capture, with no edge, holder or light in view:
-    // no crop on either side.
-    assert_eq!(app_frame.geometry.corners, None);
+    assert!(app_frame.geometry.corners.is_some());
     let look = VariantLook {
         film_type: app.meta.film_type,
         bw_source: app.meta.bw_source,
@@ -167,7 +159,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
         .variant
         .conversion_settings(&frame, None, LabConfig::default(), optics)
         .unwrap();
-    let (proxy, meta) = analysis::decode(&roll.files[0], None).unwrap();
+    let (proxy, meta) = analysis::decode(&first, None).unwrap();
     let tile = analysis::tile(&proxy);
     let render = |s: &halid_core::ConversionSettings| {
         let prepared = tile.prepare(&PrepareParams {
@@ -217,10 +209,10 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
         std::thread::sleep(Duration::from_millis(50));
     }
     for name in [
-        "dsc_0001.tif",
-        "dsc_0002.tif",
-        "dsc_0003.tif",
-        "dsc_0004.tif",
+        "cap_0001.tif",
+        "cap_0002.tif",
+        "cap_0003.tif",
+        "cap_0004.tif",
     ] {
         let app = halid_io::read_tiff16(&roll.roll_dir.join("export").join(name)).unwrap();
         let cli = halid_io::read_tiff16(&d.path().join("cli-full").join(name)).unwrap();
