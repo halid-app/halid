@@ -2,14 +2,14 @@
 default: patch
 ---
 
-# Frames are found from the whole roll, so hidden and fogged edges no longer throw the crop off
+# Frames are found from the whole roll: every frame of a roll gets the same crop, placed on its own edges
 
-Halid now works out the roll's frame size and where its frames sit from every capture together, then places each
-frame in that. A frame whose edge is under the holder, in a fogged gap between frames or lost in a dark picture is
-placed by the roll instead of by a line in its picture, and frames shot tight with their holes in view are cropped
-right far more often. Halid is now only sure of a crop when the capture's own edges
-agree with the roll; a frame placed by one edge alone is marked CHECK CROP. A crop's sides now stop where the picture
-starts: no sliver of rebate past a holder's lip, no dark line from the holder's edge and no corner of the holder,
-however soft or ragged the holder's edge is. On a roll scanned a
-little askew in an older holder, Halid now finds the frames' own edges inside the holder's window, and places a thin
-frame by where the roll's other frames sit in the holder.
+One camera exposed every frame of a roll, so its frames are all the same size and shape. Halid now measures that
+frame from the whole roll and places it on each capture by the edges that capture shows. A frame whose edge is under
+the holder, in a fogged gap between frames or lost in a dark picture is placed by its other edges, and a line in the
+picture can no longer be taken for an edge. The frame Halid finds sits a few pixels inside the picture's edge all
+round.
+
+Halid is sure of a crop only when the capture's own edges hold the frame in place both ways, on a roll whose frame
+it could measure; every other frame is marked CHECK CROP. A roll photographed in two goes, with the camera moved in
+between, gets a frame size for each. No crop holds the holder or its lip where they reach in over a side.
