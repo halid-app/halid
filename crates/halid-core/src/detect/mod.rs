@@ -4,40 +4,35 @@
 //! A capture shows the frame with whatever is around it: the holder,
 //! opaque; light through sprocket holes and past the film's edge; the
 //! rebate and the gaps between frames, film with no picture, at its base
-//! or fogged; and slivers of the neighbouring frames. One setup
-//! photographs a whole roll, so the frame is the same size on every
-//! capture, and lies about the same place. Detection reads each capture as
-//! log density, `L = −log10(mean RGB)`, and finds the roll's geometry
-//! before it places any one frame in it:
+//! or fogged; and slivers of the neighbouring frames. One camera's gate
+//! exposed every frame of a roll and one setup photographed them, so the
+//! frame is the same quad on every capture, and only the film's place
+//! under the camera differs. Detection reads each capture as log density,
+//! `L = −log10(mean RGB)`, and finds that quad before it places any one
+//! frame:
 //!
 //! ```text
-//! 1. observe   per capture, once: its straight lines where the density
-//!              steps, either way, and what lies either side of each (the
-//!              holder, light, clear film, or film: a frame's edge or a
-//!              picture's line); nothing is decided about the frame
-//! 2. setup     per roll, from every capture's lines: its bounds (a line
-//!              where the film starts, seen at the same place on half the
-//!              captures), the frame's size (the separations between lines
-//!              that recur from capture to capture), and where its frames
-//!              lie
-//! 3. place     per capture: the frame by a pair of its lines a frame
-//!              apart, or filling the opening between its bounds, or by one
-//!              end with the other hidden, or at the roll's position; each
-//!              end that shows found again at detail size; the crop, its
-//!              sides moved in to where only the picture shows, and off
-//!              the holder and light
+//! 1. observe   per capture, once: along each side, the places where the
+//!              density steps up into the picture from an even band of
+//!              film near the base, each with a weight; nothing is decided
+//!              about the frame
+//! 2. the gate  per roll, from every capture's steps: the one quad that,
+//!              moved onto each capture, lies on the most of them; a
+//!              second for a run of the roll photographed a little bigger
+//!              or smaller
+//! 3. place     per capture: the gate where this capture's steps put it;
+//!              the crop is that quad, just inside its sides, inside the
+//!              capture, and off the holder and light
 //! ```
 //!
-//! The frame is sure when the capture's own lines agree with the roll on
-//! both axes (see [`place`](place::place)); otherwise it is unsure, and
-//! needs a check (CHECK CROP).
+//! The frame is sure when the capture's own steps hold the gate in place
+//! across and down, on a roll that measured its gate (see
+//! [`place`](place::place)); otherwise it is unsure, and needs a check
+//! (CHECK CROP).
 //!
 //! Where the picture runs on under the holder or past the capture's
-//! border, the frame's edge is hidden, and it shows less of itself that
-//! way. Its crop is then the format's aspect inside what shows ([`crop`]):
-//! a strip of the picture is lost, and no holder, rebate or hole is in it.
-//! At the holder, the edge leaves out the holder's lip, which reads as
-//! film.
+//! border, the frame's edge is hidden: the gate still lies where the
+//! sides that show put it, and the crop stops at the holder or the border.
 //!
 //! The base is sampled from the film just outside the frame: the most
 //! common density there is the base's, whatever edge print, light or
@@ -48,19 +43,17 @@
 mod base;
 mod classes;
 mod crop;
+mod gate;
 mod lines;
 mod mask;
 mod observe;
 mod place;
-mod refine;
-mod rim;
-mod setup;
 mod sides;
 
 pub use base::{base_outside, sample_region, Surface};
-pub use crop::{crop, inset, Bound, INSET};
-pub use observe::Observation;
-pub use setup::Setup;
+pub use crop::{inset, INSET};
+pub use gate::Setup;
+pub use observe::{Observation, UNITS};
 
 use serde::{Deserialize, Serialize};
 
@@ -70,14 +63,14 @@ use classes::Levels;
 
 /// Bumped when detection changes, so cached observations and detections
 /// are made again.
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detection {
     /// The frame's corners on the capture, inset a little from its edges:
-    /// `Detected`, or `Unsure` when the capture's lines didn't place it
-    /// with the roll's certainty. `None` when no film was found, or when
+    /// `Detected`, or `Unsure` when the capture's own steps don't hold the
+    /// roll's gate in place. `None` when no film was found, or when
     /// the frame fills the capture.
     pub corners: Option<Corners>,
     /// The frame's film base sample (FR-CONV-02).
@@ -118,7 +111,7 @@ pub fn detect(frame: &LinearFrame, aspect: Option<f32>) -> Detection {
         return Detection::default();
     };
     match observe::observe(frame, &levels) {
-        Some(o) => place::place(frame, &levels, &o, &Setup::solve([&o], aspect)),
+        Some(o) => place::place(frame, &levels, &o, &Setup::of_roll(&[&o], aspect)[0]),
         None => Detection {
             base: levels.thinnest(frame),
             ..Detection::default()
@@ -272,12 +265,10 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_filling_its_rolls_holder_window_is_sure() {
+    fn a_roll_whose_holder_hides_every_edge_shows_its_window_unsure() {
         // The holder hides every edge, on every capture of the roll: no
-        // line tells the frame's size, but the window is the holder's, the
-        // same on every capture, and the picture fills it. (A capture whose
-        // picture is as dense as the holder somewhere along it shows a
-        // narrower window: unsure.)
+        // step tells the gate's size, so each crop is the window its
+        // capture shows, and unsure.
         let specs: Vec<CaptureSpec> = (0..8)
             .map(|i| CaptureSpec {
                 seed: 21 + i,
@@ -286,10 +277,10 @@ mod tests {
                 ..CaptureSpec::mm35(1260, 900)
             })
             .collect();
-        let (_, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
-        let sure = |d: &Detection| d.corners.unwrap().origin == CornerOrigin::Detected;
-        assert!(placed.iter().filter(|(d, _)| sure(d)).count() >= 6);
-        for (i, (d, truth)) in placed.iter().enumerate().filter(|(_, (d, _))| sure(d)) {
+        let (setups, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
+        assert_eq!(setups[0].size(), None);
+        for (i, (d, truth)) in placed.iter().enumerate() {
+            assert_eq!(d.corners.unwrap().origin, CornerOrigin::Unsure, "{i}");
             assert!(
                 worst_corner(d, truth) <= 2.0,
                 "{i}: {:?} vs {:?}",
@@ -360,41 +351,42 @@ mod tests {
             .collect()
     }
 
-    /// Each capture of a roll observed, the roll's setup solved, and each
-    /// placed in it.
+    /// Each capture of a roll observed, the roll's gate fitted, and each
+    /// placed in its setup.
     fn detect_roll(
         specs: &[CaptureSpec],
         film: &SyntheticFilm,
         aspect: f32,
-    ) -> (Setup, Vec<(Detection, crate::synth::SynthCapture)>) {
+    ) -> (Vec<Setup>, Vec<(Detection, crate::synth::SynthCapture)>) {
         let frames: Vec<_> = specs.iter().map(|s| proxy(s, film)).collect();
         let observed: Vec<Observation> = frames
             .iter()
             .map(|(f, _)| observe(f).expect("film"))
             .collect();
-        let setup = Setup::solve(&observed, Some(aspect));
+        let setups = Setup::of_roll(&observed.iter().collect::<Vec<_>>(), Some(aspect));
         let placed = frames
             .into_iter()
-            .zip(&observed)
-            .map(|((f, truth), o)| (place(&f, o, &setup), truth))
+            .zip(observed.iter().zip(&setups))
+            .map(|((f, truth), (o, setup))| (place(&f, o, setup), truth))
             .collect();
-        (setup, placed)
+        (setups, placed)
     }
 
     #[test]
-    fn a_rolls_frame_size_is_the_separation_its_captures_lines_repeat() {
-        // Eight captures, the film pushed along between them: their frames'
-        // edges a frame apart on every one, wherever the film lies; the
-        // pictures' lines anywhere. In detail pixels 36 × 24 mm.
+    fn a_rolls_gate_is_its_frames_size_and_every_crop_has_its_shape() {
+        // Eight captures, the film pushed along between them: the gate is
+        // the frame, 36 × 24 mm in detail pixels, wherever the film lies,
+        // and every crop is the gate moved, the same size.
         let (setup, placed) = detect_roll(&roll(8), &SyntheticFilm::c41(), 1.5);
         let ppm = CaptureSpec::mm35(1260, 900).px_per_mm;
         let units = UNITS_PER_PX_900;
-        let [across, down] = setup.size.expect("a size");
+        let [across, down] = setup[0].size().expect("a size");
         assert!(
             (across / (36.0 * ppm * units) - 1.0).abs() < 0.01
                 && (down / (24.0 * ppm * units) - 1.0).abs() < 0.01,
             "{across} × {down}"
         );
+        let first = crop_size(&placed[0].0);
         for (d, truth) in &placed {
             assert_eq!(d.corners.expect("corners").origin, CornerOrigin::Detected);
             assert!(
@@ -403,7 +395,37 @@ mod tests {
                 d.corners,
                 truth.crop
             );
+            let size = crop_size(d);
+            assert!(
+                (size[0] - first[0]).abs() < 0.01 && (size[1] - first[1]).abs() < 0.01,
+                "{size:?} vs {first:?}"
+            );
         }
+    }
+
+    #[test]
+    fn a_roll_photographed_in_two_goes_has_a_gate_for_each() {
+        // The camera moved after five captures: the frames 1.2% bigger on
+        // those than on the seven that follow.
+        let specs: Vec<CaptureSpec> = roll(12)
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| CaptureSpec {
+                px_per_mm: s.px_per_mm * if i < 5 { 1.012 } else { 1.0 },
+                ..s
+            })
+            .collect();
+        let (setups, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
+        let width = |i: usize| setups[i].size().expect("a gate")[0];
+        assert!(setups[..5].iter().all(|s| *s == setups[0]));
+        assert!(setups[5..].iter().all(|s| *s == setups[5]));
+        assert!(
+            (width(0) / width(5) - 1.012).abs() < 0.002,
+            "{} vs {}",
+            width(0),
+            width(5)
+        );
+        assert_roll_found(&placed, 2.0, 12);
     }
 
     /// Units per detail pixel on a capture 900 pixels down.
@@ -433,10 +455,9 @@ mod tests {
     }
 
     #[test]
-    fn a_roll_whose_frames_edges_turn_apart_is_found_by_its_skew() {
+    fn a_roll_whose_frames_edges_turn_apart_is_found() {
         // A keystone of 0.045 turns a frame's top and bottom 0.03 apart on
-        // every capture, further than a pair's two lines may lie: they are
-        // a pair by the roll's skew.
+        // every capture: the gate is that quad, no rectangle.
         let specs: Vec<CaptureSpec> = roll(8)
             .into_iter()
             .map(|s| CaptureSpec {
@@ -445,9 +466,7 @@ mod tests {
             })
             .collect();
         let (setup, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
-        let skew = setup.axes[1].skew;
-        assert!((skew.abs() - 0.03).abs() < 0.011, "skew {skew}");
-        assert!(setup.size.is_some(), "a frame size");
+        assert!(setup[0].size().is_some(), "a frame size");
         assert_roll_found(&placed, 3.0, 8);
     }
 
@@ -456,8 +475,9 @@ mod tests {
         // The window a millimetre wider than the frame and 0.8 mm taller
         // each side, its lip in view: a strip of rebate shows between the
         // lip and the picture all round, and the crop is the picture, not
-        // the window 12 detail pixels outside it. (#433: two of the eight sit
-        // 4 detail pixels inside the picture on a side, and one is unsure.)
+        // the window 12 detail pixels outside it. (#433: the strip is too
+        // thin to be read as the base on two of the eight, which are placed
+        // by the roll, unsure.)
         let specs: Vec<CaptureSpec> = roll(8)
             .into_iter()
             .map(|s| CaptureSpec {
@@ -467,17 +487,15 @@ mod tests {
             })
             .collect();
         let (setup, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
-        assert!(setup.size.is_some(), "a frame size");
+        assert!(setup[0].size().is_some(), "a frame size");
         assert_roll_found(&placed, 10.0, 6);
     }
 
     #[test]
     fn a_frame_with_a_blank_end_lies_where_its_rolls_frames_do_in_the_holder() {
         // A night frame whose left part has nothing on it: alone, the gap
-        // and the sliver beside it could pass for the frame. Its roll's
-        // frames lie the same distance inside the holder on every capture,
-        // so with one end too faint to see it is placed by those margins,
-        // both ends a frame apart: sure.
+        // and the sliver beside it could pass for the frame. The roll's
+        // gate is held by the three sides that show: sure.
         let film = SyntheticFilm {
             lo: [0.0; 3],
             ..SyntheticFilm::c41()
@@ -550,11 +568,12 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_the_capture_cuts_on_both_sides_is_cropped_to_its_aspect_inside_the_picture() {
+    fn a_frame_the_capture_cuts_on_both_sides_is_cropped_inside_the_picture_unsure() {
         // #414: shot tight, 34 mm of the frame's 36 across, the holes in
         // view above and below. Its sides are out of view, its top and bottom
-        // against the rebate: the crop is the format's aspect inside what
-        // shows, its top and bottom trimmed alike. No rebate and no hole.
+        // against the rebate: the gate's height is measured and its width
+        // is the format's aspect of it, so the frame is unsure, and the crop
+        // is what the capture shows of it. No rebate and no hole.
         let spec = CaptureSpec {
             height: 1186,
             px_per_mm: 1260.0 / 34.0,
@@ -562,23 +581,17 @@ mod tests {
         };
         let (frame, truth) = proxy(&spec, &dense_mask());
         let d = detect(&frame, Some(1.5));
-        assert_eq!(d.corners.expect("corners").origin, CornerOrigin::Detected);
+        assert_eq!(d.corners.expect("corners").origin, CornerOrigin::Unsure);
         assert!(
             worst_corner(&d, &truth) <= 2.0,
             "{:?} vs {:?}",
             d.corners,
             truth.crop
         );
-        let [across, down] = crop_size(&d);
-        assert!(
-            (across / down / 1.5 - 1.0).abs() < 0.002,
-            "{across} × {down}"
-        );
     }
 
     /// A roll of `spec`'s captures, the film pushed along a little between
-    /// them: each frame's crop within 2 px of the truth, and the format's
-    /// aspect.
+    /// them: each frame's crop within 2 px of the truth.
     fn assert_hidden_roll(spec: CaptureSpec) {
         let specs: Vec<CaptureSpec> = (0..8)
             .map(|i| CaptureSpec {
@@ -595,22 +608,16 @@ mod tests {
                 d.corners,
                 truth.crop
             );
-            let [across, down] = crop_size(d);
-            assert!(
-                (across / down / 1.5 - 1.0).abs() < 0.002,
-                "{across} × {down}"
-            );
         }
     }
 
     #[test]
-    fn a_frame_whose_bottom_the_holder_hides_is_cropped_to_its_aspect_inside_the_picture() {
+    fn a_frame_whose_bottom_the_holder_hides_is_cropped_to_what_shows() {
         // #414: an older holder, its opening 1 mm short of the frame's bottom
         // edge. The rebate and the holes show above the frame, and the gaps
         // either side; below, the picture runs on under the holder. The
         // roll's frames tell its height from their width; the crop is the
-        // format's aspect inside what shows, its sides trimmed alike. No
-        // holder.
+        // gate down to the holder. No holder.
         assert_hidden_roll(CaptureSpec {
             holder_mm: Some([41.0, 25.0]),
             holder_offset_mm: [0.0, -1.5],
@@ -664,7 +671,8 @@ mod tests {
         // edge, a line in the picture (a wall's joint), the film between
         // them only a little denser than the rebate. Both are full steps,
         // and either makes a frame of the format's aspect; alone, nothing
-        // tells them apart. On its roll, only the frame's edges recur.
+        // tells them apart. On its roll, the gate is as wide as the others'
+        // frames.
         let (w, h) = (1280, 960);
         // Each picture its own: soft bands of a period of its own.
         let capture = |shift: usize, joint: bool| {
@@ -688,8 +696,8 @@ mod tests {
         };
         let frames: Vec<LinearFrame> = (0..8).map(|i| capture(30 + 7 * i, i == 3)).collect();
         let observed: Vec<Observation> = frames.iter().map(|f| observe(f).unwrap()).collect();
-        let setup = Setup::solve(&observed, Some(1.5));
-        let d = place(&frames[3], &observed[3], &setup);
+        let setups = Setup::of_roll(&observed.iter().collect::<Vec<_>>(), Some(1.5));
+        let d = place(&frames[3], &observed[3], &setups[3]);
         let corners = d.corners.expect("corners");
         assert_eq!(corners.origin, CornerOrigin::Detected);
         let shift = 51.0 - 40.0;
@@ -702,7 +710,7 @@ mod tests {
         let worst = corners
             .points
             .iter()
-            .zip(crop(frame, [Bound::Edge; 4], Some(1.5)))
+            .zip(inset(frame, [false; 4]))
             .map(|(a, b)| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt())
             .fold(0.0, f32::max);
         assert!(

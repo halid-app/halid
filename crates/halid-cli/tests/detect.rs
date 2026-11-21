@@ -21,11 +21,12 @@ fn close(a: [f32; 3], b: [f32; 3], within: f32) -> bool {
 }
 
 /// How detection is sure of a synthetic roll's frames in their roll: all
-/// sure, but where the holder hides one end, so that one line places the
-/// frame that way, and that line could be the picture's.
+/// sure, but where no capture shows two opposite sides (the holder hides
+/// one, or the capture cuts both off), so that the roll can't measure its
+/// gate that way.
 fn sure_as(roll: &str) -> CornerOrigin {
     match roll {
-        "35mm-hidden" => CornerOrigin::Unsure,
+        "35mm-hidden" | "35mm-tight" => CornerOrigin::Unsure,
         _ => CornerOrigin::Detected,
     }
 }

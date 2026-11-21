@@ -9,6 +9,8 @@ use super::sides::Sides;
 use crate::pipeline::LinearFrame;
 
 /// A capture's pixels that show no film.
+const FILM_RUN: usize = 8;
+
 pub(super) struct Mask {
     w: usize,
     h: usize,
@@ -49,6 +51,46 @@ impl Mask {
             flood(w, h, border.filter(|&i| holder(i)), &holder, &mut off);
         }
         Self { w, h, off }
+    }
+
+    /// Where the film starts on each side (top, right, bottom, left),
+    /// pixels down or across the capture: past the holder and light at the
+    /// border, on half the columns (or rows) that show film. Film is
+    /// [`FILM_RUN`] pixels of it: the ramp from the holder down to light
+    /// passes through film's densities.
+    pub(super) fn window(&self) -> [f32; 4] {
+        let (w, h) = (self.w, self.h);
+        let start = |len: usize, off: &dyn Fn(usize) -> bool| {
+            (0..len.saturating_sub(FILM_RUN)).find(|&k| (k..k + FILM_RUN).all(|j| !off(j)))
+        };
+        let middle = |mut v: Vec<usize>, none: usize| {
+            v.sort_unstable();
+            v.get(v.len() / 2).map_or(none, |&k| k) as f32
+        };
+        let down = |from_end: bool| {
+            (0..w)
+                .filter_map(|x| {
+                    start(h, &|k| {
+                        self.off[if from_end { h - 1 - k } else { k } * w + x]
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        let across = |from_end: bool| {
+            (0..h)
+                .filter_map(|y| {
+                    start(w, &|k| {
+                        self.off[y * w + if from_end { w - 1 - k } else { k }]
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        [
+            middle(down(false), 0),
+            w as f32 - middle(across(true), 0),
+            h as f32 - middle(down(true), 0),
+            middle(across(false), 0),
+        ]
     }
 
     /// The pixels off the film inside the sides `lines`, or within `guard`

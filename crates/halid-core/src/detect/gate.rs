@@ -1,0 +1,837 @@
+//! Stage 2 and 3: the roll's gate, and each capture's frame in it.
+//!
+//! One camera's gate exposed every frame of a roll, and one setup
+//! photographed them, so on every capture the frame is the same quad: the
+//! [`Gate`], its width, its height and the slope of each side. A capture
+//! differs from the next only by how the film lay under the camera: a
+//! [`Motion`], a shift across and down and a small turn. So the roll is
+//! fitted as a whole: the gate that, moved onto each capture as that
+//! capture's steps ask, lies on the most steps of the whole roll
+//! ([`Setup::of_roll`]). A frame is then where the gate lies on its capture
+//! ([`locate`]), whether or not its own edges all show: a side under the
+//! holder, in a fogged gap or lost in a dark picture is where the other
+//! sides and the gate put it. And a line in the picture can't take a
+//! side's place, because the gate doesn't bend to it.
+//!
+//! A roll photographed in two goes, the camera moved in between, has a run
+//! of captures a little bigger than the rest: each run gets its own gate.
+//!
+//! All in units (see [`UNITS`](super::observe::UNITS)).
+
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use super::observe::{median, Observation, OUTSIDE_FIRST};
+
+/// How far from a line a step still counts for it, units: finely, about
+/// an edge's own width; and coarsely, while a capture's motion is sought.
+const FINE: f32 = 1.5;
+const COARSE: f32 = 3.0;
+/// A capture's frame turns no more than this either way (radians), and a
+/// side slopes no more; sought in steps of [`TURN_STEP`].
+const TURN: f32 = 0.06;
+const TURN_STEP: f32 = 0.003;
+/// A side is no nearer the capture's border than this, nor past the
+/// capture's middle by more than [`OWN_HALF`] of it, when it is sought
+/// alone.
+const BORDER: f32 = 4.0;
+const OWN_HALF: f32 = 0.42;
+/// The gate lies within the holder's window or covers it, give or take
+/// this, and no further off than [`FAR`] of the capture.
+const WINDOW_SLACK: f32 = 40.0;
+const FAR: f32 = 0.15;
+/// The gate's ends, [`ENDS`] of a side from each corner, aren't read: the
+/// corners are round, and the next side's rebate crosses there.
+const ENDS: f32 = 0.02;
+/// A capture's side shows when its line weighs this share of the strips
+/// in view; and it is strong, fit to measure the gate by, with
+/// [`STRONG`] of them, over at least [`STRONG_STRIPS`].
+const SHOWS: f32 = 0.25;
+const STRONG: f32 = 0.3;
+const STRONG_STRIPS: usize = 16;
+/// A gate's opposite sides turn apart no more than this (top and bottom,
+/// left and right), nor lean together by more than [`SHEAR`].
+const APART: [f32; 2] = [0.02, 0.05];
+const SHEAR: f32 = 0.03;
+/// A gate is within this of the format's aspect.
+const ASPECT: f32 = 0.06;
+/// How many gates are tried, and on how many of the roll's captures.
+const TRIED: usize = 20;
+const SAMPLE: usize = 36;
+/// A dimension is measured by the roll when this many captures show both
+/// its sides strongly (all of them, on a shorter roll).
+const MEASURED: usize = 3;
+/// A capture's own line is sought within this of the gate's, units and
+/// slope.
+const OWN: (f32, f32) = (3.0, 0.004);
+/// A frame is held along an axis when the gate can't slide [`HELD`] units
+/// either way without losing [`DROP`] strips of its weight.
+const HELD: f32 = 2.0;
+const DROP: f32 = 8.0;
+const SLIDE: f32 = 15.0;
+/// An axis with less weight than this on its two sides has nothing to
+/// place the gate by: it takes the middle of the holder's window.
+const PLACED: f32 = DROP;
+/// A capture is off the gate when its own width or height differs by more
+/// than this (units) and less than [`OFF_MOST`] of the gate's; a second
+/// gate is sought when [`OFF_SHARE`] of the roll is (and [`OFF_LEAST`]
+/// captures), and kept when a run of the roll weighs [`GAIN`] of the
+/// roll's weight more by it, and [`GAIN_LEAST`] strips.
+const OFF: f32 = 3.0;
+const OFF_MOST: f32 = 0.04;
+const OFF_SHARE: usize = 10;
+const OFF_LEAST: usize = 4;
+const GAIN: f32 = 0.03;
+const GAIN_LEAST: f32 = 20.0;
+
+type P2 = [f32; 2];
+
+/// The frame's quad in its own space, across and down from its centre.
+/// Sides top, right, bottom, left: the top and bottom lie at
+/// `down = c + s × across`, the left and right at `across = c + s × down`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct Gate {
+    c: [f32; 4],
+    s: [f32; 4],
+}
+
+/// Where the gate lies on a capture: its centre from the capture's, and
+/// its turn (radians, clockwise).
+#[derive(Clone, Copy, Debug, Default)]
+struct Motion {
+    tx: f32,
+    ty: f32,
+    rot: f32,
+}
+
+/// A line on a capture or in the gate's space: where it crosses the
+/// middle, its slope, its weight, and the strips it was read on.
+type Found = (f32, f32, f32, usize);
+
+impl Gate {
+    fn corners(&self) -> [P2; 4] {
+        let x = |a: usize, b: usize| {
+            let v = (self.c[a] + self.s[a] * self.c[b]) / (1.0 - self.s[a] * self.s[b]);
+            [self.c[b] + self.s[b] * v, v]
+        };
+        [x(0, 3), x(0, 1), x(2, 1), x(2, 3)]
+    }
+
+    pub(super) fn size(&self) -> [f32; 2] {
+        [self.c[1] - self.c[3], self.c[2] - self.c[0]]
+    }
+
+    /// The gate whose sides are these lines on a capture of `extent`, each
+    /// crossing the middle of the capture at `.0` with slope `.1`; and
+    /// where it lies there.
+    fn of_lines(l: [(f32, f32); 4], extent: [f32; 2]) -> (Gate, Motion) {
+        let [w, h] = extent;
+        let x = |a: usize, b: usize| {
+            let ((ca, sa), (cb, sb)) = (l[a], l[b]);
+            let y = (ca + sa * (cb - sb * h / 2.0 - w / 2.0)) / (1.0 - sa * sb);
+            [cb + sb * (y - h / 2.0), y]
+        };
+        let p = [x(0, 3), x(0, 1), x(2, 1), x(2, 3)];
+        let centre = [0, 1].map(|k| p.iter().map(|q| q[k]).sum::<f32>() / 4.0);
+        let angle = |a: P2, b: P2| (b[1] - a[1]).atan2(b[0] - a[0]);
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let rot = (angle(p[0], p[1]) + angle(p[3], p[2]) + angle(p[0], p[3]) + angle(p[1], p[2])
+            - 2.0 * quarter)
+            / 4.0;
+        let m = Motion {
+            tx: centre[0] - w / 2.0,
+            ty: centre[1] - h / 2.0,
+            rot,
+        };
+        let g = p.map(|q| m.back(q, extent));
+        let tb = |a: P2, b: P2| {
+            let s = (b[1] - a[1]) / (b[0] - a[0]);
+            (a[1] - s * a[0], s)
+        };
+        let lr = |a: P2, b: P2| {
+            let s = (b[0] - a[0]) / (b[1] - a[1]);
+            (a[0] - s * a[1], s)
+        };
+        let l = [
+            tb(g[0], g[1]),
+            lr(g[1], g[2]),
+            tb(g[3], g[2]),
+            lr(g[0], g[3]),
+        ];
+        (
+            Gate {
+                c: l.map(|x| x.0),
+                s: l.map(|x| x.1),
+            },
+            m,
+        )
+    }
+
+    /// The gate again with its centre and turn taken out of it.
+    fn centred(&self, extent: [f32; 2]) -> Gate {
+        let p = self.corners().map(|p| Motion::default().onto(p, extent));
+        Gate::of_lines(lines_of(&p, extent), extent).0
+    }
+}
+
+impl Motion {
+    fn onto(&self, p: P2, extent: [f32; 2]) -> P2 {
+        let (sn, cs) = self.rot.sin_cos();
+        [
+            extent[0] / 2.0 + self.tx + p[0] * cs - p[1] * sn,
+            extent[1] / 2.0 + self.ty + p[0] * sn + p[1] * cs,
+        ]
+    }
+
+    fn back(&self, p: P2, extent: [f32; 2]) -> P2 {
+        let (sn, cs) = self.rot.sin_cos();
+        let (dx, dy) = (
+            p[0] - extent[0] / 2.0 - self.tx,
+            p[1] - extent[1] / 2.0 - self.ty,
+        );
+        [dx * cs + dy * sn, -dx * sn + dy * cs]
+    }
+}
+
+/// The sides of the quad `p` (TL, TR, BR, BL) as lines on a capture: where
+/// each crosses the capture's middle, and its slope.
+fn lines_of(p: &[P2; 4], extent: [f32; 2]) -> [(f32, f32); 4] {
+    let [w, h] = extent;
+    let tb = |a: P2, b: P2| {
+        let s = (b[1] - a[1]) / (b[0] - a[0]);
+        (a[1] + s * (w / 2.0 - a[0]), s)
+    };
+    let lr = |a: P2, b: P2| {
+        let s = (b[0] - a[0]) / (b[1] - a[1]);
+        (a[0] + s * (h / 2.0 - a[1]), s)
+    };
+    [
+        tb(p[0], p[1]),
+        lr(p[1], p[2]),
+        tb(p[3], p[2]),
+        lr(p[0], p[3]),
+    ]
+}
+
+/// The strips of a side with a place on a line: each strip's index and
+/// the line's place on it, for the strips `on` gives a place.
+fn strips<'a>(
+    o: &'a Observation,
+    side: usize,
+    on: impl Fn(f32) -> Option<f32> + 'a,
+) -> impl Iterator<Item = (usize, f32)> + 'a {
+    let depth = o.depth(side);
+    (0..o.steps[side].len()).filter_map(move |i| {
+        let at = on((i as f32 + 0.5) * o.strip)?;
+        (0.0..=depth).contains(&at).then_some((i, at))
+    })
+}
+
+/// A line's weight on a side, over the part `span` of it: the sum over
+/// its strips, and how many are in view.
+fn line_weight(
+    o: &Observation,
+    side: usize,
+    (c, s): (f32, f32),
+    span: (f32, f32),
+    reach: f32,
+) -> (f32, usize) {
+    let t0 = o.length(side) / 2.0;
+    strips(o, side, |t| {
+        (span.0..=span.1).contains(&t).then_some(c + s * (t - t0))
+    })
+    .fold((0.0, 0), |(sum, n), (i, at)| {
+        (sum + o.weight(side, i, at, reach), n + 1)
+    })
+}
+
+/// The heaviest line of a side near `(c0, s0)`, within `dc` units and `ds`
+/// of slope: on a grid, then fitted to the steps it lies on.
+fn line_near(
+    o: &Observation,
+    side: usize,
+    (c0, s0): (f32, f32),
+    (dc, ds): (f32, f32),
+    span: (f32, f32),
+) -> Found {
+    let (nc, ns) = ((dc / 0.5).round() as i32, (ds / 0.001).round() as i32);
+    let mut best = (c0, s0, -1.0);
+    for a in -ns..=ns {
+        for b in -nc..=nc {
+            let l = (c0 + b as f32 * 0.5, s0 + a as f32 * 0.001);
+            let v = line_weight(o, side, l, span, FINE).0;
+            if v > best.2 {
+                best = (l.0, l.1, v);
+            }
+        }
+    }
+    let t0 = o.length(side) / 2.0;
+    let mut l = (best.0, best.1);
+    for _ in 0..3 {
+        // Least squares through each strip's heaviest step on the line.
+        let mut sums = [0f64; 5];
+        for (i, at) in strips(o, side, |t| {
+            (span.0..=span.1)
+                .contains(&t)
+                .then_some(l.0 + l.1 * (t - t0))
+        }) {
+            let near = o.steps[side][i]
+                .iter()
+                .map(|s| (s.0, s.1 * (1.0 - ((at - s.0) / FINE).powi(2))))
+                .max_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((y, w)) = near.filter(|n| n.1 > 0.0) {
+                let (t, y, w) = (((i as f32 + 0.5) * o.strip - t0) as f64, y as f64, w as f64);
+                sums = [
+                    sums[0] + w,
+                    sums[1] + w * t,
+                    sums[2] + w * t * t,
+                    sums[3] + w * y,
+                    sums[4] + w * t * y,
+                ];
+            }
+        }
+        let det = sums[0] * sums[2] - sums[1] * sums[1];
+        if det.abs() < 1e-6 {
+            break;
+        }
+        let fitted = (
+            ((sums[2] * sums[3] - sums[1] * sums[4]) / det) as f32,
+            ((sums[0] * sums[4] - sums[1] * sums[3]) / det) as f32,
+        );
+        if line_weight(o, side, fitted, span, FINE).0 < line_weight(o, side, l, span, FINE).0 {
+            break;
+        }
+        l = fitted;
+    }
+    let (v, n) = line_weight(o, side, l, span, FINE);
+    (l.0, l.1, v, n)
+}
+
+/// The heaviest line of a side anywhere in its half of the capture.
+fn line_alone(o: &Observation, side: usize) -> Found {
+    let depth = o.depth(side);
+    let (lo, hi) = if OUTSIDE_FIRST[side] {
+        (BORDER, OWN_HALF * depth)
+    } else {
+        ((1.0 - OWN_HALF) * depth, depth - BORDER)
+    };
+    let t0 = o.length(side) / 2.0;
+    let turns = (TURN / TURN_STEP).round() as i32;
+    let mut best = (lo, 0.0, -1.0);
+    let mut votes = vec![0f32; (hi - lo) as usize + 1];
+    for a in -turns..=turns {
+        let s = a as f32 * TURN_STEP;
+        votes.fill(0.0);
+        for (i, strip) in o.steps[side].iter().enumerate() {
+            let lean = s * ((i as f32 + 0.5) * o.strip - t0);
+            for step in strip {
+                let c = step.0 - lean - lo;
+                if c >= 0.0 && (c as usize) < votes.len() {
+                    votes[c as usize] += step.1;
+                }
+            }
+        }
+        for k in 1..votes.len().saturating_sub(1) {
+            let v = votes[k] + 0.5 * (votes[k - 1] + votes[k + 1]);
+            if v > best.2 {
+                best = (lo + k as f32 + 0.5, s, v);
+            }
+        }
+    }
+    line_near(o, side, (best.0, best.1), (1.5, TURN_STEP), (0.0, f32::MAX))
+}
+
+/// The gate's weight on a capture under a motion, per side: the sum over
+/// the strips its sides cross, and how many are in view.
+fn weigh(o: &Observation, q: &Gate, m: Motion, reach: f32, sides: [bool; 4]) -> [(f32, usize); 4] {
+    [0, 1, 2, 3].map(|side| {
+        if !sides[side] {
+            return (0.0, 0);
+        }
+        strips(o, side, |t| crossing(o, q, m, side, t)).fold((0.0, 0), |(sum, n), (i, at)| {
+            (sum + o.weight(side, i, at, reach), n + 1)
+        })
+    })
+}
+
+/// Where the gate's side crosses the strip centred `t` along it, on a
+/// capture under a motion: `None` past the side's ends.
+fn crossing(o: &Observation, q: &Gate, m: Motion, side: usize, t: f32) -> Option<f32> {
+    let (sn, cs) = m.rot.sin_cos();
+    let (x0, y0) = (o.extent[0] / 2.0 + m.tx, o.extent[1] / 2.0 + m.ty);
+    let (c, s) = (q.c[side], q.s[side]);
+    let [w, h] = q.size();
+    if side.is_multiple_of(2) {
+        let u = (t - x0 + c * sn) / (cs - s * sn);
+        (q.c[3] + ENDS * w..=q.c[1] - ENDS * w)
+            .contains(&u)
+            .then_some(y0 + u * sn + (c + s * u) * cs)
+    } else {
+        let v = (t - y0 - c * sn) / (cs + s * sn);
+        (q.c[0] + ENDS * h..=q.c[2] - ENDS * h)
+            .contains(&v)
+            .then_some(x0 + (c + s * v) * cs - v * sn)
+    }
+}
+
+fn total(e: &[(f32, usize); 4]) -> f32 {
+    e.iter().map(|x| x.0).sum()
+}
+
+const ALL: [bool; 4] = [true; 4];
+
+fn window_centre(o: &Observation) -> P2 {
+    [
+        (o.window[1] + o.window[3] - o.extent[0]) / 2.0,
+        (o.window[0] + o.window[2] - o.extent[1]) / 2.0,
+    ]
+}
+
+/// The gate's best motion on a capture, and its weight there: for each
+/// turn, the shift down, across and down again that the most steps of the
+/// two sides vote for; then finely.
+fn motion(o: &Observation, q: &Gate) -> (Motion, f32) {
+    let centre = window_centre(o);
+    let [w, h] = q.size();
+    let range = [
+        ((w - (o.window[1] - o.window[3])).abs() / 2.0 + WINDOW_SLACK).min(FAR * o.extent[0]),
+        ((h - (o.window[2] - o.window[0])).abs() / 2.0 + WINDOW_SLACK).min(FAR * o.extent[1]),
+    ];
+    let turns = (TURN / TURN_STEP).round() as i32;
+    let mut best = (Motion::default(), -1.0);
+    for a in -turns..=turns {
+        let mut m = Motion {
+            tx: centre[0],
+            ty: centre[1],
+            rot: a as f32 * TURN_STEP,
+        };
+        for axis in [1, 0, 1] {
+            let r = range[axis];
+            let mut votes = vec![0f32; 2 * r.ceil() as usize + 3];
+            let mut at = m;
+            if axis == 1 {
+                at.ty = centre[1];
+            } else {
+                at.tx = centre[0];
+            }
+            for side in [axis ^ 1, (axis ^ 1) + 2] {
+                for (i, c) in strips(o, side, |t| crossing(o, q, at, side, t)) {
+                    for step in &o.steps[side][i] {
+                        let d = step.0 - c + r.ceil() + 1.0;
+                        if d >= 0.0 && (d.round() as usize) < votes.len() {
+                            votes[d.round() as usize] += step.1;
+                        }
+                    }
+                }
+            }
+            let k = (1..votes.len() - 1)
+                .max_by(|&a, &b| {
+                    (votes[a] + 0.5 * (votes[a - 1] + votes[a + 1]))
+                        .total_cmp(&(votes[b] + 0.5 * (votes[b - 1] + votes[b + 1])))
+                })
+                .unwrap_or(0);
+            let d = k as f32 - r.ceil() - 1.0;
+            if axis == 1 {
+                m.ty = centre[1] + d;
+            } else {
+                m.tx = centre[0] + d;
+            }
+        }
+        let v = total(&weigh(o, q, m, COARSE, ALL));
+        if v > best.1 {
+            best = (m, v);
+        }
+    }
+    settle(o, q, best.0, [1.0, 1.0, 0.002])
+}
+
+/// A motion moved, a step at a time, to where the gate weighs the most.
+fn settle(o: &Observation, q: &Gate, start: Motion, mut step: [f32; 3]) -> (Motion, f32) {
+    let mut m = start;
+    let mut v = total(&weigh(o, q, m, FINE, ALL));
+    while step[0] >= 0.03 {
+        for _ in 0..40 {
+            let mut moved = false;
+            for (axis, by) in step.iter().enumerate() {
+                for dir in [-1.0, 1.0] {
+                    let mut t = m;
+                    match axis {
+                        0 => t.tx += dir * by,
+                        1 => t.ty += dir * by,
+                        _ => t.rot += dir * by,
+                    }
+                    let tv = total(&weigh(o, q, t, FINE, ALL));
+                    if tv > v + 1e-5 {
+                        (m, v, moved) = (t, tv, true);
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        step = step.map(|s| s / 2.0);
+    }
+    (m, v)
+}
+
+/// How far the gate can slide along an axis (0 across, 1 down), the worse
+/// way, before it loses [`DROP`] of its weight `v`.
+fn slack(o: &Observation, q: &Gate, m: Motion, v: f32, axis: usize) -> f32 {
+    [-1.0f32, 1.0]
+        .map(|dir| {
+            (1..=(SLIDE / 0.5) as usize)
+                .map(|k| k as f32 * 0.5)
+                .find(|d| {
+                    let mut t = m;
+                    if axis == 0 {
+                        t.tx += dir * d;
+                    } else {
+                        t.ty += dir * d;
+                    }
+                    v - total(&weigh(o, q, t, FINE, ALL)) >= DROP
+                })
+                .unwrap_or(SLIDE)
+        })
+        .into_iter()
+        .fold(0.0, f32::max)
+}
+
+/// The capture's own line near each of the gate's sides, in the gate's
+/// space.
+fn own_sides(o: &Observation, q: &Gate, m: Motion) -> [Found; 4] {
+    let p = q.corners().map(|p| m.onto(p, o.extent));
+    let lines = lines_of(&p, o.extent);
+    [0, 1, 2, 3].map(|side| {
+        let (a, b) = (p[side], p[(side + 1) % 4]);
+        let along = side % 2;
+        let (lo, hi) = (a[along].min(b[along]), a[along].max(b[along]));
+        let pad = ENDS * (hi - lo);
+        let (c, s, v, n) = line_near(o, side, lines[side], OWN, (lo + pad, hi - pad));
+        // Back into the gate's space, through two of its points.
+        let [w, h] = o.extent;
+        let (p1, p2) = if side.is_multiple_of(2) {
+            ([w * 0.25, c - s * w * 0.25], [w * 0.75, c + s * w * 0.25])
+        } else {
+            ([c - s * h * 0.25, h * 0.25], [c + s * h * 0.25, h * 0.75])
+        };
+        let (g1, g2) = (m.back(p1, o.extent), m.back(p2, o.extent));
+        let (j, k) = (side % 2, 1 - side % 2);
+        let gs = (g2[k] - g1[k]) / (g2[j] - g1[j]);
+        (g1[k] - gs * g1[j], gs, v, n)
+    })
+}
+
+fn shows(f: &Found) -> bool {
+    f.2 >= SHOWS * f.3.max(1) as f32
+}
+
+fn strong(f: &Found) -> bool {
+    f.3 >= STRONG_STRIPS && f.2 >= STRONG * f.3 as f32
+}
+
+/// The aspect a gate of `w` × `h` should have: the format's, the way
+/// round that is nearer.
+fn way_round(aspect: f32, w: f32, h: f32) -> f32 {
+    let (a, b) = (aspect.max(1.0 / aspect), aspect.min(1.0 / aspect));
+    if (w / h / a).ln().abs() <= (w / h / b).ln().abs() {
+        a
+    } else {
+        b
+    }
+}
+
+/// Gates to try, from the captures' own lines (each side's heaviest line,
+/// alone): the quads of captures that show all four sides, parallel
+/// enough and of the format's aspect, the heaviest first; and one put
+/// together from the roll's medians, its width from the captures that show
+/// a left and a right, its height from those that show a top and a
+/// bottom, and a dimension none show from the other and the aspect.
+fn candidates(alone: &[[Found; 4]], aspect: Option<f32>, extent: [f32; 2]) -> Vec<Gate> {
+    let fits =
+        |w: f32, h: f32| aspect.is_none_or(|a| (w / h / way_round(a, w, h) - 1.0).abs() < ASPECT);
+    let mut whole: Vec<(f32, Gate)> = alone
+        .iter()
+        .filter(|f| f.iter().all(shows))
+        .filter_map(|f| {
+            let q = Gate::of_lines(f.map(|s| (s.0, s.1)), extent).0;
+            let [w, h] = q.size();
+            let parallel = (q.s[0] - q.s[2]).abs() < APART[0]
+                && (q.s[1] - q.s[3]).abs() < APART[1]
+                && (q.s[0] + q.s[2]).abs() < SHEAR;
+            (parallel && fits(w, h)).then(|| (f.iter().map(|s| s.2).sum(), q))
+        })
+        .collect();
+    whole.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut gates: Vec<Gate> = whole.iter().take(TRIED).map(|c| c.1).collect();
+    let need = alone.len().min(2);
+    let middle = |mut v: Vec<f32>| (v.len() >= need).then(|| median(&mut v)).flatten();
+    let apart = |f: &[Found; 4], a: usize, b: usize| {
+        (shows(&f[a]) && shows(&f[b]) && (f[b].1 - f[a].1).abs() < APART[a % 2])
+            .then(|| f[b].0 - f[a].0)
+    };
+    let gw = middle(alone.iter().filter_map(|f| apart(f, 3, 1)).collect());
+    let gh = middle(alone.iter().filter_map(|f| apart(f, 0, 2)).collect());
+    // A side no capture shows lies as the side across from it does.
+    let slope = |s: usize| {
+        middle(
+            alone
+                .iter()
+                .filter(|f| shows(&f[s]))
+                .map(|f| f[s].1)
+                .collect(),
+        )
+    };
+    let slope = [0, 1, 2, 3].map(|s| slope(s).or(slope((s + 2) % 4)).unwrap_or(0.0));
+    let [w, h] = extent;
+    let size = match (gw, gh, aspect) {
+        (Some(a), Some(b), _) if fits(a, b) => Some((a, b)),
+        (Some(a), _, Some(aspect)) => Some((a, a / way_round(aspect, w, h))),
+        (None, Some(b), Some(aspect)) => Some((b * way_round(aspect, w, h), b)),
+        _ => None,
+    };
+    if let Some((gw, gh)) = size {
+        let lines = [
+            (h / 2.0 - gh / 2.0, slope[0]),
+            (w / 2.0 + gw / 2.0, slope[1]),
+            (h / 2.0 + gh / 2.0, slope[2]),
+            (w / 2.0 - gw / 2.0, slope[3]),
+        ];
+        gates.push(Gate::of_lines(lines, extent).0);
+    }
+    gates
+}
+
+/// A roll's (or a run's) gate fitted.
+struct Fitted {
+    gate: Gate,
+    /// Each capture's motion, and the gate's weight there.
+    motions: Vec<(Motion, f32)>,
+    /// The roll measured both its width and its height.
+    measured: bool,
+}
+
+/// The gate of `tried` that weighs the most over the captures, each under
+/// its own best motion; then the gate and the motions in turn, the gate
+/// from the medians of what doesn't move with the film, the captures' own
+/// widths, heights and slopes, so that a hidden or thin side doesn't drag
+/// it.
+fn fit(caps: &[&Observation], tried: &[Gate]) -> Fitted {
+    let extent = caps[0].extent;
+    let sample: Vec<&Observation> = caps
+        .iter()
+        .step_by((caps.len() / SAMPLE).max(1))
+        .copied()
+        .collect();
+    let weights: Vec<f32> = tried
+        .par_iter()
+        .map(|q| sample.iter().map(|o| motion(o, q).1).sum())
+        .collect();
+    let best = (0..tried.len())
+        .max_by(|&a, &b| weights[a].total_cmp(&weights[b]))
+        .expect("a gate to try");
+    let mut gate = tried[best];
+    let mut motions: Vec<(Motion, f32)> = caps.par_iter().map(|o| motion(o, &gate)).collect();
+    let need = caps.len().min(MEASURED);
+    let mut measured = false;
+    for _ in 0..4 {
+        let own: Vec<[Found; 4]> = caps
+            .par_iter()
+            .zip(&motions)
+            .map(|(o, m)| own_sides(o, &gate, m.0))
+            .collect();
+        let middle = |mut v: Vec<f32>| (v.len() >= need).then(|| median(&mut v)).flatten();
+        let between = |a: usize, b: usize| {
+            middle(
+                own.iter()
+                    .filter(|f| strong(&f[a]) && strong(&f[b]))
+                    .map(|f| f[b].0 - f[a].0)
+                    .collect(),
+            )
+        };
+        let (w, h) = (between(3, 1), between(0, 2));
+        measured = w.is_some() && h.is_some();
+        if let Some(w) = w {
+            (gate.c[1], gate.c[3]) = (w / 2.0, -w / 2.0);
+        }
+        if let Some(h) = h {
+            (gate.c[2], gate.c[0]) = (h / 2.0, -h / 2.0);
+        }
+        for side in 0..4 {
+            let slopes = own
+                .iter()
+                .filter(|f| strong(&f[side]))
+                .map(|f| f[side].1)
+                .collect();
+            if let Some(s) = middle(slopes) {
+                gate.s[side] = s;
+            }
+        }
+        gate = gate.centred(extent);
+        motions = caps
+            .par_iter()
+            .zip(&motions)
+            .map(|(o, m)| settle(o, &gate, m.0, [1.0, 1.0, 0.001]))
+            .collect();
+    }
+    Fitted {
+        gate,
+        motions,
+        measured,
+    }
+}
+
+/// What one setup makes the same on every capture of a roll, or of a run
+/// of it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Setup {
+    /// The frame's quad. `None` when no capture shows a pair of opposite
+    /// sides: there is nothing to measure it by.
+    pub(super) gate: Option<Gate>,
+    /// The roll's captures measured the gate's width and its height. Not
+    /// so, one of them is the format's aspect of the other, and no frame
+    /// is sure.
+    pub(super) measured: bool,
+    /// The frames' turn, the median of the roll's: a capture that shows
+    /// no side takes it.
+    pub(super) turn: f32,
+    /// The roll's holder is plainly one: it is on at least half the
+    /// captures (see [`Levels::opaque`](super::classes::Levels)). A capture
+    /// or two of a roll in a holder read otherwise, where a thin picture's
+    /// glare lifts the holder's density.
+    pub(super) opaque: bool,
+}
+
+impl Setup {
+    /// Each capture's setup, from the roll's observations in the order
+    /// they were captured, in a format of `aspect` (the frame's long side
+    /// over its short one; `None` for a format with no set shape).
+    pub fn of_roll(observations: &[&Observation], aspect: Option<f32>) -> Vec<Setup> {
+        let Some(first) = observations.first() else {
+            return Vec::new();
+        };
+        let n = observations.len();
+        let opaque = 2 * observations.iter().filter(|o| o.opaque).count() >= n;
+        let alone: Vec<[Found; 4]> = observations
+            .par_iter()
+            .map(|o| [0, 1, 2, 3].map(|side| line_alone(o, side)))
+            .collect();
+        let tried = candidates(&alone, aspect, first.extent);
+        if tried.is_empty() {
+            return vec![
+                Setup {
+                    opaque,
+                    ..Setup::default()
+                };
+                n
+            ];
+        }
+        let whole = fit(observations, &tried);
+        let setup = |f: &Fitted| {
+            let mut turns: Vec<f32> = f.motions.iter().map(|m| m.0.rot).collect();
+            Setup {
+                gate: Some(f.gate),
+                measured: f.measured,
+                turn: median(&mut turns).unwrap_or(0.0),
+                opaque,
+            }
+        };
+        // Two magnifications: captures whose own width or height is off
+        // the gate's, and one point along the roll where it changes.
+        let [w, h] = whole.gate.size();
+        let off: Vec<usize> = (0..n)
+            .filter(|&i| {
+                let f = &alone[i];
+                let apart = |a: usize, b: usize, of: f32| {
+                    (shows(&f[a]) && shows(&f[b])).then(|| (f[b].0 - f[a].0 - of).abs())
+                };
+                [apart(3, 1, w), apart(0, 2, h)]
+                    .iter()
+                    .flatten()
+                    .any(|&d| d > OFF && d < OFF_MOST * w)
+            })
+            .collect();
+        if off.len() >= OFF_LEAST.max(n / OFF_SHARE) {
+            let of = |ix: &[usize]| ix.iter().map(|&i| observations[i]).collect::<Vec<_>>();
+            let off_alone: Vec<[Found; 4]> = off.iter().map(|&i| alone[i]).collect();
+            let tried = candidates(&off_alone, aspect, first.extent);
+            if !tried.is_empty() {
+                let other = fit(&of(&off), &tried).gate;
+                let gain: Vec<f32> = observations
+                    .par_iter()
+                    .zip(&whole.motions)
+                    .map(|(o, m)| motion(o, &other).1 - m.1)
+                    .collect();
+                let all: f32 = gain.iter().sum();
+                // The run that gains the most: the roll up to `k`, or from it.
+                let (mut best, mut run) = ((0.0, 0, true), 0.0);
+                for k in 1..n {
+                    run += gain[k - 1];
+                    if run > best.0 {
+                        best = (run, k, true);
+                    }
+                    if all - run > best.0 {
+                        best = (all - run, k, false);
+                    }
+                }
+                let weight: f32 = whole.motions.iter().map(|m| m.1).sum();
+                if best.0 > GAIN * weight && best.0 > GAIN_LEAST {
+                    let (b, a): (Vec<usize>, Vec<usize>) =
+                        (0..n).partition(|&i| (i < best.1) == best.2);
+                    let (sa, sb) = (
+                        setup(&fit(&of(&a), &[whole.gate])),
+                        setup(&fit(&of(&b), &[other])),
+                    );
+                    return (0..n)
+                        .map(|i| {
+                            if (i < best.1) == best.2 {
+                                sb.clone()
+                            } else {
+                                sa.clone()
+                            }
+                        })
+                        .collect();
+                }
+            }
+        }
+        vec![setup(&whole); n]
+    }
+
+    /// The gate's size across and down, units.
+    pub fn size(&self) -> Option<[f32; 2]> {
+        self.gate.map(|g| g.size())
+    }
+}
+
+/// A frame on its capture.
+pub(super) struct Located {
+    /// The gate's corners there (TL, TR, BR, BL), units.
+    pub(super) corners: [P2; 4],
+    /// The capture's own steps hold the gate in place across and down, on
+    /// a roll that measured it.
+    pub(super) held: bool,
+}
+
+/// Where a setup's gate lies on a capture: `None` with no gate.
+pub(super) fn locate(o: &Observation, setup: &Setup) -> Option<Located> {
+    let q = setup.gate?;
+    let (mut m, v) = motion(o, &q);
+    let own = own_sides(o, &q, m);
+    let held = setup.measured && [0, 1].iter().all(|&axis| slack(o, &q, m, v, axis) <= HELD);
+    let placed = [own[1].2 + own[3].2 >= PLACED, own[0].2 + own[2].2 >= PLACED];
+    let centre = window_centre(o);
+    if !placed[0] {
+        m.tx = centre[0];
+    }
+    if !placed[1] {
+        m.ty = centre[1];
+    }
+    if !placed[0] && !placed[1] {
+        m.rot = setup.turn;
+    }
+    Some(Located {
+        corners: q.corners().map(|p| m.onto(p, o.extent)),
+        held,
+    })
+}

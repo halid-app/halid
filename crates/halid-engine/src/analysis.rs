@@ -217,22 +217,28 @@ pub fn detected_geometry(geometry: &Geometry, detection: Option<&Detection>) -> 
     g
 }
 
-/// The roll's frames placed (FR-GEO-01): its setup, from every frame's
-/// observation (`None` for a frame that couldn't be read or shows no
-/// film), in a format of `aspect`; and each frame placed in it by `place`
-/// (its index, and the setup), in parallel. A frame with no observation,
-/// or that `place` can't place, has no detection.
+/// The roll's frames placed (FR-GEO-01): each capture's setup, from every
+/// frame's observation in the order they were captured (`None` for a
+/// frame that couldn't be read or shows no film), in a format of `aspect`;
+/// and each frame placed in its setup by `place` (its index, and the
+/// setup), in parallel. A frame with no observation, or that `place` can't
+/// place, has no detection.
 pub fn place_roll(
     observations: &[Option<Observation>],
     aspect: Option<f32>,
     place: impl Fn(usize, &Setup) -> Option<Detection> + Sync,
 ) -> Vec<Option<Detection>> {
     use rayon::prelude::*;
-    let setup = Setup::solve(observations.iter().flatten(), aspect);
-    observations
+    let seen: Vec<&Observation> = observations.iter().flatten().collect();
+    let mut setups = Setup::of_roll(&seen, aspect).into_iter();
+    let setups: Vec<Option<Setup>> = observations
+        .iter()
+        .map(|o| o.as_ref().and_then(|_| setups.next()))
+        .collect();
+    setups
         .par_iter()
         .enumerate()
-        .map(|(i, o)| o.as_ref().and_then(|_| place(i, &setup)))
+        .map(|(i, s)| s.as_ref().and_then(|s| place(i, s)))
         .collect()
 }
 

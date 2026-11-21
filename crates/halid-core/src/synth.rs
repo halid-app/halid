@@ -12,7 +12,7 @@
 //! I_c = illumination · B_c · 10^(−D_c)  (linear camera signal, stage 1)
 //! ```
 
-use crate::detect::{self, Bound};
+use crate::detect;
 use crate::geometry::Homography;
 use crate::image::{Mask, RgbImage};
 
@@ -249,7 +249,7 @@ pub struct SynthCapture {
     /// The frame's corners as captured, TL, TR, BR, BL, in pixels.
     pub corners: [[f32; 2]; 4],
     /// The corners detection crops the frame to, in pixels: what shows of
-    /// it, cropped as [`detect::crop`] crops it.
+    /// it, inset as [`detect::inset`] insets it.
     pub crop: [[f32; 2]; 4],
     /// The film base's signal.
     pub base: [f32; 3],
@@ -500,12 +500,11 @@ impl CaptureSpec {
         let frame = [-b / 2.0, a / 2.0, b / 2.0, -a / 2.0];
         let inward = [1.0, -1.0, -1.0, 1.0];
         let mut at = frame;
-        let mut bounds = [Bound::Edge; 4];
+        let mut on_border = [false; 4];
         if let Some(o) = opening {
             for i in 0..4 {
                 if (o[i] - frame[i]) * inward[i] >= 0.0 {
                     at[i] = o[i];
-                    bounds[i] = Bound::Hidden;
                 }
             }
         }
@@ -539,7 +538,7 @@ impl CaptureSpec {
             };
             if past {
                 sides[i] = border[i];
-                bounds[i] = Bound::Border;
+                on_border[i] = true;
             }
         }
         let meet = |p: [[f32; 2]; 2], q: [[f32; 2]; 2]| {
@@ -557,7 +556,7 @@ impl CaptureSpec {
             meet(sides[1], sides[2]),
             meet(sides[2], sides[3]),
         ];
-        detect::crop(shown, bounds, Some(a / b))
+        detect::inset(shown, on_border)
     }
 }
 
