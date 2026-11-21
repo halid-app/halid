@@ -100,6 +100,17 @@ impl Observation {
 }
 
 pub(super) fn observe(frame: &LinearFrame, levels: &Levels) -> Option<Observation> {
+    // At about a pixel to the unit, whatever the proxy's size: the bands
+    // either side of a step are so many pixels wide.
+    let (w, h) = (frame.image.width, frame.image.height);
+    let k = ((w.min(h) as f32 / UNITS).round() as usize).max(1);
+    let small;
+    let frame = if k > 1 {
+        small = frame.downsample(w.max(h).div_ceil(k));
+        &small
+    } else {
+        frame
+    };
     let (w, h) = (frame.image.width, frame.image.height);
     if w.min(h) < 64 {
         return None;

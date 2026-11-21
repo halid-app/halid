@@ -3,9 +3,9 @@
 //!
 //! ```text
 //! 1. decode each frame at proxy resolution; flat-field it
-//! 2. observe each frame's detail-size image (FR-GEO-01): its lines; keep
+//! 2. observe each frame's detail-size image (FR-GEO-01): its steps; keep
 //!    a ~1024 px image (the tile proxy)
-//! 3. the roll's setup from every frame's observation, and each frame
+//! 3. the roll's gate from every frame's observation, and each frame
 //!    placed in it, with its film base
 //! 4. each frame's base sample: its detection's, from its rebate, or from
 //!    outside its corners when they were placed by hand

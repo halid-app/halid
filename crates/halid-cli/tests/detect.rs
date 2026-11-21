@@ -31,16 +31,6 @@ fn sure_as(roll: &str) -> CornerOrigin {
     }
 }
 
-/// Whether a lone capture of a synthetic roll is sure, when that is told:
-/// as in its roll, but that alone a 6×7 frame's sides, keystoned 1.2%, may
-/// lie too unlike to be a pair (`PAIR_SLOPE`), with no roll to place it.
-fn sure_alone(roll: &str) -> Option<CornerOrigin> {
-    match roll {
-        "6x7" | "35mm-keystone" => None,
-        _ => Some(sure_as(roll)),
-    }
-}
-
 #[test]
 fn every_capture_is_found_to_within_two_detail_pixels() {
     let d = tempfile::tempdir().unwrap();
@@ -52,9 +42,7 @@ fn every_capture_is_found_to_within_two_detail_pixels() {
             let corners = found
                 .corners
                 .unwrap_or_else(|| panic!("{name} {}: no frame", t.file));
-            if let Some(origin) = sure_alone(&name) {
-                assert_eq!(corners.origin, origin, "{name} {}", t.file);
-            }
+            assert_eq!(corners.origin, sure_as(&name), "{name} {}", t.file);
             // Alone, an unsure frame has no roll to tell its size: the check
             // on its roll's crops is below.
             if corners.origin == CornerOrigin::Detected {

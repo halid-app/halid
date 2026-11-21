@@ -75,20 +75,24 @@ pub(super) fn place(
     let mask = Mask::of(frame, &levels);
     let [t, r, b, l] = mask.window();
     let window = lines_of([[l, t], [r, t], [r, b], [l, b]]);
+    // By its middle: a holder turned on the capture is cleared row by row
+    // below, as far in as the side's ends still lie under it.
+    let mut turned = 0f32;
     let crop = crop
         .zip(sides_of(corners_of(&crop)))
         .zip(window)
         .map(|((line, [a, b]), film)| {
-            // By its middle: a holder turned on the capture is cleared row
-            // by row below.
-            let out = film.inside([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]);
-            line.moved((-out).max(0.0))
+            let out = -film.inside([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]);
+            if out > 0.0 {
+                turned = turned.max(-film.inside(a).min(film.inside(b)) - out);
+            }
+            line.moved(out.max(0.0))
         });
     let guard = (INSET * short).max(GUARD);
-    // Twice: a side that moved in brings what lay along it within reach.
-    let crop = (0..2).fold(crop, |crop, _| {
-        mask.clear(crop, guard, REACH * short).unwrap_or(crop)
-    });
+    // Again where a side moved in: that brings what lay along it within
+    // reach.
+    let clear = |crop| mask.clear(crop, guard, REACH * short + turned);
+    let crop = clear(crop).map_or(crop, |moved| clear(moved).unwrap_or(moved));
     // A side that came in off the holder may lie on its lip.
     let ends = sides_of(corners_of(&crop));
     let crop = crop.zip(placed).zip(ends).map(|((line, placed), [a, b])| {
