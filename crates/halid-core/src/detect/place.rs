@@ -2,13 +2,15 @@
 //!
 //! The frame is the roll's gate where it lies on this capture (see
 //! [`gate`](super::gate)); with no gate, what the holder's window shows.
-//! The crop is that quad itself, a little inside its sides, so every crop
-//! of a roll has the gate's shape; inside the capture; and off the holder
-//! and the light where they reach in over a side ([`Mask`]).
+//! The crop is that quad itself, a little inside its sides; inside the
+//! capture; and off the holder and the light where they reach in over a
+//! side ([`Mask`]).
 //!
-//! The frame is sure when the capture's own steps hold the gate in place
-//! both ways, on a roll that measured its gate; otherwise it is unsure,
-//! and needs a check (CHECK CROP).
+//! The frame is sure when every side of it is seen, on a roll that
+//! measured its gate: shown by the capture, a line of its own where the
+//! gate lies, or hidden under the holder or past the border. A side the
+//! gate alone puts there is the roll's word and not the capture's: the
+//! frame is unsure, and needs a check (CHECK CROP).
 
 use super::classes::log_density;
 use super::classes::Levels;
@@ -68,7 +70,8 @@ pub(super) fn place(
         };
     }
     let short = short_side(&lines);
-    let placed = within(lines.map(|l| l.moved(INSET * short)), &capture);
+    let inset = lines.map(|l| l.moved(INSET * short));
+    let placed = within(inset, &capture);
     let crop = placed;
     // A side under the holder, or out on the light past the film, comes
     // back to where the film starts; and off what still reaches in over it.
@@ -103,7 +106,21 @@ pub(super) fn place(
         }
     });
     let points = corners_of(&crop).map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
-    let origin = if located.is_some_and(|l| l.held) {
+    // Sure with every side seen, on a roll that measured its gate: shown
+    // by the capture itself; or hidden, the crop's side come in off the
+    // holder, the light or the border, with no line further in that could
+    // be the frame's.
+    let hidden = crop
+        .zip(inset)
+        .map(|(line, gate)| line.d - gate.d > AT_BORDER);
+    let sure = setup.measured
+        && located.as_ref().is_some_and(|l| {
+            hidden
+                .iter()
+                .zip(l.shown.iter().zip(&l.rival))
+                .all(|(&hidden, (&shown, &rival))| shown || hidden && !rival)
+        });
+    let origin = if sure {
         CornerOrigin::Detected
     } else {
         CornerOrigin::Unsure

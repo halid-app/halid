@@ -11,7 +11,8 @@
 //! ([`locate`]), whether or not its own edges all show: a side under the
 //! holder, in a fogged gap or lost in a dark picture is where the other
 //! sides and the gate put it. And a line in the picture can't take a
-//! side's place, because the gate doesn't bend to it.
+//! side's place, because the gate doesn't bend to it: a side gives only
+//! as far as the capture's own line beside it.
 //!
 //! A roll photographed in two goes, the camera moved in between, has a run
 //! of captures a little bigger than the rest: each run gets its own gate.
@@ -64,14 +65,9 @@ const MEASURED: usize = 3;
 /// A capture's own line is sought within this of the gate's, units and
 /// slope.
 const OWN: (f32, f32) = (3.0, 0.004);
-/// A frame is held along an axis when the gate can't slide [`HELD`] units
-/// either way without losing [`DROP`] strips of its weight.
-const HELD: f32 = 2.0;
-const DROP: f32 = 8.0;
-const SLIDE: f32 = 15.0;
 /// An axis with less weight than this on its two sides has nothing to
 /// place the gate by: it takes the middle of the holder's window.
-const PLACED: f32 = DROP;
+const PLACED: f32 = 8.0;
 /// A capture is off the gate when its own width or height differs by more
 /// than this (units) and less than [`OFF_MOST`] of the gate's; a second
 /// gate is sought when [`OFF_SHARE`] of the roll is (and [`OFF_LEAST`]
@@ -475,28 +471,6 @@ fn settle(o: &Observation, q: &Gate, start: Motion, mut step: [f32; 3]) -> (Moti
     (m, v)
 }
 
-/// How far the gate can slide along an axis (0 across, 1 down), the worse
-/// way, before it loses [`DROP`] of its weight `v`.
-fn slack(o: &Observation, q: &Gate, m: Motion, v: f32, axis: usize) -> f32 {
-    [-1.0f32, 1.0]
-        .map(|dir| {
-            (1..=(SLIDE / 0.5) as usize)
-                .map(|k| k as f32 * 0.5)
-                .find(|d| {
-                    let mut t = m;
-                    if axis == 0 {
-                        t.tx += dir * d;
-                    } else {
-                        t.ty += dir * d;
-                    }
-                    v - total(&weigh(o, q, t, FINE, ALL)) >= DROP
-                })
-                .unwrap_or(SLIDE)
-        })
-        .into_iter()
-        .fold(0.0, f32::max)
-}
-
 /// The capture's own line near each of the gate's sides, in the gate's
 /// space.
 fn own_sides(o: &Observation, q: &Gate, m: Motion) -> [Found; 4] {
@@ -806,19 +780,25 @@ impl Setup {
 
 /// A frame on its capture.
 pub(super) struct Located {
-    /// The gate's corners there (TL, TR, BR, BL), units.
+    /// The frame's corners there (TL, TR, BR, BL), units.
     pub(super) corners: [P2; 4],
-    /// The capture's own steps hold the gate in place across and down, on
-    /// a roll that measured it.
-    pub(super) held: bool,
+    /// Per side (top, right, bottom, left): the capture shows the side, a
+    /// line of its own where the gate lies.
+    pub(super) shown: [bool; 4],
+    /// Per side: the capture shows a strong line further in than a side
+    /// it doesn't show. The frame may end there, and not where the gate
+    /// puts the side.
+    pub(super) rival: [bool; 4],
 }
 
-/// Where a setup's gate lies on a capture: `None` with no gate.
+/// Where a setup's gate lies on a capture: `None` with no gate. A side the
+/// capture shows is its own line there, not the gate's: the film doesn't
+/// lie the same under the camera from capture to capture, and a frame is a
+/// little bigger or smaller on its capture than the roll's gate.
 pub(super) fn locate(o: &Observation, setup: &Setup) -> Option<Located> {
     let q = setup.gate?;
-    let (mut m, v) = motion(o, &q);
+    let (mut m, _) = motion(o, &q);
     let own = own_sides(o, &q, m);
-    let held = setup.measured && [0, 1].iter().all(|&axis| slack(o, &q, m, v, axis) <= HELD);
     let placed = [own[1].2 + own[3].2 >= PLACED, own[0].2 + own[2].2 >= PLACED];
     let centre = window_centre(o);
     if !placed[0] {
@@ -830,8 +810,30 @@ pub(super) fn locate(o: &Observation, setup: &Setup) -> Option<Located> {
     if !placed[0] && !placed[1] {
         m.rot = setup.turn;
     }
+    let shown = [0, 1, 2, 3].map(|side| shows(&own[side]));
+    let mut frame = q;
+    for side in 0..4 {
+        if shown[side] {
+            (frame.c[side], frame.s[side]) = (own[side].0, own[side].1);
+        }
+    }
+    let corners = frame.corners().map(|p| m.onto(p, o.extent));
+    let lines = lines_of(&corners, o.extent);
+    let rival = [0, 1, 2, 3].map(|side| {
+        if shown[side] {
+            return false;
+        }
+        let alone = line_alone(o, side);
+        let inside = if OUTSIDE_FIRST[side] {
+            alone.0 - lines[side].0
+        } else {
+            lines[side].0 - alone.0
+        };
+        strong(&alone) && inside > OWN.0
+    });
     Some(Located {
-        corners: q.corners().map(|p| m.onto(p, o.extent)),
-        held,
+        corners,
+        shown,
+        rival,
     })
 }

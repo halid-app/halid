@@ -20,15 +20,15 @@
 //!              moved onto each capture, lies on the most of them; a
 //!              second for a run of the roll photographed a little bigger
 //!              or smaller
-//! 3. place     per capture: the gate where this capture's steps put it;
-//!              the crop is that quad, just inside its sides, inside the
+//! 3. place     per capture: the gate where this capture's steps put it,
+//!              each side the capture shows on its own line there; the
+//!              crop is that quad, just inside its sides, inside the
 //!              capture, and off the holder and light
 //! ```
 //!
-//! The frame is sure when the capture's own steps hold the gate in place
-//! across and down, on a roll that measured its gate (see
-//! [`place`](place::place)); otherwise it is unsure, and needs a check
-//! (CHECK CROP).
+//! The frame is sure when the capture shows every side of it that isn't
+//! hidden, on a roll that measured its gate (see [`place`](place::place));
+//! otherwise it is unsure, and needs a check (CHECK CROP).
 //!
 //! Where the picture runs on under the holder or past the capture's
 //! border, the frame's edge is hidden: the gate still lies where the
@@ -69,8 +69,8 @@ pub const VERSION: u32 = 12;
 #[serde(rename_all = "camelCase")]
 pub struct Detection {
     /// The frame's corners on the capture, inset a little from its edges:
-    /// `Detected`, or `Unsure` when the capture's own steps don't hold the
-    /// roll's gate in place. `None` when no film was found, or when
+    /// `Detected`, or `Unsure` when the capture doesn't show every side of
+    /// the frame that isn't hidden. `None` when no film was found, or when
     /// the frame fills the capture.
     pub corners: Option<Corners>,
     /// The frame's film base sample (FR-CONV-02).
@@ -373,10 +373,10 @@ mod tests {
     }
 
     #[test]
-    fn a_rolls_gate_is_its_frames_size_and_every_crop_has_its_shape() {
+    fn a_rolls_gate_is_its_frames_size_and_every_crop_has_it() {
         // Eight captures, the film pushed along between them: the gate is
         // the frame, 36 × 24 mm in detail pixels, wherever the film lies,
-        // and every crop is the gate moved, the same size.
+        // and every crop is that size, on the capture's own lines.
         let (setup, placed) = detect_roll(&roll(8), &SyntheticFilm::c41(), 1.5);
         let ppm = CaptureSpec::mm35(1260, 900).px_per_mm;
         let units = UNITS_PER_PX_900;
@@ -397,7 +397,7 @@ mod tests {
             );
             let size = crop_size(d);
             assert!(
-                (size[0] - first[0]).abs() < 0.01 && (size[1] - first[1]).abs() < 0.01,
+                (size[0] - first[0]).abs() < 0.5 && (size[1] - first[1]).abs() < 0.5,
                 "{size:?} vs {first:?}"
             );
         }
@@ -495,7 +495,8 @@ mod tests {
     fn a_frame_with_a_blank_end_lies_where_its_rolls_frames_do_in_the_holder() {
         // A night frame whose left part has nothing on it: alone, the gap
         // and the sliver beside it could pass for the frame. The roll's
-        // gate is held by the three sides that show: sure.
+        // gate lies by the three sides that show; the fourth is the roll's
+        // word and not the capture's: unsure.
         let film = SyntheticFilm {
             lo: [0.0; 3],
             ..SyntheticFilm::c41()
@@ -509,7 +510,7 @@ mod tests {
         };
         let (_, placed) = detect_roll(&specs, &film, 1.5);
         let (night, truth) = &placed[3];
-        assert_eq!(night.corners.unwrap().origin, CornerOrigin::Detected);
+        assert_eq!(night.corners.unwrap().origin, CornerOrigin::Unsure);
         assert!(
             worst_corner(night, truth) <= 2.0,
             "{:?} vs {:?}",
