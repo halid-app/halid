@@ -97,15 +97,20 @@ impl Levels {
             .zip(clipped)
             .map(|(&v, &c)| !c && v < holder)
             .collect();
-        let mut film: Vec<f32> = l
-            .iter()
-            .zip(&is_film)
-            .filter(|&(_, &f)| f)
-            .map(|(&v, _)| v)
+        // A pixel beside light is part light, thinner than any film: left
+        // in, a capture with light along its film has them for its thin
+        // end.
+        let light = unclipped_light(l, &is_film, w, h).unwrap_or(f32::NEG_INFINITY);
+        let lit = |i: usize| clipped[i] || l[i] < light;
+        let mut film: Vec<f32> = (0..l.len())
+            .filter(|&i| {
+                let (x, y) = (i % w, i / w);
+                is_film[i]
+                    && !(y.saturating_sub(1)..(y + 2).min(h))
+                        .any(|v| (x.saturating_sub(1)..(x + 2).min(w)).any(|u| lit(v * w + u)))
+            })
+            .map(|i| l[i])
             .collect();
-        if let Some(light) = unclipped_light(l, &is_film, w, h) {
-            film.retain(|&v| v >= light);
-        }
         let common = thinnest_mode(&film)?;
         // The thinnest common density is the base when it is the film's thin
         // end (the rebate, or a frame with nothing on it); otherwise no base
@@ -297,5 +302,33 @@ impl Levels {
         }
         let l: Vec<f32> = small.image.data.iter().map(|&p| log_density(p)).collect();
         Levels::of(&l, &small.clipped.data, w, h)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn film_beside_clipped_light_is_not_the_bases_thin_end() {
+        // Light along the film's left, clipped; the column beside it part
+        // light, anywhere between light and film, so no cluster of its
+        // own; then a little rebate, too little to be common, and the
+        // picture.
+        let (w, h) = (100, 100);
+        let (mut l, mut clipped) = (vec![0.8f32; w * h], vec![false; w * h]);
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                match x {
+                    0..10 => clipped[i] = true,
+                    10 => l[i] = 0.2 + 0.35 * y as f32 / h as f32,
+                    11..13 => l[i] = 0.6,
+                    _ => l[i] += 0.002 * ((x + y) % 7) as f32,
+                }
+            }
+        }
+        let levels = Levels::of(&l, &clipped, w, h).expect("levels");
+        assert!((levels.base - 0.6).abs() < 0.01, "{}", levels.base);
     }
 }
