@@ -712,6 +712,212 @@ fn a_crop_and_corners_drawn_on_screen_land_where_they_were_drawn() {
     assert!(layout.detected.is_some());
 }
 
+/// A frame of a 6000 × 4000 capture, rendered, so its layout is known.
+fn rendered_capture(core: &mut Core, frame: u32) {
+    let rev = frame_views(core)[frame as usize - 1].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        frame: FrameId::for_index(frame),
+        rev,
+        stats: stats(0.0),
+        capture: [6000, 4000],
+    })));
+}
+
+#[test]
+fn the_edges_detection_found_show_in_the_capture_view() {
+    // FR-GEO-09: where corners moved by hand can be fitted, as the UI draws them.
+    let (mut core, analysed) = opening(1);
+    rendered_capture(&mut core, 1);
+    let found = Corners {
+        points: [
+            [300.0, 200.0],
+            [5700.0, 200.0],
+            [5700.0, 3800.0],
+            [300.0, 3800.0],
+        ],
+        origin: CornerOrigin::Detected,
+    };
+    let mut edges: Edges = Default::default();
+    edges[0] = vec![
+        [[0.0, 200.0], [6000.0, 200.0]],
+        [[0.0, 80.0], [6000.0, 40.0]],
+    ];
+    edges[3] = vec![[[300.0, 0.0], [300.0, 4000.0]]];
+    detected_with(&mut core, analysed, 1, found, edges.clone());
+    let shown = frame_views(&mut core)[0]
+        .layout
+        .clone()
+        .expect("rendered")
+        .edges;
+    assert_eq!(
+        shown[0],
+        vec![[[0.0, 0.05], [1.0, 0.05]], [[0.0, 0.02], [1.0, 0.01]]]
+    );
+    assert_eq!(shown[3], vec![[[0.05, 0.0], [0.05, 1.0]]]);
+    assert!(shown[1].is_empty() && shown[2].is_empty());
+    // New edges alone, the corners as they were: the frame shows them.
+    edges[1] = vec![[[5700.0, 0.0], [5700.0, 4000.0]]];
+    let out = detected_with(&mut core, analysed, 1, found, edges);
+    assert_eq!(
+        changed_frames(&out)[0]
+            .layout
+            .as_ref()
+            .expect("rendered")
+            .edges[1],
+        vec![[[0.95, 0.0], [0.95, 1.0]]]
+    );
+}
+
+/// The corners mode's draft fitted (FR-GEO-09), or why not.
+fn fit_corners(
+    core: &mut Core,
+    corners: [[f32; 2]; 4],
+    hold: CornersHold,
+    how: CornersFit,
+) -> Output {
+    command(
+        core,
+        Command::FitCorners {
+            frame: FrameId::for_index(1),
+            corners,
+            hold,
+            how,
+        },
+    )
+}
+
+fn fitted(out: &Output) -> [[f32; 2]; 4] {
+    match &out.response.outcome {
+        Outcome::Ok(Reply::Corners { corners }) => *corners,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn near(a: [[f32; 2]; 4], b: [[f32; 2]; 4]) -> bool {
+    a.iter()
+        .flatten()
+        .zip(b.iter().flatten())
+        .all(|(x, y)| (x - y).abs() < 1e-4)
+}
+
+#[test]
+fn corners_let_go_near_an_edge_go_onto_it_and_nowhere_else() {
+    let (mut core, analysed) = opening(1);
+    // The frame, its sides on 6000 × 4000's lines at 600 and 5400 across,
+    // 400 and 3600 down; the rebate's edge above it, at 200.
+    let frame = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
+    let snap = CornersFit::Snap { tolerance: 0.001 };
+    let top = CornersHold::Side { side: 0 };
+    assert_eq!(
+        err(&fit_corners(&mut core, frame, top, snap)),
+        &CommandError::NoCapture
+    );
+    rendered_capture(&mut core, 1);
+    let found = Corners {
+        points: [
+            [600.0, 400.0],
+            [5400.0, 400.0],
+            [5400.0, 3600.0],
+            [600.0, 3600.0],
+        ],
+        origin: CornerOrigin::Unsure,
+    };
+    let edges: Edges = [
+        vec![
+            [[0.0, 400.0], [6000.0, 400.0]],
+            [[0.0, 200.0], [6000.0, 200.0]],
+        ],
+        vec![[[5400.0, 0.0], [5400.0, 4000.0]]],
+        vec![[[0.0, 3600.0], [6000.0, 3600.0]]],
+        vec![[[600.0, 0.0], [600.0, 4000.0]]],
+    ];
+    detected_with(&mut core, analysed, 1, found, edges);
+    let before = frames(&mut core);
+    // The top let go 4 px below its edge (4000 px down: 0.001): onto it.
+    let dropped = [[0.1, 0.101], [0.9, 0.101], [0.9, 0.9], [0.1, 0.9]];
+    let out = fit_corners(&mut core, dropped, top, snap);
+    assert!(near(fitted(&out), frame), "{:?}", fitted(&out));
+    // 8 px below it, past the tolerance (6 px of 6000): where the hand let go.
+    let far = [[0.1, 0.102], [0.9, 0.102], [0.9, 0.9], [0.1, 0.9]];
+    assert_eq!(fitted(&fit_corners(&mut core, far, top, snap)), far);
+    // A corner: both its sides onto their edges.
+    let corner = [[0.1, 0.1], [0.9, 0.1], [0.9006, 0.9008], [0.1, 0.9]];
+    let out = fit_corners(&mut core, corner, CornersHold::Corner { corner: 2 }, snap);
+    assert!(near(fitted(&out), frame), "{:?}", fitted(&out));
+    // Free: where the hand put them, inside the capture.
+    let past = [[-0.2, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
+    assert_eq!(
+        fitted(&fit_corners(
+            &mut core,
+            past,
+            CornersHold::Corner { corner: 0 },
+            CornersFit::Free
+        ))[0],
+        [0.0, 0.1]
+    );
+    // The top steps out to the rebate's edge, then no further; in again, back.
+    let next = |core: &mut Core, q, outward| {
+        fitted(&fit_corners(core, q, top, CornersFit::Next { outward }))
+    };
+    let out = next(&mut core, frame, true);
+    assert!(
+        near(out, [[0.1, 0.05], [0.9, 0.05], [0.9, 0.9], [0.1, 0.9]]),
+        "{out:?}"
+    );
+    assert_eq!(next(&mut core, out, true), out);
+    assert!(near(next(&mut core, out, false), frame));
+    assert_eq!(next(&mut core, frame, false), frame, "no edge inside it");
+    // A dry run: the frame is as it was, and nothing renders.
+    let out = fit_corners(&mut core, dropped, top, snap);
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
+    assert_eq!(frames(&mut core), before);
+}
+
+#[test]
+fn corners_fit_in_the_capture_view_however_the_frame_is_turned() {
+    // The capture view shows the RAW as captured: a frame's quarter turns
+    // and flip, and its scan's mirror, change nothing there.
+    let (mut core, analysed) = opening(1);
+    rendered_capture(&mut core, 1);
+    let found = Corners {
+        points: [
+            [600.0, 400.0],
+            [5400.0, 400.0],
+            [5400.0, 3600.0],
+            [600.0, 3600.0],
+        ],
+        origin: CornerOrigin::Detected,
+    };
+    let mut edges: Edges = Default::default();
+    edges[1] = vec![
+        [[5400.0, 0.0], [5400.0, 4000.0]],
+        [[5700.0, 0.0], [5700.0, 4000.0]],
+    ];
+    detected_with(&mut core, analysed, 1, found, edges);
+    let frame = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
+    let right = CornersHold::Side { side: 1 };
+    let out = CornersFit::Next { outward: true };
+    let plain = fitted(&fit_corners(&mut core, frame, right, out));
+    assert!(
+        near(plain, [[0.1, 0.1], [0.95, 0.1], [0.95, 0.9], [0.1, 0.9]]),
+        "{plain:?}"
+    );
+    ok(act(&mut core, 1, control(Control::Rotate, nudge(true))));
+    ok(act(&mut core, 1, control(Control::Flip, nudge(true))));
+    rendered_capture(&mut core, 1);
+    assert_eq!(fitted(&fit_corners(&mut core, frame, right, out)), plain);
+    ok(command(
+        &mut core,
+        Command::FlipScan {
+            frame: FrameId::for_index(1),
+        },
+    ));
+    rendered_capture(&mut core, 1);
+    assert_eq!(fitted(&fit_corners(&mut core, frame, right, out)), plain);
+}
+
 #[test]
 fn copy_and_paste_by_group() {
     let mut core = opened(3);

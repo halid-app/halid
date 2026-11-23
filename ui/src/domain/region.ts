@@ -86,6 +86,17 @@ export function zoomOrigin(r: Crop | null, zoom: number): [number, number] {
 }
 
 /**
+ * A zoomed view's origin (its visible part's top left) moved only as far as
+ * keeps `p` in sight, a twentieth of the view in from its edges.
+ */
+export function inView(origin: readonly number[], p: readonly number[], zoom: number): [number, number] {
+  const span = 1 / zoom;
+  const margin = span / 20;
+  const at = (k: number) => clamp(clamp(origin[k], p[k] - span + margin, p[k] - margin), 0, 1 - span);
+  return [at(0), at(1)];
+}
+
+/**
  * Where the base eyedropper starts: on the film's edge above the frame, the
  * rebate as detection found it. `quad` is the frame's corners on its
  * capture, normalised.

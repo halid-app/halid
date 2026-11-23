@@ -431,6 +431,7 @@ fn an_imports_progress_moves_through_its_stages() {
             rev,
             frame: f(i),
             corners: corners(origin),
+            edges: Default::default(),
         })))
     };
     assert_eq!(

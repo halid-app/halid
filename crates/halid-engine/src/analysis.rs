@@ -219,18 +219,28 @@ pub fn detected_geometry(geometry: &Geometry, detection: Option<&Detection>) -> 
 
 /// The roll's frames placed (FR-GEO-01): each capture's setup, from every
 /// frame's observation in the order they were captured (`None` for a
-/// frame that couldn't be read or shows no film), in a format of `aspect`;
-/// and each frame placed in its setup by `place` (its index, and the
-/// setup), in parallel. A frame with no observation, or that `place` can't
-/// place, has no detection.
+/// frame that couldn't be read or shows no film), in a format of `aspect`,
+/// with what a frame placed by hand teaches its run (`teacher`: its index,
+/// and its corners normalised to its capture, FR-GEO-11); and each frame
+/// placed in its setup by `place` (its index, and the setup), in parallel.
+/// A frame with no observation, or that `place` can't place, has no
+/// detection.
 pub fn place_roll(
     observations: &[Option<Observation>],
     aspect: Option<f32>,
+    teacher: Option<(usize, [[f32; 2]; 4])>,
     place: impl Fn(usize, &Setup) -> Option<Detection> + Sync,
 ) -> Vec<Option<Detection>> {
     use rayon::prelude::*;
     let seen: Vec<&Observation> = observations.iter().flatten().collect();
-    let mut setups = Setup::of_roll(&seen, aspect).into_iter();
+    let mut setups = Setup::of_roll(&seen, aspect);
+    if let Some((at, corners)) = teacher {
+        if let Some(o) = observations.get(at).and_then(Option::as_ref) {
+            let at = observations[..at].iter().flatten().count();
+            Setup::teach(&mut setups, at, o, corners);
+        }
+    }
+    let mut setups = setups.into_iter();
     let setups: Vec<Option<Setup>> = observations
         .iter()
         .map(|o| o.as_ref().and_then(|_| setups.next()))

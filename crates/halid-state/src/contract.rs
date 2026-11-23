@@ -16,6 +16,7 @@ use std::path::PathBuf;
 
 pub use halid_core::blank::Blank;
 pub use halid_core::detect::Surface;
+use halid_core::edges::{CornersFit, CornersHold, Edges};
 use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
 use halid_core::levels::Levels;
 use halid_core::model::{
@@ -408,6 +409,16 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         drawn_in: Option<ViewTurn>,
     },
+    /// The corners mode's draft (FR-GEO-09): a frame's corners moved by
+    /// hand, TL, TR, BR, BL normalised in the capture view, fitted to the
+    /// edges detection found on its capture as `how` says, holding the
+    /// corner or side the hand moved. Nothing changes.
+    FitCorners {
+        frame: FrameId,
+        corners: [[f32; 2]; 4],
+        hold: CornersHold,
+        how: CornersFit,
+    },
     /// Put frames of the open variant back on the corners detection found
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
     /// change, undone on all of them.
@@ -783,7 +794,9 @@ pub enum Fact {
     /// A variant's analysis at revision `rev` found a frame on its capture
     /// (FR-GEO-01): its corners, `Unsure` when it needs a check, or `None`
     /// when there was no film. The core writes them into the frame in every
-    /// variant, except over corners placed by hand.
+    /// variant, except over corners placed by hand. `edges`: the lines on
+    /// the capture that could be the frame's sides, in full-resolution
+    /// pixels, which corners moved by hand are fitted to (FR-GEO-09).
     FrameDetected {
         scan: ScanId,
         variant: VariantId,
@@ -791,6 +804,7 @@ pub enum Fact {
         rev: u64,
         frame: FrameId,
         corners: Option<Corners>,
+        edges: Edges,
     },
     /// Pick neutral's sample of a region (FR-LAB-18): its mean `N` per
     /// channel with the frame's levels and no Lab steps.
@@ -949,8 +963,14 @@ pub enum Action {
     /// The largest crop again.
     ResetCrop,
     /// The frame's corners placed by hand, TL, TR, BR, BL, normalised in
-    /// the capture view (FR-GEO-01, FR-LENS-04).
+    /// the capture view (FR-GEO-01, FR-LENS-04). With the preference on,
+    /// they teach their run of the roll too (FR-GEO-11).
     PlaceCorners { corners: [[f32; 2]; 4] },
+    /// The frame's corners, placed by hand, teach its run of the roll the
+    /// frame's size, or stop (FR-GEO-11): the frames of the run detection
+    /// isn't sure of are placed by it, still to check. The frame that taught
+    /// before stops, in the same change. Corners not placed teach nothing.
+    TeachRoll,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1365,6 +1385,11 @@ pub enum Reply {
     Crop {
         crop: Crop,
         turn: ViewTurn,
+    },
+    /// A frame's corners as fitted, TL, TR, BR, BL normalised in the
+    /// capture view.
+    Corners {
+        corners: [[f32; 2]; 4],
     },
     VariantCreated {
         variant: VariantId,
@@ -1922,6 +1947,13 @@ pub enum Event {
     /// Something to offer the user, once, as it becomes likely they want it.
     Suggested {
         suggestion: Suggestion,
+    },
+    /// Frame `frame`'s corners, placed by hand, taught its run of the roll
+    /// (FR-GEO-11), and the analysis that followed placed `frames` of the
+    /// frames to check again by them.
+    Taught {
+        frame: u32,
+        frames: u32,
     },
     /// Where previews render: at start-up, and whenever that changes.
     PreviewMode {

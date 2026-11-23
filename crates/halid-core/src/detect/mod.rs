@@ -57,13 +57,14 @@ pub use observe::{Observation, UNITS};
 
 use serde::{Deserialize, Serialize};
 
+use crate::edges::Edges;
 use crate::geometry::Corners;
 use crate::pipeline::LinearFrame;
 use classes::Levels;
 
 /// Bumped when detection changes, so cached observations and detections
 /// are made again.
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 14;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -75,6 +76,10 @@ pub struct Detection {
     pub corners: Option<Corners>,
     /// The frame's film base sample (FR-CONV-02).
     pub base: Option<[f32; 3]>,
+    /// The lines on the capture that could be the frame's sides, in
+    /// full-resolution pixels: what corners moved by hand are fitted to
+    /// (FR-GEO-09).
+    pub edges: Edges,
 }
 
 /// Observe a capture (its flat-fielded proxy, ideally the detail one): what
@@ -126,6 +131,7 @@ mod tests {
     use crate::image::RgbImage;
     use crate::synth::{CaptureSpec, SyntheticFilm};
     use classes::log_density;
+    use gate::LINES;
 
     /// A synthetic capture as a detail proxy of a capture twice its size.
     pub(super) fn proxy(
@@ -428,6 +434,107 @@ mod tests {
         assert_roll_found(&placed, 2.0, 12);
     }
 
+    /// A capture's frame as a person placed it, its true corners
+    /// normalised to the capture.
+    fn by_hand(spec: &CaptureSpec, truth: &crate::synth::SynthCapture) -> [[f32; 2]; 4] {
+        truth
+            .corners
+            .map(|p| [p[0] / spec.width as f32, p[1] / spec.height as f32])
+    }
+
+    #[test]
+    fn a_frame_placed_by_hand_teaches_only_its_run_and_only_the_frames_to_check() {
+        // FR-GEO-11: two runs, each its own setup; the second's fourth
+        // frame a night frame with a blank end, which its gate places
+        // unsure. A sure frame of the second run placed by hand teaches it:
+        // the night frame is placed by the taught gate, where it is and
+        // still to check; the sure frames, and the first run, as before.
+        let film = SyntheticFilm {
+            lo: [0.0; 3],
+            ..SyntheticFilm::c41()
+        };
+        let mut specs = roll(8);
+        specs[7] = CaptureSpec {
+            blank: 0.4,
+            n_centre: 0.15,
+            n_spread: 0.15,
+            ..specs[7].clone()
+        };
+        let frames: Vec<_> = specs.iter().map(|s| proxy(s, &film)).collect();
+        let observed: Vec<Observation> = frames.iter().map(|(f, _)| observe(f).unwrap()).collect();
+        let runs: Vec<&Observation> = observed.iter().collect();
+        let mut setups = Setup::of_roll(&runs[..4], Some(1.5));
+        setups.extend(Setup::of_roll(&runs[4..], Some(1.5)));
+        let placed = |setups: &[Setup]| -> Vec<Detection> {
+            frames
+                .iter()
+                .zip(observed.iter().zip(setups))
+                .map(|((f, _), (o, s))| place(f, o, s))
+                .collect()
+        };
+        let before = placed(&setups);
+        assert_eq!(before[7].corners.unwrap().origin, CornerOrigin::Unsure);
+        Setup::teach(
+            &mut setups,
+            5,
+            &observed[5],
+            by_hand(&specs[5], &frames[5].1),
+        );
+        assert!(
+            setups[..4].iter().all(|s| s.taught.is_none()),
+            "the other run"
+        );
+        let after = placed(&setups);
+        for i in (0..7).filter(|&i| i != 5) {
+            assert_eq!(after[i], before[i], "{i}: sure, or another run's");
+        }
+        let (night, truth) = (&after[7], &frames[7].1);
+        assert_eq!(night.corners.unwrap().origin, CornerOrigin::Unsure);
+        assert!(worst_corner(night, truth) <= 2.0, "{:?}", night.corners);
+    }
+
+    #[test]
+    fn a_size_taught_by_hand_places_frames_a_roll_cant_measure() {
+        // FR-GEO-11: a roll shot tight, every frame cut by the capture on
+        // both sides, in a format squarer than its frames: the roll measures
+        // their height, and its gate's width, from the format's aspect, is
+        // too narrow. A frame placed by hand at its true size teaches the
+        // rest theirs: each crop the picture its capture shows, unsure.
+        let specs: Vec<CaptureSpec> = (0..4)
+            .map(|i| CaptureSpec {
+                seed: 31 + i,
+                height: 1186,
+                px_per_mm: 1260.0 / 34.0,
+                offset: [0.0, (i % 3) as f32 * 4.0 - 4.0],
+                ..tight(1260)
+            })
+            .collect();
+        let frames: Vec<_> = specs.iter().map(|s| proxy(s, &dense_mask())).collect();
+        let observed: Vec<Observation> = frames.iter().map(|(f, _)| observe(f).unwrap()).collect();
+        let mut setups = Setup::of_roll(&observed.iter().collect::<Vec<_>>(), Some(1.3));
+        let worst = |setups: &[Setup]| {
+            (1..4)
+                .map(|i| {
+                    let d = place(&frames[i].0, &observed[i], &setups[i]);
+                    assert_eq!(d.corners.unwrap().origin, CornerOrigin::Unsure, "{i}");
+                    worst_corner(&d, &frames[i].1)
+                })
+                .fold(0.0, f32::max)
+        };
+        assert!(
+            worst(&setups) > 20.0,
+            "the format's width: {}",
+            worst(&setups)
+        );
+        Setup::teach(
+            &mut setups,
+            0,
+            &observed[0],
+            by_hand(&specs[0], &frames[0].1),
+        );
+        assert!(worst(&setups) <= 2.0, "taught: {}", worst(&setups));
+    }
+
     /// Units per detail pixel on a capture 900 pixels down.
     const UNITS_PER_PX_900: f32 = observe::UNITS / 900.0;
 
@@ -611,6 +718,66 @@ mod tests {
                 truth.crop
             );
         }
+    }
+
+    /// Whether a quad's side, from `a` to `b` (pixels of the synthetic
+    /// capture), lies within `px` of one of the edges found on its side.
+    fn among_edges(d: &Detection, side: usize, a: [f32; 2], b: [f32; 2], px: f32) -> bool {
+        d.edges[side].iter().any(|[p, q]| {
+            let [p, q] = [p, q].map(|e| [e[0] * 0.5, e[1] * 0.5]);
+            let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+            let len = (dx * dx + dy * dy).sqrt();
+            let off = |r: [f32; 2]| ((r[0] - p[0]) * dy - (r[1] - p[1]) * dx).abs() / len;
+            off(a) <= px && off(b) <= px
+        })
+    }
+
+    #[test]
+    fn every_edge_of_a_frame_is_among_the_few_found_on_its_side() {
+        // FR-GEO-09: what corners moved by hand snap to.
+        for spec in [
+            CaptureSpec {
+                angle: 1.7,
+                keystone: 0.015,
+                offset: [12.0, -9.0],
+                ..CaptureSpec::mm35(1260, 900)
+            },
+            CaptureSpec {
+                angle: -1.2,
+                ..CaptureSpec::mm120(1300, 1040, [69.5, 56.0])
+            },
+        ] {
+            let (frame, truth) = proxy(&spec, &SyntheticFilm::c41());
+            let d = detect(&frame, Some(1.5));
+            for side in 0..4 {
+                let (a, b) = (truth.corners[side], truth.corners[(side + 1) % 4]);
+                assert!(
+                    (1..=LINES + 1).contains(&d.edges[side].len()),
+                    "{side}: {:?}",
+                    d.edges[side]
+                );
+                assert!(
+                    among_edges(&d, side, a, b, 1.5),
+                    "{side}: {a:?}–{b:?} not in {:?}",
+                    d.edges[side]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn where_the_holder_hides_a_frames_edge_its_end_is_found() {
+        // The picture runs on under the holder at the bottom: the crop stops
+        // where the holder starts, and so does a line found there.
+        let spec = CaptureSpec {
+            holder_mm: Some([41.0, 25.0]),
+            holder_offset_mm: [0.0, -1.5],
+            ..CaptureSpec::mm35(1260, 900)
+        };
+        let (frame, truth) = proxy(&spec, &SyntheticFilm::c41());
+        let d = detect(&frame, Some(1.5));
+        let [_, _, br, bl] = truth.crop;
+        assert!(among_edges(&d, 2, br, bl, 2.0), "{:?}", d.edges[2]);
     }
 
     #[test]

@@ -27,6 +27,7 @@ mod variants;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
+use halid_core::edges::Edges;
 use halid_core::geometry::Corners;
 use halid_core::model::{
     ExportPreset, ExportPresetsFile, FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride,
@@ -62,6 +63,9 @@ struct ScanDocs {
     /// Each frame's latest detection (FR-GEO-01): the corners its frames
     /// have unless placed by hand.
     detections: HashMap<FrameId, Option<Corners>>,
+    /// The edges each frame's latest detection found on its capture, which
+    /// corners moved by hand are fitted to (FR-GEO-09).
+    edges: HashMap<FrameId, Edges>,
     /// Frames whose RAW file couldn't be read, as the last analysis found
     /// (NFR-REL-03).
     unread: HashMap<FrameId, FileProblem>,
@@ -83,6 +87,17 @@ struct Session {
     /// The revision of the analysis last asked for: what an older one
     /// reports is superseded.
     analysis_rev: u64,
+    /// A frame that began teaching its run of the roll, or was placed again
+    /// while it does (FR-GEO-11), until the analysis that follows is done.
+    lesson: Option<Lesson>,
+}
+
+/// What a frame placed by hand taught its run, as the analysis comes in:
+/// the frame's number, and the frames to check placed again by it.
+#[derive(Clone, Copy, Debug)]
+struct Lesson {
+    frame: u32,
+    placed: u32,
 }
 
 impl ScanDocs {
@@ -94,6 +109,7 @@ impl ScanDocs {
             kept_at: None,
             captures: HashMap::new(),
             detections: HashMap::new(),
+            edges: HashMap::new(),
             unread: HashMap::new(),
             sessions: HashMap::new(),
         }
@@ -747,6 +763,12 @@ impl Core {
                 hold,
                 drawn_in,
             } => self.fit_crop(&frame, crop, hold, drawn_in),
+            Command::FitCorners {
+                frame,
+                corners,
+                hold,
+                how,
+            } => self.fit_corners(&frame, corners, hold, how),
             Command::CopySettings { frame } => self.copy_settings(frame, tx),
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
             Command::Sync {
@@ -903,8 +925,9 @@ impl Core {
                 rev,
                 frame,
                 corners,
+                edges,
             } => {
-                self.detected(scan, &variant, rev, frame, corners, tx);
+                self.detected(scan, &variant, rev, frame, corners, edges, tx);
                 Ok(Reply::Done)
             }
             Fact::NeutralSampled {

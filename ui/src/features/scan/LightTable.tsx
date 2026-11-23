@@ -5,7 +5,8 @@ import { runCommand } from '../../commands';
 import { cropReadout } from '../../domain/crop';
 import { fmt } from '../../domain/formats';
 import type { Rect } from '../../domain/loupe';
-import { zoomOrigin } from '../../domain/region';
+import { handleAt } from '../../domain/corners';
+import { inView, zoomOrigin } from '../../domain/region';
 import { SURROUNDS } from '../../domain/types';
 import { boxPixels } from '../../domain/shape';
 import { frameBox, roomOf, zoomView } from '../../domain/zoom';
@@ -65,17 +66,27 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
   // At the box's pixels unzoomed: the base eyedropper's zoom (up to 8×) enlarges it, where the whole capture at
   // its zoom would be the RAW's full resolution at every step.
   const picture = usePreview(frameRef, frame.rev, negative ? 'negative' : 'capture', box.w, box.h);
+  // The corners' zoomed view, kept from one render to the next.
+  const [kept, setKept] = useState<{ zoom: number; origin: [number, number] } | null>(null);
   if (mode?.kind !== 'base' && mode?.kind !== 'corners') return null;
-  const zoom = mode.kind === 'base' ? mode.zoom : 1;
+  const zoom = mode.zoom;
   const size = { w: box.w * zoom, h: box.h * zoom };
-  const [ox, oy] = mode.kind === 'base' ? zoomOrigin(mode.region, zoom) : [0, 0];
+  // Zoomed on the eyedropper's rectangle; or on the selected corner or side, then moving only as far as keeps it
+  // in sight, so it holds still under a handle the mouse drags.
+  let origin = zoomOrigin(mode.kind === 'base' ? mode.region : null, zoom);
+  if (mode.kind === 'corners') {
+    const [x, y] = handleAt(mode.draft, mode.selected);
+    origin = kept?.zoom === zoom ? inView(kept.origin, [x, y], zoom) : zoomOrigin({ x, y, w: 0, h: 0 }, zoom);
+    if (kept?.zoom !== zoom || kept.origin.some((v, i) => v !== origin[i])) setKept({ zoom, origin });
+  }
+  const [ox, oy] = origin;
   // The light table centres the capture: from the capture's top left, the table starts here.
   const [tx, ty] = [(box.w - table.w) / 2, (box.h - table.h) / 2];
   return (
     <div
       data-component="CaptureView"
-      // Only the eyedropper's zoom is clipped: the corners' loupe may sit anywhere on the light table.
-      className={cn('relative', mode.kind === 'base' && 'overflow-hidden')}
+      // A zoom is clipped; unzoomed, the corners' loupe may sit anywhere on the light table.
+      className={cn('relative', zoom > 1 && 'overflow-hidden')}
       style={{ width: box.w, height: box.h }}
     >
       <div className="absolute" style={{ ...size, left: -ox * size.w, top: -oy * size.h }}>
@@ -104,11 +115,16 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
           <CornersOverlay
             quad={mode.draft}
             selected={mode.selected}
+            edges={layout?.edges ?? [[], [], [], []]}
+            capture={[cw, ch]}
             picture={picture}
             size={size}
-            room={{ x: tx, y: ty, w: table.w, h: table.h }}
+            // Zoomed, the zoom is the loupe.
+            room={zoom > 1 ? null : { x: tx, y: ty, w: table.w, h: table.h }}
             controls={controls.map((c) => ({ ...c, x: c.x + tx, y: c.y + ty }))}
             onCorner={(i, p, run) => app().setCorner(i, p, run)}
+            onSide={(k, quad, run) => app().setSide(k, quad, run)}
+            onDrop={(run, tolerance) => void app().dropHandle(run, tolerance)}
           />
         ) : null}
       </div>

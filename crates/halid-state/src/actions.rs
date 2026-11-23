@@ -24,6 +24,9 @@ pub struct Context {
     /// The frame's capture size, once a render has told it: what the crop
     /// and the corners are placed on, with the scan's optics.
     pub capture: Option<[u32; 2]>,
+    /// Corners placed by hand teach their run of the roll as they are
+    /// placed (FR-GEO-11): the preference.
+    pub teach: bool,
 }
 
 /// Apply `action` to the frame at `at`. Returns the frames it changed, by
@@ -183,7 +186,7 @@ pub fn apply(
                 .map(|v| v as f32);
             let points = corners.map(|[x, y]| [x.clamp(0.0, 1.0) * w, y.clamp(0.0, 1.0) * h]);
             // The crop was the old frame's: the new one starts at its largest.
-            one(frame.edited(|e| {
+            let placed = frame.edited(|e| {
                 (e.geometry.corners, e.geometry.crop) = (
                     Some(Corners {
                         points,
@@ -191,9 +194,49 @@ pub fn apply(
                     }),
                     None,
                 )
-            }))
+            });
+            if ctx.teach {
+                teaching(frames, at, placed)
+            } else {
+                one(placed)
+            }
+        }
+        Action::TeachRoll => {
+            let placed = frame
+                .geometry
+                .corners
+                .is_some_and(|c| c.origin == CornerOrigin::Placed);
+            if frame.geometry.teaches {
+                let mut stop = frame.clone();
+                stop.geometry.teaches = false;
+                one(stop)
+            } else if placed {
+                teaching(frames, at, frame.clone())
+            } else {
+                Vec::new()
+            }
         }
     })
+}
+
+/// `next`, the frame at `at`, teaching its run of the roll (FR-GEO-11), and
+/// the frame that taught it before stopping: one frame of a variant does.
+/// What teaches is no setting of the frame's: it stays as it was, accepted
+/// or not.
+fn teaching(frames: &[&FrameEdit], at: usize, mut next: FrameEdit) -> Vec<(usize, FrameEdit)> {
+    next.geometry.teaches = true;
+    let before = frames
+        .iter()
+        .enumerate()
+        .filter(|&(j, f)| j != at && f.geometry.teaches);
+    let stopped = before.map(|(j, f)| {
+        let mut f = (*f).clone();
+        f.geometry.teaches = false;
+        (j, f)
+    });
+    stopped
+        .chain((next != *frames[at]).then_some((at, next)))
+        .collect()
 }
 
 /// Pick neutral (FR-LAB-18): whole C, M and Y steps that make a region
@@ -241,6 +284,7 @@ mod tests {
         steps: STEPS,
         frames_per_strip: 3,
         capture: Some([6000, 4000]),
+        teach: false,
     };
     const STEPS: StepConvention = StepConvention {
         coarse_multiplier: 4,

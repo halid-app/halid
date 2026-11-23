@@ -6,11 +6,12 @@
 
 use std::collections::BTreeSet;
 
+use halid_core::edges::Edges;
 use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{BaseMode, FrameEdit, FrameId, FrameState, ScanId, SkipBy, VariantId};
 use halid_core::Levels;
 
-use super::{not_found, Core, Rendering, Result, SampleJob, Stage, Tx};
+use super::{not_found, Core, Lesson, Rendering, Result, SampleJob, Stage, Tx};
 use crate::contract::*;
 use crate::preview;
 
@@ -216,6 +217,7 @@ impl Core {
         if self.superseded(scan, variant, rev) {
             return Reply::Done;
         }
+        self.lesson_learned(scan, variant, tx);
         let cleared = self
             .docs
             .get_mut(scan)
@@ -312,6 +314,7 @@ impl Core {
         if self.superseded(scan, variant, rev) {
             return;
         }
+        self.lesson_learned(scan, variant, tx);
         let Some(session) = self.docs.get_mut(scan).and_then(|d| d.session(variant)) else {
             return;
         };
@@ -365,6 +368,25 @@ impl Core {
         }
     }
 
+    /// The analysis that followed a frame's teaching is in (FR-GEO-11): the
+    /// open variant's says how many frames to check it placed again.
+    fn lesson_learned(&mut self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) {
+        let Some(Lesson { frame, placed }) = self
+            .docs
+            .get_mut(scan)
+            .and_then(|d| d.session(variant))
+            .and_then(|s| s.lesson.take())
+        else {
+            return;
+        };
+        if self.is_open(scan, variant) {
+            tx.events.push(Event::Taught {
+                frame,
+                frames: placed,
+            });
+        }
+    }
+
     /// A frame that couldn't be rendered at `rev`: it says why until a
     /// render of it succeeds. An older revision's report is superseded.
     pub(super) fn render_failed(
@@ -403,10 +425,12 @@ impl Core {
         self.show_frames(scan, &variant, std::slice::from_ref(frame), tx);
     }
 
-    /// A frame found on its capture (FR-GEO-01): remembered, and written
-    /// into the frame in every variant, except over corners placed by hand.
-    /// Like the roll levels, it is not a change to undo. A superseded
-    /// analysis's is dropped: the newer one finds every frame again.
+    /// A frame found on its capture (FR-GEO-01): remembered, with the edges
+    /// found there (FR-GEO-09), and written into the frame in every variant,
+    /// except over corners placed by hand. Like the roll levels, it is not a
+    /// change to undo. A superseded analysis's is dropped: the newer one
+    /// finds every frame again.
+    #[allow(clippy::too_many_arguments)] // `Fact::FrameDetected`'s six fields, as each fact's handler takes its own
     pub(super) fn detected(
         &mut self,
         scan: ScanId,
@@ -414,6 +438,7 @@ impl Core {
         rev: u64,
         frame: FrameId,
         corners: Option<Corners>,
+        edges: Edges,
         tx: &mut Tx,
     ) {
         if self.superseded(&scan, variant, rev) {
@@ -423,6 +448,13 @@ impl Core {
             return;
         };
         docs.detections.insert(frame.clone(), corners);
+        // The edges lay the frame out, once its capture's size is known.
+        let found = docs
+            .edges
+            .insert(frame.clone(), edges.clone())
+            .unwrap_or_default()
+            != edges
+            && docs.captures.contains_key(&frame);
         let mut changed = Vec::new();
         for v in &mut docs.variants {
             // An accepted frame keeps the geometry it was accepted with: a
@@ -432,6 +464,21 @@ impl Core {
                 edit.state != FrameState::Accepted && edit.geometry.take_detected(corners)
             }) {
                 changed.push(v.meta.id.clone());
+            }
+        }
+        // New edges alone change only the frame's layout.
+        if found && !changed.iter().any(|v| self.is_open(&scan, v)) {
+            self.frame_changed(&scan, &frame, tx);
+        }
+        // A frame to check the analysed variant's teacher placed again (FR-GEO-11).
+        if corners.is_some_and(|c| c.origin == CornerOrigin::Unsure) && changed.contains(variant) {
+            if let Some(lesson) = self
+                .docs
+                .get_mut(&scan)
+                .and_then(|d| d.session(variant))
+                .and_then(|s| s.lesson.as_mut())
+            {
+                lesson.placed += 1;
             }
         }
         for variant in changed {

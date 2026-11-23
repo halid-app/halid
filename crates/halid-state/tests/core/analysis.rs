@@ -730,6 +730,7 @@ fn nothing_a_superseded_analysis_found_is_kept() {
             rev: old,
             frame: FrameId::for_index(2),
             corners: Some(corners(20.0, CornerOrigin::Detected)),
+            edges: Default::default(),
         },
     ];
     for fact in late {
@@ -779,4 +780,167 @@ fn the_last_edits_analysis_sets_the_roll_levels() {
     ok(core.handle(analysed_at(second, [0.8, 0.5, 0.3], 1.1)));
     ok(core.handle(analysed_at(first, [0.8, 0.5, 0.3], 1.3)));
     assert_eq!(variant_view(&mut core).levels.roll, roll(1.1));
+}
+
+/// Whether each frame of the open variant teaches its run (FR-GEO-11).
+fn teaching(core: &mut Core) -> Vec<bool> {
+    frames(core).iter().map(|f| f.geometry.teaches).collect()
+}
+
+/// The frames an analysis asked for teach, as the shell gets them.
+fn taught_in(out: &Output) -> Vec<bool> {
+    out.effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::Analyse { frames, .. } => {
+                Some(frames.iter().map(|f| f.geometry.teaches).collect())
+            }
+            _ => None,
+        })
+        .expect("an analysis")
+}
+
+const PLACED: [[f32; 2]; 4] = [[0.1, 0.12], [0.88, 0.1], [0.9, 0.9], [0.11, 0.87]];
+
+#[test]
+fn a_frame_placed_by_hand_teaches_its_run_one_frame_at_a_time() {
+    let (mut core, _) = opening(3);
+    for i in 1..=3 {
+        let rev = frame_views(&mut core)[i - 1].rev;
+        ok(core.handle(Input::Fact(Fact::Rendered {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            frame: FrameId::for_index(i as u32),
+            rev,
+            stats: stats(0.0),
+            capture: [6000, 4000],
+        })));
+    }
+    // Corners not placed by hand teach nothing.
+    let out = ok(act(&mut core, 1, Action::TeachRoll));
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Changed { frames: 0 })
+    );
+    // Placed, the frame teaches, and the roll is analysed again with it.
+    ok(act(&mut core, 1, Action::PlaceCorners { corners: PLACED }));
+    ok(act(&mut core, 1, Action::Accept));
+    let out = ok(act(&mut core, 1, Action::TeachRoll));
+    assert_eq!(taught_in(&out), [true, false, false]);
+    assert_eq!(
+        frames(&mut core)[0].state,
+        FrameState::Accepted,
+        "what teaches is no setting of the frame's"
+    );
+    // Another frame teaches instead: the first stops, in the same change.
+    ok(act(&mut core, 2, Action::PlaceCorners { corners: PLACED }));
+    ok(act(&mut core, 2, Action::TeachRoll));
+    assert_eq!(teaching(&mut core), [false, true, false]);
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: FrameId::for_index(2),
+        },
+    ));
+    assert_eq!(teaching(&mut core), [true, false, false], "one undo");
+    // Pressed again, it stops.
+    ok(act(&mut core, 1, Action::TeachRoll));
+    assert_eq!(teaching(&mut core), [false, false, false]);
+    ok(act(&mut core, 1, Action::TeachRoll));
+    // Back on detection's corners, it teaches no more.
+    ok(command(
+        &mut core,
+        Command::DetectAgain {
+            frames: vec![FrameId::for_index(1)],
+        },
+    ));
+    assert_eq!(teaching(&mut core), [false, false, false]);
+}
+
+#[test]
+fn with_the_preference_on_corners_placed_teach_as_they_are_placed() {
+    let (mut core, _) = opening(2);
+    for i in 1..=2 {
+        let rev = frame_views(&mut core)[i - 1].rev;
+        ok(core.handle(Input::Fact(Fact::Rendered {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            frame: FrameId::for_index(i as u32),
+            rev,
+            stats: stats(0.0),
+            capture: [6000, 4000],
+        })));
+    }
+    ok(act(&mut core, 1, Action::PlaceCorners { corners: PLACED }));
+    assert_eq!(teaching(&mut core), [false, false], "off unless turned on");
+    ok(command(
+        &mut core,
+        Command::SetPreference {
+            control: Control::TeachFromPlaced,
+            op: Op::Set {
+                value: ControlValue::Toggle(true),
+            },
+        },
+    ));
+    ok(act(&mut core, 2, Action::PlaceCorners { corners: PLACED }));
+    assert_eq!(teaching(&mut core), [false, true]);
+    // The corners and their teaching are one change.
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: FrameId::for_index(2),
+        },
+    ));
+    let f = &frames(&mut core)[1];
+    assert!(
+        !f.geometry.teaches
+            && f.geometry
+                .corners
+                .is_none_or(|c| c.origin != CornerOrigin::Placed)
+    );
+}
+
+#[test]
+fn the_analysis_after_a_frame_teaches_says_how_many_frames_to_check_it_placed_again() {
+    let (mut core, _) = opening(3);
+    let rev = frame_views(&mut core)[0].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        frame: FrameId::for_index(1),
+        rev,
+        stats: stats(0.0),
+        capture: [6000, 4000],
+    })));
+    ok(act(&mut core, 1, Action::PlaceCorners { corners: PLACED }));
+    let out = ok(act(&mut core, 1, Action::TeachRoll));
+    let rev = analysis(&out);
+    // Frame 2 placed again, to check; frame 3 as it was.
+    detected(&mut core, rev, 2, corners(30.0, CornerOrigin::Unsure));
+    detected(&mut core, rev, 3, corners(20.0, CornerOrigin::Detected));
+    let out = ok(core.handle(Input::Fact(Fact::Analysed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev,
+        base: None,
+        roll: None,
+        blanks: Vec::new(),
+    })));
+    assert_eq!(
+        event_of(&out, |e| match e {
+            Event::Taught { frame, frames } => Some((*frame, *frames)),
+            _ => None,
+        }),
+        Some((1, 1))
+    );
+    // Said once.
+    let again = ok(core.handle(Input::Fact(Fact::Analysed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev,
+        base: None,
+        roll: None,
+        blanks: Vec::new(),
+    })));
+    assert!(event_of(&again, |e| matches!(e, Event::Taught { .. }).then_some(())).is_none());
 }

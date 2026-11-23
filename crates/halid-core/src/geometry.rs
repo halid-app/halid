@@ -37,6 +37,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::color::{self, Mat3};
+use crate::edges::Edges;
 use crate::image::{Image, Mask, RgbImage};
 
 /// Per-frame geometry, as stored in a variant file (§9.6).
@@ -65,6 +66,13 @@ pub struct Geometry {
     /// the output left to right as it is shown, portrait or landscape. On a
     /// mirrored scan ([`ScanOptics::mirrored`]) it undoes the scan's flip.
     pub flip: bool,
+    /// Its corners, placed by hand, teach the run of its roll they lie in
+    /// the frame's size: detection places the frames of the run it isn't
+    /// sure of by them (FR-GEO-11). One frame of a variant at most; left
+    /// out when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub teaches: bool,
 }
 
 /// A frame's four corners on its capture.
@@ -958,8 +966,9 @@ impl Resolved {
     }
 
     /// Where the overlays sit in the views the UI shows, with the corners
-    /// detection found (which the frame keeps unless they were placed).
-    pub fn layout(&self, detected: Option<&Corners>) -> FrameLayout {
+    /// detection found (which the frame keeps unless they were placed) and
+    /// the edges it found (FR-GEO-09).
+    pub fn layout(&self, detected: Option<&Corners>, edges: Option<&Edges>) -> FrameLayout {
         let swap = self.turn.rotate90.rem_euclid(2) == 1;
         let turn = |s: P2| if swap { [s[1], s[0]] } else { s };
         let norm = |p: P2| [p[0] / self.frame[0], p[1] / self.frame[1]];
@@ -985,6 +994,13 @@ impl Resolved {
             capture_size: self.capture.map(|v| v as f32),
             corners: self.corners.map(to_capture),
             detected: detected.map(|c| c.points.map(|p| to_capture([p[0] as f64, p[1] as f64]))),
+            edges: edges.map_or_else(Default::default, |e| {
+                e.clone().map(|side| {
+                    side.into_iter()
+                        .map(|s| s.map(|p| to_capture([p[0] as f64, p[1] as f64])))
+                        .collect()
+                })
+            }),
             frame_size: turn(self.frame).map(|v| v as f32),
             crop: self.shown(self.crop),
             picture,
@@ -1153,6 +1169,11 @@ pub struct FrameLayout {
     /// frame again" goes back to. None before detection has run, or when it
     /// found no film.
     pub detected: Option<[[f32; 2]; 4]>,
+    /// The lines detection found on the capture that could be the frame's
+    /// sides, in the capture view, per side (top, right, bottom, left): what
+    /// corners moved by hand are fitted to (FR-GEO-09). Empty before
+    /// detection has run.
+    pub edges: Edges,
     /// The frame view (the straightened frame, uncropped, turned and
     /// flipped as the output is): its size in full-resolution pixels.
     pub frame_size: [f32; 2],
@@ -2071,7 +2092,7 @@ mod tests {
         );
         assert_eq!(mirrored.crop(), plain.crop());
         assert_eq!(
-            mirrored.layout(None).turn,
+            mirrored.layout(None, None).turn,
             ViewTurn {
                 rotate90: 1,
                 flip: true
@@ -2085,7 +2106,7 @@ mod tests {
             },
         );
         assert_eq!(
-            flipped.layout(None).turn,
+            flipped.layout(None, None).turn,
             ViewTurn {
                 rotate90: 1,
                 flip: false
@@ -2419,7 +2440,7 @@ mod tests {
             }),
             ..Default::default()
         });
-        let draft = r.layout(None).crop;
+        let draft = r.layout(None, None).crop;
         (r, draft)
     }
 
@@ -2547,7 +2568,7 @@ mod tests {
                 flip,
                 ..Default::default()
             });
-            let draft = r.layout(None).crop;
+            let draft = r.layout(None, None).crop;
             // The bottom edge pushed far down: the top side holds its line.
             let h = draft.h + 0.9;
             let w = draft.w * h / draft.h;
@@ -2586,7 +2607,7 @@ mod tests {
                 straighten,
                 ..Default::default()
             });
-            let largest = r.layout(None).crop;
+            let largest = r.layout(None, None).crop;
             let same = |c: Crop, what: &str| {
                 assert_crops_close(largest, c, 1e-5, &format!("{straighten}° {what}"))
             };
@@ -2787,7 +2808,7 @@ mod tests {
                     },
                 );
                 let stored = r.crop();
-                let layout = r.layout(None);
+                let layout = r.layout(None, None);
                 let back = r.crop_from_view(layout.crop);
                 assert_crops_close(stored, back, 1e-5, &format!("rot {rotate90} flip {flip}"));
                 // A quarter turn swaps the view's sides.
@@ -2836,7 +2857,7 @@ mod tests {
                 );
                 assert_eq!(
                     r.fit_view_crop(None, CropHold::Centre, r.view_turn()),
-                    default.layout(None).crop
+                    default.layout(None, None).crop
                 );
             }
         }

@@ -66,6 +66,9 @@ export function preferenceRows(
       `Blank frames and fogged leader start Skipped · ${keyLabel('frame.skip')} brings one back`,
       'soft',
     ),
+    // FR-GEO-11.
+    ...setting('teachFromPlaced'),
+    note('teachFromPlacedNote', '', 'The frames placed again stay marked CHECK CROP, for you to check', 'soft'),
     // NFR-DIST-02, NFR-PRIV-01.
     group('UPDATES'),
     ...setting('checkUpdates'),

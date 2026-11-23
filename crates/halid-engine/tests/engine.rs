@@ -255,6 +255,7 @@ fn preferences_come_back_after_quitting() {
         ui_scale: halid_core::model::UiScale(150),
         welcome_seen: true,
         skip_blanks: false,
+        teach_from_placed: true,
         check_updates: true,
         last_version: Some("0.1.0".into()),
         // A preset is chosen only when there is one (FR-EXP-08).

@@ -90,6 +90,9 @@ pub struct Preferences {
     /// The analysis starts blank frames and fogged leader as skipped
     /// (FR-LAB-19): on unless turned off.
     pub skip_blanks: bool,
+    /// Corners placed by hand teach their run of the roll as they're
+    /// placed (FR-GEO-11): off unless turned on.
+    pub teach_from_placed: bool,
     /// Look for a newer release at start, at most once a day (NFR-DIST-02).
     /// Off unless turned on: off, the app makes no requests (NFR-PRIV-01).
     pub check_updates: bool,
@@ -112,6 +115,7 @@ impl Default for Preferences {
             export_preset: None,
             welcome_seen: false,
             skip_blanks: true,
+            teach_from_placed: false,
             check_updates: false,
             last_version: None,
         }

@@ -249,6 +249,7 @@ function apply(s: DataState, e: Event): DataState {
     case 'saveFailed':
     case 'restored':
     case 'suggested':
+    case 'taught':
     case 'frameExported':
       return s;
     case 'clipboard':

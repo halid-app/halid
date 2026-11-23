@@ -7,6 +7,7 @@ import type { Crop } from '../../backend/contract.gen';
 import { App } from '../../App';
 import { runCommand } from '../../commands';
 import { aspectOf, MOVED } from '../../domain/crop';
+import type { Quad } from '../../domain/region';
 import type { CornersMode, CropMode } from '../../store/mode';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
@@ -15,6 +16,9 @@ import { d, focusControl, frame, holdClock, openEdit, press, s, settle } from '.
 const cropMode = () => s().mode as CropMode;
 const cornersMode = () => s().mode as CornersMode;
 const layout = () => frame().layout!;
+
+/** Two quads within a pixel of a 6000 × 4000 capture's. */
+const sameQuad = (a: Quad, b: Quad) => expect(a.flat().every((v, i) => Math.abs(v - b.flat()[i]) < 1e-4)).toBe(true);
 
 const close = (a: Crop, b: Crop) =>
   expect([a.x, a.y, a.w, a.h].map((v, i) => v - [b.x, b.y, b.w, b.h][i]).every((v) => Math.abs(v) < 1e-4)).toBe(true);
@@ -262,8 +266,11 @@ describe('the frame’s corners', () => {
     expect(s().mode).toMatchObject({ kind: 'corners', selected: 0, negative: true });
     expect(document.querySelector('[data-component="CornersOverlay"]')).not.toBeNull();
     expect(document.querySelector('[data-component="ModeBar"]')?.textContent).toContain('Detection was unsure');
+    // Round the frame: the top side, then the top right corner.
     await press('Tab');
-    expect(cornersMode().selected).toBe(1);
+    await press('Tab');
+    expect(cornersMode().selected).toBe(2);
+    expect(document.querySelector('[data-component="ModeBar"]')?.textContent).toContain('Top right corner');
     const before = cornersMode().draft[1];
     await press('Shift+ArrowUp');
     expect(cornersMode().draft[1][1]).toBeLessThan(before[1]);
@@ -272,9 +279,90 @@ describe('the frame’s corners', () => {
     await press('Enter');
     expect(s().mode).toBeNull();
     expect(frame().edit.geometry.corners?.origin).toBe('placed');
-    // ⇧: a hundredth of the capture's width, the same in pixels down it.
-    expect(layout().corners[1][1]).toBeCloseTo(before[1] - 0.015, 4);
+    // ⇧: ten of the capture's pixels (6000 × 4000).
+    expect(layout().corners[1][1]).toBeCloseTo(before[1] - 10 / 4000, 5);
     expect(document.querySelector('[data-component="SidebarFrame"] [data-component="CheckCropNote"]')).toBeNull();
+  });
+
+  it('a side moves square to itself, a pixel a press; = and − step it to the next edge found (FR-GEO-09, -10)', async () => {
+    await openEdit('Frame');
+    runCommand('edit.corners');
+    await settle();
+    expect(document.querySelectorAll('[data-component="SideHandle"]')).toHaveLength(4);
+    expect(document.querySelectorAll('[data-component="FoundEdges"] line').length).toBeGreaterThan(0);
+    // A corner has no next edge.
+    const start = cornersMode().draft;
+    await press('Equal');
+    expect(cornersMode().draft).toBe(start);
+    await press('Tab');
+    expect(cornersMode().selected).toBe(1);
+    expect(document.querySelector('[data-component="ModeBar"]')?.textContent).toContain('Top side');
+    // Down a pixel; across, a top side doesn't move.
+    await press('ArrowDown');
+    const down = cornersMode().draft;
+    expect(down[0][1]).toBeCloseTo(start[0][1] + 1 / 4000, 6);
+    expect(down[1][1]).toBeCloseTo(start[1][1] + 1 / 4000, 6);
+    expect(down.slice(2)).toEqual(start.slice(2));
+    await press('ArrowRight');
+    expect(cornersMode().draft).toBe(down);
+    // Out to the frame's own edge, then to the film's; in again, back to the frame's.
+    await press('Equal');
+    await settle();
+    const edge = cornersMode().draft;
+    expect(edge[0][1]).toBeCloseTo(0.2, 4);
+    expect(edge[1][1]).toBeCloseTo(0.2, 4);
+    await press('Equal');
+    await settle();
+    expect(cornersMode().draft[0][1]).toBeCloseTo(0.0625, 4);
+    await press('Minus');
+    await settle();
+    expect(cornersMode().draft).toEqual(edge);
+    // Each step is one to undo.
+    await press('Ctrl+KeyZ');
+    expect(cornersMode().draft[0][1]).toBeCloseTo(0.0625, 4);
+  });
+
+  it('a side let go near an edge goes onto it, in the drag’s one step; with Alt, where the hand let go', async () => {
+    await openEdit('Frame');
+    runCommand('edit.corners');
+    await settle();
+    // The top on the frame's edge, at 0.2 down.
+    await press('Tab');
+    await press('Equal');
+    await settle();
+    const edge = cornersMode().draft;
+    const near = edge.map(([x, y], i) => (i < 2 ? [x, y + 3 / 4000] : [x, y])) as typeof edge;
+    const drag = Symbol('drag');
+    s().setSide(0, near, drag);
+    await s().dropHandle(drag, 6 / 6000);
+    sameQuad(cornersMode().draft, edge);
+    // The drag and its fit: one step.
+    await press('Ctrl+KeyZ');
+    expect(cornersMode().draft).toEqual(edge);
+    expect(s().toastMsg).toBe('Undo');
+    // Further than the tolerance, or with Alt: where the hand let go.
+    const far = edge.map(([x, y], i) => (i < 2 ? [x, y + 9 / 4000] : [x, y])) as typeof edge;
+    const again = Symbol('drag');
+    s().setSide(0, far, again);
+    await s().dropHandle(again, 6 / 6000);
+    expect(cornersMode().draft).toEqual(far);
+    const alt = Symbol('drag');
+    s().setSide(0, near, alt);
+    await s().dropHandle(alt, null);
+    expect(cornersMode().draft).toEqual(near);
+  });
+
+  it('Ctrl = zooms the capture on the selected handle, and its loupe goes', async () => {
+    await openEdit('Frame');
+    runCommand('edit.corners');
+    await settle();
+    expect(document.querySelector('[data-component="Loupe"]')).not.toBeNull();
+    await press('Ctrl+Equal');
+    expect(cornersMode().zoom).toBe(2);
+    expect(document.querySelector('[data-component="ModeBar"]')?.textContent).toContain('· 2×');
+    expect(document.querySelector('[data-component="Loupe"]')).toBeNull();
+    await press('Ctrl+Minus');
+    expect(cornersMode().zoom).toBe(1);
   });
 
   it('Ctrl+Z undoes in the mode, newest first: a drag, a run of one key, ⌫; Ctrl+⇧+Z redoes; ↵ is one change', async () => {
@@ -303,7 +391,7 @@ describe('the frame’s corners', () => {
     expect(cornersMode()).toMatchObject({ draft: dragged, detected: false, negative: false });
     expect(s().toastMsg).toBe('Undo');
     await press('Ctrl+KeyZ');
-    expect(cornersMode()).toMatchObject({ draft: nudged, selected: 1 });
+    expect(cornersMode()).toMatchObject({ draft: nudged, selected: 2 });
     await press('Ctrl+KeyZ');
     expect(cornersMode()).toMatchObject({ draft: start, selected: 0 });
     // No further back than where the mode opened: the frame's own changes are Edit's.
@@ -316,9 +404,9 @@ describe('the frame’s corners', () => {
     expect(cornersMode().draft).toEqual(nudged);
     await press('Ctrl+Shift+KeyZ');
     expect(cornersMode().draft).toEqual(dragged);
-    // A change by hand ends what could be redone.
+    // A change by hand ends what could be redone: the right side, a pixel right.
     await press('Tab');
-    await press('ArrowDown');
+    await press('ArrowRight');
     const last = cornersMode().draft;
     await press('Ctrl+Shift+KeyZ');
     expect(cornersMode().draft).toBe(last);
@@ -354,6 +442,33 @@ describe('the Frame tab', () => {
     await focusControl('perspective');
     await press('ArrowUp');
     expect(frame().controls.perspective).toBe('off');
+  });
+
+  it('a frame’s placed corners are used for the frames to check, as one change (FR-GEO-11)', async () => {
+    await openEdit('Frame', 21);
+    const button = () =>
+      [...document.querySelectorAll('[data-component="DetailControls"] button')].find((b) =>
+        b.textContent?.includes('for frames to check'),
+      ) as HTMLButtonElement | undefined;
+    // Only corners placed by hand.
+    expect(button()).toBeUndefined();
+    runCommand('edit.corners');
+    await settle();
+    await press('ArrowRight');
+    await press('Enter');
+    await settle();
+    expect(button()?.textContent).toContain('Use for frames to check');
+    button()!.click();
+    await settle();
+    expect(frame().edit.geometry.teaches).toBe(true);
+    expect(document.querySelector('[data-component="DetailControls"]')?.textContent).toContain(
+      'used for frames to check',
+    );
+    expect(button()?.textContent).toContain('Stop using for frames to check');
+    // One undo takes it back, and the corners stay.
+    await press('Ctrl+KeyZ');
+    expect(frame().edit.geometry.teaches).toBeFalsy();
+    expect(frame().edit.geometry.corners?.origin).toBe('placed');
   });
 });
 

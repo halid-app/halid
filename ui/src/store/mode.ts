@@ -3,10 +3,11 @@
 // a draft the keys and the mouse change: ↵ applies it, Esc cancels it, and
 // the correction keys are off. Ctrl+Z undoes the mode's own steps, newest
 // first, back to where it opened. The drafts are the UI's, and so are their
-// steps; what they may be is the backend's, which the samplers' dry runs
-// and `fit_crop` ask.
+// steps; what they may be is the backend's, which the samplers' dry runs,
+// `fit_crop` and `fit_corners` ask.
 import type {
   Action,
+  CornersFit,
   Crop,
   CropHold,
   FrameView,
@@ -18,6 +19,7 @@ import type {
 } from '../backend/contract.gen';
 import * as latency from '../backend/latency';
 import { around, FAR, KEY_STEP, moved, onRebate, resized, zoomed, type Edge, type Quad } from '../domain/region';
+import { HANDLES, holdOf, movedSide, sideOf, type Handle } from '../domain/corners';
 import { edgeHold, MOVED, pushEdge, REFITTED } from '../domain/crop';
 import { continues, type Run, type RunId } from '../domain/runs';
 import { colourText } from '../domain/steps';
@@ -70,11 +72,13 @@ export interface CornersMode {
   kind: 'corners';
   /** TL, TR, BR, BL, normalised in the capture view. */
   draft: Quad;
-  /** The corner the keys move (Tab), 0–3. */
-  selected: number;
+  /** The corner or side the keys move (Tab), round the frame (domain/corners.ts). */
+  selected: Handle;
   negative: boolean;
   /** Back on the detected corners (`⌫`): applying detects again. */
   detected: boolean;
+  /** The capture's zoom about the selected handle, 1–8×. */
+  zoom: number;
 }
 
 export type EditMode = SamplingMode | CropMode | CornersMode;
@@ -114,7 +118,17 @@ export interface ModeActions {
   setCropDraft(crop: Crop, hold: CropHold, drag?: symbol): void;
   /** A corner dragged with the mouse, which it also selects; pressed, only selects. */
   setCorner(i: number, p: [number, number], drag?: symbol): void;
-  /** The arrows: the rectangle, the box or the selected corner (⇧: ten times as far). */
+  /** Side `k` dragged square to itself (the corners as it leaves them), which it also selects; pressed, only selects. */
+  setSide(k: number, draft: Quad, drag?: symbol): void;
+  /**
+   * A corner or side let go after drag `run`: fitted to the edges found
+   * within `tolerance` (a share of the capture's width), or where the hand
+   * let go (`null`, Alt held). The fit is the drag's own step to undo.
+   */
+  dropHandle(run: symbol, tolerance: number | null): Promise<void>;
+  /** The selected side onto the next edge found beyond it, outwards or inwards (FR-GEO-09). */
+  stepToEdge(outward: boolean): Promise<void>;
+  /** The arrows: the rectangle, the box, or the selected corner or side (⇧: ten times as far). */
   modeMove(dx: number, dy: number, far: boolean, held?: boolean): void;
   /**
    * The open frame's geometry changed, whatever changed it (a straighten,
@@ -126,7 +140,7 @@ export interface ModeActions {
   modeResize(edge: Edge, out: boolean, held?: boolean): void;
   /** `⌫`: back to the detected frame or corners. */
   modeReset(): void;
-  /** Tab: the next corner (or the previous). */
+  /** Tab: the next corner or side round the frame (or the previous). */
   modeNextCorner(by: 1 | -1): void;
   /** `N`: the capture as the negative or converted. */
   toggleNegative(): void;
@@ -307,14 +321,37 @@ export function modeActions(host: ModeHost): ModeActions {
   /** Crop mode's box as chosen, fitted again to the picture it sits on now. */
   const refit = (m: CropMode) => fit(m.reset ? null : m.chosen.box, REFITTED, false);
 
-  const withCorner = (i: number, p: [number, number], id: RunId, held: boolean) => {
+  /** The corners mode's draft moved by hand, `selected` the handle that moved it; where it is already, only selected. */
+  const withDraft = (next: Quad, selected: Handle, id: RunId, held: boolean) => {
     const m = mode();
     if (m?.kind !== 'corners') return;
-    const at: [number, number] = [clamp01(p[0]), clamp01(p[1])];
-    // Where it is already: a press, which only selects it.
-    if (samePoint(at, m.draft[i])) return setMode({ ...m, selected: i });
-    const draft = m.draft.map((q, j) => (j === i ? at : q)) as Quad;
-    change({ ...m, draft, selected: i, detected: false }, id, held);
+    const draft = next.map(([x, y]) => [clamp01(x), clamp01(y)]) as Quad;
+    if (sameQuad(draft, m.draft)) return setMode({ ...m, selected });
+    change({ ...m, draft, selected, detected: false }, id, held);
+  };
+  const withCorner = (i: number, p: [number, number], id: RunId, held: boolean) => {
+    const m = mode();
+    if (m?.kind === 'corners') withDraft(m.draft.map((q, j) => (j === i ? p : q)) as Quad, 2 * i, id, held);
+  };
+  /** The capture's size in full-resolution pixels: what a key's step is a pixel of. */
+  const captureSize = () => view(host.frame())?.layout?.captureSize;
+
+  /**
+   * The draft fitted by the backend (`fit_corners`), as the hand left it:
+   * shown in the same run, so a drop and its fit are one step to undo. A
+   * draft moved again meanwhile keeps the hand's place.
+   */
+  const fitCorners = async (how: CornersFit, id: RunId) => {
+    const m = mode();
+    const frame = host.frame();
+    if (m?.kind !== 'corners' || !frame) return;
+    const reply = await host.send(
+      { type: 'fitCorners', frame, corners: m.draft, hold: holdOf(m.selected), how },
+      QUIET,
+    );
+    const now = mode();
+    if (now?.kind !== 'corners' || now.draft !== m.draft || reply?.type !== 'corners') return;
+    withDraft(reply.corners, now.selected, id, true);
   };
 
   /**
@@ -375,7 +412,7 @@ export function modeActions(host: ModeHost): ModeActions {
             also,
           );
         }
-        return setMode({ kind, draft: layout.corners, selected: 0, negative: true, detected: false }, also);
+        return setMode({ kind, draft: layout.corners, selected: 0, negative: true, detected: false, zoom: 1 }, also);
       }
       // The base eyedropper starts on the rebate above the frame; Pick neutral mid-frame.
       const region = kind === 'base' ? onRebate(layout?.corners ?? null) : around([0.5, 0.5], 0.1, 0.12);
@@ -386,6 +423,17 @@ export function modeActions(host: ModeHost): ModeActions {
     setRegion: (region, drag) => withRegion(region, drag ?? Symbol(), true),
     setCropDraft: (crop, hold, drag) => withCrop(crop, hold, drag ?? Symbol(), true),
     setCorner: (i, p, drag) => withCorner(i, p, drag ?? Symbol(), true),
+    setSide: (k, draft, drag) => withDraft(draft, 2 * k + 1, drag ?? Symbol(), true),
+    async dropHandle(run, tolerance) {
+      // A press that moved nothing has no run, and nothing to fit; Alt keeps where the hand let go.
+      if (mode()?.kind !== 'corners' || last?.id !== run || tolerance === null) return;
+      await fitCorners({ type: 'snap', tolerance }, run);
+    },
+    async stepToEdge(outward) {
+      const m = mode();
+      if (m?.kind !== 'corners' || sideOf(m.selected) === null) return;
+      await fitCorners({ type: 'next', outward }, Symbol('edge'));
+    },
     modeMove(dx, dy, far, held = false) {
       const m = mode();
       const by = KEY_STEP * (far ? FAR : 1);
@@ -393,11 +441,19 @@ export function modeActions(host: ModeHost): ModeActions {
       else if (m?.kind === 'crop')
         withCrop({ ...m.draft, x: m.draft.x + dx * by, y: m.draft.y + dy * by }, MOVED, 'move', held);
       else if (m?.kind === 'corners') {
-        // A tenth of a key's step for a corner, the same in pixels across and down.
-        const size = view(host.frame())?.layout?.captureSize ?? [3, 2];
-        const step = by / 5;
-        const q = m.draft[m.selected];
-        withCorner(m.selected, [q[0] + dx * step, q[1] + dy * step * (size[0] / size[1])], `move ${m.selected}`, held);
+        // A full-resolution pixel a press (⇧: ten); a side only square to itself, never snapped.
+        const size = captureSize();
+        if (!size) return;
+        const px = far ? FAR : 1;
+        const k = sideOf(m.selected);
+        const id = `move ${m.selected}`;
+        if (k === null) {
+          const q = m.draft[m.selected / 2];
+          withCorner(m.selected / 2, [q[0] + (dx * px) / size[0], q[1] + (dy * px) / size[1]], id, held);
+        } else {
+          const along = k % 2 === 0 ? dy : dx;
+          if (along) withDraft(movedSide(m.draft, k, along * px, size), m.selected, id, held);
+        }
       }
     },
     modeResize(edge, out, held = false) {
@@ -429,7 +485,7 @@ export function modeActions(host: ModeHost): ModeActions {
     },
     modeNextCorner(by) {
       const m = mode();
-      if (m?.kind === 'corners') setMode({ ...m, selected: (m.selected + by + 4) % 4 });
+      if (m?.kind === 'corners') setMode({ ...m, selected: (m.selected + by + HANDLES) % HANDLES });
     },
     toggleNegative() {
       const m = mode();
@@ -437,7 +493,7 @@ export function modeActions(host: ModeHost): ModeActions {
     },
     zoomMode(inwards) {
       const m = mode();
-      if (m?.kind === 'base') setMode({ ...m, zoom: zoomed(m.zoom, inwards) });
+      if (m?.kind === 'base' || m?.kind === 'corners') setMode({ ...m, zoom: zoomed(m.zoom, inwards) });
     },
     async straightenInMode(clockwise, coarse, held = false) {
       if (mode()?.kind !== 'crop') return;

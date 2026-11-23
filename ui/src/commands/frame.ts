@@ -6,10 +6,17 @@ import type { LabControl, PasteGroup } from '../backend/contract.gen';
 import { correctionCommand, STEP_KEYS, STEP_NAMES, type CorrectionId } from '../domain/steps';
 import { keyLabel } from '../keys/describe';
 import { useApp } from '../store/app';
+import { useData } from '../store/data';
 import { defineCommands, type CommandSpec } from './define';
 
 const s = () => useApp.getState();
 const selecting = () => !!s().selection;
+/** The active frame's corners were placed by hand. */
+const placed = () => {
+  const d = useData.getState();
+  const id = d.open?.frameIds[s().active];
+  return (id && d.frames[id]?.edit.geometry.corners?.origin) === 'placed';
+};
 /** A frame's settings change only in Edit (FR-LAB-20), whatever asks: a key, the palette, a hint, the clipboard. */
 const inEdit = () => s().screen === 'detail';
 
@@ -88,6 +95,12 @@ export const frameCommands = defineCommands({
     title: 'Crop and rotation to the selected frames',
     enabled: () => inEdit() && selecting(),
     run: () => void s().applyGeometry('selection'),
+  },
+  // FR-GEO-11: the frame's placed corners for the frames detection wasn't sure of.
+  'frame.teachRoll': {
+    title: 'Use the frame’s corners for frames to check',
+    enabled: () => inEdit() && placed(),
+    run: () => void s().teachRoll(),
   },
   'geometry.toRoll': {
     title: 'Crop and rotation to every frame',

@@ -51,9 +51,11 @@ const mode = (kind: ModeKind): HintSpec[] => {
       ];
     case 'corners':
       return [
-        { keys: ['mode.nextCorner', 'mode.previousCorner'], label: 'next / previous corner' },
-        { keys: ['mode.move'], label: 'move corner' },
+        { keys: ['mode.nextCorner', 'mode.previousCorner'], label: 'corner / side' },
+        { keys: ['mode.move'], label: 'move a pixel' },
         coarse,
+        { keys: ['mode.edgeOut', 'mode.edgeIn'], label: 'next edge', run: 'mode.edgeOut' },
+        { keys: ['mode.zoomIn', 'mode.zoomOut'], label: 'zoom', run: 'mode.zoomIn' },
         act('mode.negative', 'negative / converted'),
         act('mode.reset', 'detected corners'),
         apply('apply'),

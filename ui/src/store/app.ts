@@ -171,6 +171,8 @@ export interface Actions
   resetColour(): void;
   /** Detect frame again: the active frame back on the corners detection found. */
   detectAgain(): Promise<void>;
+  /** The active frame's placed corners teach its run of the roll, or stop (FR-GEO-11). */
+  teachRoll(): Promise<void>;
   /** Flip the whole scan (FR-GEO-03): every frame but those flipped by hand. */
   flipScan(): Promise<void>;
   /** The crop back to the detected frame's largest. */
@@ -460,6 +462,14 @@ export const useApp = create<Store>()((set, get) => {
       const index = data().frames[frame]?.index;
       if (reply?.type === 'changed')
         get().toast(reply.frames ? `Frame ${index} detected again` : `Frame ${index} is on its detected corners`);
+    },
+    async teachRoll() {
+      const frame = activeFrame(get());
+      if (!frame) return;
+      const reply = await act({ type: 'teachRoll' });
+      const f = data().frames[frame];
+      if (reply?.type === 'changed' && reply.frames && f && !f.edit.geometry.teaches)
+        get().toast(`Frame ${f.index} no longer used for frames to check`);
     },
     async flipScan() {
       const frame = activeFrame(get());

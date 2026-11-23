@@ -2,6 +2,7 @@ import { runRef, type CommandId } from '../../commands';
 import { SURFACES } from '../../domain/controls';
 import { cropReadout } from '../../domain/crop';
 import { baseText } from '../../domain/density';
+import { handleAt, handleName, sideOf } from '../../domain/corners';
 import { checkCrop } from '../../domain/states';
 import { colourText } from '../../domain/steps';
 import { keyLabel, keysText } from '../../keys/describe';
@@ -9,8 +10,6 @@ import { useApp } from '../../store/app';
 import { useActive, useFrame } from '../../store/hooks';
 import type { EditMode } from '../../store/mode';
 import { Badge, Button, ButtonKey } from '../../ui';
-
-const CORNER_NAMES = ['top left', 'top right', 'bottom right', 'bottom left'];
 
 interface BarButton {
   label: string;
@@ -74,11 +73,21 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
       };
     }
     case 'corners': {
-      const q = mode.draft[mode.selected];
+      // Where the handle is, in the capture's pixels: a side says only how far across or down it is.
+      const [w, h] = frame?.layout?.captureSize ?? [1, 1];
+      const [x, y] = handleAt(mode.draft, mode.selected);
+      const k = sideOf(mode.selected);
+      const at = [
+        k === null || k % 2 === 1 ? `x ${Math.round(x * w)}` : '',
+        k === null || k % 2 === 0 ? `y ${Math.round(y * h)}` : '',
+      ]
+        .filter(Boolean)
+        .join('  ');
+      const name = handleName(mode.selected);
       return {
         title: 'FRAME CORNERS',
         tag: frame?.edit.geometry.corners?.origin === 'placed' ? 'PLACED' : 'DETECTED',
-        info: `Corner ${mode.selected + 1} of 4 · ${CORNER_NAMES[mode.selected]} · x ${q[0].toFixed(3)}  y ${q[1].toFixed(3)}`,
+        info: `${name[0].toUpperCase()}${name.slice(1)} · ${at} px${mode.zoom > 1 ? ` · ${mode.zoom}×` : ''}`,
         warn: frame && checkCrop(frame.edit) ? 'Detection was unsure — check every corner' : undefined,
         buttons: [
           view,
