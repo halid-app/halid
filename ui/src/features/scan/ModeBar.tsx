@@ -87,21 +87,10 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
       return {
         title: 'FRAME CORNERS',
         tag: frame?.edit.geometry.corners?.origin === 'placed' ? 'PLACED' : 'DETECTED',
-        info: `${name[0].toUpperCase()}${name.slice(1)} · ${at} px`,
+        info: `${name[0].toUpperCase()}${name.slice(1)} · ${at} px${mode.zoom > 1 ? ` · ${mode.zoom}×` : ''}`,
         warn: frame && checkCrop(frame.edit) ? 'Detection was unsure — check every corner' : undefined,
         buttons: [
           view,
-          {
-            label: `Zoom ${mode.zoom}×`,
-            command: 'mode.zoomIn',
-            keys: keysText(['mode.zoomIn', 'mode.zoomOut']),
-          } satisfies BarButton,
-          {
-            label: 'Next edge',
-            command: 'mode.edgeOut',
-            keys: keysText(['mode.edgeOut', 'mode.edgeIn']),
-            disabled: k === null,
-          } satisfies BarButton,
           { label: 'Detected corners', command: 'mode.reset' } satisfies BarButton,
           cancel,
           apply('Apply'),

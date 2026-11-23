@@ -359,7 +359,7 @@ describe('the frame’s corners', () => {
     expect(document.querySelector('[data-component="Loupe"]')).not.toBeNull();
     await press('Ctrl+Equal');
     expect(cornersMode().zoom).toBe(2);
-    expect(document.querySelector('[data-component="ModeBar"]')?.textContent).toContain('Zoom 2×');
+    expect(document.querySelector('[data-component="ModeBar"]')?.textContent).toContain('· 2×');
     expect(document.querySelector('[data-component="Loupe"]')).toBeNull();
     await press('Ctrl+Minus');
     expect(cornersMode().zoom).toBe(1);
