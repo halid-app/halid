@@ -301,12 +301,13 @@ pub struct CaptureRoll {
     pub frames: Vec<CaptureTruth>,
 }
 
-/// A capture's frame: its corners (TL, TR, BR, BL, full-resolution pixels)
-/// and its film base's signal.
+/// A capture's frame: its corners (TL, TR, BR, BL, full-resolution pixels),
+/// the corners detection crops it to, and its film base's signal.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct CaptureTruth {
     pub file: String,
     pub corners: [[f32; 2]; 4],
+    pub crop: [[f32; 2]; 4],
     pub base: [f32; 3],
 }
 
@@ -347,6 +348,7 @@ pub fn write_capture_roll(
         truth.push(CaptureTruth {
             file,
             corners: capture.corners,
+            crop: capture.crop,
             base: capture.base,
         });
     }
@@ -370,7 +372,9 @@ pub fn write_capture_roll(
 
 /// The capture fixtures: 35mm in a holder that shows a little rebate and
 /// the neighbouring frames; a 35mm strip down the capture with its holes in
-/// view; 6×6; and 6×7, keystoned.
+/// view; 35mm in a holder that hides the frame's bottom edge, its lip in
+/// view; 35mm shot
+/// tight, the capture cutting the frame's sides; 6×6; and 6×7, keystoned.
 pub fn write_capture_set(
     dir: &Path,
     width: usize,
@@ -397,6 +401,27 @@ pub fn write_capture_set(
                 angle: -0.8,
                 px_per_mm: height as f32 / 42.0,
                 ..CaptureSpec::mm35(height, width)
+            },
+        ),
+        (
+            "35mm-hidden",
+            Format::Mm35,
+            CaptureSpec {
+                holder_mm: Some([41.0, 25.0]),
+                holder_offset_mm: [0.0, -1.5],
+                lip_mm: 0.4,
+                angle: 0.8,
+                ..CaptureSpec::mm35(width, height)
+            },
+        ),
+        (
+            "35mm-tight",
+            Format::Mm35,
+            CaptureSpec {
+                holder_mm: None,
+                px_per_mm: width as f32 / 34.0,
+                angle: -0.6,
+                ..CaptureSpec::mm35(width, width * 33 / 34)
             },
         ),
         (

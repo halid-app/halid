@@ -779,8 +779,7 @@ pub fn placed(roll: &Roll, scan_dir: &Path) -> Result<BTreeMap<String, Quad>> {
 }
 
 /// The synthetic capture rolls (`golden synth --capture`), written to
-/// `work`, with their truth: the true edges inset as detection insets its
-/// corners.
+/// `work`, with their truth: the corners detection crops each frame to.
 pub fn synthetic(
     work: &Path,
     width: usize,
@@ -795,7 +794,7 @@ pub fn synthetic(
                     frames: r
                         .frames
                         .iter()
-                        .map(|t| (t.file.clone(), Some(detect::inset(t.corners))))
+                        .map(|t| (t.file.clone(), Some(t.crop)))
                         .collect(),
                 };
                 (
@@ -832,6 +831,7 @@ mod tests {
             size: SIZE,
             detection: Detection {
                 corners,
+                size: None,
                 base: Some([0.5, 0.3, 0.2]),
             },
         }

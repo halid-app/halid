@@ -1,7 +1,7 @@
 //! The evidence for a frame's edge on the work image: a step from thinner
 //! film outside to denser inside, or the film starting there.
 
-use super::classes::Class;
+use super::classes::{Class, Levels};
 
 /// Pixels either side of an edge its step is taken over, on the work image.
 pub(super) const STEP: usize = 2;
@@ -49,14 +49,28 @@ pub(super) enum Outside {
     /// [`Evidence::rebate_outside`]).
     Film { holes: bool },
     /// The holder: the film starts there, from the holder at least as
-    /// often as from light.
-    Holder,
+    /// often as from light. `hides`: with the picture right up to it, and
+    /// no rebate or gap between, so the holder hides the frame's edge; and
+    /// the holder is plainly one (see `Levels::opaque`).
+    Holder { hides: bool },
     /// Light, through the sprocket holes or past the film's edge: the film
     /// starts there.
     Light,
     /// The capture's border: the film goes on past it, so the frame's edge
     /// is out of view, and the border stands for it.
     Border,
+}
+
+impl Outside {
+    /// The frame's edge is out of view: the holder or the capture's border
+    /// may hide part of the frame past it.
+    pub(super) fn hidden(self) -> bool {
+        match self {
+            Outside::Holder { hides } => hides,
+            Outside::Border => true,
+            Outside::Film { .. } | Outside::Light => false,
+        }
+    }
 }
 
 /// An edge position worth trying: what lies outside it, and its evidence
@@ -127,6 +141,8 @@ pub(super) struct Evidence {
     down_border: Vec<u32>,
     /// The base's density, which the rebate and the gaps are at.
     base: f32,
+    /// The holder is plainly one: a frame's edge can hide under it.
+    opaque: bool,
     /// The raster, across by along.
     pixel: Vec<(f32, Class)>,
 }
@@ -136,7 +152,7 @@ impl Evidence {
         across: usize,
         along: usize,
         at: impl Fn(usize, usize) -> (f32, Class),
-        base: f32,
+        levels: Levels,
     ) -> Self {
         let stride = along + 1;
         let size = (across + 1) * stride;
@@ -198,7 +214,8 @@ impl Evidence {
             down,
             up_border,
             down_border,
-            base,
+            base: levels.base,
+            opaque: levels.opaque,
             pixel,
         }
     }
@@ -256,11 +273,26 @@ impl Evidence {
     fn strip(
         &self,
         e: usize,
-        (a0, a1): (usize, usize),
+        band: (usize, usize),
         inside: i8,
         outward: bool,
         gap: usize,
     ) -> Vec<f32> {
+        self.strip_pixels(e, band, inside, outward, gap)
+            .filter(|p| p.1 == Class::Film)
+            .map(|p| p.0)
+            .collect()
+    }
+
+    /// The pixels of a strip (see [`Evidence::strip`]).
+    fn strip_pixels(
+        &self,
+        e: usize,
+        (a0, a1): (usize, usize),
+        inside: i8,
+        outward: bool,
+        gap: usize,
+    ) -> impl Iterator<Item = (f32, Class)> + '_ {
         const WIDTH: usize = 4;
         let up = (inside > 0) != outward;
         let range = if up {
@@ -269,11 +301,8 @@ impl Evidence {
             e.saturating_sub(gap + WIDTH)..e.saturating_sub(gap)
         };
         range
-            .flat_map(|x| (a0..a1).map(move |a| (x, a)))
+            .flat_map(move |x| (a0..a1).map(move |a| (x, a)))
             .map(|(x, a)| self.pixel[x * self.along + a])
-            .filter(|p| p.1 == Class::Film)
-            .map(|p| p.0)
-            .collect()
     }
 
     /// What a step at an edge is worth: how much the film just outside it
@@ -315,15 +344,22 @@ impl Evidence {
 
     /// Whether there is rebate a little inside `e`, all along the band: film
     /// at the base, and even (the rebate, or the gap past a sliver of the
-    /// next frame). Film starting at `e` is then not the frame's edge (or
-    /// the frame has nothing on it there).
-    fn rebate_inside(&self, e: usize, band: (usize, usize), inside: i8) -> bool {
-        // From past the holder's edge, blurred by the scanning lens, to an
-        // eighth of the way across.
+    /// next frame), or light through its sprocket holes, from `from` pixels
+    /// in. Film starting at `e` is then not the frame's edge (or the frame
+    /// has nothing on it there): no picture is thinner than its base.
+    fn rebate_inside(&self, e: usize, band: (usize, usize), inside: i8, from: usize) -> bool {
+        // To an eighth of the way across.
         let reach = self.across / 8;
-        (2 * STEP + 1..reach).step_by(2).any(|gap| {
-            quartiles(self.strip(e, band, inside, false, gap))
-                .is_some_and(|(median, spread)| median <= self.base + REBATE && spread <= REBATE)
+        (from..reach).step_by(2).any(|gap| {
+            let (mut light, mut all) = (0, 0);
+            for p in self.strip_pixels(e, band, inside, false, gap) {
+                light += (p.1 == Class::Light) as usize;
+                all += (p.1 != Class::Outside) as usize;
+            }
+            light as f32 >= LIGHT_BEYOND_REBATE * all as f32 && light > 0
+                || quartiles(self.strip(e, band, inside, false, gap)).is_some_and(
+                    |(median, spread)| median <= self.base + REBATE && spread <= REBATE,
+                )
         })
     }
 
@@ -410,7 +446,12 @@ impl Evidence {
             self.starts(e, band, inside, false),
             self.starts(e, band, inside, true),
         );
-        let rebate_inside = starts.max(border) > 0.0 && self.rebate_inside(e, band, inside);
+        // From past the holder's edge, blurred by the scanning lens. Whether
+        // the holder hides the frame's edge asks from nearer it: a band of
+        // rebate too thin to weigh the evidence by still shows the frame's
+        // edge in view.
+        let rebate_inside =
+            starts.max(border) > 0.0 && self.rebate_inside(e, band, inside, 2 * STEP + 1);
         let weights = Weights {
             step: self.step_weight(film),
             start: start_weight(rebate_inside),
@@ -424,7 +465,11 @@ impl Evidence {
             Outside::Border
         } else if boundary > step {
             if self.starts_from_holder(e, band, inside) {
-                Outside::Holder
+                Outside::Holder {
+                    hides: self.opaque
+                        && !rebate_inside
+                        && !self.rebate_inside(e, band, inside, STEP),
+                }
             } else {
                 Outside::Light
             }

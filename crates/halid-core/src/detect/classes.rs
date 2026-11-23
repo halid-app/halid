@@ -13,6 +13,12 @@ const WORK_LONG_EDGE: usize = 640;
 const LIGHT_BELOW_BASE: f32 = 0.15;
 /// A holder is at least this much denser than the middle of the capture.
 const HOLDER_ABOVE_FILM: f32 = 1.0;
+/// A holder is plainly one, opaque, when it is at least this much denser
+/// than the film's base. Dense film at the capture's border (the next
+/// frame's picture, a fogged gap) is classed with the holder by its
+/// density, but it is film: 1.1 to 1.6 above its base on real rolls shot
+/// tight, where their holders are 2.2 to 2.6 above it.
+const HOLDER_OPAQUE: f32 = 1.9;
 /// Light the exposure didn't clip (see [`unclipped_light`]): its densities
 /// spread no wider than this above the capture's thinnest half percent; at
 /// most this share of the capture's film-like pixels, and at least this
@@ -53,6 +59,9 @@ pub(super) struct Levels {
     pub(super) base: f32,
     /// The holder is at least this dense (infinite when none is in view).
     pub(super) holder: f32,
+    /// The holder is plainly one (see [`HOLDER_OPAQUE`]), so a frame's edge
+    /// can hide under it.
+    pub(super) opaque: bool,
 }
 
 impl Levels {
@@ -105,13 +114,15 @@ impl Levels {
         // image, where the grain is averaged out) stands for it.
         let k = film.len() / 200;
         let thin = *film.select_nth_unstable_by(k, f32::total_cmp).1;
+        let base = if common - thin <= THIN_END {
+            common
+        } else {
+            thin
+        };
         Some(Self {
-            base: if common - thin <= THIN_END {
-                common
-            } else {
-                thin
-            },
+            base,
             holder,
+            opaque: holder.is_finite() && border >= base + HOLDER_OPAQUE,
         })
     }
 
