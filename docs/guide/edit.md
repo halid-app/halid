@@ -45,7 +45,14 @@ says *Check crop*: look at it before you accept it.
   scan: the frames you flipped yourself stay as they are, `Ctrl+Z` takes it back, and your setup remembers the side
   for the next roll. Flip a second frame by hand and Halid offers it. The other rolls scanned with that setup ask
   whether to flip too, the next time you open them.
-- **Corners:** *Edit corners…* places them by hand, and *Detect frame again* goes back to Halid's.
+- **Corners:** *Edit corners…* places them by hand, and *Detect frame again* goes back to Halid's. Each corner and
+  each side has a handle: `Tab` goes round them, and the arrows move the selected one by a pixel of the capture
+  (`Shift` for ten); a side moves straight in or out. `Ctrl =` and `Ctrl −` zoom in on it. The edges Halid found show
+  as faint lines: let go of a handle near one and it lines up with it, unless you hold `Alt` (`Option`); `=` and `−`
+  step a side out or in to the next one. Where a line is wrong, put the side where it belongs.
+- **Use for frames to check:** once a frame's corners are right, this places the roll's other frames marked *Check
+  crop* at its size. They stay marked, for you to check; the frames Halid was sure of, and those you placed or
+  accepted, keep theirs. Preferences can make it happen whenever you apply corners.
 - **Undo while you place them:** in crop and on the corners, `Ctrl+Z` takes back your last drag or run of arrow keys,
   and `Ctrl+Shift+Z` puts it back. `Enter` keeps the result, which `Ctrl+Z` can undo afterwards as one change.
 - **Perspective:** Auto squares the frame up from its corners.
