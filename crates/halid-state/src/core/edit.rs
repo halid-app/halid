@@ -7,6 +7,7 @@
 
 use std::collections::BTreeSet;
 
+use halid_core::edges::{self, CornersFit, CornersHold};
 use halid_core::geometry::{CornerOrigin, Crop, CropHold, ViewTurn};
 use halid_core::model::{
     BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, ScanId, ScanSetup, SkipBy, Variant,
@@ -279,6 +280,35 @@ impl Core {
         Ok(Reply::Crop {
             crop: resolved.fit_view_crop(crop, hold, drawn_in.unwrap_or(turn)),
             turn,
+        })
+    }
+
+    /// The corners mode's draft fitted to the edges detection found on the
+    /// frame's capture (FR-GEO-09).
+    pub(super) fn fit_corners(
+        &self,
+        frame: &FrameId,
+        corners: [[f32; 2]; 4],
+        hold: CornersHold,
+        how: CornersFit,
+    ) -> Result<Reply> {
+        let (_, docs, _) = self.opened()?;
+        docs.frame(frame)?;
+        let [w, h] = docs
+            .captures
+            .get(frame)
+            .ok_or(CommandError::NoCapture)?
+            .map(|v| v as f32);
+        let found = docs.edges.get(frame).cloned().unwrap_or_default();
+        let fitted = edges::fit(
+            corners.map(|[x, y]| [x * w, y * h]),
+            hold,
+            how,
+            &found,
+            [w, h],
+        );
+        Ok(Reply::Corners {
+            corners: fitted.map(|[x, y]| [x / w, y / h]),
         })
     }
 

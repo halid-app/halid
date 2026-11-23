@@ -4,7 +4,7 @@
 //! The tests are in modules by area, as the core's rules are; the fixtures
 //! here are theirs to share.
 
-use halid_core::edges::Edges;
+use halid_core::edges::{CornersFit, CornersHold, Edges};
 use halid_core::geometry::{CornerOrigin, Corners, Crop, CropHold};
 use halid_core::model::BaseMode;
 use halid_core::model::{

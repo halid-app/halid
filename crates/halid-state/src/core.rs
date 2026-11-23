@@ -752,6 +752,12 @@ impl Core {
                 hold,
                 drawn_in,
             } => self.fit_crop(&frame, crop, hold, drawn_in),
+            Command::FitCorners {
+                frame,
+                corners,
+                hold,
+                how,
+            } => self.fit_corners(&frame, corners, hold, how),
             Command::CopySettings { frame } => self.copy_settings(frame, tx),
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
             Command::Sync {

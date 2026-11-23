@@ -16,7 +16,7 @@ use std::path::PathBuf;
 
 pub use halid_core::blank::Blank;
 pub use halid_core::detect::Surface;
-use halid_core::edges::Edges;
+use halid_core::edges::{CornersFit, CornersHold, Edges};
 use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
 use halid_core::levels::Levels;
 use halid_core::model::{
@@ -408,6 +408,16 @@ pub enum Command {
         #[cfg_attr(feature = "ts", ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         drawn_in: Option<ViewTurn>,
+    },
+    /// The corners mode's draft (FR-GEO-09): a frame's corners moved by
+    /// hand, TL, TR, BR, BL normalised in the capture view, fitted to the
+    /// edges detection found on its capture as `how` says, holding the
+    /// corner or side the hand moved. Nothing changes.
+    FitCorners {
+        frame: FrameId,
+        corners: [[f32; 2]; 4],
+        hold: CornersHold,
+        how: CornersFit,
     },
     /// Put frames of the open variant back on the corners detection found
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
@@ -1369,6 +1379,11 @@ pub enum Reply {
     Crop {
         crop: Crop,
         turn: ViewTurn,
+    },
+    /// A frame's corners as fitted, TL, TR, BR, BL normalised in the
+    /// capture view.
+    Corners {
+        corners: [[f32; 2]; 4],
     },
     VariantCreated {
         variant: VariantId,
