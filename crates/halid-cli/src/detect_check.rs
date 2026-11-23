@@ -267,7 +267,7 @@ pub fn find(roll: &Roll) -> Result<Vec<Found>> {
     let observations: Vec<Option<Observation>> =
         observed.iter().map(|(_, _, o)| o.clone()).collect();
     let off_film = Mutex::new(vec![0; observations.len()]);
-    let detections = analysis::place_roll(&observations, roll.format.aspect(), |i, setup| {
+    let detections = analysis::place_roll(&observations, roll.format.aspect(), None, |i, setup| {
         let o = observations[i].as_ref()?;
         let d = details.get(i).ok()?;
         let detection = detect::place(&d, o, setup);

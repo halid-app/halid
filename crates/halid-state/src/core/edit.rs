@@ -15,7 +15,7 @@ use halid_core::model::{
 };
 use halid_core::LabControl;
 
-use super::{not_found, Core, Record, Result, Tx};
+use super::{not_found, Core, Lesson, Record, Result, Tx};
 use crate::actions::{self, Context};
 use crate::contract::*;
 use crate::controls::{self, PasteGroup, Scope};
@@ -241,6 +241,7 @@ impl Core {
             steps: self.prefs.steps,
             frames_per_strip: docs.file.roll.format.frames_per_strip(),
             capture: docs.captures.get(frame).copied(),
+            teach: self.prefs.teach_from_placed,
         };
         let changes: Vec<(FrameId, FrameEdit)> = actions::apply(&frames, at, action, &ctx)?
             .into_iter()
@@ -458,8 +459,9 @@ impl Core {
                 .corners
                 .is_some_and(|c| c.origin == CornerOrigin::Placed)
             {
+                // Detection's corners teach nothing (FR-GEO-11).
                 let mut next = edit.clone();
-                next.geometry.corners = None;
+                (next.geometry.corners, next.geometry.teaches) = (None, false);
                 changes.push((id.clone(), next));
             }
         }
@@ -742,11 +744,24 @@ impl Core {
         let before = after + turned(false) - turned(true);
         let offer =
             !matches!(record, Record::Not) && before < FLIPS_TO_OFFER && after >= FLIPS_TO_OFFER;
+        // A frame that begins teaching its run, or is placed again while it
+        // does: the analysis that follows says what it placed (FR-GEO-11).
+        let taught = recorded
+            .iter()
+            .find(|(_, b, a)| {
+                a.geometry.teaches
+                    && (!b.geometry.teaches || b.geometry.corners != a.geometry.corners)
+            })
+            .and_then(|(id, _, _)| docs.file.scan.frame(id))
+            .map(|f| f.index);
         let session = docs.session(variant).expect("open");
         match &record {
             Record::Not => {}
             Record::From((from, edit)) => session.history.record(Some((from, edit)), &recorded),
             Record::Drag((from, edit)) => session.history.amend(Some((from, edit)), &recorded),
+        }
+        if let Some(frame) = taught.filter(|_| !matches!(record, Record::Not)) {
+            session.lesson = Some(Lesson { frame, placed: 0 });
         }
         let ids: Vec<FrameId> = recorded.iter().map(|(id, _, _)| id.clone()).collect();
         for id in &ids {

@@ -44,8 +44,15 @@ function tell(batch: Batch) {
       useApp.getState().toast(`Couldn’t save ${DOCS[e.doc.type]}: ${saveProblemText(e.problem)}`);
     if (e.type === 'restored') useApp.getState().toast(restoredText(e.files));
     if (e.type === 'suggested') useApp.getState().toast(SUGGESTIONS[e.suggestion.type]());
+    if (e.type === 'taught') useApp.getState().toast(taughtText(e.frame, e.frames));
   }
 }
+
+/** What a frame teaching its run tells the user, once the analysis is in (FR-GEO-11). */
+const taughtText = (frame: number, frames: number) =>
+  frames
+    ? `${frames} frame${frames === 1 ? '' : 's'} to check placed again by frame ${frame}’s corners`
+    : `Frame ${frame}’s corners placed no frame to check again`;
 
 /** What a restore tells the user. */
 export function restoredText(files: string[]): string {

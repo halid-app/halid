@@ -96,6 +96,23 @@ struct Read {
     meta: FrameMeta,
 }
 
+/// The frame whose corners, placed by hand, teach its run of the roll
+/// (FR-GEO-11): its index, and its corners normalised to its capture.
+fn teacher(
+    job: &AnalyseJob,
+    made: &[Option<(Read, Option<Observation>)>],
+) -> Option<(usize, [[f32; 2]; 4])> {
+    job.frames.iter().enumerate().find_map(|(i, f)| {
+        let c = f
+            .geometry
+            .corners
+            .filter(|c| c.origin == CornerOrigin::Placed && f.geometry.teaches)?;
+        let meta = &made[i].as_ref()?.0.meta;
+        let [w, h] = [meta.width as f32, meta.height as f32];
+        Some((i, c.points.map(|[x, y]| [x / w, y / h])))
+    })
+}
+
 pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     use rayon::prelude::*;
     embedded_first(s, job);
@@ -140,11 +157,15 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         .iter()
         .map(|m| m.as_ref().and_then(|(_, o)| o.clone()))
         .collect();
-    let mut detections =
-        analysis::place_roll(&observations, job.source.optics.aspect, |i, setup| {
+    let mut detections = analysis::place_roll(
+        &observations,
+        job.source.optics.aspect,
+        teacher(job, &made),
+        |i, setup| {
             let (p, o) = made[i].as_ref()?;
             Some(detection(s, &p.key, o.as_ref()?, setup))
-        });
+        },
+    );
     // A frame read whose capture shows no film is still detected: no frame.
     for (d, m) in detections.iter_mut().zip(&made) {
         if d.is_none() && m.is_some() {

@@ -963,8 +963,14 @@ pub enum Action {
     /// The largest crop again.
     ResetCrop,
     /// The frame's corners placed by hand, TL, TR, BR, BL, normalised in
-    /// the capture view (FR-GEO-01, FR-LENS-04).
+    /// the capture view (FR-GEO-01, FR-LENS-04). With the preference on,
+    /// they teach their run of the roll too (FR-GEO-11).
     PlaceCorners { corners: [[f32; 2]; 4] },
+    /// The frame's corners, placed by hand, teach its run of the roll the
+    /// frame's size, or stop (FR-GEO-11): the frames of the run detection
+    /// isn't sure of are placed by it, still to check. The frame that taught
+    /// before stops, in the same change. Corners not placed teach nothing.
+    TeachRoll,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1941,6 +1947,13 @@ pub enum Event {
     /// Something to offer the user, once, as it becomes likely they want it.
     Suggested {
         suggestion: Suggestion,
+    },
+    /// Frame `frame`'s corners, placed by hand, taught its run of the roll
+    /// (FR-GEO-11), and the analysis that followed placed `frames` of the
+    /// frames to check again by them.
+    Taught {
+        frame: u32,
+        frames: u32,
     },
     /// Where previews render: at start-up, and whenever that changes.
     PreviewMode {

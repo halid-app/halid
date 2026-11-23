@@ -18,7 +18,7 @@ run?: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type":
  * A step of a drag after its first: it amends the change the drag
  * began with, so a whole drag is one step to undo.
  */
-drag?: boolean, } | { "type": "resetCorrections" } | { "type": "resetColour" } | { "type": "resetFineTune" } | { "type": "setCrop", crop: Crop, } | { "type": "resetCrop" } | { "type": "placeCorners", corners: [[number, number], [number, number], [number, number], [number, number]], };
+drag?: boolean, } | { "type": "resetCorrections" } | { "type": "resetColour" } | { "type": "resetFineTune" } | { "type": "setCrop", crop: Crop, } | { "type": "resetCrop" } | { "type": "placeCorners", corners: [[number, number], [number, number], [number, number], [number, number]], } | { "type": "teachRoll" };
 
 /**
  * A frame to analyse: its file, and what decides its part in the roll's
@@ -108,7 +108,7 @@ export type CommandError = { "type": "notFound", what: Thing, id: string, } | { 
 /**
  * A setting a control changes.
  */
-export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "theme" | "uiScale" | "skipBlanks" | "checkUpdates" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportMetadata" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
+export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "theme" | "uiScale" | "skipBlanks" | "teachFromPlaced" | "checkUpdates" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportMetadata" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
 
 /**
  * A control's values.
@@ -230,7 +230,7 @@ settings: FolderSettings, };
  */
 export type Effect = { "type": "write", doc: DocRef, } | { "type": "dropPreviews", scan: ScanId, folder: string, files: Array<string>, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "readScan", scan: ScanId, folder: string, } | { "type": "analyse", scan: ScanId, variant: VariantId, rev: number, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, } | { "type": "frameFiles", scan: ScanId, folder: string, frames: Array<ScanFrame>, } | { "type": "checkFlats", flats: Array<string>, } | { "type": "readFolder", path: string, rev: number, files: Array<string>, } | { "type": "stopReadingFolder" } | { "type": "export", job: ExportJob, } | { "type": "cancelExport", job: number, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, unreadable: Array<UnreadableScan>, customStocks: Array<Stock>, setups: Array<SetupView>, flats: Array<FlatCheck>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem | null, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<SetupView>, } | { "type": "recipes", recipes: Array<Recipe>, byStock: { [key in string]: string }, } | { "type": "exportPresets", presets: Array<ExportPreset>, changed: boolean, } | { "type": "flats", flats: Array<FlatCheck>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, } | { "type": "folderReading", reading: FolderReading | null, } | { "type": "folderListed", listing: FolderListing | null, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "scanKeptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "suggested", suggestion: Suggestion, } | { "type": "previewMode", mode: PreviewMode, } | { "type": "clipboard", copied: Copied, } | { "type": "keyMap", overrides: Array<KeyOverride>, } | { "type": "exports", jobs: Array<JobView>, } | { "type": "frameExported", job: number, frame: FrameId, outcome: FrameOutcome, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, unreadable: Array<UnreadableScan>, customStocks: Array<Stock>, setups: Array<SetupView>, flats: Array<FlatCheck>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem | null, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<SetupView>, } | { "type": "recipes", recipes: Array<Recipe>, byStock: { [key in string]: string }, } | { "type": "exportPresets", presets: Array<ExportPreset>, changed: boolean, } | { "type": "flats", flats: Array<FlatCheck>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, } | { "type": "folderReading", reading: FolderReading | null, } | { "type": "folderListed", listing: FolderListing | null, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "scanKeptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "suggested", suggestion: Suggestion, } | { "type": "taught", frame: number, frames: number, } | { "type": "previewMode", mode: PreviewMode, } | { "type": "clipboard", copied: Copied, } | { "type": "keyMap", overrides: Array<KeyOverride>, } | { "type": "exports", jobs: Array<JobView>, } | { "type": "frameExported", job: number, frame: FrameId, outcome: FrameOutcome, };
 
 /**
  * A scan folder's own state, found when it is imported: it keeps its scan
@@ -802,7 +802,14 @@ rotate90: number,
  * the output left to right as it is shown, portrait or landscape. On a
  * mirrored scan ([`ScanOptics::mirrored`]) it undoes the scan's flip.
  */
-flip: boolean, };
+flip: boolean, 
+/**
+ * Its corners, placed by hand, teach the run of its roll they lie in
+ * the frame's size: detection places the frames of the run it isn't
+ * sure of by them (FR-GEO-11). One frame of a variant at most; left
+ * out when off.
+ */
+teaches?: boolean, };
 
 /**
  * A GPU self-test patch: its density and its look, in the renderer's
@@ -1124,6 +1131,11 @@ welcomeSeen: boolean,
  * (FR-LAB-19): on unless turned off.
  */
 skipBlanks: boolean, 
+/**
+ * Corners placed by hand teach their run of the roll as they're
+ * placed (FR-GEO-11): off unless turned on.
+ */
+teachFromPlaced: boolean, 
 /**
  * Look for a newer release at start, at most once a day (NFR-DIST-02).
  * Off unless turned on: off, the app makes no requests (NFR-PRIV-01).

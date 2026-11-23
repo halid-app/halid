@@ -145,6 +145,11 @@ export const CONTROLS = {
     place: 'preferences',
     tip: 'The analysis starts blank frames and fogged leader as Skipped. Once you change a frame’s skip, it’s yours.',
   },
+  teachFromPlaced: {
+    label: 'Placed corners guide the roll',
+    place: 'preferences',
+    tip: 'Corners you place by hand on a frame place the roll’s frames to check by that frame’s size, as “Use for frames to check” does.',
+  },
   checkUpdates: {
     label: 'Check for updates',
     place: 'preferences',

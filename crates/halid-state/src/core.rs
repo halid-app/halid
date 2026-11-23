@@ -87,6 +87,17 @@ struct Session {
     /// The revision of the analysis last asked for: what an older one
     /// reports is superseded.
     analysis_rev: u64,
+    /// A frame that began teaching its run of the roll, or was placed again
+    /// while it does (FR-GEO-11), until the analysis that follows is done.
+    lesson: Option<Lesson>,
+}
+
+/// What a frame placed by hand taught its run, as the analysis comes in:
+/// the frame's number, and the frames to check placed again by it.
+#[derive(Clone, Copy, Debug)]
+struct Lesson {
+    frame: u32,
+    placed: u32,
 }
 
 impl ScanDocs {

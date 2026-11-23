@@ -434,6 +434,107 @@ mod tests {
         assert_roll_found(&placed, 2.0, 12);
     }
 
+    /// A capture's frame as a person placed it, its true corners
+    /// normalised to the capture.
+    fn by_hand(spec: &CaptureSpec, truth: &crate::synth::SynthCapture) -> [[f32; 2]; 4] {
+        truth
+            .corners
+            .map(|p| [p[0] / spec.width as f32, p[1] / spec.height as f32])
+    }
+
+    #[test]
+    fn a_frame_placed_by_hand_teaches_only_its_run_and_only_the_frames_to_check() {
+        // FR-GEO-11: two runs, each its own setup; the second's fourth
+        // frame a night frame with a blank end, which its gate places
+        // unsure. A sure frame of the second run placed by hand teaches it:
+        // the night frame is placed by the taught gate, where it is and
+        // still to check; the sure frames, and the first run, as before.
+        let film = SyntheticFilm {
+            lo: [0.0; 3],
+            ..SyntheticFilm::c41()
+        };
+        let mut specs = roll(8);
+        specs[7] = CaptureSpec {
+            blank: 0.4,
+            n_centre: 0.15,
+            n_spread: 0.15,
+            ..specs[7].clone()
+        };
+        let frames: Vec<_> = specs.iter().map(|s| proxy(s, &film)).collect();
+        let observed: Vec<Observation> = frames.iter().map(|(f, _)| observe(f).unwrap()).collect();
+        let runs: Vec<&Observation> = observed.iter().collect();
+        let mut setups = Setup::of_roll(&runs[..4], Some(1.5));
+        setups.extend(Setup::of_roll(&runs[4..], Some(1.5)));
+        let placed = |setups: &[Setup]| -> Vec<Detection> {
+            frames
+                .iter()
+                .zip(observed.iter().zip(setups))
+                .map(|((f, _), (o, s))| place(f, o, s))
+                .collect()
+        };
+        let before = placed(&setups);
+        assert_eq!(before[7].corners.unwrap().origin, CornerOrigin::Unsure);
+        Setup::teach(
+            &mut setups,
+            5,
+            &observed[5],
+            by_hand(&specs[5], &frames[5].1),
+        );
+        assert!(
+            setups[..4].iter().all(|s| s.taught.is_none()),
+            "the other run"
+        );
+        let after = placed(&setups);
+        for i in (0..7).filter(|&i| i != 5) {
+            assert_eq!(after[i], before[i], "{i}: sure, or another run's");
+        }
+        let (night, truth) = (&after[7], &frames[7].1);
+        assert_eq!(night.corners.unwrap().origin, CornerOrigin::Unsure);
+        assert!(worst_corner(night, truth) <= 2.0, "{:?}", night.corners);
+    }
+
+    #[test]
+    fn a_size_taught_by_hand_places_frames_a_roll_cant_measure() {
+        // FR-GEO-11: a roll shot tight, every frame cut by the capture on
+        // both sides, in a format squarer than its frames: the roll measures
+        // their height, and its gate's width, from the format's aspect, is
+        // too narrow. A frame placed by hand at its true size teaches the
+        // rest theirs: each crop the picture its capture shows, unsure.
+        let specs: Vec<CaptureSpec> = (0..4)
+            .map(|i| CaptureSpec {
+                seed: 31 + i,
+                height: 1186,
+                px_per_mm: 1260.0 / 34.0,
+                offset: [0.0, (i % 3) as f32 * 4.0 - 4.0],
+                ..tight(1260)
+            })
+            .collect();
+        let frames: Vec<_> = specs.iter().map(|s| proxy(s, &dense_mask())).collect();
+        let observed: Vec<Observation> = frames.iter().map(|(f, _)| observe(f).unwrap()).collect();
+        let mut setups = Setup::of_roll(&observed.iter().collect::<Vec<_>>(), Some(1.3));
+        let worst = |setups: &[Setup]| {
+            (1..4)
+                .map(|i| {
+                    let d = place(&frames[i].0, &observed[i], &setups[i]);
+                    assert_eq!(d.corners.unwrap().origin, CornerOrigin::Unsure, "{i}");
+                    worst_corner(&d, &frames[i].1)
+                })
+                .fold(0.0, f32::max)
+        };
+        assert!(
+            worst(&setups) > 20.0,
+            "the format's width: {}",
+            worst(&setups)
+        );
+        Setup::teach(
+            &mut setups,
+            0,
+            &observed[0],
+            by_hand(&specs[0], &frames[0].1),
+        );
+        assert!(worst(&setups) <= 2.0, "taught: {}", worst(&setups));
+    }
+
     /// Units per detail pixel on a capture 900 pixels down.
     const UNITS_PER_PX_900: f32 = observe::UNITS / 900.0;
 

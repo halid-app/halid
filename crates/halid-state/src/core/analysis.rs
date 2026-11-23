@@ -11,7 +11,7 @@ use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{BaseMode, FrameEdit, FrameId, FrameState, ScanId, SkipBy, VariantId};
 use halid_core::Levels;
 
-use super::{not_found, Core, Rendering, Result, SampleJob, Stage, Tx};
+use super::{not_found, Core, Lesson, Rendering, Result, SampleJob, Stage, Tx};
 use crate::contract::*;
 use crate::preview;
 
@@ -217,6 +217,7 @@ impl Core {
         if self.superseded(scan, variant, rev) {
             return Reply::Done;
         }
+        self.lesson_learned(scan, variant, tx);
         let cleared = self
             .docs
             .get_mut(scan)
@@ -313,6 +314,7 @@ impl Core {
         if self.superseded(scan, variant, rev) {
             return;
         }
+        self.lesson_learned(scan, variant, tx);
         let Some(session) = self.docs.get_mut(scan).and_then(|d| d.session(variant)) else {
             return;
         };
@@ -363,6 +365,25 @@ impl Core {
                 self.show_frames(scan, variant, std::slice::from_ref(&frame), tx);
             }
             tx.events.push(Event::FrameRendered { frame, rev, stats });
+        }
+    }
+
+    /// The analysis that followed a frame's teaching is in (FR-GEO-11): the
+    /// open variant's says how many frames to check it placed again.
+    fn lesson_learned(&mut self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) {
+        let Some(Lesson { frame, placed }) = self
+            .docs
+            .get_mut(scan)
+            .and_then(|d| d.session(variant))
+            .and_then(|s| s.lesson.take())
+        else {
+            return;
+        };
+        if self.is_open(scan, variant) {
+            tx.events.push(Event::Taught {
+                frame,
+                frames: placed,
+            });
         }
     }
 
@@ -448,6 +469,17 @@ impl Core {
         // New edges alone change only the frame's layout.
         if found && !changed.iter().any(|v| self.is_open(&scan, v)) {
             self.frame_changed(&scan, &frame, tx);
+        }
+        // A frame to check the analysed variant's teacher placed again (FR-GEO-11).
+        if corners.is_some_and(|c| c.origin == CornerOrigin::Unsure) && changed.contains(variant) {
+            if let Some(lesson) = self
+                .docs
+                .get_mut(&scan)
+                .and_then(|d| d.session(variant))
+                .and_then(|s| s.lesson.as_mut())
+            {
+                lesson.placed += 1;
+            }
         }
         for variant in changed {
             self.new_rev(&scan, &variant, &frame);

@@ -443,6 +443,33 @@ describe('the Frame tab', () => {
     await press('ArrowUp');
     expect(frame().controls.perspective).toBe('off');
   });
+
+  it('a frame’s placed corners are used for the frames to check, as one change (FR-GEO-11)', async () => {
+    await openEdit('Frame', 21);
+    const button = () =>
+      [...document.querySelectorAll('[data-component="DetailControls"] button')].find((b) =>
+        b.textContent?.includes('for frames to check'),
+      ) as HTMLButtonElement | undefined;
+    // Only corners placed by hand.
+    expect(button()).toBeUndefined();
+    runCommand('edit.corners');
+    await settle();
+    await press('ArrowRight');
+    await press('Enter');
+    await settle();
+    expect(button()?.textContent).toContain('Use for frames to check');
+    button()!.click();
+    await settle();
+    expect(frame().edit.geometry.teaches).toBe(true);
+    expect(document.querySelector('[data-component="DetailControls"]')?.textContent).toContain(
+      'used for frames to check',
+    );
+    expect(button()?.textContent).toContain('Stop using for frames to check');
+    // One undo takes it back, and the corners stay.
+    await press('Ctrl+KeyZ');
+    expect(frame().edit.geometry.teaches).toBeFalsy();
+    expect(frame().edit.geometry.corners?.origin).toBe('placed');
+  });
 });
 
 describe('flipping the whole scan', () => {

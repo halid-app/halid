@@ -66,6 +66,13 @@ pub struct Geometry {
     /// the output left to right as it is shown, portrait or landscape. On a
     /// mirrored scan ([`ScanOptics::mirrored`]) it undoes the scan's flip.
     pub flip: bool,
+    /// Its corners, placed by hand, teach the run of its roll they lie in
+    /// the frame's size: detection places the frames of the run it isn't
+    /// sure of by them (FR-GEO-11). One frame of a variant at most; left
+    /// out when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub teaches: bool,
 }
 
 /// A frame's four corners on its capture.

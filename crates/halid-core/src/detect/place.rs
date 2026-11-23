@@ -46,14 +46,40 @@ pub(super) fn place(
     obs: &Observation,
     setup: &Setup,
 ) -> Detection {
-    let levels = levels.in_roll(setup.opaque);
-    let px = frame.image.width.min(frame.image.height) as f32 / UNITS;
-    let full = px / frame.scale;
+    let full = frame.image.width.min(frame.image.height) as f32 / UNITS / frame.scale;
     let edges = segments_found(obs).map(|side| {
         side.into_iter()
             .map(|s| s.map(|p| [p[0] * full, p[1] * full]))
             .collect()
     });
+    let (mut corners, mut base) = place_in(frame, levels, obs, setup);
+    // A frame the roll's gate doesn't place surely, in a run a frame placed
+    // by hand taught (FR-GEO-11): by the taught gate, and still to check.
+    if let Some(taught) = setup
+        .as_taught()
+        .filter(|_| corners.is_none_or(|c| c.origin != CornerOrigin::Detected))
+    {
+        (corners, base) = place_in(frame, levels, obs, &taught);
+        if let Some(c) = corners.as_mut() {
+            c.origin = CornerOrigin::Unsure;
+        }
+    }
+    Detection {
+        corners,
+        base,
+        edges,
+    }
+}
+
+/// The frame placed on a capture in a setup: its corners, and its base.
+fn place_in(
+    frame: &LinearFrame,
+    levels: &Levels,
+    obs: &Observation,
+    setup: &Setup,
+) -> (Option<Corners>, Option<[f32; 3]>) {
+    let levels = levels.in_roll(setup.opaque);
+    let px = frame.image.width.min(frame.image.height) as f32 / UNITS;
     let located = locate(obs, setup);
     let [top, right, bottom, left] = obs.window;
     let quad = located.as_ref().map_or(
@@ -70,11 +96,7 @@ pub(super) fn place(
         .iter()
         .all(|([a, b], border)| border.inside(*a).max(border.inside(*b)) <= AT_BORDER)
     {
-        return Detection {
-            corners: None,
-            base,
-            edges,
-        };
+        return (None, base);
     }
     let short = short_side(&lines);
     let inset = lines.map(|l| l.moved(INSET * short));
@@ -132,11 +154,7 @@ pub(super) fn place(
     } else {
         CornerOrigin::Unsure
     };
-    Detection {
-        corners: Some(Corners { points, origin }),
-        base,
-        edges,
-    }
+    (Some(Corners { points, origin }), base)
 }
 
 /// How far in from `line`, a side of the crop from `a` to `b` that the

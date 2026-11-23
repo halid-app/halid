@@ -46,6 +46,8 @@ export interface SidebarActions {
   startMode(kind: ModeKind): void;
   cancelMode(): void;
   detectAgain(): void;
+  /** The frame's placed corners teach its run of the roll, or stop (FR-GEO-11). */
+  teachRoll(): void;
   resetCrop(): void;
   /** The frame's crop and rotation to the selection, or to every frame (FR-GEO-08). */
   geometryTo(to: 'selection' | 'roll'): void;
@@ -62,6 +64,9 @@ const CORNERS = {
   placed: 'PLACED by hand',
   none: 'NONE · the whole capture',
 } as const satisfies Record<CornerOrigin | 'none', string>;
+
+/** What placed corners that teach their run say (FR-GEO-11). */
+const TEACHES = 'PLACED by hand · used for frames to check';
 
 function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[] {
   const { specs, frame, variant } = input;
@@ -187,9 +192,15 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
 
     case 'Frame': {
       const origin = frame.edit.geometry.corners?.origin;
+      const teaches = !!frame.edit.geometry.teaches;
       return [
         group('THIS FRAME ONLY'),
-        note('corners', 'Frame corners', CORNERS[origin ?? 'none'], origin === 'unsure' ? 'fg' : 'secondary'),
+        note(
+          'corners',
+          'Frame corners',
+          teaches ? TEACHES : CORNERS[origin ?? 'none'],
+          origin === 'unsure' ? 'fg' : 'secondary',
+        ),
         {
           type: 'buttons',
           key: 'corners-actions',
@@ -198,6 +209,22 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
             { id: 'detectAgain', label: 'Detect frame again', run: act.detectAgain },
           ],
         },
+        // FR-GEO-11: placed corners teach the frames detection wasn't sure of.
+        ...(origin === 'placed'
+          ? [
+              {
+                type: 'buttons' as const,
+                key: 'teach',
+                buttons: [
+                  {
+                    id: 'teachRoll',
+                    label: teaches ? 'Stop using for frames to check' : 'Use for frames to check',
+                    run: act.teachRoll,
+                  },
+                ],
+              },
+            ]
+          : []),
         ...setting('perspective'),
         ...setting('straighten'),
         ...setting('rotate', { keys: keysText(['edit.rotateLeft', 'edit.rotateRight']) }),

@@ -78,6 +78,8 @@ pub enum Control {
     UiScale,
     /// Blank frames start skipped (FR-LAB-19).
     SkipBlanks,
+    /// Corners placed by hand teach their run of the roll (FR-GEO-11).
+    TeachFromPlaced,
     /// Update checks, off unless turned on (NFR-DIST-02).
     CheckUpdates,
     /// The export settings (§6.9): the file format (FR-EXP-01), a TIFF's
@@ -103,7 +105,7 @@ pub enum Control {
 }
 
 impl Control {
-    pub const ALL: [Control; 43] = [
+    pub const ALL: [Control; 44] = [
         Control::Process,
         Control::BwSource,
         Control::BaseMode,
@@ -135,6 +137,7 @@ impl Control {
         Control::Theme,
         Control::UiScale,
         Control::SkipBlanks,
+        Control::TeachFromPlaced,
         Control::CheckUpdates,
         Control::ExportFormat,
         Control::ExportCompression,
@@ -799,6 +802,10 @@ fn declaration(control: Control) -> Declaration {
             ),
         ),
         C::SkipBlanks => pref(Kind::Toggle { default: true }, field!(toggle skip_blanks)),
+        C::TeachFromPlaced => pref(
+            Kind::Toggle { default: false },
+            field!(toggle teach_from_placed),
+        ),
         C::CheckUpdates => pref(
             Kind::Toggle { default: false },
             field!(toggle check_updates),

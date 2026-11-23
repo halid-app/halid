@@ -44,6 +44,7 @@ const ACTIONS: SidebarActions = {
   startMode: (kind) => app().startMode(kind),
   cancelMode: () => app().cancelMode(),
   detectAgain: () => void app().detectAgain(),
+  teachRoll: () => void app().teachRoll(),
   resetCrop: () => app().resetCrop(),
   geometryTo: (to) => void app().applyGeometry(to),
   export: EXPORT_ACTIONS,

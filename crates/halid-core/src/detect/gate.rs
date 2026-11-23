@@ -854,6 +854,11 @@ pub struct Setup {
     /// frame, up to the holder, than the format's aspect makes the gate:
     /// the frame runs on under the holder there.
     pub(super) hidden: [bool; 4],
+    /// The gate a frame placed by hand on a capture of the run teaches it
+    /// (see [`Setup::teach`]): what a frame the gate doesn't place surely
+    /// is placed by instead, still to be checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) taught: Option<Gate>,
 }
 
 impl Setup {
@@ -889,6 +894,7 @@ impl Setup {
                 turn: median(&mut turns).unwrap_or(0.0),
                 opaque,
                 hidden: f.hidden.map(|hidden| hidden && opaque),
+                taught: None,
             }
         };
         // Two magnifications: captures whose own width or height is off
@@ -955,6 +961,43 @@ impl Setup {
     /// The gate's size across and down, units.
     pub fn size(&self) -> Option<[f32; 2]> {
         self.gate.map(|g| g.size())
+    }
+
+    /// A frame placed by hand on capture `at` of a roll whose setups these
+    /// are (`observation` the capture's, `corners` TL, TR, BR, BL
+    /// normalised to it) teaches the run of the roll it is in the frame's
+    /// size (FR-GEO-11): the run's gate at the frame's width and height, its
+    /// sides' slopes the run's own; or, with none, the frame's quad. Each
+    /// frame of the run the run's gate doesn't place surely is placed by
+    /// it, and is still to be checked: the frame's edges may lie elsewhere
+    /// on its capture.
+    pub fn teach(setups: &mut [Setup], at: usize, observation: &Observation, corners: [P2; 4]) {
+        let Some(run) = setups.get(at).cloned() else {
+            return;
+        };
+        let extent = observation.extent;
+        let quad = corners.map(|p| [p[0] * extent[0], p[1] * extent[1]]);
+        let own = Gate::of_lines(lines_of(&quad, extent), extent).0;
+        let taught = run.gate.map_or(own, |mut gate| {
+            let [w, h] = own.size();
+            (gate.c[1], gate.c[3]) = (w / 2.0, -w / 2.0);
+            (gate.c[2], gate.c[0]) = (h / 2.0, -h / 2.0);
+            gate.centred(extent)
+        });
+        for s in setups.iter_mut().filter(|s| **s == run) {
+            s.taught = Some(taught);
+        }
+    }
+
+    /// The setup a frame [`Setup::teach`] taught is placed in: the taught
+    /// gate, every side of it where the gate puts it. `None` untaught.
+    pub(super) fn as_taught(&self) -> Option<Setup> {
+        Some(Setup {
+            gate: Some(self.taught?),
+            hidden: [false; 4],
+            taught: None,
+            ..self.clone()
+        })
     }
 }
 
