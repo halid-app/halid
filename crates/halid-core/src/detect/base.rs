@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::classes::{log_density, mode, Class, Levels, Plane};
+use super::classes::{log_density, mode, Class, Levels};
 use super::lines::{lines_of, short_side, Line};
 use super::sides::Sides;
 use crate::image::{median_rgb, RgbImage};
@@ -38,7 +38,7 @@ pub fn sample_region(
     quad: Option<[[f32; 2]; 4]>,
     region: [f32; 4],
 ) -> Option<(Surface, Option<[f32; 3]>)> {
-    let plane = Plane::new(frame)?;
+    let levels = Levels::of_frame(frame)?;
     let s = frame.scale;
     let img = &frame.image;
     let [x, y, w, h] = region.map(|v| v * s);
@@ -52,7 +52,7 @@ pub fn sample_region(
         for px in x0..x1 {
             let i = py * img.width + px;
             let l = log_density(img.data[i]);
-            match plane.levels.class(l, frame.clipped.data[i]) {
+            match levels.class(l, frame.clipped.data[i]) {
                 Class::Holder => holder += 1,
                 Class::Light => light += 1,
                 _ => film.push((l, img.data[i])),
@@ -85,10 +85,10 @@ pub fn sample_region(
 /// A frame's film base sample from outside `quad` (full-resolution
 /// pixels): its corners placed by hand, say.
 pub fn base_outside(frame: &LinearFrame, quad: [[f32; 2]; 4]) -> Option<[f32; 3]> {
-    let plane = Plane::new(frame)?;
+    let levels = Levels::of_frame(frame)?;
     let q = quad.map(|p| [p[0] * frame.scale, p[1] * frame.scale]);
     let lines = lines_of(q);
-    rebate_base(frame, &plane.levels, &lines).or_else(|| plane.levels.thinnest(frame))
+    rebate_base(frame, &levels, &lines).or_else(|| levels.thinnest(frame))
 }
 
 /// The base from the film just outside a frame's edges (detail pixels): the

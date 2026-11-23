@@ -17,10 +17,11 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use anyhow::{bail, Context, Result};
-use halid_core::detect::{self, Detection, Prior};
-use halid_core::geometry::{CornerOrigin, ScanOptics};
+use halid_core::detect::{self, Detection, Observation};
+use halid_core::geometry::CornerOrigin;
 use halid_core::model::Format;
 use halid_core::LinearFrame;
 use halid_engine::analysis;
@@ -188,6 +189,9 @@ pub struct Found {
     /// The capture's size, full-resolution pixels.
     pub size: [f32; 2],
     pub detection: Detection,
+    /// How many detail pixels of the holder or of light reach into its
+    /// crop over one of its sides: none, for a crop detection made.
+    pub off_film: usize,
 }
 
 impl Found {
@@ -238,41 +242,55 @@ impl Details {
 }
 
 /// Each frame of `roll` found on its capture as the app's analysis finds
-/// it: on its detail proxy, then the roll's second look.
+/// it: observed on its detail proxy, then placed in the roll's setup.
 pub fn find(roll: &Roll) -> Result<Vec<Found>> {
     let details = Details::of(roll)?;
-    let prior = Prior::of(ScanOptics {
-        aspect: roll.format.aspect(),
-        ..Default::default()
-    });
-    let mut found: Vec<Found> = (0..details.files.len())
+    let observed: Vec<(String, [f32; 2], Option<Observation>)> = (0..details.files.len())
         .into_par_iter()
         .map(|i| {
             let d = details.get(i)?;
-            Ok(Found {
-                file: details.files[i]
+            Ok((
+                details.files[i]
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default(),
-                size: [
+                [
                     d.image.width as f32 / d.scale,
                     d.image.height as f32 / d.scale,
                 ],
-                detection: detect::detect(&d, prior),
-            })
+                detect::observe(&d),
+            ))
         })
         .collect::<Result<_>>()?;
     // The app reads a frame's detail proxy again from its cache; this
     // decodes it again rather than keep the whole roll's in memory.
-    let mut detections: Vec<Option<Detection>> =
-        found.iter().map(|f| Some(f.detection.clone())).collect();
-    analysis::look_again(&mut detections, prior, |i, again| {
-        details.get(i).ok().map(|d| detect::detect(&d, again))
+    let observations: Vec<Option<Observation>> =
+        observed.iter().map(|(_, _, o)| o.clone()).collect();
+    let off_film = Mutex::new(vec![0; observations.len()]);
+    let detections = analysis::place_roll(&observations, roll.format.aspect(), |i, setup| {
+        let o = observations[i].as_ref()?;
+        let d = details.get(i).ok()?;
+        let detection = detect::place(&d, o, setup);
+        if let Some([reaching, _]) = detection
+            .corners
+            .and_then(|c| detect::off_film(&d, c.points))
+        {
+            off_film.lock().expect("no panic holds it")[i] = reaching;
+        }
+        Some(detection)
     });
-    for (f, d) in found.iter_mut().zip(detections) {
-        f.detection = d.unwrap_or_default();
-    }
-    Ok(found)
+    let off_film = off_film.into_inner().expect("no panic held it");
+    Ok(observed
+        .into_iter()
+        .zip(detections)
+        .zip(off_film)
+        .map(|(((file, size, _), detection), off_film)| Found {
+            file,
+            size,
+            detection: detection.unwrap_or_default(),
+            off_film,
+        })
+        .collect())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -299,6 +317,8 @@ pub struct FrameResult {
     /// The frame's film base sample, and its log density.
     pub base: Option<[f32; 3]>,
     pub base_density: Option<f32>,
+    /// See [`Found::off_film`].
+    pub off_film: usize,
 }
 
 /// A roll, scored.
@@ -344,6 +364,7 @@ pub fn score(name: &str, found: &[Found], truth: &Truth, tolerance: f32) -> Roll
                 base_density: base.map(|b| {
                     halid_core::density::transmittance_to_density((b[0] + b[1] + b[2]) / 3.0)
                 }),
+                off_film: f.off_film,
             }
         })
         .collect();
@@ -457,6 +478,10 @@ pub fn report(r: &RollResult) -> String {
             d[0],
             d[d.len() - 1]
         );
+    }
+    let off_film = r.frames.iter().filter(|f| f.off_film > 0).count();
+    if off_film > 0 {
+        out += &format!("\n  holder or light inside {off_film} crops");
     }
     for (i, f) in r
         .frames
@@ -831,9 +856,9 @@ mod tests {
             size: SIZE,
             detection: Detection {
                 corners,
-                size: None,
                 base: Some([0.5, 0.3, 0.2]),
             },
+            off_film: 0,
         }
     }
 

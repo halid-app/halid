@@ -1,8 +1,8 @@
-//! A variant's analysis (§9.4): its frames read and found on their
-//! captures, the roll's second look, the base sampled, the blank frames
+//! A variant's analysis (§9.4): its frames read and observed, the roll's
+//! setup and each frame placed in it, the base sampled, the blank frames
 //! found (FR-LAB-19), and the roll's base and levels.
 
-use halid_core::detect::{Detection, Prior};
+use halid_core::detect::{Detection, Observation, Setup};
 use halid_core::geometry::{CornerOrigin, Stage3};
 use halid_core::model::BaseMode;
 use halid_core::{FrameStats, Geometry, LinearFrame};
@@ -14,29 +14,51 @@ use crate::analysis::{self, FrameMeta, StatsParams};
 use crate::budget::{decode_bytes, on_threads, DECODES};
 use crate::frames::{frame_stats, linear, proxies, stats_params, RenderError};
 
-/// A frame's detection with this prior: from the cache, or found on its
-/// detail proxy (`fresh` when it was just made) and cached, so it runs once
-/// per proxy (FR-GEO-01).
-fn detection(s: &Shared, key: &str, fresh: Option<&LinearFrame>, prior: Prior) -> Detection {
-    if let Some(d) = s.frames.cache.detection(key, &prior) {
-        return d;
-    }
-    let loaded;
-    let detail = match fresh {
-        Some(d) => d,
+/// A frame's detail proxy: `fresh` when it was just made, or read from the
+/// cache.
+fn with_detail<T>(
+    s: &Shared,
+    key: &str,
+    fresh: Option<&LinearFrame>,
+    f: impl FnOnce(&LinearFrame) -> T,
+) -> Option<T> {
+    match fresh {
+        Some(d) => Some(f(d)),
         None => match linear(&s.frames, key, Size::Detail) {
-            Ok(d) => {
-                loaded = d;
-                &*loaded
-            }
+            Ok(d) => Some(f(&d)),
             Err(e) => {
                 log::warn!("couldn't read a detail proxy to find its frame: {e}");
-                return Detection::default();
+                None
             }
         },
-    };
-    let d = halid_core::detect::detect(detail, prior);
-    if let Err(e) = s.frames.cache.save_detection(key, &prior, &d) {
+    }
+}
+
+/// A frame's observation: from the cache, or made on its detail proxy and
+/// cached, so it runs once per proxy (FR-GEO-01). `None` when the capture
+/// shows no film.
+fn observation(s: &Shared, key: &str, fresh: Option<&LinearFrame>) -> Option<Observation> {
+    if let Some(o) = s.frames.cache.observation(key) {
+        return Some(o);
+    }
+    let o = with_detail(s, key, fresh, halid_core::detect::observe).flatten()?;
+    if let Err(e) = s.frames.cache.save_observation(key, &o) {
+        log::warn!("couldn't cache a frame's observation: {e}");
+    }
+    Some(o)
+}
+
+/// A frame's detection in its roll's setup: from the cache, or placed on
+/// its detail proxy and cached, so it runs once per proxy and setup.
+fn detection(s: &Shared, key: &str, observation: &Observation, setup: &Setup) -> Detection {
+    if let Some(d) = s.frames.cache.detection(key, setup) {
+        return d;
+    }
+    let d = with_detail(s, key, None, |detail| {
+        halid_core::detect::place(detail, observation, setup)
+    })
+    .unwrap_or_default();
+    if let Err(e) = s.frames.cache.save_detection(key, setup, &d) {
         log::warn!("couldn't cache a frame's detection: {e}");
     }
     d
@@ -78,12 +100,11 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     use rayon::prelude::*;
     embedded_first(s, job);
     let flat_path = job.source.flat.as_deref();
-    let prior = Prior::of(job.source.optics);
-    // Each frame read, and found on its capture: its first look. A frame
-    // whose proxies aren't cached yet is decoded under the decodes' memory
-    // budget (budget.rs), and only its proxies' key and meta are kept: the
-    // images are in the disk cache (NFR-MEM-01).
-    let made: Vec<Option<(Read, Detection)>> = on_threads(&job.frames, |f| {
+    // Each frame read, and observed. A frame whose proxies aren't cached
+    // yet is decoded under the decodes' memory budget (budget.rs), and only
+    // its proxies' key and meta are kept: the images are in the disk cache
+    // (NFR-MEM-01).
+    let made: Vec<Option<(Read, Option<Observation>)>> = on_threads(&job.frames, |f| {
         if s.superseded(job) {
             return None;
         }
@@ -104,32 +125,38 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             problem,
         });
         let p = made.ok()?;
-        let d = detection(s, &p.key, p.detail.as_ref(), prior);
+        let o = observation(s, &p.key, p.detail.as_ref());
         Some((
             Read {
                 key: p.key,
                 meta: p.meta.frame,
             },
-            d,
+            o,
         ))
     });
-    // The roll's second look, with the frame size its sure frames agree on.
-    let mut detections: Vec<Option<Detection>> = made
+    // The roll's setup, from every frame it read, and each frame placed in
+    // it. A frame read with no film in view has nothing to place.
+    let observations: Vec<Option<Observation>> = made
         .iter()
-        .map(|m| m.as_ref().map(|(_, d)| d.clone()))
+        .map(|m| m.as_ref().and_then(|(_, o)| o.clone()))
         .collect();
-    analysis::look_again(&mut detections, prior, |i, again| {
-        made[i]
-            .as_ref()
-            .map(|(p, _)| detection(s, &p.key, None, again))
-    });
+    let mut detections =
+        analysis::place_roll(&observations, job.source.optics.aspect, |i, setup| {
+            let (p, o) = made[i].as_ref()?;
+            Some(detection(s, &p.key, o.as_ref()?, setup))
+        });
+    // A frame read whose capture shows no film is still detected: no frame.
+    for (d, m) in detections.iter_mut().zip(&made) {
+        if d.is_none() && m.is_some() {
+            *d = Some(Detection::default());
+        }
+    }
     // Superseded while it read: it says nothing, and leaves the statistics.
     if s.superseded(job) {
         return None;
     }
-    // Each frame's detection goes to the core once, as the second look left
-    // it: a first look reported too would move its crop and back again at
-    // every analysis, a change to the levels too.
+    // Each frame's detection goes to the core once, placed in the roll's
+    // setup.
     for (f, d) in job.frames.iter().zip(&detections) {
         if let Some(d) = d {
             (s.report)(Fact::FrameDetected {

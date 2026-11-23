@@ -417,7 +417,7 @@ fn an_imports_progress_moves_through_its_stages() {
         Some((3, 1, 1, unreadable.clone(), vec![]))
     );
     // Detected: the frames detection was unsure of are to be checked, until
-    // the roll's second look finds them.
+    // an analysis places them sure.
     let corners = |origin| {
         Some(Corners {
             points: [[10.0, 10.0], [500.0, 10.0], [500.0, 300.0], [10.0, 300.0]],
