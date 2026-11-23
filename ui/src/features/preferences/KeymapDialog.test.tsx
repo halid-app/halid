@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { d, openEdit, press, s, settle } from '../../test/edit';
 
 const chosen = () => document.querySelector('[data-component="KeyRow"][aria-current="true"]');
-const CROP_ON_SHIFT_C = { preset: 'letters', scope: 'edit', command: 'edit.crop', keys: ['Shift+C'] };
+const CROP_ON_SHIFT_G = { preset: 'letters', scope: 'edit', command: 'edit.crop', keys: ['Shift+G'] };
 
 const click = async (name: string) => {
   fireEvent.click(screen.getByRole('button', { name }));
@@ -32,8 +32,8 @@ describe('Keys', () => {
     await cropInKeys();
     await press('Enter');
     expect(s().remap?.capturing).toBe(true);
-    await press('Shift+KeyC');
-    expect(d().keymap).toEqual([CROP_ON_SHIFT_C]);
+    await press('Shift+KeyG');
+    expect(d().keymap).toEqual([CROP_ON_SHIFT_G]);
     expect(chosen()?.textContent).toContain('was');
     // Esc leaves the search, then goes back to Preferences, then closes it.
     for (const back of ['keymap', 'prefs', null]) {
@@ -43,7 +43,7 @@ describe('Keys', () => {
     }
     await press('KeyC');
     expect(s().mode).toBeNull();
-    await press('Shift+KeyC');
+    await press('Shift+KeyG');
     expect(s().mode?.kind).toBe('crop');
   });
 
@@ -66,7 +66,7 @@ describe('Keys', () => {
     await click('Close Esc');
     expect(s().overlay).toBe('prefs');
     // A free key goes to Preferences, not to crop mode.
-    await press('Shift+KeyC');
+    await press('Shift+KeyG');
     expect(d().keymap).toEqual([]);
     await press('Escape');
     expect(s().overlay).toBeNull();
@@ -75,25 +75,25 @@ describe('Keys', () => {
   it('is on the shortcut sheet as changed', async () => {
     await cropInKeys();
     await press('Enter');
-    await press('Shift+KeyC');
+    await press('Shift+KeyG');
     await press('Escape');
     await press('Shift+Slash');
     const row = [...document.querySelectorAll('[data-component="ShortcutSheet"] [data-group] > div')].find((r) =>
       r.textContent?.endsWith('Crop mode'),
     );
-    expect(row?.textContent).toBe('⇧CCrop mode');
+    expect(row?.textContent).toBe('⇧GCrop mode');
   });
 
   it('goes back to the preset: one action with ⌫, all of them, or from an exported key map', async () => {
     await cropInKeys();
     await press('Enter');
-    await press('Shift+KeyC');
+    await press('Shift+KeyG');
     await click('Export…');
     expect(s().toastMsg).toBe('Key map exported to halid keys.json');
     await click('All back to the preset');
     expect(d().keymap).toEqual([]);
     await click('Import…');
-    expect(d().keymap).toEqual([CROP_ON_SHIFT_C]);
+    expect(d().keymap).toEqual([CROP_ON_SHIFT_G]);
     expect(s().toastMsg).toBe('Key map imported: 1 change');
     // Out of the search, ⌫ is the list's.
     await press('Escape');

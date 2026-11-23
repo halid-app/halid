@@ -182,7 +182,7 @@ test('a key changed in Keys works at once, and the sheet shows it (FR-KEY-06)', 
   await page.keyboard.press('KeyW');
   await expect(keys.locator('[data-part="refused"]')).toHaveText(/^W is taken: .+ \(Edit\)$/);
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Shift+KeyC');
+  await page.keyboard.press('Shift+KeyG');
   await expect(keys.locator('[data-component="KeyRow"][aria-current="true"]')).toContainText('was');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
@@ -193,12 +193,12 @@ test('a key changed in Keys works at once, and the sheet shows it (FR-KEY-06)', 
   await expect(page.locator('[data-component="EditSidebar"]')).toBeVisible();
   await page.keyboard.press('KeyC');
   await expect(page.locator('[data-component="ModeBar"]')).toBeHidden();
-  await page.keyboard.press('Shift+KeyC');
+  await page.keyboard.press('Shift+KeyG');
   await expect(page.locator('[data-component="ModeBar"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Shift+Slash');
   await expect(
-    page.locator('[data-component="ShortcutSheet"] [data-group] > div').filter({ hasText: /^⇧CCrop mode$/ }),
+    page.locator('[data-component="ShortcutSheet"] [data-group] > div').filter({ hasText: /^⇧GCrop mode$/ }),
   ).toHaveCount(1);
 });
 

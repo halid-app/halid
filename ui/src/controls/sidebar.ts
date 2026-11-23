@@ -205,7 +205,12 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
           type: 'buttons',
           key: 'corners-actions',
           buttons: [
-            { id: 'editCorners', label: 'Edit corners…', run: () => act.startMode('corners') },
+            {
+              id: 'editCorners',
+              label: 'Edit corners…',
+              keys: keyLabel('edit.corners'),
+              run: () => act.startMode('corners'),
+            },
             { id: 'detectAgain', label: 'Detect frame again', run: act.detectAgain },
           ],
         },

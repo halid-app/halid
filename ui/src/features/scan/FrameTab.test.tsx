@@ -258,6 +258,16 @@ describe('the frame’s corners', () => {
     expect(document.querySelector('[data-component="SidebarFrame"] [data-component="CheckCropNote"]')).not.toBeNull();
   });
 
+  it('⇧C opens it from any tab, as C opens crop mode; Esc cancels', async () => {
+    await openEdit('Lab', 21);
+    await press('Shift+KeyC');
+    expect(s().mode).toMatchObject({ kind: 'corners', selected: 0 });
+    expect(document.querySelector('[data-component="CornersOverlay"]')).not.toBeNull();
+    await press('Escape');
+    expect(s().mode).toBeNull();
+    expect(frame().edit.geometry.corners?.origin).toBe('unsure');
+  });
+
   it('Tab chooses a corner and the arrows move it; ↵ places them, and CHECK CROP goes', async () => {
     await openEdit('Frame', 21);
     expect(frame().edit.geometry.corners?.origin).toBe('unsure');
