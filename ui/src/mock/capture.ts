@@ -2,7 +2,7 @@
 // holder (a 35mm strip with sprocket holes and edge print, or a 120 strip
 // with a plain edge). The mock's previews draw it; its "detection" finds the
 // frame on it, and its base eyedropper says what a region lies on.
-import type { Crop, Surface } from '../backend/contract.gen';
+import type { Crop, FrameLayout, Surface } from '../backend/contract.gen';
 import type { Quad } from '../domain/region';
 import tokens from '../styles/design-tokens.json';
 
@@ -48,6 +48,27 @@ export function mockCorners({ frame: f }: MockCapture, unsure: boolean): Quad {
     [f.x + f.w + 0.002, f.y - 0.004 + u * 0.4],
     [f.x + f.w - 0.003 - u * 0.6, f.y + f.h + 0.003],
     [f.x - 0.004, f.y + f.h - 0.006 - u],
+  ];
+}
+
+/**
+ * The lines the mock's detection finds that could be the frame's sides, per side (top, right, bottom, left), in
+ * the pixels of a capture of `size`: the frame's own edges, and the film's edge or the next frame's beyond each.
+ */
+export function mockEdges({ frame: f, strip, gap }: MockCapture, [w, h]: [number, number]): FrameLayout['edges'] {
+  const across = (y: number): [[number, number], [number, number]] => [
+    [0, y * h],
+    [w, y * h],
+  ];
+  const down = (x: number): [[number, number], [number, number]] => [
+    [x * w, 0],
+    [x * w, h],
+  ];
+  return [
+    [across(f.y), across(strip[0])],
+    [down(f.x + f.w), down(f.x + f.w + gap)],
+    [across(f.y + f.h), across(strip[1])],
+    [down(f.x), down(f.x - gap)],
   ];
 }
 

@@ -857,6 +857,7 @@ mod tests {
             detection: Detection {
                 corners,
                 base: Some([0.5, 0.3, 0.2]),
+                edges: Default::default(),
             },
             off_film: 0,
         }

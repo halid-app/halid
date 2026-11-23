@@ -57,13 +57,14 @@ pub use observe::{Observation, UNITS};
 
 use serde::{Deserialize, Serialize};
 
+use crate::edges::Edges;
 use crate::geometry::Corners;
 use crate::pipeline::LinearFrame;
 use classes::Levels;
 
 /// Bumped when detection changes, so cached observations and detections
 /// are made again.
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 14;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -75,6 +76,10 @@ pub struct Detection {
     pub corners: Option<Corners>,
     /// The frame's film base sample (FR-CONV-02).
     pub base: Option<[f32; 3]>,
+    /// The lines on the capture that could be the frame's sides, in
+    /// full-resolution pixels: what corners moved by hand are fitted to
+    /// (FR-GEO-09).
+    pub edges: Edges,
 }
 
 /// Observe a capture (its flat-fielded proxy, ideally the detail one): what
@@ -126,6 +131,7 @@ mod tests {
     use crate::image::RgbImage;
     use crate::synth::{CaptureSpec, SyntheticFilm};
     use classes::log_density;
+    use gate::LINES;
 
     /// A synthetic capture as a detail proxy of a capture twice its size.
     pub(super) fn proxy(
@@ -611,6 +617,66 @@ mod tests {
                 truth.crop
             );
         }
+    }
+
+    /// Whether a quad's side, from `a` to `b` (pixels of the synthetic
+    /// capture), lies within `px` of one of the edges found on its side.
+    fn among_edges(d: &Detection, side: usize, a: [f32; 2], b: [f32; 2], px: f32) -> bool {
+        d.edges[side].iter().any(|[p, q]| {
+            let [p, q] = [p, q].map(|e| [e[0] * 0.5, e[1] * 0.5]);
+            let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+            let len = (dx * dx + dy * dy).sqrt();
+            let off = |r: [f32; 2]| ((r[0] - p[0]) * dy - (r[1] - p[1]) * dx).abs() / len;
+            off(a) <= px && off(b) <= px
+        })
+    }
+
+    #[test]
+    fn every_edge_of_a_frame_is_among_the_few_found_on_its_side() {
+        // FR-GEO-09: what corners moved by hand snap to.
+        for spec in [
+            CaptureSpec {
+                angle: 1.7,
+                keystone: 0.015,
+                offset: [12.0, -9.0],
+                ..CaptureSpec::mm35(1260, 900)
+            },
+            CaptureSpec {
+                angle: -1.2,
+                ..CaptureSpec::mm120(1300, 1040, [69.5, 56.0])
+            },
+        ] {
+            let (frame, truth) = proxy(&spec, &SyntheticFilm::c41());
+            let d = detect(&frame, Some(1.5));
+            for side in 0..4 {
+                let (a, b) = (truth.corners[side], truth.corners[(side + 1) % 4]);
+                assert!(
+                    (1..=LINES + 1).contains(&d.edges[side].len()),
+                    "{side}: {:?}",
+                    d.edges[side]
+                );
+                assert!(
+                    among_edges(&d, side, a, b, 1.5),
+                    "{side}: {a:?}–{b:?} not in {:?}",
+                    d.edges[side]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn where_the_holder_hides_a_frames_edge_its_end_is_found() {
+        // The picture runs on under the holder at the bottom: the crop stops
+        // where the holder starts, and so does a line found there.
+        let spec = CaptureSpec {
+            holder_mm: Some([41.0, 25.0]),
+            holder_offset_mm: [0.0, -1.5],
+            ..CaptureSpec::mm35(1260, 900)
+        };
+        let (frame, truth) = proxy(&spec, &SyntheticFilm::c41());
+        let d = detect(&frame, Some(1.5));
+        let [_, _, br, bl] = truth.crop;
+        assert!(among_edges(&d, 2, br, bl, 2.0), "{:?}", d.edges[2]);
     }
 
     #[test]

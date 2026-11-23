@@ -4,6 +4,7 @@
 //! The tests are in modules by area, as the core's rules are; the fixtures
 //! here are theirs to share.
 
+use halid_core::edges::Edges;
 use halid_core::geometry::{CornerOrigin, Corners, Crop, CropHold};
 use halid_core::model::BaseMode;
 use halid_core::model::{
@@ -416,12 +417,18 @@ fn corners(x: f32, origin: CornerOrigin) -> Corners {
 
 /// Where the `default` variant's analysis at `rev` found a frame.
 fn detected(core: &mut Core, rev: u64, frame: u32, corners: Corners) -> Output {
+    detected_with(core, rev, frame, corners, Default::default())
+}
+
+/// [`detected`], with the edges it found on the capture (FR-GEO-09).
+fn detected_with(core: &mut Core, rev: u64, frame: u32, corners: Corners, edges: Edges) -> Output {
     ok(core.handle(Input::Fact(Fact::FrameDetected {
         scan: SCAN.into(),
         variant: VariantId::first(),
         rev,
         frame: FrameId::for_index(frame),
         corners: Some(corners),
+        edges,
     })))
 }
 

@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use halid_core::edges::Edges;
 use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{BaseMode, FrameEdit, FrameId, FrameState, ScanId, SkipBy, VariantId};
 use halid_core::Levels;
@@ -403,10 +404,12 @@ impl Core {
         self.show_frames(scan, &variant, std::slice::from_ref(frame), tx);
     }
 
-    /// A frame found on its capture (FR-GEO-01): remembered, and written
-    /// into the frame in every variant, except over corners placed by hand.
-    /// Like the roll levels, it is not a change to undo. A superseded
-    /// analysis's is dropped: the newer one finds every frame again.
+    /// A frame found on its capture (FR-GEO-01): remembered, with the edges
+    /// found there (FR-GEO-09), and written into the frame in every variant,
+    /// except over corners placed by hand. Like the roll levels, it is not a
+    /// change to undo. A superseded analysis's is dropped: the newer one
+    /// finds every frame again.
+    #[allow(clippy::too_many_arguments)] // `Fact::FrameDetected`'s six fields, as each fact's handler takes its own
     pub(super) fn detected(
         &mut self,
         scan: ScanId,
@@ -414,6 +417,7 @@ impl Core {
         rev: u64,
         frame: FrameId,
         corners: Option<Corners>,
+        edges: Edges,
         tx: &mut Tx,
     ) {
         if self.superseded(&scan, variant, rev) {
@@ -423,6 +427,13 @@ impl Core {
             return;
         };
         docs.detections.insert(frame.clone(), corners);
+        // The edges lay the frame out, once its capture's size is known.
+        let found = docs
+            .edges
+            .insert(frame.clone(), edges.clone())
+            .unwrap_or_default()
+            != edges
+            && docs.captures.contains_key(&frame);
         let mut changed = Vec::new();
         for v in &mut docs.variants {
             // An accepted frame keeps the geometry it was accepted with: a
@@ -433,6 +444,10 @@ impl Core {
             }) {
                 changed.push(v.meta.id.clone());
             }
+        }
+        // New edges alone change only the frame's layout.
+        if found && !changed.iter().any(|v| self.is_open(&scan, v)) {
+            self.frame_changed(&scan, &frame, tx);
         }
         for variant in changed {
             self.new_rev(&scan, &variant, &frame);

@@ -15,7 +15,7 @@
 use super::classes::log_density;
 use super::classes::Levels;
 use super::crop::{within, INSET};
-use super::gate::{locate, Setup};
+use super::gate::{locate, segments_found, Setup};
 use super::lines::{capture_lines, corners_of, lines_of, short_side, sides_of, Line};
 use super::mask::Mask;
 use super::observe::{Observation, UNITS};
@@ -48,6 +48,12 @@ pub(super) fn place(
 ) -> Detection {
     let levels = levels.in_roll(setup.opaque);
     let px = frame.image.width.min(frame.image.height) as f32 / UNITS;
+    let full = px / frame.scale;
+    let edges = segments_found(obs).map(|side| {
+        side.into_iter()
+            .map(|s| s.map(|p| [p[0] * full, p[1] * full]))
+            .collect()
+    });
     let located = locate(obs, setup);
     let [top, right, bottom, left] = obs.window;
     let quad = located.as_ref().map_or(
@@ -67,6 +73,7 @@ pub(super) fn place(
         return Detection {
             corners: None,
             base,
+            edges,
         };
     }
     let short = short_side(&lines);
@@ -128,6 +135,7 @@ pub(super) fn place(
     Detection {
         corners: Some(Corners { points, origin }),
         base,
+        edges,
     }
 }
 

@@ -27,6 +27,7 @@ mod variants;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
+use halid_core::edges::Edges;
 use halid_core::geometry::Corners;
 use halid_core::model::{
     ExportPreset, ExportPresetsFile, FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride,
@@ -62,6 +63,9 @@ struct ScanDocs {
     /// Each frame's latest detection (FR-GEO-01): the corners its frames
     /// have unless placed by hand.
     detections: HashMap<FrameId, Option<Corners>>,
+    /// The edges each frame's latest detection found on its capture, which
+    /// corners moved by hand are fitted to (FR-GEO-09).
+    edges: HashMap<FrameId, Edges>,
     /// Frames whose RAW file couldn't be read, as the last analysis found
     /// (NFR-REL-03).
     unread: HashMap<FrameId, FileProblem>,
@@ -94,6 +98,7 @@ impl ScanDocs {
             kept_at: None,
             captures: HashMap::new(),
             detections: HashMap::new(),
+            edges: HashMap::new(),
             unread: HashMap::new(),
             sessions: HashMap::new(),
         }
@@ -903,8 +908,9 @@ impl Core {
                 rev,
                 frame,
                 corners,
+                edges,
             } => {
-                self.detected(scan, &variant, rev, frame, corners, tx);
+                self.detected(scan, &variant, rev, frame, corners, edges, tx);
                 Ok(Reply::Done)
             }
             Fact::NeutralSampled {

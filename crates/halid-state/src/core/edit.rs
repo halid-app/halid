@@ -159,16 +159,11 @@ impl Core {
         frame: &FrameId,
         geometry: &halid_core::Geometry,
     ) -> Option<halid_core::geometry::FrameLayout> {
-        let detected = self
-            .docs
-            .get(scan)?
-            .detections
-            .get(frame)
-            .copied()
-            .flatten();
+        let docs = self.docs.get(scan)?;
+        let detected = docs.detections.get(frame).copied().flatten();
         Some(
             self.resolve(scan, frame, geometry)?
-                .layout(detected.as_ref()),
+                .layout(detected.as_ref(), docs.edges.get(frame)),
         )
     }
 

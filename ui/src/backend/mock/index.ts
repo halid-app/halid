@@ -32,7 +32,7 @@ import type {
 import { LIBRARY_SCHEMA_VERSION } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
 import { baseName } from '../../lib/paths';
-import { CAPTURE, mockCorners, surfaceAt } from '../../mock/capture';
+import { CAPTURE, mockCorners, mockEdges, surfaceAt } from '../../mock/capture';
 import { FLAT_FILES, PICKED_FLATS, SCAN_CAMERA, seed, UNSURE, type MockFlat } from '../../mock/seed';
 import { filesOf, MockDisk, rawFiles, type ScanFolder } from './disk';
 import { captureOf, mockRenderer } from './previews';
@@ -522,6 +522,7 @@ class MockShell implements Transport {
           rev: e.rev,
           frame: f.frame,
           corners: this.detection(e.source.folder, Number(f.frame.slice(1))),
+          edges: mockEdges(this.capture(e.source.folder), CAPTURE),
         },
       });
     if (e.look.base.rgb)

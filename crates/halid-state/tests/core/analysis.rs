@@ -730,6 +730,7 @@ fn nothing_a_superseded_analysis_found_is_kept() {
             rev: old,
             frame: FrameId::for_index(2),
             corners: Some(corners(20.0, CornerOrigin::Detected)),
+            edges: Default::default(),
         },
     ];
     for fact in late {

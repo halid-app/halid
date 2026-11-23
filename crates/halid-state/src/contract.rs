@@ -16,6 +16,7 @@ use std::path::PathBuf;
 
 pub use halid_core::blank::Blank;
 pub use halid_core::detect::Surface;
+use halid_core::edges::Edges;
 use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
 use halid_core::levels::Levels;
 use halid_core::model::{
@@ -783,7 +784,9 @@ pub enum Fact {
     /// A variant's analysis at revision `rev` found a frame on its capture
     /// (FR-GEO-01): its corners, `Unsure` when it needs a check, or `None`
     /// when there was no film. The core writes them into the frame in every
-    /// variant, except over corners placed by hand.
+    /// variant, except over corners placed by hand. `edges`: the lines on
+    /// the capture that could be the frame's sides, in full-resolution
+    /// pixels, which corners moved by hand are fitted to (FR-GEO-09).
     FrameDetected {
         scan: ScanId,
         variant: VariantId,
@@ -791,6 +794,7 @@ pub enum Fact {
         rev: u64,
         frame: FrameId,
         corners: Option<Corners>,
+        edges: Edges,
     },
     /// Pick neutral's sample of a region (FR-LAB-18): its mean `N` per
     /// channel with the frame's levels and no Lab steps.

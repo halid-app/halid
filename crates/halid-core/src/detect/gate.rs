@@ -70,6 +70,12 @@ const OWN: (f32, f32) = (3.0, 0.004);
 /// An axis with less weight than this on its two sides has nothing to
 /// place the gate by: it takes the middle of the holder's window.
 const PLACED: f32 = 8.0;
+/// A side's lines found for the hand (see [`lines_found`]): the heaviest
+/// this many peaks of its vote, each the heaviest within [`APART_LINES`]
+/// units, and none weighing less than [`FAINT`] of the strips in view.
+pub(super) const LINES: usize = 4;
+const APART_LINES: f32 = 4.0;
+const FAINT: f32 = 0.1;
 /// A capture is off the gate when its own width or height differs by more
 /// than this (units) and less than [`OFF_MOST`] of the gate's; a second
 /// gate is sought when [`OFF_SHARE`] of the roll is (and [`OFF_LEAST`]
@@ -305,17 +311,23 @@ fn line_near(
     (l.0, l.1, v, n)
 }
 
-/// The heaviest line of a side anywhere in its half of the capture.
-fn line_alone(o: &Observation, side: usize) -> Found {
+/// Where a side's lines are sought alone: its half of the capture, units.
+fn own_half(o: &Observation, side: usize) -> (f32, f32) {
     let depth = o.depth(side);
-    let (lo, hi) = if OUTSIDE_FIRST[side] {
+    if OUTSIDE_FIRST[side] {
         (BORDER, OWN_HALF * depth)
     } else {
         ((1.0 - OWN_HALF) * depth, depth - BORDER)
-    };
+    }
+}
+
+/// The steps' vote for a side's lines in its half of the capture: `each`
+/// gets every line's place (where it crosses the side's middle), slope and
+/// weight, a unit apart and a [`TURN_STEP`] apart, a slope at a time.
+fn vote(o: &Observation, side: usize, mut each: impl FnMut(usize, f32, f32, f32)) {
+    let (lo, hi) = own_half(o, side);
     let t0 = o.length(side) / 2.0;
     let turns = (TURN / TURN_STEP).round() as i32;
-    let mut best = (lo, 0.0, -1.0);
     let mut votes = vec![0f32; (hi - lo) as usize + 1];
     for a in -turns..=turns {
         let s = a as f32 * TURN_STEP;
@@ -330,13 +342,114 @@ fn line_alone(o: &Observation, side: usize) -> Found {
             }
         }
         for k in 1..votes.len().saturating_sub(1) {
-            let v = votes[k] + 0.5 * (votes[k - 1] + votes[k + 1]);
-            if v > best.2 {
-                best = (lo + k as f32 + 0.5, s, v);
-            }
+            each(
+                k,
+                lo + k as f32 + 0.5,
+                s,
+                votes[k] + 0.5 * (votes[k - 1] + votes[k + 1]),
+            );
         }
     }
+}
+
+/// The heaviest line of a side anywhere in its half of the capture.
+fn line_alone(o: &Observation, side: usize) -> Found {
+    let mut best = (own_half(o, side).0, 0.0, -1.0);
+    vote(o, side, |_, c, s, v| {
+        if v > best.2 {
+            best = (c, s, v);
+        }
+    });
     line_near(o, side, (best.0, best.1), (1.5, TURN_STEP), (0.0, f32::MAX))
+}
+
+/// A side's lines that could be the frame's edge (FR-GEO-09): the heaviest
+/// few of the vote [`line_alone`] takes the heaviest of, each the heaviest
+/// within [`APART_LINES`] of it and none fainter than [`FAINT`] of the
+/// strips in view, each fitted as that one is; and where the holder ends on
+/// the side, when it is in view: a picture that runs on under it stops
+/// there. Each with how far along the side it was seen, units.
+pub(super) fn lines_found(o: &Observation, side: usize) -> Vec<(Found, (f32, f32))> {
+    let mut best: Vec<(f32, f32, f32)> = Vec::new();
+    vote(o, side, |k, c, s, v| {
+        if best.len() <= k {
+            best.resize(k + 1, (0.0, 0.0, 0.0));
+        }
+        if v > best[k].2 {
+            best[k] = (c, s, v);
+        }
+    });
+    let reach = APART_LINES as usize;
+    let mut peaks: Vec<(f32, f32, f32)> = (0..best.len())
+        .filter(|&k| {
+            let v = best[k].2;
+            v > 0.0
+                && (k.saturating_sub(reach)..(k + reach + 1).min(best.len()))
+                    .all(|j| best[j].2 < v || (best[j].2 == v && j >= k))
+        })
+        .map(|k| best[k])
+        .collect();
+    peaks.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let t0 = o.length(side) / 2.0;
+    // A line within APART_LINES of one kept where it is seen is that one, or
+    // a part of it fitted on its own.
+    let mut lines: Vec<(Found, (f32, f32))> = Vec::new();
+    let mut keep = |f: Found, span: (f32, f32)| {
+        let at = |g: &Found, t: f32| g.0 + g.1 * (t - t0);
+        if lines.iter().all(|(g, _)| {
+            [span.0, span.1]
+                .iter()
+                .any(|&t| (at(g, t) - at(&f, t)).abs() > APART_LINES)
+        }) {
+            lines.push((f, span));
+        }
+    };
+    for (c, s, _) in peaks.into_iter().take(LINES) {
+        let f = line_near(o, side, (c, s), (1.5, TURN_STEP), (0.0, f32::MAX));
+        if f.2 >= FAINT * f.3.max(1) as f32 {
+            keep(f, seen_along(o, side, (f.0, f.1)));
+        }
+    }
+    let at = o.window[side];
+    if at > 0.0 && at < o.depth(side) {
+        keep((at, 0.0, 0.0, 0), (0.0, o.length(side)));
+    }
+    lines
+}
+
+/// [`lines_found`] on every side, as segments on the capture, their ends
+/// in units.
+pub(super) fn segments_found(o: &Observation) -> [Vec<[P2; 2]>; 4] {
+    [0, 1, 2, 3].map(|side| {
+        let t0 = o.length(side) / 2.0;
+        lines_found(o, side)
+            .into_iter()
+            .map(|((c, s, _, _), (a, b))| {
+                [a, b].map(|t| {
+                    let at = c + s * (t - t0);
+                    if side.is_multiple_of(2) {
+                        [t, at]
+                    } else {
+                        [at, t]
+                    }
+                })
+            })
+            .collect()
+    })
+}
+
+/// How far along a side a line of it is seen: from the first strip its
+/// steps carry to the last, units; the whole side when none does.
+fn seen_along(o: &Observation, side: usize, (c, s): (f32, f32)) -> (f32, f32) {
+    let t0 = o.length(side) / 2.0;
+    let carried: Vec<usize> = strips(o, side, |t| Some(c + s * (t - t0)))
+        .filter(|&(i, at)| o.weight(side, i, at, FINE) >= SHOWS)
+        .map(|(i, _)| i)
+        .collect();
+    match (carried.first(), carried.last()) {
+        (Some(&a), Some(&b)) => (a as f32 * o.strip, (b + 1) as f32 * o.strip),
+        _ => (0.0, o.length(side)),
+    }
 }
 
 /// The gate's weight on a capture under a motion, per side: the sum over

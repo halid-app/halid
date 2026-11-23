@@ -712,6 +712,64 @@ fn a_crop_and_corners_drawn_on_screen_land_where_they_were_drawn() {
     assert!(layout.detected.is_some());
 }
 
+/// A frame of a 6000 × 4000 capture, rendered, so its layout is known.
+fn rendered_capture(core: &mut Core, frame: u32) {
+    let rev = frame_views(core)[frame as usize - 1].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        frame: FrameId::for_index(frame),
+        rev,
+        stats: stats(0.0),
+        capture: [6000, 4000],
+    })));
+}
+
+#[test]
+fn the_edges_detection_found_show_in_the_capture_view() {
+    // FR-GEO-09: where corners moved by hand can be fitted, as the UI draws them.
+    let (mut core, analysed) = opening(1);
+    rendered_capture(&mut core, 1);
+    let found = Corners {
+        points: [
+            [300.0, 200.0],
+            [5700.0, 200.0],
+            [5700.0, 3800.0],
+            [300.0, 3800.0],
+        ],
+        origin: CornerOrigin::Detected,
+    };
+    let mut edges: Edges = Default::default();
+    edges[0] = vec![
+        [[0.0, 200.0], [6000.0, 200.0]],
+        [[0.0, 80.0], [6000.0, 40.0]],
+    ];
+    edges[3] = vec![[[300.0, 0.0], [300.0, 4000.0]]];
+    detected_with(&mut core, analysed, 1, found, edges.clone());
+    let shown = frame_views(&mut core)[0]
+        .layout
+        .clone()
+        .expect("rendered")
+        .edges;
+    assert_eq!(
+        shown[0],
+        vec![[[0.0, 0.05], [1.0, 0.05]], [[0.0, 0.02], [1.0, 0.01]]]
+    );
+    assert_eq!(shown[3], vec![[[0.05, 0.0], [0.05, 1.0]]]);
+    assert!(shown[1].is_empty() && shown[2].is_empty());
+    // New edges alone, the corners as they were: the frame shows them.
+    edges[1] = vec![[[5700.0, 0.0], [5700.0, 4000.0]]];
+    let out = detected_with(&mut core, analysed, 1, found, edges);
+    assert_eq!(
+        changed_frames(&out)[0]
+            .layout
+            .as_ref()
+            .expect("rendered")
+            .edges[1],
+        vec![[[0.95, 0.0], [0.95, 1.0]]]
+    );
+}
+
 #[test]
 fn copy_and_paste_by_group() {
     let mut core = opened(3);

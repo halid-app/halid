@@ -9,7 +9,7 @@
 //! |---|---|
 //! | 2 flat-field | [`flatfield`] |
 //! | 3 geometry | [`geometry`] |
-//! | frame detection | [`detect`] |
+//! | frame detection | [`detect`], [`edges`] |
 //! | film base | [`base`] |
 //! | 4–5 base normalisation, density | [`density`] |
 //! | 6 Lab steps | [`lab`] |
@@ -26,6 +26,7 @@ pub mod color;
 pub mod density;
 pub mod detect;
 pub mod digest;
+pub mod edges;
 pub mod flatfield;
 pub mod geometry;
 pub mod gpu;
