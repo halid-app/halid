@@ -98,7 +98,7 @@ export const frameCommands = defineCommands({
   },
   // FR-GEO-11: the frame's placed corners for the frames detection wasn't sure of.
   'frame.teachRoll': {
-    title: 'Use the frame’s corners for frames to check',
+    title: 'Use as frame reference',
     enabled: () => inEdit() && placed(),
     run: () => void s().teachRoll(),
   },

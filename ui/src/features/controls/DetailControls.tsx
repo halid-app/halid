@@ -3,7 +3,25 @@ import { middleCut } from '../../domain/template';
 import { cn } from '../../lib/cn';
 import { DeckControl } from './DeckControl';
 import { TemplateField } from './TemplateField';
+import { hideTip, showTip } from '../../store/tip';
 import { Button } from '../../ui';
+
+/** A button's tip, under it, as a label's (`LabelTip`). */
+const tipOn = (tip: string | undefined) =>
+  tip
+    ? {
+        onMouseEnter: (e: { currentTarget: HTMLElement }) => showTipAt(e.currentTarget, tip),
+        onFocus: (e: { currentTarget: HTMLElement }) =>
+          e.currentTarget.matches(':focus-visible') && showTipAt(e.currentTarget, tip),
+        onMouseLeave: hideTip,
+        onBlur: hideTip,
+      }
+    : {};
+
+const showTipAt = (el: HTMLElement, text: string) => {
+  const r = el.getBoundingClientRect();
+  showTip({ text, at: { left: r.left, top: r.top, bottom: r.bottom } });
+};
 
 const TONES = {
   accent: 'text-accent',
@@ -75,7 +93,12 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
                 size="24"
                 data-ctl={b.id}
                 data-key-scope="controls"
-                onClick={b.run}
+                {...tipOn(b.tip)}
+                onClick={() => {
+                  // What it said may no longer hold: the button can change with it.
+                  if (b.tip) hideTip();
+                  b.run();
+                }}
                 className="focus:focus-ring"
               >
                 {b.label}

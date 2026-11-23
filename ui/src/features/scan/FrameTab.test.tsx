@@ -1,7 +1,7 @@
 // The Frame tab, crop mode and the frame's corners by keyboard alone
 // (NFR-KEY-01; FR-GEO-01 to -04, -07, FR-LENS-04), on the rendered app
 // and the mock backend (the real core, as WebAssembly).
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Crop } from '../../backend/contract.gen';
 import { App } from '../../App';
@@ -454,11 +454,11 @@ describe('the Frame tab', () => {
     expect(frame().controls.perspective).toBe('off');
   });
 
-  it('a frame’s placed corners are used for the frames to check, as one change (FR-GEO-11)', async () => {
+  it('a frame with placed corners is used as the frame reference, as one change, and its button says what it does (FR-GEO-11)', async () => {
     await openEdit('Frame', 21);
     const button = () =>
       [...document.querySelectorAll('[data-component="DetailControls"] button')].find((b) =>
-        b.textContent?.includes('for frames to check'),
+        b.textContent?.includes('as frame reference'),
       ) as HTMLButtonElement | undefined;
     // Only corners placed by hand.
     expect(button()).toBeUndefined();
@@ -467,14 +467,22 @@ describe('the Frame tab', () => {
     await press('ArrowRight');
     await press('Enter');
     await settle();
-    expect(button()?.textContent).toContain('Use for frames to check');
+    expect(button()?.textContent).toContain('Use as frame reference');
+    const tip = () => document.querySelector('[data-component="InfoTipPopover"]')?.textContent;
+    fireEvent.mouseEnter(button()!);
+    expect(tip()).toMatch(/^Places the roll’s other frames marked CHECK CROP at this frame’s size/);
+    fireEvent.mouseLeave(button()!);
+    expect(tip()).toBeUndefined();
     button()!.click();
     await settle();
     expect(frame().edit.geometry.teaches).toBe(true);
     expect(document.querySelector('[data-component="DetailControls"]')?.textContent).toContain(
-      'used for frames to check',
+      'PLACED by hand · frame reference',
     );
-    expect(button()?.textContent).toContain('Stop using for frames to check');
+    expect(button()?.textContent).toContain('Stop using as frame reference');
+    fireEvent.mouseEnter(button()!);
+    expect(tip()).toBe('The roll’s frames marked CHECK CROP go back to where Halid found them.');
+    fireEvent.mouseLeave(button()!);
     // One undo takes it back, and the corners stay.
     await press('Ctrl+KeyZ');
     expect(frame().edit.geometry.teaches).toBeFalsy();

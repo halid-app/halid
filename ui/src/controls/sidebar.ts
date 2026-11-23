@@ -66,7 +66,10 @@ const CORNERS = {
 } as const satisfies Record<CornerOrigin | 'none', string>;
 
 /** What placed corners that teach their run say (FR-GEO-11). */
-const TEACHES = 'PLACED by hand · used for frames to check';
+const TEACHES = 'PLACED by hand · frame reference';
+const REFERENCE_TIP =
+  'Places the roll’s other frames marked CHECK CROP at this frame’s size. They stay marked, for you to check. Frames Halid was sure of, and those you placed or accepted, keep theirs.';
+const STOP_REFERENCE_TIP = 'The roll’s frames marked CHECK CROP go back to where Halid found them.';
 
 function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[] {
   const { specs, frame, variant } = input;
@@ -223,7 +226,8 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
                 buttons: [
                   {
                     id: 'teachRoll',
-                    label: teaches ? 'Stop using for frames to check' : 'Use for frames to check',
+                    label: teaches ? 'Stop using as frame reference' : 'Use as frame reference',
+                    tip: teaches ? STOP_REFERENCE_TIP : REFERENCE_TIP,
                     run: act.teachRoll,
                   },
                 ],

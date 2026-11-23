@@ -50,7 +50,7 @@ says *Check crop*: look at it before you accept it.
   (`Shift` for ten); a side moves straight in or out. `Ctrl =` and `Ctrl −` zoom in on it. The edges Halid found show
   as faint lines: let go of a handle near one and it lines up with it, unless you hold `Alt` (`Option`); `=` and `−`
   step a side out or in to the next one. Where a line is wrong, put the side where it belongs.
-- **Use for frames to check:** once a frame's corners are right, this places the roll's other frames marked *Check
+- **Use as frame reference:** once a frame's corners are right, this places the roll's other frames marked *Check
   crop* at its size. They stay marked, for you to check; the frames Halid was sure of, and those you placed or
   accepted, keep theirs. Preferences can make it happen whenever you apply corners.
 - **Undo while you place them:** in crop and on the corners, `Ctrl+Z` takes back your last drag or run of arrow keys,
