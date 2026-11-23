@@ -469,7 +469,7 @@ export const useApp = create<Store>()((set, get) => {
       const reply = await act({ type: 'teachRoll' });
       const f = data().frames[frame];
       if (reply?.type === 'changed' && reply.frames && f && !f.edit.geometry.teaches)
-        get().toast(`Frame ${f.index} no longer used for frames to check`);
+        get().toast(`Frame ${f.index} is no longer the frame reference`);
     },
     async flipScan() {
       const frame = activeFrame(get());

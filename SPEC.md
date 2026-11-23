@@ -278,7 +278,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-GEO-08 | **Crop and rotation to the selection or the roll:** the Frame tab applies the frame's crop and its straighten, quarter turns and flip to the selected frames (FR-ROLL-03) or to every frame of the variant, as one change. The crop goes as it is kept, a share of the straightened frame (§9.6), so it lands on each frame's own picture; each frame keeps its own corners. | P1 |
 | FR-GEO-09 | **The edges found, for the hand:** with each frame's corners, detection finds a few lines per side of its capture that could be the frame's edge, and where the holder ends on a side it is in view (§9.3). The corners mode draws them faintly. A corner or side let go within a few screen pixels of one goes onto it: a side takes the edge's line, and the corners at its ends slide along the sides beside it. Further off, or with `Alt` held, it stays where the hand let go, and nothing moves after. `=` / `−` step the selected side to the next edge found outwards or inwards. The arrows never snap. The hand's place wins: an edge is a hint, so a wrong one costs nothing. | P1 |
 | FR-GEO-10 | **Fine moves in the corners mode:** each side has a handle at its middle besides the corners', and `Tab` goes round all eight. A side moves only square to itself. The arrows move the selected corner or side a full-resolution pixel (`Shift` ten). `Ctrl+=` / `Ctrl+−` zoom the capture on the selected handle, 1× to 8×, and the view follows it only as far as keeps it in sight; zoomed, the loupe gives way. The zoom enlarges the preview the light table shows, not the capture's own pixels. | P1 |
-| FR-GEO-11 | **A frame corrected by hand teaches its roll:** a frame whose corners were placed by hand can be used for the frames to check, with the Frame tab's *Use for frames to check*, or, with a preference on (off by default), as its corners are applied. The frames of its run of the roll (§9.3) that detection isn't sure of are placed again at its size, and stay CHECK CROP, to be checked. A frame detection is sure of, one placed by hand and an accepted one keep their place, and so do the roll's other runs. One frame of a variant teaches: another one stops the one before, in the same change, and one undo takes either back. *Detect frame again* stops it. When the analysis is in, the app says how many frames to check it placed again. | P1 |
+| FR-GEO-11 | **A frame corrected by hand teaches its roll:** a frame whose corners were placed by hand can be the frame reference for the frames to check, with the Frame tab's *Use as frame reference* (its tooltip says what it does), or, with a preference on (off by default), as its corners are applied. The frames of its run of the roll (§9.3) that detection isn't sure of are placed again at its size, and stay CHECK CROP, to be checked. A frame detection is sure of, one placed by hand and an accepted one keep their place, and so do the roll's other runs. One frame of a variant teaches: another one stops the one before, in the same change, and one undo takes either back. *Detect frame again* stops it. When the analysis is in, the app says how many frames to check it placed again. | P1 |
 
 ### 6.3 Lens and light corrections
 
@@ -1035,7 +1035,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
   - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
   - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
   - **Levels:** this frame's auto levels, Auto or Locked; the clip points for all frames; and the black and white points by hand (FR-LVL-03, -04, FR-ADJ-03).
-  - **Frame:** the corners, detected or placed, and, placed, whether they're used for the frames to check (FR-GEO-11); perspective; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).
+  - **Frame:** the corners, detected or placed, and, placed, whether the frame is the frame reference for the frames to check (FR-GEO-11); perspective; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).
   - **Export:** the export settings (§10.6), and "Export this frame…" (`Ctrl+Shift+E`) and "Export roll…" (`Ctrl+E`).
 - **Controls that change every frame** of the variant carry an "ALL" tag.
 - **Modes.** Crop, the frame's corners and sampling a region take over the light table, with a bar that says what `Enter` and `Esc` do (§7.4).
@@ -1128,7 +1128,7 @@ A compact sheet, opened with `Ctrl+,` or from the command palette, and worked wi
 - Keys: the key map in use, each action with its keys, to rebind, reset, export or import (FR-KEY-06).
 - The theme (Auto, Standard or High contrast) and the UI scale, 100% to 200% (NFR-ACC-01).
 - Whether the analysis skips blank frames (FR-LAB-19).
-- Whether corners placed by hand are used for the frames to check as they're applied (FR-GEO-11).
+- Whether corners placed by hand make the frame the frame reference as they're applied (FR-GEO-11).
 - Update checks, off unless turned on (NFR-DIST-02).
 
 The surround isn't here: `B` cycles it in Review and in Edit, each its own, for the session (FR-VIEW-06).

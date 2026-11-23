@@ -148,7 +148,7 @@ export const CONTROLS = {
   teachFromPlaced: {
     label: 'Placed corners guide the roll',
     place: 'preferences',
-    tip: 'Corners you place by hand on a frame place the roll’s frames to check by that frame’s size, as “Use for frames to check” does.',
+    tip: 'Corners you place by hand make that frame the frame reference, as “Use as frame reference” does: the roll’s frames to check are placed at its size.',
   },
   checkUpdates: {
     label: 'Check for updates',

@@ -12,6 +12,8 @@ export interface RowButton {
   label: string;
   /** Its key, after the label. */
   keys?: string;
+  /** What it does, shown as a control's tip is: on hover, and on focus from the keyboard. */
+  tip?: string;
   run(): void;
 }
 
