@@ -382,6 +382,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('edit', 'Tab', 'edit.focusControls'),
   quiet(bind('edit', 'Shift+Tab', 'edit.focusControlsLast')),
   bind('edit', 'C', 'edit.crop'),
+  bind('edit', 'Shift+C', 'edit.corners'),
   bind('edit', 'P', 'edit.toggleClipping'),
   bind('edit', 'Ctrl+=', 'view.zoomIn'),
   bind('edit', 'Ctrl+-', 'view.zoomOut'),

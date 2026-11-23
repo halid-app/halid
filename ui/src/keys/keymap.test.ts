@@ -106,6 +106,7 @@ describe('hint lines match the handoff', () => {
       'Space',
       'Tab',
       'C',
+      '⇧C',
       '[ ]',
       'H',
       'P',
@@ -334,6 +335,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
     t: 'EDIT · VIEW & GEOMETRY',
     rows: [
       [['C'], 'Crop mode'],
+      [['⇧', 'C'], 'Edit the frame’s corners…'],
       [['[', ']'], 'Rotate 90° left / right'],
       [['H'], 'Flip horizontally'],
       [['⇧', 'H'], 'Flip the whole scan'],

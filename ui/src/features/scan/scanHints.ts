@@ -22,6 +22,7 @@ const edit = (): HintSpec[] => [
   act('frame.toggleAccept', 'toggle accept'),
   act('edit.focusControls', 'controls'),
   act('edit.crop', 'crop'),
+  act('edit.corners', 'corners'),
   { keys: ['edit.rotateLeft', 'edit.rotateRight'], label: 'rotate', run: 'edit.rotateRight' },
   act('edit.flip', 'flip'),
   act('edit.toggleClipping', 'clipping'),

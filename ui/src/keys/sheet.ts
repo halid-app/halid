@@ -177,6 +177,7 @@ export function shortcutSheet(): SheetGroup[] {
       title: 'EDIT · VIEW & GEOMETRY',
       rows: [
         titled('edit.crop'),
+        titled('edit.corners'),
         row(['edit.rotateLeft', 'edit.rotateRight'], 'Rotate 90° left / right'),
         row(['edit.flip'], 'Flip horizontally'),
         titled('edit.flipScan'),

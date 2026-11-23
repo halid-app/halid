@@ -63,11 +63,11 @@ describe('remapping (FR-KEY-06)', () => {
   });
 
   it('goes back to the preset: one action, or all', () => {
-    const one = withKeys([], 'letters', CROP, ['Shift+C']);
+    const one = withKeys([], 'letters', CROP, ['Shift+G']);
     expect(one).toHaveLength(1);
     // The preset's own keys need no override.
     expect(withKeys(one, 'letters', CROP, ['C'])).toEqual([]);
-    const two = withKeys(withKeys(one, 'numpad', CROP, ['Shift+C']), 'letters', DENSITY_UP, ['Q']);
+    const two = withKeys(withKeys(one, 'numpad', CROP, ['Shift+G']), 'letters', DENSITY_UP, ['Q']);
     expect(withPresetKeys(two, 'letters', CROP).map((o) => o.command)).toEqual(['edit.crop', 'lab.density.increase']);
     expect(withPresetKeys(two, 'letters', null).map((o) => o.preset)).toEqual(['numpad']);
   });
@@ -81,8 +81,8 @@ describe('remapping (FR-KEY-06)', () => {
       keys,
     });
     const { kept, skipped } = importable([
-      o('edit.crop', ['Shift+C']),
-      o('edit.flip', ['Shift+C']),
+      o('edit.crop', ['Shift+G']),
+      o('edit.flip', ['Shift+G']),
       o('edit.nothing', ['F9']),
       o('edit.rotateLeft', ['Ctrl+++']),
       o('edit.rotateRight', []),
