@@ -208,6 +208,9 @@ pub struct CaptureSpec {
     /// and across it: an opening narrower than the frame on one side hides
     /// that edge.
     pub holder_offset_mm: [f32; 2],
+    /// The opening's turn against the frame, degrees clockwise: a side it
+    /// hides is hidden more at one end than the other.
+    pub holder_turn: f32,
     /// The holder's lip: a band this wide (mm) just inside the opening's
     /// edge, out of focus, far thinner than the holder and far denser than
     /// the film's base.
@@ -272,6 +275,7 @@ impl CaptureSpec {
             sprockets: true,
             holder_mm: Some([41.0, 27.0]),
             holder_offset_mm: [0.0; 2],
+            holder_turn: 0.0,
             lip_mm: 0.0,
             px_per_mm: width as f32 / 42.0,
             offset: [0.0; 2],
@@ -356,7 +360,9 @@ impl CaptureSpec {
         let light = [self.light; 3];
         if let Some([along, across]) = self.holder_mm {
             let [ds, dt] = self.holder_offset_mm;
-            let (s, t) = ((s - ds).abs(), (t - dt).abs());
+            let (sin, cos) = self.holder_turn.to_radians().sin_cos();
+            let (s, t) = (s - ds, t - dt);
+            let (s, t) = ((s * cos + t * sin).abs(), (t * cos - s * sin).abs());
             if s > along / 2.0 || t > across / 2.0 {
                 return (light.map(|v| v * 1e-4), false);
             }
@@ -476,23 +482,30 @@ impl CaptureSpec {
 
     /// The corners detection crops the frame to (see [`SynthCapture::crop`]):
     /// on each side, the frame's edge, or the holder's opening inside its
-    /// lip or the capture's border, where either hides it.
+    /// lip or the capture's border, where either hides it. A turned opening
+    /// gives the side its place, where it reaches furthest in along the
+    /// frame's side, and not its direction.
     fn crop(&self) -> [[f32; 2]; 4] {
         let [a, b] = self.local_size();
         // The opening inside its lip, in the frame's own mm (across, down).
         let opening = self.holder_mm.map(|[along, across]| {
             let [ds, dt] = self.holder_offset_mm;
-            let (half, centre) = if self.vertical {
-                ([across, along], [dt, ds])
+            let (half, centre, turn) = if self.vertical {
+                ([across, along], [dt, ds], -self.holder_turn)
             } else {
-                ([along, across], [ds, dt])
+                ([along, across], [ds, dt], self.holder_turn)
             };
             let r = half.map(|v| v / 2.0 - self.lip_mm);
+            let (tan, cos) = (turn.to_radians().tan(), turn.to_radians().cos());
+            // The opening's top or bottom (`out` -1 or 1) at `x` across, and
+            // its left or right at `y` down.
+            let tb = |out: f32, x: f32| centre[1] + out * r[1] / cos + tan * (x - centre[0]);
+            let lr = |out: f32, y: f32| centre[0] + out * r[0] / cos - tan * (y - centre[1]);
             [
-                centre[1] - r[1],
-                centre[0] + r[0],
-                centre[1] + r[1],
-                centre[0] - r[0],
+                tb(-1.0, -a / 2.0).max(tb(-1.0, a / 2.0)),
+                lr(1.0, -b / 2.0).min(lr(1.0, b / 2.0)),
+                tb(1.0, -a / 2.0).min(tb(1.0, a / 2.0)),
+                lr(-1.0, -b / 2.0).max(lr(-1.0, b / 2.0)),
             ]
         });
         // Top, right, bottom, left: where each side is, mm from the frame's

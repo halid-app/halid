@@ -370,7 +370,7 @@ enum GoldenCommand {
         /// capture roll.
         #[arg(long, default_value_t = 12)]
         frames: usize,
-        /// Whole captures: 35mm, 35mm with its holes in view, 6×6 and 6×7.
+        /// Whole captures: the synthetic rolls `golden detect` checks.
         #[arg(long)]
         capture: bool,
     },
