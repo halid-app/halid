@@ -26,7 +26,7 @@ fn close(a: [f32; 3], b: [f32; 3], within: f32) -> bool {
 /// gate that way.
 fn sure_as(roll: &str) -> CornerOrigin {
     match roll {
-        "35mm-hidden" | "35mm-tight" => CornerOrigin::Unsure,
+        "35mm-hidden" | "35mm-tight" | "6x7-hidden" => CornerOrigin::Unsure,
         _ => CornerOrigin::Detected,
     }
 }

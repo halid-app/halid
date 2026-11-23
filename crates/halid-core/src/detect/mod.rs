@@ -63,7 +63,7 @@ use classes::Levels;
 
 /// Bumped when detection changes, so cached observations and detections
 /// are made again.
-pub const VERSION: u32 = 12;
+pub const VERSION: u32 = 13;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -591,9 +591,10 @@ mod tests {
         );
     }
 
-    /// A roll of `spec`'s captures, the film pushed along a little between
-    /// them: each frame's crop within 2 px of the truth.
-    fn assert_hidden_roll(spec: CaptureSpec) {
+    /// A roll of `spec`'s captures in a format of `aspect`, the film pushed
+    /// along a little between them: each frame's crop within 2 px of the
+    /// truth.
+    fn assert_hidden_roll(spec: CaptureSpec, aspect: f32) {
         let specs: Vec<CaptureSpec> = (0..8)
             .map(|i| CaptureSpec {
                 seed: 11 + i,
@@ -601,7 +602,7 @@ mod tests {
                 ..spec.clone()
             })
             .collect();
-        let (_, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
+        let (_, placed) = detect_roll(&specs, &SyntheticFilm::c41(), aspect);
         for (i, (d, truth)) in placed.iter().enumerate() {
             assert!(
                 worst_corner(d, truth) <= 2.0,
@@ -619,11 +620,42 @@ mod tests {
         // either side; below, the picture runs on under the holder. The
         // roll's frames tell its height from their width; the crop is the
         // gate down to the holder. No holder.
-        assert_hidden_roll(CaptureSpec {
-            holder_mm: Some([41.0, 25.0]),
-            holder_offset_mm: [0.0, -1.5],
-            ..CaptureSpec::mm35(1260, 900)
-        });
+        assert_hidden_roll(
+            CaptureSpec {
+                holder_mm: Some([41.0, 25.0]),
+                holder_offset_mm: [0.0, -1.5],
+                ..CaptureSpec::mm35(1260, 900)
+            },
+            1.5,
+        );
+    }
+
+    /// A 6×7 frame a little squarer than the format, 67 × 56 mm, in a
+    /// holder whose opening ends 1 mm short of its bottom edge (at the
+    /// opening's middle), turned `turn` degrees against it.
+    fn under_the_holder(turn: f32) -> CaptureSpec {
+        CaptureSpec {
+            holder_mm: Some([72.0, 56.5]),
+            holder_offset_mm: [0.0, -1.25],
+            holder_turn: turn,
+            ..CaptureSpec::mm120(1300, 1040, [67.0, 56.0])
+        }
+    }
+
+    #[test]
+    fn a_frame_that_runs_on_under_the_holder_keeps_all_of_the_picture_that_shows() {
+        // The roll's frames show 55 mm down to the holder, and the format's
+        // aspect makes them 54 mm: they run on under the holder, and the
+        // crop is the frame down to where the holder starts.
+        assert_hidden_roll(under_the_holder(0.0), 69.5 / 56.0);
+    }
+
+    #[test]
+    fn a_turned_holder_gives_a_hidden_side_its_place_and_not_its_direction() {
+        // The opening turned 1° on the frame: its edge 1.2 mm further in at
+        // one end of the bottom than at the other. The crop's bottom lies as
+        // its top does, where the holder reaches furthest in.
+        assert_hidden_roll(under_the_holder(1.0), 69.5 / 56.0);
     }
 
     #[test]
@@ -631,12 +663,15 @@ mod tests {
         // #413: a holder like the last test's, with a lip 0.4 mm wide around
         // its opening, far thinner than the holder: it reads as film, yet
         // the crop stops inside it.
-        assert_hidden_roll(CaptureSpec {
-            holder_mm: Some([41.0, 26.0]),
-            holder_offset_mm: [0.0, -2.0],
-            lip_mm: 0.4,
-            ..CaptureSpec::mm35(1260, 900)
-        });
+        assert_hidden_roll(
+            CaptureSpec {
+                holder_mm: Some([41.0, 26.0]),
+                holder_offset_mm: [0.0, -2.0],
+                lip_mm: 0.4,
+                ..CaptureSpec::mm35(1260, 900)
+            },
+            1.5,
+        );
     }
 
     #[test]

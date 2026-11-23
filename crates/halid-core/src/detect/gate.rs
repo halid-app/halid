@@ -10,7 +10,9 @@
 //! ([`Setup::of_roll`]). A frame is then where the gate lies on its capture
 //! ([`locate`]), whether or not its own edges all show: a side under the
 //! holder, in a fogged gap or lost in a dark picture is where the other
-//! sides and the gate put it. And a line in the picture can't take a
+//! sides and the gate put it; one the holder hides on the whole roll, where
+//! the captures show more of the frame than the format's aspect makes the
+//! gate, where the holder ends. And a line in the picture can't take a
 //! side's place, because the gate doesn't bend to it: a side gives only
 //! as far as the capture's own line beside it.
 //!
@@ -515,6 +517,11 @@ fn way_round(aspect: f32, w: f32, h: f32) -> f32 {
     }
 }
 
+/// Whether a gate of `w` × `h` has the format's shape.
+fn fits(aspect: Option<f32>, w: f32, h: f32) -> bool {
+    aspect.is_none_or(|a| (w / h / way_round(a, w, h) - 1.0).abs() < ASPECT)
+}
+
 /// Gates to try, from the captures' own lines (each side's heaviest line,
 /// alone): the quads of captures that show all four sides, parallel
 /// enough and of the format's aspect, the heaviest first; and one put
@@ -522,8 +529,7 @@ fn way_round(aspect: f32, w: f32, h: f32) -> f32 {
 /// a left and a right, its height from those that show a top and a
 /// bottom, and a dimension none show from the other and the aspect.
 fn candidates(alone: &[[Found; 4]], aspect: Option<f32>, extent: [f32; 2]) -> Vec<Gate> {
-    let fits =
-        |w: f32, h: f32| aspect.is_none_or(|a| (w / h / way_round(a, w, h) - 1.0).abs() < ASPECT);
+    let fits = |w: f32, h: f32| fits(aspect, w, h);
     let mut whole: Vec<(f32, Gate)> = alone
         .iter()
         .filter(|f| f.iter().all(shows))
@@ -583,14 +589,42 @@ struct Fitted {
     motions: Vec<(Motion, f32)>,
     /// The roll measured both its width and its height.
     measured: bool,
+    /// Per side: the roll's holder hides it (see [`Setup::hidden`]).
+    hidden: [bool; 4],
+}
+
+/// How far past the side across from it (its own line there, `across`) a
+/// capture's holder ends on `side`, units: what the capture shows of the
+/// frame that way. `None` with no holder in view on that side.
+fn shows_to_holder(o: &Observation, m: Motion, across: &Found, side: usize) -> Option<f32> {
+    let p = holder_end(o, m, side)?;
+    let (j, k) = (side % 2, 1 - side % 2);
+    let from = p[k] - (across.0 + across.1 * p[j]);
+    Some(if OUTSIDE_FIRST[side] { -from } else { from })
+}
+
+/// Where a capture's holder ends on a side, at the capture's middle, in
+/// the gate's space under a motion: `None` with no holder in view there.
+fn holder_end(o: &Observation, m: Motion, side: usize) -> Option<P2> {
+    let at = o.window[side];
+    let [w, h] = o.extent;
+    (at > 0.0 && at < o.depth(side)).then(|| {
+        let on_capture = if side.is_multiple_of(2) {
+            [w / 2.0, at]
+        } else {
+            [at, h / 2.0]
+        };
+        m.back(on_capture, o.extent)
+    })
 }
 
 /// The gate of `tried` that weighs the most over the captures, each under
 /// its own best motion; then the gate and the motions in turn, the gate
 /// from the medians of what doesn't move with the film, the captures' own
 /// widths, heights and slopes, so that a hidden or thin side doesn't drag
-/// it.
-fn fit(caps: &[&Observation], tried: &[Gate]) -> Fitted {
+/// it. And the sides the roll's holder hides, of a gate shorter than what
+/// shows of a format of `aspect`.
+fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
     let extent = caps[0].extent;
     let sample: Vec<&Observation> = caps
         .iter()
@@ -608,6 +642,7 @@ fn fit(caps: &[&Observation], tried: &[Gate]) -> Fitted {
     let mut motions: Vec<(Motion, f32)> = caps.par_iter().map(|o| motion(o, &gate)).collect();
     let need = caps.len().min(MEASURED);
     let mut measured = false;
+    let mut hidden = [false; 4];
     for _ in 0..4 {
         let own: Vec<[Found; 4]> = caps
             .par_iter()
@@ -615,6 +650,31 @@ fn fit(caps: &[&Observation], tried: &[Gate]) -> Fitted {
             .map(|(o, m)| own_sides(o, &gate, m.0))
             .collect();
         let middle = |mut v: Vec<f32>| (v.len() >= need).then(|| median(&mut v)).flatten();
+        // A side no capture shows, across from one the roll does show:
+        // the holder hides it on every capture when they show more of the
+        // frame, up to the holder, than the gate is long. The gate's
+        // length that way is the format's aspect of the other, not a
+        // measure, and what shows says it is too short.
+        hidden = [0, 1, 2, 3].map(|side| {
+            let across = (side + 2) % 4;
+            if own.iter().any(|f| strong(&f[side])) {
+                return false;
+            }
+            let shows = middle(
+                caps.iter()
+                    .zip(&motions)
+                    .zip(&own)
+                    .filter(|(_, f)| strong(&f[across]))
+                    .filter_map(|((o, m), f)| shows_to_holder(o, m.0, &f[across], side))
+                    .collect(),
+            );
+            shows.is_some_and(|shows| {
+                let mut size = gate.size();
+                let longer = shows > size[1 - side % 2];
+                size[1 - side % 2] = shows;
+                longer && fits(aspect, size[0], size[1])
+            })
+        });
         let between = |a: usize, b: usize| {
             middle(
                 own.iter()
@@ -652,6 +712,7 @@ fn fit(caps: &[&Observation], tried: &[Gate]) -> Fitted {
         gate,
         motions,
         measured,
+        hidden,
     }
 }
 
@@ -675,6 +736,11 @@ pub struct Setup {
     /// or two of a roll in a holder read otherwise, where a thin picture's
     /// glare lifts the holder's density.
     pub(super) opaque: bool,
+    /// Per side (top, right, bottom, left): the roll's holder hides it on
+    /// every capture. No capture shows it, and they show more of the
+    /// frame, up to the holder, than the format's aspect makes the gate:
+    /// the frame runs on under the holder there.
+    pub(super) hidden: [bool; 4],
 }
 
 impl Setup {
@@ -701,7 +767,7 @@ impl Setup {
                 n
             ];
         }
-        let whole = fit(observations, &tried);
+        let whole = fit(observations, &tried, aspect);
         let setup = |f: &Fitted| {
             let mut turns: Vec<f32> = f.motions.iter().map(|m| m.0.rot).collect();
             Setup {
@@ -709,6 +775,7 @@ impl Setup {
                 measured: f.measured,
                 turn: median(&mut turns).unwrap_or(0.0),
                 opaque,
+                hidden: f.hidden.map(|hidden| hidden && opaque),
             }
         };
         // Two magnifications: captures whose own width or height is off
@@ -731,7 +798,7 @@ impl Setup {
             let off_alone: Vec<[Found; 4]> = off.iter().map(|&i| alone[i]).collect();
             let tried = candidates(&off_alone, aspect, first.extent);
             if !tried.is_empty() {
-                let other = fit(&of(&off), &tried).gate;
+                let other = fit(&of(&off), &tried, aspect).gate;
                 let gain: Vec<f32> = observations
                     .par_iter()
                     .zip(&whole.motions)
@@ -754,8 +821,8 @@ impl Setup {
                     let (b, a): (Vec<usize>, Vec<usize>) =
                         (0..n).partition(|&i| (i < best.1) == best.2);
                     let (sa, sb) = (
-                        setup(&fit(&of(&a), &[whole.gate])),
-                        setup(&fit(&of(&b), &[other])),
+                        setup(&fit(&of(&a), &[whole.gate], aspect)),
+                        setup(&fit(&of(&b), &[other], aspect)),
                     );
                     return (0..n)
                         .map(|i| {
@@ -815,6 +882,27 @@ pub(super) fn locate(o: &Observation, setup: &Setup) -> Option<Located> {
     for side in 0..4 {
         if shown[side] {
             (frame.c[side], frame.s[side]) = (own[side].0, own[side].1);
+        }
+    }
+    // A side the roll's holder hides lies as the side across from it does,
+    // where the holder ends on this capture: the holder gives its place,
+    // never its direction.
+    for side in (0..4).filter(|&side| setup.hidden[side] && !shown[side]) {
+        frame.s[side] = frame.s[(side + 2) % 4];
+        if let Some(p) = holder_end(o, m, side) {
+            frame.c[side] = p[1 - side % 2] - frame.s[side] * p[side % 2];
+            // Under the holder all along: out until neither end shows.
+            let c = frame.corners().map(|p| m.onto(p, o.extent));
+            let inside = |p: P2| {
+                let from = p[1 - side % 2] - o.window[side];
+                if OUTSIDE_FIRST[side] {
+                    from
+                } else {
+                    -from
+                }
+            };
+            let out = inside(c[side]).max(inside(c[(side + 1) % 4])).max(0.0);
+            frame.c[side] += if OUTSIDE_FIRST[side] { -out } else { out };
         }
     }
     let corners = frame.corners().map(|p| m.onto(p, o.extent));

@@ -376,7 +376,9 @@ pub fn write_capture_roll(
 /// view; 35mm shot
 /// tight, the capture cutting the frame's sides; 35mm keystoned, a frame's
 /// top and bottom 0.03 from parallel; 35mm with a strip of rebate inside
-/// its holder's window all round; 6×6; and 6×7, keystoned.
+/// its holder's window all round; 6×6; 6×7, keystoned; and 6×7 a little
+/// squarer than the format, in a holder turned on it that hides its bottom
+/// edge further in than the format's aspect puts it.
 pub fn write_capture_set(
     dir: &Path,
     width: usize,
@@ -458,6 +460,17 @@ pub fn write_capture_set(
                 angle: -1.5,
                 keystone: 0.012,
                 ..CaptureSpec::mm120(width, height, [69.5, 56.0])
+            },
+        ),
+        (
+            "6x7-hidden",
+            Format::M67,
+            CaptureSpec {
+                holder_mm: Some([72.0, 56.5]),
+                holder_offset_mm: [0.0, -1.25],
+                holder_turn: 0.5,
+                angle: 0.7,
+                ..CaptureSpec::mm120(width, height, [67.0, 56.0])
             },
         ),
     ];
