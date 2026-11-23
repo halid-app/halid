@@ -412,6 +412,9 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('mode', 'Ctrl+Shift+Z', 'mode.redo'),
   bind('mode', 'Tab', 'mode.nextCorner'),
   bind('mode', 'Shift+Tab', 'mode.previousCorner'),
+  // + out, − in: `,` `.` are crop mode's straighten in this scope.
+  bind('mode', '=', 'mode.edgeOut'),
+  bind('mode', '-', 'mode.edgeIn'),
   bind('mode', 'N', 'mode.negative'),
   bind('mode', 'Ctrl+=', 'mode.zoomIn'),
   bind('mode', 'Ctrl+-', 'mode.zoomOut'),

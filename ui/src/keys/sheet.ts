@@ -204,8 +204,9 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'CORNERS · SAMPLING',
       rows: [
-        row(['mode.nextCorner', 'mode.previousCorner'], 'Next / previous corner'),
-        row(['mode.move'], `Move corner or patch (${modifierCap(COARSE)} ×${FAR})`),
+        row(['mode.nextCorner', 'mode.previousCorner'], 'Next / previous corner or side'),
+        row(['mode.move'], `Move corner, side or patch (${modifierCap(COARSE)} ×${FAR})`),
+        row(['mode.edgeOut', 'mode.edgeIn'], 'Side to the next edge out / in'),
         row(resizes(true), `Grow the patch (${modifierCap(COARSE)} shrink)`),
         titled('mode.negative'),
         row(['mode.zoomIn', 'mode.zoomOut'], 'Zoom in / out'),

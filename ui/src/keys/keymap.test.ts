@@ -362,8 +362,9 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
   {
     t: 'CORNERS · SAMPLING',
     rows: [
-      [['Tab', '⇧', 'Tab'], 'Next / previous corner'],
-      [['arrows'], 'Move corner or patch (⇧ ×10)'],
+      [['Tab', '⇧', 'Tab'], 'Next / previous corner or side'],
+      [['arrows'], 'Move corner, side or patch (⇧ ×10)'],
+      [['=', '−'], 'Side to the next edge out / in'],
       [['Alt', 'arrows'], 'Grow the patch (⇧ shrink)'],
       [['N'], 'Negative ↔ converted'],
       // v6 says "Zoom the capture (film base)": Pick neutral zooms the frame too.
