@@ -278,13 +278,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         });
     };
     let flat = flat_path.is_some();
-    let params_for = |base| {
-        let mut params = stats_params(&job.look, base, flat);
-        if !s.tuning.outlier_rejection {
-            params.rejection = None;
-        }
-        params
-    };
+    let params_for = |base| stats_params(&job.look, base, flat);
     // Each frame's statistics, against its own base.
     let stats_for = |params: &StatsParams| -> Vec<Option<FrameStats>> {
         let bases = settings_for(params.base);

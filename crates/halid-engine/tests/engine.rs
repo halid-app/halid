@@ -697,12 +697,6 @@ fn a_second_engine_on_the_same_library_doesnt_start() {
         "{:?}",
         second.err()
     );
-    // One that only saves when asked (`halid convert`) writes nothing there.
-    let options = halid_engine::Options {
-        saving: halid_engine::Saving::WhenAsked,
-        ..Default::default()
-    };
-    assert!(halid_engine::Engine::start_with(lab.dirs(), options, |_| {}).is_ok());
     first.engine.shutdown();
     drop(first);
     lab.start();

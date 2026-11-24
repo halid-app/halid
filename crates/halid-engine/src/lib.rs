@@ -18,11 +18,6 @@
 //! Every batch of events goes to one callback, in order. The desktop app
 //! (`app/`) sends commands from the UI to [`Engine::dispatch`] and the
 //! batches back over a channel.
-//!
-//! `halid convert` runs it headless ([`Options`]): it saves only what it's
-//! told to ([`Saving::WhenAsked`], [`Engine::save_scan`]), waits for its
-//! work to be done ([`Engine::wait_idle`]), and reads back the documents
-//! it would save ([`Engine::document`]).
 
 mod activity;
 pub mod analysis;
@@ -37,7 +32,6 @@ pub mod previews;
 mod shell;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -47,11 +41,10 @@ pub use autosave::DELAY as AUTOSAVE_DELAY;
 /// Where previews and thumbnails are kept: a large library's are made ahead (`halid golden library`).
 pub use cache::Cache;
 pub use files::{state_problem, Dirs, DIR_VAR};
-use halid_core::model::ScanId;
 /// What the previews' requests name: a before, a region, a clipping mask's end.
 pub use halid_core::{geometry::Crop, gpu::Parity, model::BeforeShows, render::ClipEnd};
 pub use halid_io::StoreError;
-use halid_state::{Batch, Command, Doc, DocRef, Fact, Response};
+use halid_state::{Batch, Command, Fact, Response};
 pub use previews::{Ask, FrameKey, PreviewSize, Previews, SampleError, Size, View};
 use shell::Shell;
 
@@ -61,10 +54,6 @@ enum Msg {
     Fact(Box<Fact>),
     /// A folder to import, read in the background.
     FolderRead(Box<folder::Read>),
-    /// Save a scan's documents now ([`Saving::WhenAsked`]).
-    SaveScan(ScanId, mpsc::Sender<Result<Vec<PathBuf>, StoreError>>),
-    /// A document as the core has it.
-    Document(DocRef, mpsc::Sender<Option<Doc>>),
     /// Answered once every message sent before it has been handled.
     Ping(mpsc::Sender<()>),
     /// Panic in the engine thread: how the tests check one is caught.
@@ -78,53 +67,6 @@ enum Msg {
 #[error("the engine has stopped")]
 pub struct Stopped;
 
-/// Why [`Engine::save_scan`] didn't save.
-#[derive(Debug, thiserror::Error)]
-pub enum NotSaved {
-    #[error(transparent)]
-    Stopped(#[from] Stopped),
-    #[error(transparent)]
-    Store(#[from] StoreError),
-}
-
-/// When the engine writes its documents.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Saving {
-    /// As they change, 500 ms after the last change, and everything when a
-    /// scan closes and on quit (FR-DATA-03): the app. The engine holds the
-    /// data directory while it runs ([`halid_io::dirs::hold`]), and doesn't
-    /// start while another does.
-    #[default]
-    AsYouGo,
-    /// Only a scan's, when [`Engine::save_scan`] is called: `halid convert`,
-    /// which writes nothing it isn't told to (`--save`, which holds the
-    /// data directory itself).
-    WhenAsked,
-}
-
-/// Knobs for tuning experiments, from `halid convert`: never saved, and
-/// never set by the app, whose renders and exports always use the defaults.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tuning {
-    /// Exports with this print curve instead of the look's.
-    pub print: Option<halid_core::PrintCurve>,
-    /// The roll's levels leave outlier frames out (the default); without,
-    /// every frame is pooled, as plain FR-LVL-01 says.
-    pub outlier_rejection: bool,
-    /// Exports from the superpixel decode (½ or ⅓ size), for quick drafts.
-    pub draft: bool,
-}
-
-impl Default for Tuning {
-    fn default() -> Self {
-        Self {
-            print: None,
-            outlier_rejection: true,
-            draft: false,
-        }
-    }
-}
-
 /// How an engine runs: [`Options::default`] is the app's.
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
@@ -132,8 +74,6 @@ pub struct Options {
     pub workers: usize,
     /// How the export runner is sized.
     pub exports: export::Sizing,
-    pub saving: Saving,
-    pub tuning: Tuning,
 }
 
 impl Default for Options {
@@ -141,8 +81,6 @@ impl Default for Options {
         Self {
             workers: Previews::default_workers(),
             exports: export::Sizing::here(),
-            saving: Saving::AsYouGo,
-            tuning: Tuning::default(),
         }
     }
 }
@@ -156,7 +94,9 @@ pub struct Engine {
 
 impl Engine {
     /// Start on the files in `dirs`. `on_batch` gets every batch of events,
-    /// in order, on the engine's thread.
+    /// in order, on the engine's thread. It holds the data directory while
+    /// it runs ([`halid_io::dirs::hold`]), and doesn't start while another
+    /// does ([`StoreError::InUse`]).
     pub fn start(
         dirs: Dirs,
         on_batch: impl FnMut(Batch) + Send + 'static,
@@ -171,16 +111,14 @@ impl Engine {
         on_batch: impl FnMut(Batch) + Send + 'static,
     ) -> Result<Self, StoreError> {
         let (tx, rx) = mpsc::channel::<Msg>();
-        let previews = Arc::new(Previews::start_with(
+        let previews = Arc::new(Previews::start(
             dirs.cache.clone(),
             options.workers,
-            options.tuning,
             report_to(tx.clone()),
         ));
         let exports = Arc::new(export::Exports::start(
             previews.clone(),
             options.exports,
-            options.tuning,
             report_to(tx.clone()),
         ));
         let done = tx.clone();
@@ -195,7 +133,6 @@ impl Engine {
             .spawn(move || {
                 let mut shell = match Shell::start(
                     dirs,
-                    options.saving,
                     shell_previews,
                     shell_exports,
                     folders,
@@ -243,18 +180,6 @@ impl Engine {
     /// sent. Commands are handled one at a time, in the order they arrive.
     pub fn dispatch(&self, command: Command) -> Result<Response, Stopped> {
         self.ask(|reply| Msg::Dispatch(Box::new(command), reply))
-    }
-
-    /// Save a scan's documents now, those that changed: its `scan.json` and
-    /// variants, in its folder or the data directory's fallback
-    /// (FR-DATA-02). The files written, in document order.
-    pub fn save_scan(&self, scan: &ScanId) -> Result<Vec<PathBuf>, NotSaved> {
-        Ok(self.ask(|reply| Msg::SaveScan(scan.clone(), reply))??)
-    }
-
-    /// A document as the core has it now, as it would be saved.
-    pub fn document(&self, doc: DocRef) -> Result<Option<Doc>, Stopped> {
-        self.ask(|reply| Msg::Document(doc, reply))
     }
 
     /// Wait, at most `at_most`, until the engine has nothing left to do: no
@@ -348,12 +273,6 @@ fn step(shell: &mut Shell, msg: Result<Msg, RecvTimeoutError>) -> bool {
         }
         Ok(Msg::Fact(fact)) => shell.fact(*fact),
         Ok(Msg::FolderRead(read)) => shell.folder_read(*read),
-        Ok(Msg::SaveScan(scan, reply)) => {
-            let _ = reply.send(shell.save_scan(&scan));
-        }
-        Ok(Msg::Document(doc, reply)) => {
-            let _ = reply.send(shell.document(&doc));
-        }
         Ok(Msg::Ping(reply)) => {
             let _ = reply.send(());
         }

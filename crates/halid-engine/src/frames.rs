@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use halid_core::geometry::{ScanOptics, Stage3};
 use halid_core::levels::frame_levels;
-use halid_core::levels::OutlierRejection;
 use halid_core::model::{BeforeShows, VariantLook};
 use halid_core::{
     BwSource, ConversionSettings, FilmType, FrameStats, LabConfig, LabCorrection, Levels,
@@ -235,7 +234,6 @@ pub(crate) fn stats_params(look: &VariantLook, base: [f32; 3], has_flat: bool) -
         bw_source: look.bw_source,
         has_flat,
         clip: look.levels.clip(),
-        rejection: Some(OutlierRejection::default()),
     }
 }
 

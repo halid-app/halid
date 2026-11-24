@@ -1,5 +1,4 @@
-//! Exports (§9.5): the runner that carries out the core's export jobs, for
-//! the app and for `halid convert`.
+//! Exports (§9.5): the runner that carries out the core's export jobs.
 //!
 //! The core decides what a job includes and what each file is called; the
 //! runner writes. One job runs at a time (the core hands the next when one
@@ -46,7 +45,6 @@ use crate::analysis::{self, Flat, FrameMeta};
 use crate::budget::Budget;
 use crate::frames::{self, Frames, Job, RenderError};
 use crate::previews::Previews;
-use crate::Tuning;
 
 /// The memory a frame takes while it's written, per sensor pixel: the RAW,
 /// the demosaiced f32 RGB, the resampled frame and its density, and the
@@ -116,22 +114,6 @@ pub fn prepare(
     } else {
         frame.prepare_at(&params, scale)
     })
-}
-
-/// Stages 1–5 of a draft ([`crate::Tuning::draft`]): from the superpixel
-/// decode, at its own size.
-fn draft(
-    raw: &Path,
-    flat: Option<&Flat>,
-    settings: &ConversionSettings,
-    meta: &FrameMeta,
-) -> Result<PreparedFrame, analysis::AnalysisError> {
-    let params = frames::prepare_params(
-        Stage3::cropped(&settings.geometry, settings.optics),
-        settings,
-        meta,
-    );
-    Ok(analysis::decode(raw, flat)?.0.into_prepared(&params))
 }
 
 fn cancelled() -> io::Error {
@@ -361,7 +343,6 @@ struct Shared {
     pool: rayon::ThreadPool,
     /// What the frames being written hold (NFR-MEM-01).
     budget: Budget,
-    tuning: Tuning,
     report: Report,
     stop: AtomicBool,
 }
@@ -374,12 +355,11 @@ pub struct Exports {
 
 impl Exports {
     /// Start the runner on the previews' cache, sized as `sizing` says,
-    /// yielding to the previews a view is waiting on, and writing as
-    /// `tuning` says. Facts go to `report`, from the workers.
+    /// yielding to the previews a view is waiting on. Facts go to `report`,
+    /// from the workers.
     pub fn start(
         previews: Arc<Previews>,
         sizing: Sizing,
-        tuning: Tuning,
         report: impl Fn(Fact) + Send + Sync + 'static,
     ) -> Self {
         let shared = Arc::new(Shared {
@@ -394,7 +374,6 @@ impl Exports {
                 .build()
                 .expect("can build the export threads"),
             budget: Budget::new(sizing.budget),
-            tuning,
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });
@@ -601,19 +580,12 @@ fn export_frame(
     if !src.raw.exists() {
         return Err(Stop::Failed(ExportFailure::RawGone { file: file.clone() }));
     }
-    let (mut settings, _) =
+    let (settings, _) =
         frames::conversion(&s.frames, src, key, meta).map_err(|e| not_read(file, &e))?;
-    if let Some(print) = s.tuning.print {
-        settings.print = print;
-    }
     yield_to_views(s);
     check()?;
-    let prepared = if s.tuning.draft {
-        draft(&src.raw, flat, &settings, meta)
-    } else {
-        prepare(&src.raw, flat, &settings, meta, job.output.long_edge)
-    };
-    let prepared = prepared.map_err(|e| not_read(file, &e.into()))?;
+    let prepared = prepare(&src.raw, flat, &settings, meta, job.output.long_edge)
+        .map_err(|e| not_read(file, &e.into()))?;
     let about = about(job, frame, &src.raw);
     yield_to_views(s);
     check()?;
@@ -703,7 +675,7 @@ mod tests {
     fn runner(dir: &Path, sizing: Sizing) -> (Exports, std::sync::mpsc::Receiver<Fact>) {
         let previews = Arc::new(Previews::start(dir.join("cache"), 1, |_| {}));
         let (tx, rx) = std::sync::mpsc::channel();
-        let exports = Exports::start(previews, sizing, Tuning::default(), move |f| {
+        let exports = Exports::start(previews, sizing, move |f| {
             let _ = tx.send(f);
         });
         (exports, rx)
