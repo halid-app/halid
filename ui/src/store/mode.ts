@@ -87,9 +87,10 @@ export type ModeKind = EditMode['kind'];
 /**
  * One step to undo in a mode: the mode as it was before a run of changes
  * by hand, or a run of changes the mode made to the frame (crop mode's
- * straightening), which the frame's own undo takes back.
+ * straightening), which the frame's own undo takes back by the run's number,
+ * so never a change made outside the mode since.
  */
-type ModeStep = { type: 'draft'; mode: EditMode } | { type: 'frame' };
+type ModeStep = { type: 'draft'; mode: EditMode } | { type: 'frame'; run: number };
 
 export interface ModeState {
   /** A mode open in Edit: a sampler, crop mode or the frame's corners. */
@@ -165,6 +166,8 @@ export interface ModeHost extends SliceHost<
   /** The active frame's ID. */
   frame(): string | undefined;
   act(action: Action): Promise<Reply | null>;
+  /** A new run's number, for the backend (`RunId`). */
+  newRun(): number;
 }
 
 const view = (id: string | undefined): FrameView | undefined => (id ? useData.getState().frames[id] : undefined);
@@ -211,6 +214,8 @@ export function modeActions(host: ModeHost): ModeActions {
   const future: ModeStep[] = [];
   /** The last change by hand, while its run can go on. */
   let last: Run | null = null;
+  /** The number of crop mode's run of straightening, for the backend. */
+  let straightening = 0;
 
   /** Whether a change by hand in run `id` begins a step: it doesn't go on with the last one's run. */
   const begins = (id: RunId, held: boolean) => {
@@ -383,7 +388,13 @@ export function modeActions(host: ModeHost): ModeActions {
     last = null;
     begun = null;
     if (step.type === 'frame') {
-      if ((await host.send({ type: back ? 'undo' : 'redo', frame }))?.type !== 'changed') return;
+      const reply = await host.send({ type: back ? 'undo' : 'redo', frame, run: step.run });
+      if (!reply) return;
+      // A change made to the frame outside the mode since is the last: the mode's step goes.
+      if (reply.type !== 'changed')
+        return host.toast(
+          `The frame has changed outside the mode since: that step can’t be ${back ? 'undone' : 'redone'} here`,
+        );
       to.push(step);
     } else {
       to.push({ type: 'draft', mode: now });
@@ -500,16 +511,19 @@ export function modeActions(host: ModeHost): ModeActions {
     async straightenInMode(clockwise, coarse, held = false) {
       if (mode()?.kind !== 'crop') return;
       // A run of it is one change to the frame, and one step to undo here, as a Lab step's run is.
-      const step: ModeStep | null = begins('straighten', held) ? { type: 'frame' } : null;
-      if (step) keep(step);
+      const step: ModeStep | null = begins('straighten', held) ? { type: 'frame', run: host.newRun() } : null;
+      if (step) {
+        keep(step);
+        straightening = step.run;
+      }
       const reply = await host.act({
         type: 'control',
         control: 'straighten',
         op: { type: 'nudge', direction: clockwise ? 'increase' : 'decrease', coarse },
-        ...(step ? {} : { drag: true }),
+        run: straightening,
       });
-      // A run whose first press changed nothing (refused, or at the end of its range) has no
-      // change of its own: the next press must not amend the frame's last change instead.
+      // A run whose first press changed nothing (refused, or at the end of its range) made no
+      // change to undo: it keeps no step, and the next press begins a run of its own, and a step.
       if (step && !(reply?.type === 'changed' && reply.frames > 0)) {
         past.splice(past.indexOf(step), 1);
         last = null;
