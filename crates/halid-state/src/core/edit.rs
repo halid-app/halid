@@ -209,17 +209,14 @@ impl Core {
         let (scan, docs, v) = self.editing()?;
         let (scan, variant) = (scan.clone(), v.meta.id.clone());
         // A variant's setting changes the variant; a preference isn't an action.
-        // A drag's later steps, and a run's, amend the change they began with.
-        let drag = matches!(
-            action,
-            Action::Control { drag: true, .. } | Action::Step { run: true, .. }
-        );
+        // A run's steps amend the change it made.
+        let run = action.run();
         if let Action::Control { control, op, .. } = &action {
             match control.spec().scope {
                 Scope::Variant => {
                     docs.frame(frame)?;
                     let look = controls::apply(*control, op, &v.look(), &())?;
-                    return Ok(self.change_variant(&scan, &variant, look, drag, tx));
+                    return Ok(self.change_variant(&scan, &variant, look, run, tx));
                 }
                 Scope::Preferences => {
                     return Err(CommandError::WrongScope {
@@ -248,17 +245,11 @@ impl Core {
             .map(|(j, edit)| (order[j].clone(), edit))
             .collect();
         let source = (frame.clone(), frames[at].clone());
-        let n = self.change_frames(
-            &scan,
-            &variant,
-            changes,
-            if drag {
-                Record::Drag(source)
-            } else {
-                Record::From(source)
-            },
-            tx,
-        );
+        let record = match run {
+            Some(run) => Record::Run(run, source),
+            None => Record::From(source),
+        };
+        let n = self.change_frames(&scan, &variant, changes, record, tx);
         Ok(Reply::Changed { frames: n })
     }
 
@@ -652,10 +643,17 @@ impl Core {
             },
             ..v.look()
         };
-        Ok(self.change_variant(scan, variant, look, false, tx))
+        Ok(self.change_variant(scan, variant, look, None, tx))
     }
 
-    pub(super) fn undo(&mut self, frame: &FrameId, undo: bool, tx: &mut Tx) -> Result<Reply> {
+    /// Undo or redo on `frame`; with `run`, only the change that run made.
+    pub(super) fn undo(
+        &mut self,
+        frame: &FrameId,
+        undo: bool,
+        run: Option<RunId>,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
         let (scan, docs, v) = self.editing()?;
         docs.frame(frame)?;
         let key = (scan.clone(), v.meta.id.clone());
@@ -666,9 +664,9 @@ impl Core {
             .ok_or(CommandError::NoOpenScan)?
             .history;
         match if undo {
-            history.undo(frame)
+            history.undo(frame, run)
         } else {
-            history.redo(frame)
+            history.redo(frame, run)
         } {
             None => Ok(Reply::Nothing),
             Some(Step::Frames(changes)) => Ok(Reply::Changed {
@@ -758,7 +756,11 @@ impl Core {
         match &record {
             Record::Not => {}
             Record::From((from, edit)) => session.history.record(Some((from, edit)), &recorded),
-            Record::Drag((from, edit)) => session.history.amend(Some((from, edit)), &recorded),
+            Record::Run(run, (from, edit)) => {
+                session
+                    .history
+                    .record_run(Some((from, edit)), &recorded, *run)
+            }
         }
         if let Some(frame) = taught.filter(|_| !matches!(record, Record::Not)) {
             session.lesson = Some(Lesson { frame, placed: 0 });

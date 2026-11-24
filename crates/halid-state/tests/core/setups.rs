@@ -774,8 +774,20 @@ fn change_setup_keeps_the_frames_flipped_by_hand_as_they_look() {
     assert!(frames(&mut core).iter().all(|e| !e.geometry.flip));
     // Undo keeps to how the frames look: frame 1's density, not its flip;
     // frame 2 back as it was before it was flipped by hand.
-    ok(command(&mut core, Command::Undo { frame: f(1) }));
-    ok(command(&mut core, Command::Undo { frame: f(2) }));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: f(1),
+            run: None,
+        },
+    ));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: f(2),
+            run: None,
+        },
+    ));
     assert_eq!(shown_flipped(&mut core), [true, false, true]);
 }
 

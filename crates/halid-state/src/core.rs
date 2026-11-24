@@ -335,8 +335,8 @@ enum Record {
     Not,
     /// A change of its own, made from this frame, with its settings before.
     From((FrameId, FrameEdit)),
-    /// A drag's later step, made from this frame: amending its first.
-    Drag((FrameId, FrameEdit)),
+    /// A step of a run, made from this frame: amending the change the run made.
+    Run(RunId, (FrameId, FrameEdit)),
 }
 
 pub struct Core {
@@ -777,8 +777,8 @@ impl Core {
                 groups,
             } => self.sync(&from, &frames, groups, tx),
             Command::ApplyGeometry { from, frames } => self.apply_geometry(&from, &frames, tx),
-            Command::Undo { frame } => self.undo(&frame, true, tx),
-            Command::Redo { frame } => self.undo(&frame, false, tx),
+            Command::Undo { frame, run } => self.undo(&frame, true, run, tx),
+            Command::Redo { frame, run } => self.undo(&frame, false, run, tx),
             Command::SetActiveFrame { frame } => self.set_active_frame(&frame, tx),
         }
     }

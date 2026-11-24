@@ -270,6 +270,7 @@ fn a_variants_recipe_renders_every_frame_again_keeps_their_states_and_is_one_und
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(variant_view(&mut core).recipe, None);
@@ -277,6 +278,7 @@ fn a_variants_recipe_renders_every_frame_again_keeps_their_states_and_is_one_und
         &mut core,
         Command::Redo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(variant_view(&mut core).recipe, Some(recipe));

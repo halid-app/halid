@@ -332,7 +332,7 @@ mod tests {
             control,
             direction,
             coarse,
-            run: false,
+            run: None,
         }
     }
 
