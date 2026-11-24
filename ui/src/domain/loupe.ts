@@ -2,6 +2,7 @@
 // the light table's own controls, and clear of the corner it magnifies, so
 // the spot it zooms in on stays in sight. It is layout in CSS pixels, all in
 // one space, the capture's as the light table draws it.
+import type { Crop } from '../backend/contract.gen';
 import tokens from '../styles/design-tokens.json';
 
 /** A rectangle in CSS pixels. */
@@ -14,6 +15,32 @@ export interface Rect {
 
 /** It magnifies 5×. */
 export const LOUPE_ZOOM = 5;
+
+/**
+ * What the loupe shows of the capture, `at` (normalised to it) in its
+ * middle, for a capture drawn `size` CSS pixels and a loupe `d` across:
+ * `rect`, the part in sight, normalised to the capture and never past its
+ * edges, and `px`, the device pixels that covers at the loupe's zoom. What
+ * it asks for of the capture's full resolution.
+ */
+export function loupeRegion(
+  at: readonly [number, number],
+  size: { w: number; h: number },
+  d: number,
+  dpr: number,
+): { rect: Crop; px: { w: number; h: number } } {
+  const zoomed = { w: size.w * LOUPE_ZOOM, h: size.h * LOUPE_ZOOM };
+  const span = (c: number, across: number) => [Math.max(0, c - d / 2 / across), Math.min(1, c + d / 2 / across)];
+  const [[x0, x1], [y0, y1]] = [span(at[0], zoomed.w), span(at[1], zoomed.h)];
+  const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return {
+    rect,
+    px: {
+      w: Math.max(1, Math.round(rect.w * zoomed.w * dpr)),
+      h: Math.max(1, Math.round(rect.h * zoomed.h * dpr)),
+    },
+  };
+}
 
 /** Its diameters, largest first: the design's, and smaller only where no spot is free at a larger one. */
 const SIZES = [1, 0.75, 0.5].map((f) => Math.round(tokens.size.loupe * f));

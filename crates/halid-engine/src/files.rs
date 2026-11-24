@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 
 use halid_core::model::{
     ExportPresetsFile, IdSource, KeyMapFile, PreferencesFile, RawFile, RawIdentity, RecipesFile,
-    ScanFile, ScanFrame, SetupsFile, StocksFile,
+    ScanFile, ScanFrame, ScanId, SetupsFile, StocksFile,
 };
 use halid_io::library_store::{self, AppFile};
 use halid_io::{ScanStore, StoreError};
 use halid_state::{
-    Doc, EarlierSettings, ExistingScan, FileProblem, FolderSettings, FolderState, Init, ScanBrief,
-    StateProblem,
+    Doc, EarlierSettings, ExistingScan, FileProblem, FolderCheck, FolderSettings, FolderState,
+    Init, ScanBrief, StateProblem,
 };
 
 use crate::budget::{on_threads, DECODES};
@@ -310,6 +310,26 @@ pub fn bring_back(dirs: &Dirs, folder: &Path, name: &str) -> Result<Option<Strin
     dirs.scan(folder).bring_back(name)
 }
 
+/// Each scan's folder looked for (FR-LIB-11), with the RAW files in it now
+/// for a scan given its frames, whose folder is there (FR-DATA-07). The
+/// looks are taken side by side: on a network share each is a round trip,
+/// and the engine waits for them. `there` is the look.
+pub fn check_folders(
+    scans: &[(ScanId, PathBuf, Option<&[ScanFrame]>)],
+    there: impl Fn(&Path) -> bool + Sync,
+) -> Vec<FolderCheck> {
+    on_threads(scans, |(scan, folder, frames)| {
+        let there = there(folder);
+        FolderCheck {
+            scan: scan.clone(),
+            there,
+            files: frames
+                .filter(|_| there)
+                .map(|frames| raw_files(folder, frames)),
+        }
+    })
+}
+
 /// The RAW files in `folder` now, each with what it is ([`identify`]).
 pub fn raw_files(folder: &Path, known: &[ScanFrame]) -> Vec<RawFile> {
     let names: Vec<String> = halid_io::folder::list_raw_files(folder, None)
@@ -406,6 +426,42 @@ pub fn writable(folder: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The scans' folders are looked for side by side: on a share that's
+    /// slow to answer, the engine waits about one look, not one per scan
+    /// (#514).
+    #[test]
+    fn the_scans_folders_are_looked_for_side_by_side() {
+        use std::sync::{Condvar, Mutex};
+        use std::time::Duration;
+        let scans: Vec<(ScanId, PathBuf, Option<&[ScanFrame]>)> = (0..8)
+            .map(|i| {
+                let folder = PathBuf::from(format!("/Volumes/Scans/roll {i}"));
+                (ScanId::from(format!("s-{i}").as_str()), folder, None)
+            })
+            .collect();
+        let together = rayon::current_num_threads().min(scans.len());
+        // Looks under way, and the most at once.
+        let (looking, changed) = (Mutex::new((0, 0)), Condvar::new());
+        let checks = check_folders(&scans, |_| {
+            let mut n = looking.lock().unwrap();
+            n.0 += 1;
+            n.1 = n.1.max(n.0);
+            changed.notify_all();
+            // Each answers once as many as may be are under way, or not
+            // for a while: one after another, each would wait it out.
+            let mut n = changed
+                .wait_timeout_while(n, Duration::from_secs(2), |n| {
+                    n.0 < together && n.1 < together
+                })
+                .unwrap()
+                .0;
+            n.0 -= 1;
+            true
+        });
+        assert_eq!(looking.lock().unwrap().1, together, "at once");
+        assert!(checks.iter().all(|c| c.there && c.files.is_none()));
+    }
 
     #[test]
     fn a_folder_is_writable_where_it_or_its_parent_takes_a_file() {

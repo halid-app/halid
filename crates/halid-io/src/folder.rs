@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use rayon::prelude::*;
+
 pub use halid_core::model::RAW_EXTENSIONS;
 
 pub fn is_raw(path: &Path) -> bool {
@@ -40,7 +42,8 @@ pub fn list_raw_files(dir: &Path, exclude: Option<&Path>) -> std::io::Result<Vec
 /// The folders in `dir`, each with how many RAW files it holds, counted
 /// as [`list_raw_files`] lists them but from the folders' entries alone:
 /// no file is opened, and a symbolic link only when it is one. Hidden
-/// folders too: what to show of them is the core's to decide.
+/// folders too: what to show of them is the core's to decide. The folders
+/// are listed side by side: on a network share each is a round trip.
 pub fn folders_in(dir: &Path) -> std::io::Result<Vec<(PathBuf, usize)>> {
     let is_file = |e: &std::fs::DirEntry| {
         e.file_type()
@@ -61,10 +64,17 @@ pub fn folders_in(dir: &Path) -> std::io::Result<Vec<(PathBuf, usize)>> {
             })
             .count()
     };
-    Ok(std::fs::read_dir(dir)?
+    let folders: Vec<PathBuf> = std::fs::read_dir(dir)?
         .filter_map(Result::ok)
         .filter(is_dir)
-        .map(|e| (e.path(), raws(&e.path())))
+        .map(|e| e.path())
+        .collect();
+    Ok(folders
+        .into_par_iter()
+        .map(|folder| {
+            let n = raws(&folder);
+            (folder, n)
+        })
         .collect())
 }
 
