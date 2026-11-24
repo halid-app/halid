@@ -43,18 +43,36 @@ pub enum BaseMode {
     Manual,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct BaseSettings {
     pub mode: BaseMode,
     /// The scan's base in linear camera RGB (relative to full scale, after
-    /// flat-field). `None` until sampled.
+    /// flat-field), at the roll's scan exposure. `None` until sampled.
     pub rgb: Option<[f32; 3]>,
     /// The frame a manual base was sampled from with the eyedropper, by its
     /// number (FR-CONV-03).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<u32>,
+    /// Each frame's scan exposure, in stops from the roll's, where the
+    /// scanning camera chose it (FR-CONV-02): what its analysis read of its
+    /// EXIF. A frame not in it was scanned at the roll's exposure.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<BTreeMap<FrameId, f32>>", optional))]
+    pub exposure: BTreeMap<FrameId, f32>,
+}
+
+impl BaseSettings {
+    /// A frame's film base (§8 stage 4): the roll's at the frame's own scan
+    /// exposure (FR-CONV-02). A manual base is the frame's it was sampled
+    /// from (FR-CONV-03), and every frame's follows from it the same way.
+    /// `None` until sampled.
+    pub fn of(&self, frame: &FrameId) -> Option<[f32; 3]> {
+        let stops = |f: &FrameId| self.exposure.get(f).copied().unwrap_or(0.0);
+        let sampled_at = self.frame.map_or(0.0, |n| stops(&FrameId::for_index(n)));
+        Some(crate::base::at_stops(self.rgb?, stops(frame) - sampled_at))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -327,6 +345,9 @@ impl Variant {
         let before = self.frames.len();
         self.frames
             .retain(|id, _| scan.frame_ids().any(|f| f == id));
+        self.base
+            .exposure
+            .retain(|id, _| scan.frame_ids().any(|f| f == id));
         let mut changed = self.frames.len() != before;
         for id in scan.frame_ids() {
             if !self.frames.contains_key(id) {
@@ -338,12 +359,17 @@ impl Variant {
     }
 
     /// Follow [`Scan::reindex`]: each frame takes the settings its file had
-    /// under its old ID, or starts at auto. The active frame follows its file.
+    /// under its old ID, or starts at auto, and its scan exposure, until the
+    /// next analysis reads them all. The active frame follows its file.
     pub fn remap(&mut self, remap: &FrameRemap) {
         let mut old = std::mem::take(&mut self.frames);
+        let mut exposure = std::mem::take(&mut self.base.exposure);
         let active = FrameId::for_index(self.strip.active_frame);
         let mut new_active = None;
         for (i, (new, was)) in remap.iter().enumerate() {
+            if let Some(stops) = was.as_ref().and_then(|w| exposure.remove(w)) {
+                self.base.exposure.insert(new.clone(), stops);
+            }
             let edit = was.as_ref().and_then(|w| old.remove(w)).unwrap_or_default();
             if was.as_ref() == Some(&active) {
                 new_active = Some(i as u32 + 1);
@@ -370,7 +396,7 @@ impl Variant {
         VariantLook {
             film_type: self.meta.film_type,
             bw_source: self.meta.bw_source,
-            base: self.base,
+            base: self.base.clone(),
             levels: self.levels,
             recipe: self.recipe.clone(),
         }
@@ -404,8 +430,13 @@ impl Variant {
         lab_config: LabConfig,
         optics: ScanOptics,
     ) -> Option<ConversionSettings> {
-        self.look()
-            .conversion_settings(self.frame(frame)?, auto_frame_levels, lab_config, optics)
+        self.look().conversion_settings(
+            frame,
+            self.frame(frame)?,
+            auto_frame_levels,
+            lab_config,
+            optics,
+        )
     }
 }
 
@@ -443,10 +474,12 @@ impl VariantLook {
         })
     }
 
-    /// Resolve everything needed to render one frame. `None` until the
-    /// variant has a base and levels (its analysis has run).
+    /// Resolve everything needed to render one frame, `id` with `edit`.
+    /// `None` until the variant has a base and levels (its analysis has
+    /// run).
     pub fn conversion_settings(
         &self,
+        id: &FrameId,
         edit: &FrameEdit,
         auto_frame_levels: Option<Levels>,
         lab_config: LabConfig,
@@ -454,7 +487,7 @@ impl VariantLook {
     ) -> Option<ConversionSettings> {
         Some(ConversionSettings {
             film: self.film_type,
-            base: self.base.rgb?,
+            base: self.base.of(id)?,
             levels: edit
                 .fine_tune
                 .apply(self.levels_for(edit, auto_frame_levels)?),
@@ -492,19 +525,20 @@ impl VariantLook {
         ))
     }
 
-    /// A frame's stage 5 density, as a digest: it changes whenever the
-    /// density would (the frame's geometry, the film base, the film type and
+    /// Frame `id`'s stage 5 density, as a digest: it changes whenever the
+    /// density would (the frame's geometry, its film base, the film type and
     /// B&W source, the flat-field and the optics), so GPU previews fetch it
     /// again only then (§9.4).
     pub fn density_digest(
         &self,
+        id: &FrameId,
         edit: &FrameEdit,
         flat: Option<&std::path::Path>,
         optics: &ScanOptics,
     ) -> String {
         crate::digest::digest(&(
             &edit.geometry,
-            self.base.rgb,
+            self.base.of(id),
             self.film_type,
             self.bw_source,
             flat,
@@ -538,6 +572,47 @@ mod tests {
         )
     }
 
+    /// FR-CONV-02, FR-CONV-03: each frame's base is the roll's at its own
+    /// scan exposure; a manual base is the frame's it was sampled from.
+    #[test]
+    fn a_frames_base_is_the_rolls_at_its_scan_exposure() {
+        let (f1, f2, f3) = (
+            FrameId::for_index(1),
+            FrameId::for_index(2),
+            FrameId::for_index(3),
+        );
+        let rgb = [0.8413, 0.4627, 0.2719];
+        let one = BaseSettings {
+            rgb: Some(rgb),
+            ..Default::default()
+        };
+        assert_eq!(
+            [&f1, &f2].map(|f| one.of(f)),
+            [Some(rgb); 2],
+            "one exposure: the roll's, to the bit"
+        );
+        let auto = BaseSettings {
+            exposure: [(f2.clone(), 1.0), (f3.clone(), -0.5)].into(),
+            ..one.clone()
+        };
+        let close = |a: Option<[f32; 3]>, b: [f32; 3]| {
+            a.is_some_and(|a| (0..3).all(|c| (a[c] - b[c]).abs() < 1e-6))
+        };
+        assert_eq!(auto.of(&f1), Some(rgb));
+        assert!(close(auto.of(&f2), rgb.map(|c| c * 2.0)), "a stop brighter");
+        assert!(close(auto.of(&f3), rgb.map(|c| c / 2f32.sqrt())));
+        let manual = BaseSettings {
+            mode: BaseMode::Manual,
+            frame: Some(2),
+            ..auto.clone()
+        };
+        assert_eq!(manual.of(&f2), Some(rgb), "as sampled");
+        assert!(close(manual.of(&f1), rgb.map(|c| c / 2.0)));
+        assert_eq!(BaseSettings::default().of(&f1), None, "not sampled yet");
+        let saved = serde_json::to_value(&one).unwrap();
+        assert!(saved.get("exposure").is_none(), "saved as it was: {saved}");
+    }
+
     #[test]
     fn the_density_digest_follows_stage_5_alone() {
         let look = VariantLook {
@@ -549,7 +624,7 @@ mod tests {
         };
         let edit = FrameEdit::default();
         let key = |look: &VariantLook, edit: &FrameEdit| {
-            look.density_digest(edit, None, &ScanOptics::default())
+            look.density_digest(&FrameId::for_index(1), edit, None, &ScanOptics::default())
         };
         let k = key(&look, &edit);
         // The Lab steps, levels and fine-tune are the look's, not the density's.
@@ -576,13 +651,22 @@ mod tests {
         let based = VariantLook {
             base: BaseSettings {
                 rgb: Some([0.7, 0.4, 0.2]),
-                ..look.base
+                ..look.base.clone()
             },
             ..look.clone()
         };
         assert_ne!(key(&based, &edit), k);
+        let exposed = VariantLook {
+            base: BaseSettings {
+                exposure: [(FrameId::for_index(1), 0.5)].into(),
+                ..look.base.clone()
+            },
+            ..look.clone()
+        };
+        assert_ne!(key(&exposed, &edit), k, "its base follows its exposure");
         assert_ne!(
             look.density_digest(
+                &FrameId::for_index(1),
                 &edit,
                 Some(std::path::Path::new("flat.dng")),
                 &ScanOptics::default()
@@ -591,6 +675,7 @@ mod tests {
         );
         assert_ne!(
             look.density_digest(
+                &FrameId::for_index(1),
                 &edit,
                 None,
                 &ScanOptics {
@@ -640,9 +725,15 @@ mod tests {
             ..Default::default()
         };
         let lab = |look: &VariantLook| {
-            look.conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default())
-                .unwrap()
-                .lab
+            look.conversion_settings(
+                &FrameId::for_index(1),
+                &edit,
+                None,
+                LabConfig::default(),
+                ScanOptics::default(),
+            )
+            .unwrap()
+            .lab
         };
         assert_eq!(lab(&plain), edit.lab);
         assert_eq!(
@@ -729,7 +820,13 @@ mod tests {
             ..Default::default()
         };
         let s = look
-            .conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default())
+            .conversion_settings(
+                &FrameId::for_index(1),
+                &edit,
+                None,
+                LabConfig::default(),
+                ScanOptics::default(),
+            )
             .unwrap();
         assert_eq!(
             s.levels,
@@ -809,8 +906,10 @@ mod tests {
         let mut v = variant(&scan(3));
         v.frame_mut(&FrameId::for_index(2)).unwrap().state = FrameState::Accepted;
         assert!(!v.conform(&scan(3)));
+        v.base.exposure = [(FrameId::for_index(3), 1.0)].into();
         assert!(v.conform(&scan(2)));
         assert_eq!(v.frames.len(), 2);
+        assert!(v.base.exposure.is_empty(), "its scan exposure goes with it");
         assert!(v.conform(&scan(4)));
         assert_eq!(v.frames.len(), 4);
         assert_eq!(
@@ -834,9 +933,15 @@ mod tests {
         let mut v = variant(&s);
         v.frame_mut(&FrameId::for_index(3)).unwrap().lab.d = 5;
         v.strip.active_frame = 3;
+        v.base.exposure = [(FrameId::for_index(1), 0.5), (FrameId::for_index(2), -1.0)].into();
         let remap = s.reindex(&["a0.nef".into(), "a.nef".into(), "c.nef".into()]);
         v.remap(&remap);
         assert_eq!(v.frames.len(), 3);
+        assert_eq!(
+            v.base.exposure,
+            [(FrameId::for_index(2), 0.5)].into(),
+            "a.nef keeps its scan exposure; b.nef's is gone"
+        );
         assert_eq!(
             v.frame(&FrameId::for_index(3)).unwrap().lab.d,
             5,

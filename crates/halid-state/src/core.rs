@@ -619,9 +619,12 @@ impl Core {
                 self.snapshot(tx);
                 Ok(Reply::Done)
             }
-            Command::GetVariant { scan, variant } => self
-                .variant_view(&scan, &variant)
-                .map(|variant| Reply::Variant { variant }),
+            Command::GetVariant { scan, variant } => {
+                self.variant_view(&scan, &variant)
+                    .map(|variant| Reply::Variant {
+                        variant: Box::new(variant),
+                    })
+            }
             Command::VariantControl {
                 scan,
                 variant,
@@ -893,9 +896,10 @@ impl Core {
                 variant,
                 rev,
                 base,
+                exposure,
                 roll,
                 blanks,
-            } => Ok(self.analysed(&scan, &variant, rev, base, roll, blanks, tx)),
+            } => Ok(self.analysed(&scan, &variant, rev, base, exposure, roll, blanks, tx)),
             Fact::FrameRead {
                 scan,
                 frame,

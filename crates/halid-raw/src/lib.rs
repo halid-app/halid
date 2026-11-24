@@ -89,6 +89,9 @@ pub struct RawInfo {
     /// calibration.
     pub xyz_to_cam: Option<Mat3>,
     pub matrix_illuminant: Option<String>,
+    /// How it was exposed, when its EXIF records the time at least: each
+    /// frame's base follows it (FR-CONV-02).
+    pub exposure: Option<halid_core::model::Exposure>,
     /// Anything worth telling the user (missing matrix, etc.).
     pub notes: Vec<String>,
 }
@@ -171,14 +174,15 @@ pub struct Decoded {
 
 /// Decode a RAW file (stage 1).
 pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded> {
-    decode(path, load(path)?, opts)
+    let (raw, exposure) = load(path)?;
+    decode(path, raw, exposure, opts)
 }
 
 /// Decode only far enough to read metadata. (rawler decodes the image data
 /// too; there is no cheaper metadata-only path for every format.)
 pub fn probe_file(path: &Path) -> Result<RawInfo> {
-    let raw = load(path)?;
-    Ok(info(&raw, &Layout::of(path, &raw)?))
+    let (raw, exposure) = load(path)?;
+    Ok(info(&raw, &Layout::of(path, &raw)?, exposure))
 }
 
 /// A RAW file's embedded preview: the camera's own JPEG, 8-bit RGB.
@@ -377,11 +381,21 @@ fn preview(image: image::DynamicImage, max_long_edge: u32) -> Preview {
     }
 }
 
-fn load(path: &Path) -> Result<RawImage> {
+/// A RAW file's image, and its exposure from the same read: metadata that
+/// can't be read leaves it out, not the image.
+fn load(path: &Path) -> Result<(RawImage, Option<halid_core::model::Exposure>)> {
     let source = open(path)?;
     guarded(path, move || {
-        rawler::decode(&source, &rawler::decoders::RawDecodeParams::default())
-            .map_err(|e| e.to_string())
+        let decoder = rawler::get_decoder(&source).map_err(|e| e.to_string())?;
+        let params = rawler::decoders::RawDecodeParams::default();
+        let raw = decoder
+            .raw_image(&source, &params, false)
+            .map_err(|e| e.to_string())?;
+        let exposure = decoder
+            .raw_metadata(&source, &params)
+            .ok()
+            .and_then(|meta| exposure_of(&meta.exif));
+        Ok((raw, exposure))
     })
 }
 
@@ -555,7 +569,7 @@ fn xtrans_phase(cfa: &CFA) -> Option<(usize, usize)> {
     best.map(|(p, _)| p)
 }
 
-fn info(raw: &RawImage, layout: &Layout) -> RawInfo {
+fn info(raw: &RawImage, layout: &Layout, exposure: Option<halid_core::model::Exposure>) -> RawInfo {
     let mut notes = Vec::new();
     let (xyz_to_cam, matrix_illuminant) = match pick_matrix(raw) {
         Some((m, ill)) => (Some(m), Some(ill)),
@@ -593,6 +607,7 @@ fn info(raw: &RawImage, layout: &Layout) -> RawInfo {
         white_levels: raw.whitelevel.as_vec(),
         xyz_to_cam,
         matrix_illuminant,
+        exposure,
         notes,
     }
 }
@@ -705,10 +720,15 @@ impl<'a> Scaler<'a> {
 
 /// Decode a RAW file's loaded [`RawImage`]. Takes ownership so the RAW
 /// buffer can be freed before the demosaic allocates its output.
-fn decode(path: &Path, mut raw: RawImage, opts: &DecodeOptions) -> Result<Decoded> {
+fn decode(
+    path: &Path,
+    mut raw: RawImage,
+    exposure: Option<halid_core::model::Exposure>,
+    opts: &DecodeOptions,
+) -> Result<Decoded> {
     use rayon::prelude::*;
     let layout = Layout::of(path, &raw)?;
-    let info = info(&raw, &layout);
+    let info = info(&raw, &layout, exposure);
     let sc = Scaler::new(&raw, opts.clip_threshold);
     let sensor = layout.mosaic.sensor();
     let frame = match (&layout.mosaic, opts.resolution) {

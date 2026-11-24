@@ -9,9 +9,11 @@
 //!    placed in it, with its film base
 //! 4. each frame's base sample: its detection's, from its rebate, or from
 //!    outside its corners when they were placed by hand
-//! 5. the roll's base: the median of the samples of the frames not skipped
-//! 6. stages 3–5 on the small images, inside each frame's crop → each
-//!    frame's statistics → roll levels
+//! 5. each frame's scan exposure from its EXIF, in stops from the roll's;
+//!    the roll's base: the median of the samples of the frames not
+//!    skipped, each brought to the roll's exposure
+//! 6. stages 3–5 on the small images, inside each frame's crop, against
+//!    its base at its exposure → each frame's statistics → roll levels
 //! ```
 
 use std::path::Path;
@@ -83,6 +85,9 @@ pub struct FrameMeta {
     pub cam_to_2020: Mat3,
     /// Camera-RGB luminance weights, for B&W.
     pub luma: [f32; 3],
+    /// How it was scanned, when its EXIF says: its base follows it
+    /// (FR-CONV-02).
+    pub exposure: Option<halid_core::model::Exposure>,
     /// What the decoder had to say (a missing colour matrix, say).
     pub notes: Vec<String>,
 }
@@ -96,6 +101,7 @@ impl FrameMeta {
             height: info.height,
             cam_to_2020: info.cam_to_rec2020(),
             luma: info.luma_weights(),
+            exposure: info.exposure,
             notes: info.notes.clone(),
         }
     }
@@ -270,14 +276,20 @@ pub fn tile(proxy: &LinearFrame) -> LinearFrame {
     t
 }
 
-/// The roll's film base: the median of the frames' base samples, the
+/// The roll's film base: the median of the frames' base samples, each
+/// brought from its frame's scan exposure (`stops`) to the roll's, the
 /// skipped frames left out (FR-CONV-02, FR-LAB-08).
-pub fn roll_base(samples: &[Option<[f32; 3]>], skipped: &[bool]) -> Option<[f32; 3]> {
+pub fn roll_base(
+    samples: &[Option<[f32; 3]>],
+    stops: &[f32],
+    skipped: &[bool],
+) -> Option<[f32; 3]> {
     let used: Vec<[f32; 3]> = samples
         .iter()
+        .zip(stops)
         .zip(skipped)
         .filter(|(_, &skip)| !skip)
-        .filter_map(|(s, _)| *s)
+        .filter_map(|((s, &stops), _)| Some(halid_core::base::at_stops((*s)?, -stops)))
         .collect();
     halid_core::base::roll_base(&used)
 }
@@ -285,6 +297,7 @@ pub fn roll_base(samples: &[Option<[f32; 3]>], skipped: &[bool]) -> Option<[f32;
 /// How the roll's statistics are taken.
 #[derive(Clone, Copy, Debug)]
 pub struct StatsParams {
+    /// The frame's base, at its scan exposure.
     pub base: [f32; 3],
     pub film: FilmType,
     pub bw_source: BwSource,

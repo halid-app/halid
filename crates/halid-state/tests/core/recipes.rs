@@ -90,7 +90,7 @@ fn variant_of(core: &mut Core, scan: &ScanId) -> VariantView {
     else {
         panic!()
     };
-    variant
+    *variant
 }
 
 fn portra() -> (String, String) {
