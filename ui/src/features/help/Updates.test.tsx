@@ -2,7 +2,8 @@
 // unless Preferences' Check for updates is on, or Help asks now; a release
 // found is offered, and installed only when asked, never during an export.
 import { act, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { backend } from '../../backend';
 import { App } from '../../App';
 import { createMockBackend, recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
@@ -95,6 +96,18 @@ describe('updates', () => {
     await act(() => s().installUpdate());
     expect(recorded.installs).toEqual([]);
     expect(s().toastMsg).toBe('After the export: Halid installs an update only when nothing is being written');
+  });
+});
+
+describe('an install the app refused', () => {
+  it('says why: an export started while it downloaded, or the install failed', async () => {
+    await start('0.2.0');
+    const install = vi.spyOn(backend().platform, 'installUpdate').mockRejectedValueOnce('exporting');
+    await act(() => s().installUpdate());
+    expect(s().toastMsg).toBe('After the export: Halid installs an update only when nothing is being written');
+    install.mockRejectedValueOnce('the app is on a read-only volume');
+    await act(() => s().installUpdate());
+    expect(s().toastMsg).toBe('Couldn’t install the update: the app is on a read-only volume');
   });
 });
 
