@@ -151,7 +151,7 @@ const REVIEW: readonly Binding[] = [
   bind('review', 'Shift+Down', 'select.nextStrip'),
   bind('review', 'Shift+Home', 'select.first'),
   bind('review', 'Shift+End', 'select.last'),
-  bind('review', 'Esc', 'select.clear'),
+  bind('selection', 'Esc', 'select.clear'),
   bind('review', 'V', 'review.cycleLayout'),
 ];
 
@@ -172,14 +172,14 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   // Edit's sidebar and the Preferences sheet (FR-KEY-05, -07).
   ...withCoarse(bind('controls', 'Up', 'control.increase')),
   ...withCoarse(bind('controls', 'Down', 'control.decrease')),
-  bind('controls', 'Enter', 'control.enter'),
-  bind('controls', 'Space', 'control.next'),
-  bind('controls', 'Shift+Enter', 'control.previous'),
+  bind('controlOptions', 'Enter', 'control.enter'),
+  bind('controlOptions', 'Space', 'control.next'),
+  bind('controlOptions', 'Shift+Enter', 'control.previous'),
   bind('controls', 'Backspace', 'control.reset'),
   quiet(bind('controls', 'Delete', 'control.reset')),
   bind('controls', 'Tab', 'control.focusNext'),
   bind('controls', 'Shift+Tab', 'control.focusPrevious'),
-  bind('controls', 'Esc', 'control.leave'),
+  bind('controlLeave', 'Esc', 'control.leave'),
 
   // Esc is the text field's own; ↵ and ↓ also leave the search for the results.
   bind('librarySearch', 'Enter', 'focus.blur'),
@@ -324,6 +324,9 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('library', 'Space', 'library.openSleeve'),
   bind('library', 'V', 'library.toggleView'),
   bind('library', 'f', 'library.toggleFilters'),
+  // The library's history: a deleted variant comes back (§7.4).
+  bind('libraryPages', 'Ctrl+Z', 'library.undo'),
+  bind('libraryPages', 'Ctrl+Shift+Z', 'library.redo'),
 
   // ---- roll page -----------------------------------------------------------------
   bind('roll', 'Up', 'roll.up'),
@@ -408,7 +411,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   ]),
   bind('mode', 'Backspace', 'mode.reset'),
   quiet(bind('mode', 'Delete', 'mode.reset')),
-  // The mode's own steps: the library's undo, which a mode doesn't shadow otherwise, never runs here.
+  // The mode's own steps (§10.2).
   bind('mode', 'Ctrl+Z', 'mode.undo'),
   bind('mode', 'Ctrl+Shift+Z', 'mode.redo'),
   bind('mode', 'Tab', 'mode.nextCorner'),
@@ -440,8 +443,6 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('global', 'Ctrl+I', 'import.open'),
   bind('global', 'Ctrl+,', 'prefs.open'),
   bind('global', 'F1', 'help.open'),
-  bind('global', 'Ctrl+Z', 'library.undo'),
-  bind('global', 'Ctrl+Shift+Z', 'library.redo'),
   bind('global', 'Tab', 'focus.next'),
   bind('global', 'Shift+Tab', 'focus.previous'),
   bind('global', 'Ctrl+D', 'view.halfPageDown'),

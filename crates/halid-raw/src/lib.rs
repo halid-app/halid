@@ -39,8 +39,9 @@ use rawler::rawimage::{CFAConfig, RawImage, RawImageData, RawPhotometricInterpre
 
 #[derive(Debug, thiserror::Error)]
 pub enum RawError {
-    /// The file couldn't be opened: it isn't there, say, or may not be read.
-    #[error("could not open {path}: {error}")]
+    /// The file couldn't be read: it isn't there, say, may not be read, or
+    /// its share dropped part-way.
+    #[error("could not read {path}: {error}")]
     Io { path: String, error: std::io::Error },
     #[error("rawler could not decode {path}: {message}")]
     Decode { path: String, message: String },
@@ -88,6 +89,9 @@ pub struct RawInfo {
     /// calibration.
     pub xyz_to_cam: Option<Mat3>,
     pub matrix_illuminant: Option<String>,
+    /// How it was exposed, when its EXIF records the time at least: each
+    /// frame's base follows it (FR-CONV-02).
+    pub exposure: Option<halid_core::model::Exposure>,
     /// Anything worth telling the user (missing matrix, etc.).
     pub notes: Vec<String>,
 }
@@ -170,16 +174,16 @@ pub struct Decoded {
 
 /// Decode a RAW file (stage 1).
 pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded> {
-    let raw = load(path)?;
+    let (raw, exposure) = load(path)?;
     // rawler's demosaics can panic too.
-    guarded(path, || Ok(decode(path, raw, opts)))?
+    guarded(path, || Ok(decode(path, raw, exposure, opts)))?
 }
 
 /// Decode only far enough to read metadata. (rawler decodes the image data
 /// too; there is no cheaper metadata-only path for every format.)
 pub fn probe_file(path: &Path) -> Result<RawInfo> {
-    let raw = load(path)?;
-    Ok(info(&raw, &Layout::of(path, &raw)?))
+    let (raw, exposure) = load(path)?;
+    Ok(info(&raw, &Layout::of(path, &raw)?, exposure))
 }
 
 /// A RAW file's embedded preview: the camera's own JPEG, 8-bit RGB.
@@ -378,21 +382,37 @@ fn preview(image: image::DynamicImage, max_long_edge: u32) -> Preview {
     }
 }
 
-fn load(path: &Path) -> Result<RawImage> {
+/// A RAW file's image, and its exposure from the same read: metadata that
+/// can't be read leaves it out, not the image.
+fn load(path: &Path) -> Result<(RawImage, Option<halid_core::model::Exposure>)> {
     let source = open(path)?;
     guarded(path, move || {
-        rawler::decode(&source, &rawler::decoders::RawDecodeParams::default())
-            .map_err(|e| e.to_string())
+        let decoder = rawler::get_decoder(&source).map_err(|e| e.to_string())?;
+        let params = rawler::decoders::RawDecodeParams::default();
+        let raw = decoder
+            .raw_image(&source, &params, false)
+            .map_err(|e| e.to_string())?;
+        let exposure = decoder
+            .raw_metadata(&source, &params)
+            .ok()
+            .and_then(|meta| exposure_of(&meta.exif));
+        Ok((raw, exposure))
     })
 }
 
-/// A RAW file, opened for rawler: one that can't be opened says why, where
-/// rawler would say only that it couldn't decode it.
+/// A RAW file, read whole for rawler: one that can't be read says why, where
+/// rawler would say only that it couldn't decode it. Not memory-mapped, as
+/// rawler would: a read that fails under a map (a share that drops, a file
+/// cut short) raises SIGBUS and ends the process, where it should fail one
+/// frame (NFR-REL-03). rawler asks the kernel to read the whole of a map
+/// ahead, so this reads no more.
 fn open(path: &Path) -> Result<rawler::rawsource::RawSource> {
-    rawler::rawsource::RawSource::new(path).map_err(|error| RawError::Io {
+    let bytes = std::fs::read(path).map_err(|error| RawError::Io {
         path: path.display().to_string(),
         error,
-    })
+    })?;
+    let source = rawler::rawsource::RawSource::new_from_shared_vec(std::sync::Arc::new(bytes));
+    Ok(source.with_path(path))
 }
 
 fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
@@ -555,7 +575,7 @@ fn xtrans_phase(cfa: &CFA) -> Option<(usize, usize)> {
     best.map(|(p, _)| p)
 }
 
-fn info(raw: &RawImage, layout: &Layout) -> RawInfo {
+fn info(raw: &RawImage, layout: &Layout, exposure: Option<halid_core::model::Exposure>) -> RawInfo {
     let mut notes = Vec::new();
     let (xyz_to_cam, matrix_illuminant) = match pick_matrix(raw) {
         Some((m, ill)) => (Some(m), Some(ill)),
@@ -593,6 +613,7 @@ fn info(raw: &RawImage, layout: &Layout) -> RawInfo {
         white_levels: raw.whitelevel.as_vec(),
         xyz_to_cam,
         matrix_illuminant,
+        exposure,
         notes,
     }
 }
@@ -705,10 +726,15 @@ impl<'a> Scaler<'a> {
 
 /// Decode a RAW file's loaded [`RawImage`]. Takes ownership so the RAW
 /// buffer can be freed before the demosaic allocates its output.
-fn decode(path: &Path, mut raw: RawImage, opts: &DecodeOptions) -> Result<Decoded> {
+fn decode(
+    path: &Path,
+    mut raw: RawImage,
+    exposure: Option<halid_core::model::Exposure>,
+    opts: &DecodeOptions,
+) -> Result<Decoded> {
     use rayon::prelude::*;
     let layout = Layout::of(path, &raw)?;
-    let info = info(&raw, &layout);
+    let info = info(&raw, &layout, exposure);
     let sc = Scaler::new(&raw, opts.clip_threshold);
     let sensor = layout.mosaic.sensor();
     let frame = match (&layout.mosaic, opts.resolution) {
@@ -853,6 +879,25 @@ mod tests {
     use super::*;
 
     const XTRANS: &str = "GGRGGBGGBGGRBRGRBGGGBGGRGGRGGBRBGBRG";
+
+    /// A file cut short once it's open doesn't change what rawler reads.
+    /// Under a memory map, reading what was gone raised SIGBUS and ended
+    /// the process, as a share that fails a read part-way does (#425).
+    #[test]
+    fn a_file_cut_short_after_opening_is_read_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("_1122942.RW2");
+        let bytes: Vec<u8> = (0..1 << 20).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&path, &bytes).unwrap();
+        let source = open(&path).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(0)
+            .unwrap();
+        assert!(source.buf() == bytes);
+    }
 
     #[test]
     fn xtrans_phase_of_the_standard_pattern() {

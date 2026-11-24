@@ -22,9 +22,12 @@ const mac = signed(/\.app\.tar\.gz$/);
 if (mac) for (const target of ['darwin-aarch64', 'darwin-x86_64']) platforms[target] = entry(mac);
 const windows = signed(/-setup\.exe$/);
 if (windows) platforms['windows-x86_64'] = entry(windows);
-// The .deb updates through the package manager.
-const linux = signed(/\.AppImage$/);
-if (linux) platforms['linux-x86_64'] = entry(linux);
+// Each Linux install its own: the updater looks for `linux-x86_64-<installer>`
+// before `linux-x86_64`, and installs a .deb with dpkg, through pkexec.
+const appImage = signed(/\.AppImage$/);
+if (appImage) platforms['linux-x86_64-appimage'] = entry(appImage);
+const deb = signed(/\.deb$/);
+if (deb) platforms['linux-x86_64-deb'] = entry(deb);
 if (!Object.keys(platforms).length) {
   console.error(`no signed bundles in ${dist}`);
   process.exit(1);

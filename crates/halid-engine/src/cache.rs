@@ -33,8 +33,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::analysis::{self, AnalysisError, Flat, FrameMeta, THUMB_LONG_EDGE};
 
-/// Bumped when proxies are made differently, so old ones are made again.
-const VERSION: u32 = 4;
+/// Bumped when proxies are made differently, or their meta holds more, so
+/// old ones are made again.
+const VERSION: u32 = 5;
 
 /// What the cache may take on disk: a 36-frame roll's proxies take about
 /// 0.5–1 GB, so a few rolls' worth.
@@ -530,6 +531,11 @@ impl<K: PartialEq, V: Clone> Lru<K, V> {
         while self.items.len() > self.capacity {
             self.items.pop_front();
         }
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.items.len()
     }
 
     /// The value of `key`, put in by `make` when there's none.
