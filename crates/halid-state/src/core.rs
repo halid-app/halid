@@ -795,6 +795,13 @@ impl Core {
             } => {
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                // Another scan's state: the folder isn't this scan's any more,
+                // as one with none isn't, and nothing of it is taken or
+                // written over. "Locate…" says whose it is (FR-LIB-11).
+                if file.scan.id != scan {
+                    self.set_offline(&scan, true, tx);
+                    return Ok(Reply::Done);
+                }
                 self.load(&scan, *file, variants, tx);
                 self.take_files(&scan, &files, tx);
                 Ok(Reply::Done)
