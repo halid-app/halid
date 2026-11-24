@@ -1557,7 +1557,7 @@ fn a_region_renders_from_the_full_resolution_frame() {
     let region = |rect: Crop, px: [u32; 2]| {
         png_size(
             &lab.previews
-                .region(&key, rect, px, None, None)
+                .region(&key, rect, px, None, View::Final, None)
                 .expect("a region"),
         )
     };
@@ -1602,13 +1602,103 @@ fn a_region_renders_from_the_full_resolution_frame() {
     assert_eq!(lab.previews.rev(&key), Some(1));
     assert!(lab
         .previews
-        .region(&key, Crop::WHOLE, [96, 64], None, Some(1))
+        .region(&key, Crop::WHOLE, [96, 64], None, View::Final, Some(1))
         .is_some());
     assert!(
         lab.previews
-            .region(&key, Crop::WHOLE, [96, 64], None, Some(0))
+            .region(&key, Crop::WHOLE, [96, 64], None, View::Final, Some(0))
             .is_none(),
         "stale"
+    );
+}
+
+/// A PNG's size and its pixels, row by row.
+fn rgb(png: &[u8]) -> (usize, usize, Vec<[u8; 3]>) {
+    use std::io::Read;
+    let (w, h) = png_size(png);
+    let idat = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
+    let mut raw = Vec::new();
+    flate2::read::ZlibDecoder::new(&png[41..41 + idat])
+        .read_to_end(&mut raw)
+        .unwrap();
+    // Each row: a filter byte, then red, green and blue per pixel.
+    let pixels = raw
+        .chunks(1 + 3 * w as usize)
+        .flat_map(|row| row[1..].chunks(3).map(|p| [p[0], p[1], p[2]]))
+        .collect();
+    (w as usize, h as usize, pixels)
+}
+
+/// The corners' loupe looks at the capture at full resolution (#321): a
+/// region of the capture is that part of the whole capture, converted or
+/// as the negative. The negative's is balanced on the whole capture's
+/// light, so it looks as it does round it.
+#[test]
+fn a_region_of_the_capture_is_that_part_of_the_whole_capture() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    tile_with(&lab, look(base, roll), 1, FrameEdit::default(), None);
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    // The synthetic capture is 192 × 128: its right half's top three quarters, 1:1.
+    let rect = Crop {
+        x: 0.5,
+        y: 0.25,
+        w: 0.5,
+        h: 0.5,
+    };
+    // Each channel's mean, and the largest difference of one pixel from
+    // the whole capture's.
+    let compare = |view: View| {
+        let (w, _, whole) = rgb(&lab
+            .previews
+            .sized(&key, [192, 128], 1, None, view)
+            .expect("the whole"));
+        let (pw, ph, part) = rgb(&lab
+            .previews
+            .region(&key, rect, [96, 64], None, view, None)
+            .expect("a region"));
+        assert_eq!((pw, ph), (96, 64));
+        let at = |x: usize, y: usize| whole[(y + 32) * w + x + 96];
+        let mean = |px: &mut dyn Iterator<Item = [u8; 3]>| {
+            let v: Vec<[u8; 3]> = px.collect();
+            [0, 1, 2].map(|c| v.iter().map(|p| p[c] as f32).sum::<f32>() / v.len() as f32)
+        };
+        let means = (
+            mean(&mut part.iter().copied()),
+            mean(
+                &mut (0..64)
+                    .flat_map(|y| (0..96).map(move |x| (x, y)))
+                    .map(|(x, y)| at(x, y)),
+            ),
+        );
+        let apart = (0..64)
+            .flat_map(|y| (0..96).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let (a, b) = (part[y * 96 + x], at(x, y));
+                (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap()
+            })
+            .max()
+            .unwrap();
+        (means, apart)
+    };
+    // Converted: the same decode, the same pixels, but for the dither, which
+    // can round each a level the other way.
+    let (_, apart) = compare(View::CaptureConverted);
+    assert!(apart <= 2, "converted: {apart}");
+    // The negative: balanced on the detail proxy's light, the capture view's,
+    // where the whole at full size has its own: within a few levels.
+    let ((part, whole), _) = compare(View::CaptureNegative);
+    for c in 0..3 {
+        assert!(
+            (part[c] - whole[c]).abs() < 4.0,
+            "negative: {part:?} against {whole:?}"
+        );
+    }
+    assert!(
+        lab.previews
+            .region(&key, rect, [96, 64], None, View::Frame, None)
+            .is_none(),
+        "crop mode's view is shown whole: it has no regions"
     );
 }
 

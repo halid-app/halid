@@ -120,7 +120,13 @@ pub fn negative_preview(
     clipped: &crate::image::Mask,
     cam_to_2020: &Mat3,
 ) -> RgbImage {
-    // Each channel's 99.9th percentile of unclipped pixels, on a subsample.
+    negative_preview_on(img, negative_white(img, clipped), cam_to_2020)
+}
+
+/// The brightest light of a capture's stage 2, which [`negative_preview`]
+/// balances on: each channel's 99.9th percentile of unclipped pixels, on a
+/// subsample.
+pub fn negative_white(img: &RgbImage, clipped: &crate::image::Mask) -> [f32; 3] {
     let step = (img.data.len() / 200_000).max(1);
     let mut white = [1f32; 3];
     for (c, w) in white.iter_mut().enumerate() {
@@ -141,6 +147,12 @@ pub fn negative_preview(
             *w = 1.0;
         }
     }
+    white
+}
+
+/// Part of a capture as the negative it is, balanced on `white`, the whole
+/// capture's ([`negative_white`]): it looks as it does in the whole.
+pub fn negative_preview_on(img: &RgbImage, white: [f32; 3], cam_to_2020: &Mat3) -> RgbImage {
     let xf = OutputTransform::color(
         &ColorParams {
             cam_to_2020: *cam_to_2020,
