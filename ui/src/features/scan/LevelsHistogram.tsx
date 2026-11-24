@@ -28,14 +28,14 @@ export function LevelsHistogram({ stats, locked }: { stats: RenderStats | null |
   const points: Levels | null = stats?.points ?? null;
   return (
     <div data-component="LevelsHistogram" className="flex min-h-0 flex-1 flex-col gap-1.5">
-      <div className="flex items-baseline gap-2 font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">
+      <div className="flex items-baseline gap-2 font-mono text-label font-medium tracking-[.08em] text-fg-muted">
         <span>DENSITY · LEVELS IN USE</span>
         <div className="flex-1" />
         {locked && <span className="text-accent">LOCKED</span>}
       </div>
       {channels.map((ch, c) => (
         <div key={ch.label} className="grid min-h-0 flex-1 grid-cols-[12px_minmax(0,1fr)_72px] items-stretch gap-2">
-          <span className="self-center font-mono text-[10px] font-medium text-fg-tertiary">{ch.label}</span>
+          <span className="self-center font-mono text-micro font-medium text-fg-tertiary">{ch.label}</span>
           <ChannelWell ch={ch} fillOpacity={0.5}>
             {points && (
               <>
@@ -44,12 +44,12 @@ export function LevelsHistogram({ stats, locked }: { stats: RenderStats | null |
               </>
             )}
           </ChannelWell>
-          <span className="self-center text-right font-mono text-[10.5px] font-medium text-fg-soft tabular-nums">
+          <span className="self-center text-right font-mono text-hint font-medium text-fg-soft tabular-nums">
             {points ? levelText(points, c) : '—'}
           </span>
         </div>
       ))}
-      <div className="flex justify-between pr-20 pl-5 font-mono text-[10px] text-fg-faint">
+      <div className="flex justify-between pr-20 pl-5 font-mono text-micro text-fg-faint">
         <span>0.0 D</span>
         <span>{DENSITY_MAX.toFixed(1)} D</span>
       </div>

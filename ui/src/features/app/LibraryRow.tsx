@@ -33,7 +33,7 @@ export function LibraryRow({ id, selected, component, onClick, onDoubleClick, cl
         selected && 'bg-press hover:bg-press',
       )}
     >
-      <SelectionMarker on={selected} className="row-span-3 text-[11px]" />
+      <SelectionMarker on={selected} className="row-span-3 text-caption" />
       {children}
     </div>
   );

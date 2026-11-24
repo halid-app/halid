@@ -68,7 +68,7 @@ export function ConfirmDialog({
   footnote,
   children,
 }: ConfirmDialogProps) {
-  const head = <span className="text-[16px] font-semibold">{heading}</span>;
+  const head = <span className="text-dialog-title font-semibold">{heading}</span>;
   return (
     <DialogShell
       overlay={overlay}
@@ -129,5 +129,5 @@ function ActionButton({ action: a, id }: { action: DialogAction; id?: string }) 
 
 /** A line that matters more than the text: who becomes the pick, what's dropped. */
 export const ConfirmNote = ({ children }: { children: ReactNode }) => (
-  <span className="text-[12.5px] text-fg">{children}</span>
+  <span className="text-control text-fg">{children}</span>
 );

@@ -74,7 +74,7 @@ function Section({ title, figure, children }: { title: string; figure?: ReactNod
     <section className="flex flex-col gap-2.5 pt-5">
       <SectionLabel as="h3">{title}</SectionLabel>
       {figure && <div className="rounded-control border border-line-subtle bg-app px-3 py-2.5">{figure}</div>}
-      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[12.5px] leading-normal text-pretty text-fg-secondary">
+      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-control leading-normal text-pretty text-fg-secondary">
         {children}
       </ul>
     </section>
@@ -98,7 +98,7 @@ export function FlatFieldGuide() {
     >
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
       <div id={IDS.dialogPrimary.guide} tabIndex={-1} className="min-h-0 overflow-auto px-5.5 pt-1 pb-6 outline-none">
-        <p className="pt-3 text-[13px] leading-normal text-pretty text-fg">
+        <p className="pt-3 text-body leading-normal text-pretty text-fg">
           A flat-field is one frame of nothing but your light, through your lens. Halid divides every frame by it, which
           takes out the falloff the lens and the light add towards the corners, so the edges match the middle. It’s
           optional, but strongly recommended. Shoot one for each scanning setup, and use it on every roll.

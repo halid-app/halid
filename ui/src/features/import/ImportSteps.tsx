@@ -107,7 +107,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
       <Title>Choose a folder of RAW files</Title>
       <div className="flex gap-2.5">
         <div
-          className={`relative flex h-8.5 flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-[12.5px] ${shown ? 'text-fg' : 'text-fg-faint'}`}
+          className={`relative flex h-8.5 flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-control ${shown ? 'text-fg' : 'text-fg-faint'}`}
         >
           <span className="min-w-0 flex-1 truncate">
             {shown ? <CopyableText>{shown}</CopyableText> : 'No folder chosen'}
@@ -122,7 +122,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
       {l && (
         // The folder summed up, dimmed while the next is read.
         <div className={cn('flex flex-col gap-4.5', reading && 'opacity-40')}>
-          <div className="grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-control border border-line-card p-4 text-[12.5px]">
+          <div className="grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-control border border-line-card p-4 text-control">
             {summary.map(([k, v]) => (
               <span key={k} className="contents">
                 <span className="text-fg-tertiary">{k}</span>
@@ -194,7 +194,7 @@ function BesideFolders({ folder }: { folder: ImportFolder }) {
     </button>
   );
   return (
-    <div data-component="BesideFolders" className="flex items-center gap-4 text-[12.5px]">
+    <div data-component="BesideFolders" className="flex items-center gap-4 text-control">
       {side(besideFolder(folder, -1), 'import.previousFolder')}
       <span className="flex-none text-fg-tertiary tabular-nums">
         {at + 1} of {l.beside.length} in {baseName(parentOf(l.path))}
@@ -251,7 +251,7 @@ export function RollStep({ imp }: { imp: ImportState }) {
       />
       {imp.mode === 'existing' && (
         <div className="flex items-center gap-3 pl-11">
-          <span className="text-[12.5px] text-fg-tertiary">Roll</span>
+          <span className="text-control text-fg-tertiary">Roll</span>
           <Select
             value={imp.target}
             onChange={(e) => impSet({ target: e.target.value })}
@@ -289,7 +289,7 @@ function RecipeChoice({ imp }: { imp: ImportState }) {
           aria-label="Recipe"
           value={name ?? ''}
           onChange={(e) => impSet({ recipe: { name: e.target.value || null } })}
-          className="h-8 min-w-50 px-2 text-[13px]"
+          className="h-8 min-w-50 px-2 text-body"
         >
           <option value="">None</option>
           {recipes.map((r) => (
@@ -553,7 +553,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
               aria-label="Setup"
               value={imp.setup}
               onChange={(e) => impSet({ setup: e.target.value, mirrored: null })}
-              className="h-8 min-w-0 flex-1 px-2 text-[13px]"
+              className="h-8 min-w-0 flex-1 px-2 text-body"
             >
               {setups.map((s) => (
                 <option key={s.id} value={s.name}>
@@ -660,7 +660,7 @@ function ImportStages({
   return (
     <div
       data-component="ImportStages"
-      className="grid grid-cols-[170px_minmax(0,1fr)_56px] items-center gap-x-3.5 gap-y-2 text-[12.5px]"
+      className="grid grid-cols-[170px_minmax(0,1fr)_56px] items-center gap-x-3.5 gap-y-2 text-control"
     >
       {stages.map(([label, n, note]) => (
         <Fragment key={label}>
@@ -672,7 +672,7 @@ function ImportStages({
                 style={{ width: `${total ? (n / total) * 100 : 0}%` }}
               />
             </div>
-            {note && <span className="text-[11.5px] text-fg">{note}</span>}
+            {note && <span className="text-meta text-fg">{note}</span>}
           </div>
           <span className="text-right font-mono text-small text-fg-secondary tabular-nums">
             {n}/{total}
@@ -694,7 +694,7 @@ export function ProgressStep({ imp }: { imp: ImportState }) {
     <div className="flex flex-col gap-4">
       <div className="flex items-baseline gap-3.5">
         <Title>{finished ? 'Imported' : 'Importing'}</Title>
-        <span className="font-mono text-[12.5px] text-fg-secondary tabular-nums">
+        <span className="font-mono text-control text-fg-secondary tabular-nums">
           {done} / {total} frames
         </span>
       </div>

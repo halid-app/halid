@@ -51,7 +51,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
         >
           ‹
         </button>
-        <span className="flex-1 text-center text-[12.5px] font-medium">{monthTitle(dp.month)}</span>
+        <span className="flex-1 text-center text-control font-medium">{monthTitle(dp.month)}</span>
         <button
           type="button"
           aria-label="Next month"
@@ -97,19 +97,19 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
         <button
           type="button"
           onMouseDown={hold(() => dpPick(now))}
-          className="h-5.5 px-2 text-[11.5px] text-fg-secondary hover:text-fg"
+          className="h-5.5 px-2 text-meta text-fg-secondary hover:text-fg"
         >
           Today
         </button>
         <button
           type="button"
           onMouseDown={hold(() => dpSet(dp.target, dp.field, ''))}
-          className="h-5.5 px-2 text-[11.5px] text-fg-secondary hover:text-fg"
+          className="h-5.5 px-2 text-meta text-fg-secondary hover:text-fg"
         >
           Clear
         </button>
         <div className="flex-1" />
-        <span className="font-mono text-[10px] text-fg-faint">
+        <span className="font-mono text-micro text-fg-faint">
           {keys.day} day · {keys.month} month · {keys.pick}
         </span>
       </div>

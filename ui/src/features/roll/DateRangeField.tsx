@@ -32,7 +32,7 @@ function DateInput({ target, field, value, onChange, onBlur, placeholder }: Date
       }}
       autoComplete="off"
       placeholder={placeholder}
-      className="h-7.5 w-28 border-0 bg-transparent px-2.5 font-mono text-[12.5px] text-fg outline-none focus:text-accent"
+      className="h-7.5 w-28 border-0 bg-transparent px-2.5 font-mono text-control text-fg outline-none focus:text-accent"
     />
   );
 }

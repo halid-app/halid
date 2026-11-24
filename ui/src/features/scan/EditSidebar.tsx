@@ -96,9 +96,7 @@ function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
             t.tab === tab ? 'border-accent text-fg' : 'border-transparent text-fg-muted',
           )}
         >
-          <span className="font-mono text-[10px] text-fg-faint">
-            {keyLabel(invocation('edit.tab', { tab: t.tab }))}
-          </span>
+          <span className="font-mono text-micro text-fg-faint">{keyLabel(invocation('edit.tab', { tab: t.tab }))}</span>
           {t.tab}
           <span className={cn('size-1 rounded-full', t.changed ? 'bg-accent' : 'bg-transparent')} />
         </button>
@@ -117,7 +115,7 @@ function LabRecipe() {
   const recipe = open?.variant.recipe;
   return (
     <div data-component="LabRecipe" className="flex min-w-0 items-center gap-2 px-0.5">
-      <span className="flex-none font-mono text-[9.5px] font-semibold tracking-[.12em] text-fg-muted">RECIPE</span>
+      <span className="flex-none font-mono text-badge font-semibold tracking-[.12em] text-fg-muted">RECIPE</span>
       <span
         className="min-w-0 flex-1 truncate text-small text-fg-secondary"
         title={recipe ? `Under these steps: ${recipeSteps(recipe, open.variant.meta.filmType, steps)}` : undefined}
@@ -188,7 +186,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
             data-component="TabDiff"
             title={view?.diff}
             className={cn(
-              'min-w-0 truncate font-mono text-[11px] font-medium',
+              'min-w-0 truncate font-mono text-caption font-medium',
               view?.diff ? 'text-accent' : 'text-fg-faint',
             )}
           >
@@ -223,8 +221,8 @@ function SidebarFrame() {
       className="flex min-w-0 flex-none flex-col gap-2.25 border-t border-line-subtle bg-frame-panel px-4.5 pt-3 pb-3.5"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
-        <span className="font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
+        <span className="font-mono text-label font-medium tracking-[.08em] text-fg-muted">FRAME</span>
+        <span className="font-mono text-readout-m leading-none font-medium text-fg">{frame.index}</span>
         <StateBadge edit={frame.edit} />
         {selected > 1 && (
           <Badge tone="info" data-part="selected">
@@ -233,15 +231,13 @@ function SidebarFrame() {
         )}
         <FrameNotes frame={frame} />
         <div className="flex-1" />
-        <span className="font-mono text-[10.5px] font-medium text-fg-muted">
-          {stripInfo(states.length, per, active)}
-        </span>
+        <span className="font-mono text-hint font-medium text-fg-muted">{stripInfo(states.length, per, active)}</span>
       </div>
       <div className="flex min-w-0 items-baseline gap-2.5">
         <ExposureReadout ev={rendered ? hist.ev : null} verdict={verdict} />
         <div className="flex-1" />
         {corners && (
-          <span className="font-mono text-[9.5px] font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
+          <span className="font-mono text-badge font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
             CORNERS {corners === 'placed' ? 'PLACED' : 'DETECTED'}
           </span>
         )}
@@ -251,13 +247,13 @@ function SidebarFrame() {
         <Button variant="primary" size="30" className="px-0 text-small" onClick={() => runCommand('frame.accept')}>
           Accept {keyLabel('frame.accept')}
         </Button>
-        <Button size="30" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.copyPrevious')}>
+        <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.copyPrevious')}>
           Prev {keyLabel('frame.copyPrevious')}
         </Button>
-        <Button size="30" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.skip')}>
+        <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.skip')}>
           Skip {keyLabel('frame.skip')}
         </Button>
-        <Button size="30" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.reset')}>
+        <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.reset')}>
           Auto {keyLabel('frame.reset')}
         </Button>
       </div>

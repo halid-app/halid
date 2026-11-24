@@ -83,14 +83,11 @@ export function NamedLibrary({
           onClick={() => app().selectNamed(i)}
           onDoubleClick={() => app().enterNamed()}
         >
-          <span className="truncate text-[13px] font-medium">{r.name}</span>
+          <span className="truncate text-body font-medium">{r.name}</span>
           {r.lines.map((line, j) => (
             <span
               key={line}
-              className={cn(
-                'truncate',
-                j ? 'text-small text-fg-tertiary' : 'font-mono text-[11.5px] text-fg-secondary',
-              )}
+              className={cn('truncate', j ? 'text-small text-fg-tertiary' : 'font-mono text-meta text-fg-secondary')}
             >
               {line}
             </span>
@@ -103,7 +100,7 @@ export function NamedLibrary({
           <LibraryDetail
             fields={
               <>
-                <label htmlFor={IDS.namedName} className="text-[12.5px] text-fg-tertiary">
+                <label htmlFor={IDS.namedName} className="text-control text-fg-tertiary">
                   Name
                 </label>
                 <TextField
@@ -113,7 +110,7 @@ export function NamedLibrary({
                   data-key-scope="nameField"
                   defaultValue={selected.name}
                   onBlur={(e) => void app().renameNamed(e.currentTarget.value)}
-                  className="h-7.5 text-[13px]"
+                  className="h-7.5 text-body"
                 />
                 {detail}
               </>
@@ -124,7 +121,7 @@ export function NamedLibrary({
               run: () => runCommand('named.delete'),
             }}
           >
-            <p className="text-[12.5px] leading-[1.55] text-fg-secondary">{about}</p>
+            <p className="text-control leading-[1.55] text-fg-secondary">{about}</p>
           </LibraryDetail>
         )
       }

@@ -21,9 +21,9 @@ export function ExportToast() {
       role="status"
       className="fixed right-4 bottom-queue-offset z-60 flex w-export-toast max-w-[calc(100%-32px)] flex-col gap-1.25 rounded-control border border-line-popover bg-toast px-3.5 pt-3 pb-2.5 shadow-[0_8px_24px_rgba(0,0,0,.5)]"
     >
-      <span className="font-mono text-[12.5px] wrap-anywhere text-fg tabular-nums">{title}</span>
+      <span className="font-mono text-control wrap-anywhere text-fg tabular-nums">{title}</span>
       {extra.map((x) => (
-        <span key={x} className="font-mono text-[11.5px] text-fg-secondary">
+        <span key={x} className="font-mono text-meta text-fg-secondary">
           {x}
         </span>
       ))}

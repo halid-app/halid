@@ -18,10 +18,10 @@ const badge = cva(
         bright: 'bg-fg text-app',
       },
       size: {
-        xs: 'h-3.75 px-1 text-[9px] leading-3.25',
+        xs: 'h-3.75 px-1 text-mini leading-3.25',
         sm: 'h-4 px-1.25 text-badge leading-3.5',
         md: 'h-4.5 px-1.5 text-badge leading-4',
-        note: 'h-4 px-1.25 text-[9px] leading-none',
+        note: 'h-4 px-1.25 text-mini leading-none',
         inline: 'inline px-1.25 py-0.5 text-badge',
       },
     },

@@ -8,7 +8,7 @@ export function MeterMark({ ev, warn, className }: { ev: number; warn: boolean; 
       data-component="MeterMark"
       title="Exposure vs middle grey · white = check this frame"
       className={cn(
-        'ml-auto flex-none pr-0.75 font-mono text-[10px] leading-none font-medium tracking-normal whitespace-nowrap tabular-nums',
+        'ml-auto flex-none pr-0.75 font-mono text-micro leading-none font-medium tracking-normal whitespace-nowrap tabular-nums',
         warn ? 'text-fg' : 'text-fg-muted',
         className,
       )}

@@ -36,18 +36,18 @@ export function FilterBar() {
       data-component="FilterBar"
       className="flex h-10 flex-none scrollbar-none items-center gap-4.5 overflow-x-auto border-b border-line-subtle px-6 text-small whitespace-nowrap text-fg-muted"
     >
-      <span className="font-mono text-[10px] font-semibold tracking-[.14em]">FILTER</span>
+      <span className="font-mono text-micro font-semibold tracking-[.14em]">FILTER</span>
       <button
         type="button"
         onClick={clearFilters}
         disabled={n === 0}
         className={cn(
-          'flex h-5.5 flex-none items-center gap-1.5 rounded-control border px-2 text-[11.5px]',
+          'flex h-5.5 flex-none items-center gap-1.5 rounded-control border px-2 text-meta',
           n ? 'border-line-strong text-fg' : 'border-line-card text-fg-disabled',
         )}
       >
         Clear
-        {n > 0 && <span className="font-mono text-[11px] font-medium text-accent">{n}</span>}
+        {n > 0 && <span className="font-mono text-caption font-medium text-accent">{n}</span>}
       </button>
       {FILTER_KEYS.map((key) => {
         const f: { label: string; control: string; numeric?: boolean } = FILTERS[key];
@@ -69,7 +69,7 @@ export function FilterBar() {
                 value={value}
                 onChange={(e) => choose(key, e.target.value)}
                 className={cn(
-                  'h-6 px-1 text-[11.5px]',
+                  'h-6 px-1 text-meta',
                   WIDTH[key],
                   f.numeric && 'font-mono',
                   value ? 'text-accent' : 'text-fg',

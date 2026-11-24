@@ -170,6 +170,66 @@
       "family": "mono",
       "size": 10.5,
       "weight": 500
+    },
+    "readoutM": {
+      "family": "mono",
+      "size": 22,
+      "note": "Not in the handoff: the screens use it for the frame number in Review and Edit; its size only."
+    },
+    "readoutS": {
+      "family": "mono",
+      "size": 18,
+      "note": "Not in the handoff: the screens use it for the exposure readout's value; its size only."
+    },
+    "sheetTitle": {
+      "family": "sans",
+      "size": 17,
+      "note": "Not in the handoff: the screens use it for the titles of the sheets (Help, Preferences, Keyboard …); its size only."
+    },
+    "dialogTitle": {
+      "family": "sans",
+      "size": 16,
+      "note": "Not in the handoff: the screens use it for the titles of dialogs, and the versions in What’s new; its size only."
+    },
+    "subheading": {
+      "family": "sans",
+      "size": 14,
+      "note": "Not in the handoff: the screens use it for a radio card’s title, the palette’s field, a roll’s name in the library; its size only."
+    },
+    "control": {
+      "family": "sans",
+      "size": 12.5,
+      "note": "Not in the handoff: the screens use it for buttons, fields and form rows, and the text of dialogs, sheets and toasts; its size only."
+    },
+    "meta": {
+      "family": "sans",
+      "size": 11.5,
+      "note": "Not in the handoff: the screens use it for key hint lines, small buttons and segments, and the notes and readouts beside a value; its size only."
+    },
+    "caption": {
+      "family": "mono",
+      "size": 11,
+      "note": "Not in the handoff: the screens use it for the smallest buttons and segments, and counts and numbers in lists; its size only."
+    },
+    "hint": {
+      "family": "mono",
+      "size": 10.5,
+      "note": "Not in the handoff: the screens use it for hints in a line of text, and small readouts beside a value; its size only."
+    },
+    "micro": {
+      "family": "mono",
+      "size": 10,
+      "note": "Not in the handoff: the screens use it for small labels and readouts that aren’t the edge print; its size only."
+    },
+    "mini": {
+      "family": "sans",
+      "size": 9,
+      "note": "Not in the handoff: the screens use it for the smallest badges, and the edge print in the strip view; its size only."
+    },
+    "tag": {
+      "family": "mono",
+      "size": 8.5,
+      "note": "Not in the handoff: the screens use it for the ALL tag (scopeTag); its size only."
     }
   },
   "space": {

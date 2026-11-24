@@ -46,7 +46,7 @@ function FlatBadge({ status, prefix = '' }: { status: FlatStatus | 'CHECKED'; pr
   return (
     <Badge
       className={cn(
-        'justify-self-end text-[9px]',
+        'justify-self-end text-mini',
         bad ? 'border-fg bg-fg text-app' : 'border-line-badge',
         !bad && (status === 'NONE' ? 'text-fg-tertiary' : 'text-fg-secondary'),
       )}
@@ -68,13 +68,13 @@ function SetupRow({ s, first, selected, flats }: { s: SetupView; first: boolean;
       onDoubleClick={() => pick && app().pickSetup(s.id)}
       className="grid-cols-[12px_minmax(0,1fr)_auto]"
     >
-      <span className="truncate text-[13px] font-medium">{s.name}</span>
+      <span className="truncate text-body font-medium">{s.name}</span>
       <FlatBadge status={flatStatus(s.flatField, flats)} prefix="FLAT · " />
       <span className="col-[2/4] truncate text-small text-fg-tertiary">{setupSub(s)}</span>
-      <span className="col-[2/4] flex items-center gap-2 font-mono text-[11.5px] text-fg-muted">
+      <span className="col-[2/4] flex items-center gap-2 font-mono text-meta text-fg-muted">
         {usageText(s)}
         {first && s.lastUsed && (
-          <Badge tone="info" size="inline" className="px-1 py-px text-[9px]">
+          <Badge tone="info" size="inline" className="px-1 py-px text-mini">
             LAST USED
           </Badge>
         )}
@@ -107,10 +107,10 @@ function SetupField({
   });
   return (
     <>
-      <label htmlFor={id} className="text-[12.5px] text-fg-tertiary">
+      <label htmlFor={id} className="text-control text-fg-tertiary">
         {label}
       </label>
-      <TextField id={id} mono={mono} {...field} className={cn('h-7.5', mono ? 'w-27.5' : 'text-[13px]')} />
+      <TextField id={id} mono={mono} {...field} className={cn('h-7.5', mono ? 'w-27.5' : 'text-body')} />
     </>
   );
 }
@@ -148,7 +148,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
             parse={(t) => parseNumber(t) !== null}
             commit={(t) => void app().updateSetup({ k1: parseNumber(t)! })}
           />
-          <span className="text-[12.5px] text-fg-tertiary">Mirrored</span>
+          <span className="text-control text-fg-tertiary">Mirrored</span>
           <Segmented
             size="lg"
             options={MIRRORED_OPTIONS}
@@ -172,7 +172,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
       >
         <div className="flex items-center gap-2.5">
           <span className="font-mono text-label font-semibold tracking-[.14em] text-fg-muted">FLAT-FIELD</span>
-          <span className="truncate font-mono text-[12.5px]">{s.flatField ? fileName(s.flatField) : 'none'}</span>
+          <span className="truncate font-mono text-control">{s.flatField ? fileName(s.flatField) : 'none'}</span>
           <FlatBadge status={status} />
         </div>
         {problems.map((p) => (
@@ -183,7 +183,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
         {candidate && (
           <div className="flex flex-col gap-1.5 rounded-control border border-line bg-frame-panel px-3 py-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="font-mono text-[9.5px] font-semibold tracking-[.1em] text-fg-muted">
+              <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-muted">
                 NEW FILE · CHECKED
               </span>
               <span className="truncate font-mono text-small">{fileName(candidate.flat)}</span>
@@ -223,7 +223,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
           </Button>
         </div>
       </div>
-      <div className="flex flex-col gap-1.5 text-[12.5px] leading-[1.55] text-fg-secondary">
+      <div className="flex flex-col gap-1.5 text-control leading-[1.55] text-fg-secondary">
         <span className="font-mono text-small text-fg-soft">{usageText(s)}</span>
         <span>
           Each scan keeps its own copy of the setup it was made with, so editing or deleting this setup never changes a

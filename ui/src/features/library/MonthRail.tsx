@@ -103,7 +103,7 @@ export function MonthRail({ months, layout, scroller, height, onGo }: MonthRailP
         <span
           key={year}
           className={cn(
-            'absolute left-1 -translate-y-1/2 font-mono text-[9px] font-semibold tracking-[.04em]',
+            'absolute left-1 -translate-y-1/2 font-mono text-mini font-semibold tracking-[.04em]',
             months[current].key.startsWith(year) ? 'text-fg' : 'text-fg-muted',
           )}
           // Inside the rail at its ends.
@@ -114,7 +114,7 @@ export function MonthRail({ months, layout, scroller, height, onGo }: MonthRailP
       ))}
       {pointed && (
         <span
-          className="pointer-events-none absolute right-full mr-2 -translate-y-1/2 rounded-control border border-line-popover bg-toast px-2 py-1 font-mono text-[11px] whitespace-nowrap text-fg shadow-[0_8px_24px_rgba(0,0,0,.5)]"
+          className="pointer-events-none absolute right-full mr-2 -translate-y-1/2 rounded-control border border-line-popover bg-toast px-2 py-1 font-mono text-caption whitespace-nowrap text-fg shadow-[0_8px_24px_rgba(0,0,0,.5)]"
           style={{ top: pointed.y }}
         >
           {months[pointed.month].label}

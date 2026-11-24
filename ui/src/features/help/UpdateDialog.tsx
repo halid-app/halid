@@ -48,7 +48,7 @@ export function UpdateDialog() {
           <UpdateNotes notes={update.notes} version={update.version} running={running} />
         </div>
       )}
-      <span className="text-[12.5px] leading-[1.55] text-fg-tertiary">
+      <span className="text-control leading-[1.55] text-fg-tertiary">
         {exporting
           ? 'It can be installed once the export is written.'
           : 'Halid saves everything, installs it and starts again. Your rolls and settings stay as they are.'}

@@ -17,7 +17,7 @@ function Point({ title, children }: { title: string; children: React.ReactNode }
   return (
     <div className="flex flex-col gap-1">
       <SectionLabel>{title}</SectionLabel>
-      <span className="text-[12.5px] leading-normal text-pretty text-fg-secondary">{children}</span>
+      <span className="text-control leading-normal text-pretty text-fg-secondary">{children}</span>
     </div>
   );
 }
@@ -78,7 +78,7 @@ export function WelcomeDialog() {
       className="w-150"
     >
       <div className="flex min-h-0 flex-col gap-4 overflow-auto px-5.5 pt-4 pb-5">
-        <p className="text-[13px] leading-normal text-pretty text-fg">
+        <p className="text-body leading-normal text-pretty text-fg">
           Halid turns film negatives, photographed frame by frame as RAW files, into positives, the way a lab scanner
           does: you go through the roll, accept the frames that look right, and correct the rest.
         </p>

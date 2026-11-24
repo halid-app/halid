@@ -24,15 +24,15 @@ export function LicencesDialog() {
         className="min-h-0 flex-1 overflow-auto px-5.5 py-4 outline-none"
       >
         {notices === undefined ? (
-          <p className="text-[12.5px] text-fg-tertiary">Reading the notices…</p>
+          <p className="text-control text-fg-tertiary">Reading the notices…</p>
         ) : notices === null ? (
-          <p className="text-[12.5px] leading-normal text-fg-secondary">
+          <p className="text-control leading-normal text-fg-secondary">
             This build carries no third-party notices: the release builds do, in THIRD-PARTY-NOTICES.md beside the app.
           </p>
         ) : (
           <pre
             data-part="notices"
-            className="font-mono text-[11px] leading-normal whitespace-pre-wrap text-fg-secondary"
+            className="font-mono text-caption leading-normal whitespace-pre-wrap text-fg-secondary"
           >
             {notices}
           </pre>

@@ -37,7 +37,7 @@ export function ScanHeader() {
   return (
     <div
       data-component="ScanHeader"
-      className="flex h-header flex-none items-center gap-2.5 overflow-hidden border-b border-line-subtle pr-4 pl-2 text-[12.5px] whitespace-nowrap text-fg-secondary"
+      className="flex h-header flex-none items-center gap-2.5 overflow-hidden border-b border-line-subtle pr-4 pl-2 text-control whitespace-nowrap text-fg-secondary"
     >
       <button
         type="button"
@@ -50,7 +50,7 @@ export function ScanHeader() {
       <span className="flex-none font-semibold text-fg">{roll.name}</span>
       <span className="min-w-0 flex-[0_1_auto] truncate">
         <Pipe /> {roll.stock?.name ?? 'No stock'} <Pipe /> {scan.name} · {open.variant.meta.name} <Pipe />{' '}
-        <span className="font-mono text-[11.5px]">{PROCESS_LABELS[open.variant.meta.filmType]}</span> <Pipe /> Levels:{' '}
+        <span className="font-mono text-meta">{PROCESS_LABELS[open.variant.meta.filmType]}</span> <Pipe /> Levels:{' '}
         {LEVELS[open.variant.levels.mode]}
       </span>
       {scan.flat === 'none' && (
@@ -121,7 +121,7 @@ export function ScanHeader() {
         <Segmented size="xs" options={LAYOUT} value={reviewMode} onChange={setReviewMode} aria-label="Review layout" />
       )}
       <Pipe />
-      <span className="text-[11.5px] text-fg-muted">Surround</span>
+      <span className="text-meta text-fg-muted">Surround</span>
       <Segmented
         size="xs"
         options={SURROUND}
@@ -131,7 +131,7 @@ export function ScanHeader() {
         aria-label="Surround"
       />
       <Pipe />
-      <span className="font-mono text-[12.5px] font-medium text-fg tabular-nums">{acceptedText(states)}</span>
+      <span className="font-mono text-control font-medium text-fg tabular-nums">{acceptedText(states)}</span>
       <button
         type="button"
         title={commandTitle('shortcuts.toggle')}

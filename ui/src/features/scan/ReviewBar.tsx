@@ -39,8 +39,8 @@ export function ReviewBar() {
     <div data-component="ReviewBar" className="flex flex-none flex-col border-t border-line-subtle bg-app">
       <div className="flex h-17 min-w-0 items-center gap-5.5 px-6">
         <div className="flex flex-none items-center gap-2.5">
-          <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
-          <span className="min-w-7.5 font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
+          <span className="font-mono text-label font-medium tracking-[.08em] text-fg-muted">FRAME</span>
+          <span className="min-w-7.5 font-mono text-readout-m leading-none font-medium text-fg">{frame.index}</span>
           <StateBadge edit={frame.edit} />
           {selected > 1 && (
             <Badge tone="info" data-part="selected">

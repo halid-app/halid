@@ -19,7 +19,7 @@ export function PageHeader({ backLabel, backKey, onBack, title, children }: Page
     <div className="flex h-top-bar flex-none items-center gap-3.5 border-b border-line-subtle pr-6 pl-3">
       <Button variant="ghost" onClick={onBack} className="px-2.5">
         ‹ {backLabel}
-        {backKey && <span className="font-mono text-[10.5px] text-fg-faint">{backKey}</span>}
+        {backKey && <span className="font-mono text-hint text-fg-faint">{backKey}</span>}
       </Button>
       <VDivider />
       {title}
@@ -43,9 +43,9 @@ function Banner({
 }) {
   return (
     <div className="flex flex-none items-center gap-3.5 border-b border-line-subtle bg-well px-6 py-2.5">
-      <span className="font-mono text-[10px] font-semibold tracking-[.1em] text-fg">{label}</span>
-      <CopyableText className="font-mono text-[12.5px] text-fg-secondary">{path}</CopyableText>
-      <span className="text-[12.5px] text-fg-muted">{text}</span>
+      <span className="font-mono text-micro font-semibold tracking-[.1em] text-fg">{label}</span>
+      <CopyableText className="font-mono text-control text-fg-secondary">{path}</CopyableText>
+      <span className="text-control text-fg-muted">{text}</span>
       <div className="flex-1" />
       {actions.map((a) => (
         <Button key={a.label} size="26" onClick={a.run}>

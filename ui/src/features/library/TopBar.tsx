@@ -30,7 +30,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
         data-component="TopBar"
         className="flex h-top-bar flex-none items-center gap-4 border-b border-line-subtle px-6"
       >
-        <div className="font-mono text-[11px] leading-none font-semibold tracking-[.16em] text-fg">LIBRARY</div>
+        <div className="font-mono text-caption leading-none font-semibold tracking-[.16em] text-fg">LIBRARY</div>
         <div className="flex-1" />
         {importButton}
       </div>
@@ -40,7 +40,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
       data-component="TopBar"
       className="flex h-top-bar flex-none items-center gap-4 border-b border-line-subtle px-6"
     >
-      <div className="font-mono text-[11px] leading-none font-semibold tracking-[.16em] text-fg">LIBRARY</div>
+      <div className="font-mono text-caption leading-none font-semibold tracking-[.16em] text-fg">LIBRARY</div>
       <Segmented options={VIEWS} value={libView} onChange={setLibView} aria-label="Library view" />
       <div className="flex items-center gap-2 text-small text-fg-muted">
         <span>Sort</span>
@@ -65,7 +65,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
         onChange={(e) => setSearch(e.target.value)}
         data-key-scope="librarySearch"
         placeholder={`Search names, stocks, cameras, lenses, notes   ${keyLabel('library.search')}`}
-        className="h-7 w-90 min-w-0 rounded-control border border-line bg-field px-2.5 text-[12.5px] text-fg outline-none focus:border-accent"
+        className="h-7 w-90 min-w-0 rounded-control border border-line bg-field px-2.5 text-control text-fg outline-none focus:border-accent"
       />
       <Button
         size="26"
@@ -74,7 +74,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
         onClick={() => runCommand('library.toggleFilters')}
       >
         Filter
-        {n > 0 && <span className="font-mono text-[11px] font-medium text-accent">{n}</span>}
+        {n > 0 && <span className="font-mono text-caption font-medium text-accent">{n}</span>}
         <ButtonKey>{keyLabel('library.toggleFilters')}</ButtonKey>
       </Button>
       <div className="flex-1" />

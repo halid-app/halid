@@ -51,7 +51,7 @@ export function CompletionList<T>({
           onClick={() => onTake(item)}
           className={cn('flex h-6.5 items-center gap-2 px-2 text-left', i === hi ? 'bg-selected' : 'hover:bg-hover')}
         >
-          <span className="w-2 font-mono text-[10px] text-accent">{i === hi ? '▸' : ''}</span>
+          <span className="w-2 font-mono text-micro text-accent">{i === hi ? '▸' : ''}</span>
           {children(item)}
         </button>
       ))}

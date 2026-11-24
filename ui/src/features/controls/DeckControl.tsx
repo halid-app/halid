@@ -39,7 +39,7 @@ function RangeControl({ c }: { c: ControlModel }) {
         onFocus={(e) => e.currentTarget.select()}
         onBlur={(e) => commitField(e.currentTarget)}
         className={cn(
-          'h-5.5 w-slider-value-field rounded-badge border border-selected bg-field px-1.5 text-right font-mono text-[11.5px] font-medium tabular-nums outline-none focus:border-accent',
+          'h-5.5 w-slider-value-field rounded-badge border border-selected bg-field px-1.5 text-right font-mono text-meta font-medium tabular-nums outline-none focus:border-accent',
           c.changed ? 'text-accent' : 'text-fg-soft',
         )}
       />
@@ -79,7 +79,7 @@ function NumberControl({ c }: { c: ControlModel }) {
         onFocus={(e) => e.currentTarget.select()}
         onBlur={(e) => commitField(e.currentTarget)}
         className={cn(
-          'h-5.5 w-23 rounded-badge border border-selected bg-field px-1.5 text-right font-mono text-[11.5px] font-medium tabular-nums outline-none focus:border-accent',
+          'h-5.5 w-23 rounded-badge border border-selected bg-field px-1.5 text-right font-mono text-meta font-medium tabular-nums outline-none focus:border-accent',
           c.changed ? 'text-accent' : 'text-fg-soft',
         )}
       />
@@ -128,7 +128,7 @@ export function DeckControl({ control: c, labelWidth }: { control: ControlModel;
       >
         <LabelTip tip={c.tip}>
           {c.label}
-          {c.keys && <span className="ml-1.5 font-mono text-[11px]">{c.keys}</span>}
+          {c.keys && <span className="ml-1.5 font-mono text-caption">{c.keys}</span>}
         </LabelTip>
         {c.all && <ScopeTag />}
       </span>

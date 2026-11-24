@@ -17,13 +17,13 @@ function ErrorNote({ error, text }: { error: TemplateError; text: string }) {
   return (
     <div data-component="TemplateError" className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline gap-2">
-        <span className="rounded-badge bg-fg px-1.5 py-px font-mono text-[9.5px] font-semibold tracking-[.08em] text-app">
+        <span className="rounded-badge bg-fg px-1.5 py-px font-mono text-badge font-semibold tracking-[.08em] text-app">
           NAME ERROR
         </span>
         <span className="text-small text-fg">{problemText(error.problem)}</span>
       </div>
       {chars.length > 0 && (
-        <div className="font-mono text-[11.5px] text-fg-soft">
+        <div className="font-mono text-meta text-fg-soft">
           {chars.slice(0, a).join('')}
           <span className="text-fg underline decoration-fg underline-offset-3">
             {chars.slice(a, b).join('') || ' '}
@@ -88,7 +88,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
             onChange={(e) => app().editTemplate(e.currentTarget.value, e.currentTarget.selectionStart ?? 0)}
             onSelect={(e) => app().moveTemplateCaret(e.currentTarget.selectionStart ?? 0)}
             className={cn(
-              'h-6.5 w-full rounded-control border bg-field px-2 font-mono text-[12px] text-fg outline-none',
+              'h-6.5 w-full rounded-control border bg-field px-2 font-mono text-small text-fg outline-none',
               row.preview?.error ? 'border-fg' : 'border-selected focus:border-accent',
             )}
           />
@@ -103,9 +103,9 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
             >
               {(t) => (
                 <>
-                  <span className="font-mono text-[12px] text-fg">{`{${t.name}}`}</span>
-                  <span className="min-w-0 flex-1 truncate text-[11px] text-fg-tertiary">{TOKENS[t.token].help}</span>
-                  <span className="font-mono text-[11px] text-fg-soft">{valueOf(t.token)}</span>
+                  <span className="font-mono text-small text-fg">{`{${t.name}}`}</span>
+                  <span className="min-w-0 flex-1 truncate text-caption text-fg-tertiary">{TOKENS[t.token].help}</span>
+                  <span className="font-mono text-caption text-fg-soft">{valueOf(t.token)}</span>
                 </>
               )}
             </CompletionList>
@@ -124,22 +124,20 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
                 title={TOKENS[t.token].help}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insert(t.name)}
-                className="h-5 rounded-badge border border-line-strong px-1.5 font-mono text-[11px] text-fg-soft hover:bg-hover hover:text-fg"
+                className="h-5 rounded-badge border border-line-strong px-1.5 font-mono text-caption text-fg-soft hover:bg-hover hover:text-fg"
               >
                 {`{${t.name}}`}
               </button>
             ))}
           </div>
-          <span className="font-mono text-[10.5px] text-fg-muted">
-            Click a token, or type {TOKEN_OPEN} in the field
-          </span>
+          <span className="font-mono text-hint text-fg-muted">Click a token, or type {TOKEN_OPEN} in the field</span>
           {row.preview?.error ? (
             <ErrorNote error={row.preview.error} text={row.value} />
           ) : (
             row.preview?.name && (
               <div className="flex flex-wrap items-baseline gap-2 font-mono">
-                <span className="text-[12px] text-fg">→ {row.preview.name}</span>
-                <span className="text-[10.5px] text-fg-muted">frame {valueOf('frame')}</span>
+                <span className="text-small text-fg">→ {row.preview.name}</span>
+                <span className="text-hint text-fg-muted">frame {valueOf('frame')}</span>
               </div>
             )
           )}

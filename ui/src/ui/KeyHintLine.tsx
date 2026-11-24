@@ -33,7 +33,7 @@ export function KeyHintLine({ hints, mode, buttons = false, className }: KeyHint
         title="Help"
         data-part="help"
         onClick={h.onClick}
-        className="flex h-6 flex-none cursor-pointer items-center gap-1.5 rounded-control px-1.5 text-[11.5px] text-fg-tertiary hover:bg-row-hover hover:text-fg"
+        className="flex h-6 flex-none cursor-pointer items-center gap-1.5 rounded-control px-1.5 text-meta text-fg-tertiary hover:bg-row-hover hover:text-fg"
       >
         <KeyCap>{h.k}</KeyCap>
         {h.t}
@@ -48,7 +48,7 @@ export function KeyHintLine({ hints, mode, buttons = false, className }: KeyHint
               title={h.t}
               onClick={h.onClick}
               className={cn(
-                'flex h-6 items-center gap-1.5 rounded-control px-1.5 text-[11.5px] text-fg-tertiary hover:bg-row-hover hover:text-fg',
+                'flex h-6 items-center gap-1.5 rounded-control px-1.5 text-meta text-fg-tertiary hover:bg-row-hover hover:text-fg',
                 h.onClick ? 'cursor-pointer' : 'cursor-default',
               )}
             >
@@ -56,7 +56,7 @@ export function KeyHintLine({ hints, mode, buttons = false, className }: KeyHint
               {h.t}
             </button>
           ) : (
-            <span key={h.k + h.t} className="flex items-center gap-1.5 text-[11.5px] text-fg-tertiary">
+            <span key={h.k + h.t} className="flex items-center gap-1.5 text-meta text-fg-tertiary">
               <KeyCap>{h.k}</KeyCap>
               {h.t}
             </span>

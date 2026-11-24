@@ -39,8 +39,8 @@ export function RelinkNoticeDialog() {
       <div className="flex flex-col gap-1.5 rounded-control border border-line-card px-3 py-2.5">
         {relink?.others.map((scan) => (
           <div key={scan} className="flex flex-col gap-0.5">
-            <span className="text-[13px]">{named(scan)}</span>
-            <span className="font-mono text-[11.5px] text-fg-tertiary">{pathOf(scan)}</span>
+            <span className="text-body">{named(scan)}</span>
+            <span className="font-mono text-meta text-fg-tertiary">{pathOf(scan)}</span>
           </div>
         ))}
       </div>
@@ -73,7 +73,7 @@ export function RelinkErrorDialog() {
       ]}
     >
       {refused && (
-        <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12.5px] leading-normal">
+        <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-control leading-normal">
           <span className="text-fg-tertiary">Expected</span>
           <span>{briefText(refused.expected, named)}</span>
           <span className="text-fg-tertiary">Found</span>

@@ -30,7 +30,7 @@ function ExportScope({ plan }: { plan: ExportPlan }) {
   const shown = plan.scope.type === 'roll' ? 'roll' : 'frame';
   return (
     <div data-component="ExportScope" className="flex items-center gap-2.5">
-      <span className="text-[12.5px] text-fg-tertiary">Export</span>
+      <span className="text-control text-fg-tertiary">Export</span>
       <Segmented
         size="lg"
         keyed
@@ -40,7 +40,7 @@ function ExportScope({ plan }: { plan: ExportPlan }) {
         optionClassName="hover:text-fg"
         aria-label="What to export"
       />
-      <span className="font-mono text-[10.5px] text-fg-faint">{keyLabel('export.switchScope')} switches</span>
+      <span className="font-mono text-hint text-fg-faint">{keyLabel('export.switchScope')} switches</span>
     </div>
   );
 }
@@ -139,7 +139,7 @@ function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
           onClick={() => runCommand('export.toggleSettings')}
           className="focus:focus-ring"
         >
-          <span className="font-mono text-[11px] text-fg-tertiary">{open ? '▾' : '▸'}</span>
+          <span className="font-mono text-caption text-fg-tertiary">{open ? '▾' : '▸'}</span>
           Settings
           <ButtonKey>{keyLabel('export.toggleSettings')}</ButtonKey>
         </Button>
@@ -192,7 +192,7 @@ function ExportBlocked({ plan }: { plan: ExportPlan }) {
       data-component="ExportBlocked"
       className="flex items-center gap-3 rounded-control border border-dashed border-blocked px-3 py-2.5"
     >
-      <span className="flex-1 text-[12.5px] leading-[1.45] text-pretty wrap-anywhere text-fg">
+      <span className="flex-1 text-control leading-[1.45] text-pretty wrap-anywhere text-fg">
         {blockText(block, plan.settings)}
       </span>
       {button && (
@@ -234,7 +234,7 @@ export function ExportDialog() {
       className="flex w-export-dialog max-w-full flex-col overflow-auto rounded-dialog border border-line bg-panel"
     >
       <div className="flex flex-col gap-1.5 px-6 pt-5.5">
-        <span className="text-[16px] font-semibold">Export {roll?.name}</span>
+        <span className="text-dialog-title font-semibold">Export {roll?.name}</span>
         <span className="font-mono text-small text-fg-tertiary">
           Scan {plan.scanNumber} · {plan.variantName}
           {plan.pick && fromLibrary ? ' · the roll’s pick' : ''}
@@ -254,7 +254,7 @@ export function ExportDialog() {
         <ExportBlocked plan={plan} />
       </div>
       <DialogActions className="border-t border-well-line px-6 pt-3.5 pb-5">
-        {plan.note && <span className="mr-auto self-center text-[12.5px] text-fg">{NOTES[plan.note]}</span>}
+        {plan.note && <span className="mr-auto self-center text-control text-fg">{NOTES[plan.note]}</span>}
         <Button variant="ghost" size="30" className="px-3" onClick={closeDialog}>
           Cancel
         </Button>

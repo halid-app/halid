@@ -75,7 +75,7 @@ export function LibraryDialog({
       )}
     >
       <div className="flex h-13 flex-none items-center gap-3.5 border-b border-line-subtle px-5.5">
-        <span className="text-[16px] font-semibold">{title}</span>
+        <span className="text-dialog-title font-semibold">{title}</span>
         <span className="truncate text-small text-fg-muted">{sub}</span>
         <div className="flex-1" />
         {action}
@@ -91,9 +91,7 @@ export function LibraryDialog({
         >
           {rows}
           {!rows.length && empty && (
-            <div className="flex flex-col gap-2 px-5.5 py-3 text-[12.5px] leading-[1.55] text-fg-secondary">
-              {empty}
-            </div>
+            <div className="flex flex-col gap-2 px-5.5 py-3 text-control leading-[1.55] text-fg-secondary">{empty}</div>
           )}
         </div>
         {detail ?? <div />}

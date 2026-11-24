@@ -70,7 +70,7 @@ export function SheetDialog({
       )}
     >
       <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-5.5 pt-5 pb-3.5">
-        <span className="text-[17px] font-semibold">{heading}</span>
+        <span className="text-sheet-title font-semibold">{heading}</span>
         {aside}
         <div className="flex-1" />
         {tools}

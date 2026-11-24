@@ -33,7 +33,7 @@ export const EdgeLabel = memo(function EdgeLabel({
     <div
       className={cn(
         'flex flex-none justify-between font-mono font-medium tracking-[.08em] text-edge',
-        review ? 'h-3.5 items-center border-b-2 text-[10px]' : 'text-[9px]',
+        review ? 'h-3.5 items-center border-b-2 text-edge-print' : 'text-mini',
         review && (active ? 'border-accent' : selected ? 'border-fg-soft' : 'border-transparent'),
       )}
       style={{ width }}
@@ -45,7 +45,7 @@ export const EdgeLabel = memo(function EdgeLabel({
       {middle !== undefined && (
         <span
           data-component="StepReadout"
-          className="min-w-0 flex-1 truncate px-2 text-center text-[10px] tracking-[.04em] text-accent tabular-nums"
+          className="min-w-0 flex-1 truncate px-2 text-center text-edge-print tracking-[.04em] text-accent tabular-nums"
         >
           {middle}
         </span>

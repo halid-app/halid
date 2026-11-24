@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn';
 
 const keyCap = cva(
-  'inline-flex flex-none items-center justify-center rounded-control border border-b-2 border-line-strong font-mono text-[10.5px] leading-none font-medium whitespace-nowrap',
+  'inline-flex flex-none items-center justify-center rounded-control border border-b-2 border-line-strong font-mono text-keycap leading-none font-medium whitespace-nowrap',
   {
     variants: {
       size: {

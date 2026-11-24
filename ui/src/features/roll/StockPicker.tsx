@@ -28,7 +28,7 @@ function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
       className="flex flex-col gap-3 p-3"
     >
       <SectionLabel>NEW CUSTOM STOCK</SectionLabel>
-      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-[12.5px]">
+      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-control">
         <span className="text-fg-tertiary">Name</span>
         <TextField
           ref={name}
@@ -145,13 +145,13 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
                   )}
                 >
                   <span className={cn('text-body', e6 ? 'text-fg-tertiary' : 'text-fg')}>{st.name}</span>
-                  <span className="font-mono text-[11.5px] text-fg-muted">
+                  <span className="font-mono text-meta text-fg-muted">
                     {PROCESS_LABELS[st.process]}
                     {st.iso !== undefined && <> · ISO {st.iso}</>}
                   </span>
                   <div className="flex-1" />
                   {e6 && (
-                    <Badge tone="info" size="inline" className="text-[9px]">
+                    <Badge tone="info" size="inline" className="text-mini">
                       NOT SUPPORTED YET
                     </Badge>
                   )}
@@ -164,7 +164,7 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
                 e.preventDefault();
                 stockCustom();
               }}
-              className="cursor-pointer border-t border-line-page px-3 py-2.25 text-[12.5px] text-fg hover:bg-hover"
+              className="cursor-pointer border-t border-line-page px-3 py-2.25 text-control text-fg hover:bg-hover"
             >
               + Add custom stock{picker.q.trim() ? ` “${picker.q.trim()}”` : '…'}
             </div>

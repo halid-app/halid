@@ -15,7 +15,7 @@ interface HintTextProps {
 export function HintText({ hints, scopes, spaced = false, className }: HintTextProps) {
   const resolved = resolveHints(hints, scopes);
   return spaced ? (
-    <div className={cn('flex gap-4 font-mono text-[10.5px]', className)}>
+    <div className={cn('flex gap-4 font-mono text-hint', className)}>
       {resolved.map((h) => (
         <span key={h.t}>
           {h.k} {h.t}
@@ -23,6 +23,6 @@ export function HintText({ hints, scopes, spaced = false, className }: HintTextP
       ))}
     </div>
   ) : (
-    <span className={cn('font-mono text-[10.5px]', className)}>{resolved.map((h) => `${h.k} ${h.t}`).join(' · ')}</span>
+    <span className={cn('font-mono text-hint', className)}>{resolved.map((h) => `${h.k} ${h.t}`).join(' · ')}</span>
   );
 }

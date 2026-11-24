@@ -11,7 +11,7 @@ export const TextField = forwardRef<HTMLInputElement, ComponentProps<'input'> & 
   return (
     <input
       ref={ref}
-      className={cn(base, 'h-8 px-2.5', mono ? 'font-mono text-[12.5px]' : 'text-body', className)}
+      className={cn(base, 'h-8 px-2.5', mono ? 'font-mono text-control' : 'text-body', className)}
       {...props}
     />
   );

@@ -219,7 +219,7 @@ export function LightTable() {
           ref={sidebarButton}
           type="button"
           onClick={() => runCommand('edit.toggleSidebar')}
-          className="absolute top-3 right-4 z-[5] h-5.5 rounded-control border border-line-strong bg-app px-2 font-mono text-[10px] font-semibold tracking-[.12em] text-fg-tertiary hover:text-fg"
+          className="absolute top-3 right-4 z-[5] h-5.5 rounded-control border border-line-strong bg-app px-2 font-mono text-micro font-semibold tracking-[.12em] text-fg-tertiary hover:text-fg"
         >
           SIDEBAR · {keyLabel('edit.toggleSidebar')}
         </button>

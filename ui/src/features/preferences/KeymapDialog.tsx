@@ -62,7 +62,7 @@ export function KeymapDialog() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search actions or keys"
             aria-label="Search the actions"
-            className="h-full min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-fg-faint"
+            className="h-full min-w-0 flex-1 border-0 bg-transparent text-control text-fg outline-none placeholder:text-fg-faint"
           />
         </label>
       }
@@ -117,7 +117,7 @@ export function KeymapDialog() {
           </div>
         ))}
         {!groups.length && (
-          <div className="py-6 text-[12.5px] text-fg-tertiary">No action or key matches “{remap?.q}”.</div>
+          <div className="py-6 text-control text-fg-tertiary">No action or key matches “{remap?.q}”.</div>
         )}
       </div>
     </SheetDialog>
@@ -149,7 +149,7 @@ function Row({
       onClick={() => useApp.getState().chooseRemap(at)}
       onDoubleClick={() => runCommand('keymap.change')}
       className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-1.75 pr-1 text-[12.5px]',
+        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-1.75 pr-1 text-control',
         chosen && 'bg-job-selected',
       )}
     >

@@ -63,7 +63,7 @@ export function ReviewGrid() {
             <button
               type="button"
               onClick={() => void locate(roll.id)}
-              className="h-5.5 rounded-control border border-line-strong px-2.5 text-[11.5px] text-fg"
+              className="h-5.5 rounded-control border border-line-strong px-2.5 text-meta text-fg"
             >
               Locate…
             </button>

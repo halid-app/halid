@@ -85,7 +85,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
               openRoll(roll.id);
             }}
             className={cn(
-              'flex-none p-0 text-[14px] font-semibold whitespace-nowrap hover:underline',
+              'flex-none p-0 text-subheading font-semibold whitespace-nowrap hover:underline',
               selected ? 'text-fg' : 'text-fg-soft',
             )}
           >

@@ -54,8 +54,8 @@ function StepButton({
       )}
     >
       <ColourHint k={k} more={more} hidden={off} />
-      <span className="font-mono text-[13px] leading-none font-semibold">{up ? '+' : '−'}</span>
-      <span className="font-mono text-[10px] leading-none font-medium text-fg-muted">{cap}</span>
+      <span className="font-mono text-body leading-none font-semibold">{up ? '+' : '−'}</span>
+      <span className="font-mono text-micro leading-none font-medium text-fg-muted">{cap}</span>
     </button>
   );
 }
@@ -78,7 +78,7 @@ function StepColumn({
   const flipped = k === 'd' ? invert.density : k === 'c' || k === 'm' || k === 'y' ? invert.color : false;
   return (
     <div data-component="StepColumn" className="flex min-w-0 flex-col items-center gap-0.75">
-      <span className={cn('text-[11.5px] whitespace-nowrap', off ? 'text-fg-disabled' : 'text-fg-secondary')}>
+      <span className={cn('text-meta whitespace-nowrap', off ? 'text-fg-disabled' : 'text-fg-secondary')}>
         {STEP_NAMES[k]}
       </span>
       <StepButton
@@ -112,7 +112,7 @@ function StepColumn({
 }
 
 const panel = 'flex min-w-0 flex-col gap-1.25 rounded-control border border-line-card px-2 pt-1.5 pb-2';
-const heading = 'font-mono text-[9.5px] font-semibold tracking-[.12em] text-fg-muted';
+const heading = 'font-mono text-badge font-semibold tracking-[.12em] text-fg-muted';
 const columns = 'grid min-w-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-2';
 
 interface StepReadoutLargeProps extends StepsProps {

@@ -28,7 +28,7 @@ export function SelectionMarker({ on, className }: { on: boolean; className?: st
     <span
       aria-hidden
       className={cn(
-        'inline-block w-3 flex-none font-mono text-[11px] font-semibold',
+        'inline-block w-3 flex-none font-mono text-caption font-semibold',
         on ? 'text-accent' : 'text-transparent',
         className,
       )}
@@ -55,7 +55,7 @@ export function BeforeBadge({ shows, className }: { shows: BeforeShows; classNam
   return (
     <div
       className={cn(
-        'h-5 border border-line-strong bg-app px-2 font-mono text-[10px] leading-4.5 font-semibold tracking-[.12em] text-fg',
+        'h-5 border border-line-strong bg-app px-2 font-mono text-micro leading-4.5 font-semibold tracking-[.12em] text-fg',
         className,
       )}
     >

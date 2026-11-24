@@ -120,6 +120,18 @@
   --text-edge-print--letter-spacing: 0.08em;
   --text-keycap: 10.5px;
   --text-keycap--font-weight: 500;
+  --text-readout-m: 22px;
+  --text-readout-s: 18px;
+  --text-sheet-title: 17px;
+  --text-dialog-title: 16px;
+  --text-subheading: 14px;
+  --text-control: 12.5px;
+  --text-meta: 11.5px;
+  --text-caption: 11px;
+  --text-hint: 10.5px;
+  --text-micro: 10px;
+  --text-mini: 9px;
+  --text-tag: 8.5px;
 
   /* Radius: rounded-badge, rounded-control, rounded-dialog */
   --radius-badge: 2px;

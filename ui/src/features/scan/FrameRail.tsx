@@ -61,7 +61,7 @@ const FrameCaption = memo(function FrameCaption({
         <span
           data-component="StepReadout"
           className={cn(
-            'min-w-0 flex-1 truncate font-mono text-[11px] font-medium tabular-nums',
+            'min-w-0 flex-1 truncate font-mono text-caption font-medium tabular-nums',
             corrections ? 'text-accent' : 'text-fg-faint',
           )}
         >

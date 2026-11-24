@@ -83,7 +83,7 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
         </span>
         {offline && <Badge size="xs">OFFLINE</Badge>}
         <div className="flex-1" />
-        <span className="font-mono text-[11.5px] text-fg-tertiary">{acceptedText(frames.map((f) => f.state))}</span>
+        <span className="font-mono text-meta text-fg-tertiary">{acceptedText(frames.map((f) => f.state))}</span>
       </div>
     </div>
   );
