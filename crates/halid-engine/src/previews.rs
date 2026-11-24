@@ -100,10 +100,10 @@ pub enum View {
     CaptureConverted,
 }
 
-/// A proxy's size (§9.4): what a frame renders from, and the renders made
-/// at it.
+/// A proxy (§9.4): what a frame renders from, and the renders made at its
+/// size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Size {
+pub enum Proxy {
     /// ~1024 px: the statistics and the thumbnail, and what a view shows
     /// until its own size has come; Edit's first render after a change.
     Tile,
@@ -115,7 +115,7 @@ pub enum Size {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PreviewSize {
     /// A proxy's own size.
-    Proxy(Size),
+    Proxy(Proxy),
     /// Exactly the pixels a view shows the frame at, across and down: from
     /// the smallest source that has them, never more than the frame's own.
     Pixels([u32; 2]),

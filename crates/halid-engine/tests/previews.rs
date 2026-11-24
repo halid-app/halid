@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLook};
 use halid_core::synth::SyntheticFilm;
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, RgbImage};
-use halid_engine::previews::{FrameKey, Previews, Size, View};
+use halid_engine::previews::{FrameKey, Previews, Proxy, View};
 use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, SampleError};
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, FlatState, RenderFrame, Source};
@@ -453,7 +453,7 @@ fn a_burst_of_revisions_renders_only_the_latest() {
         .previews
         .frame(
             &key,
-            Size::Tile,
+            Proxy::Tile,
             20,
             None,
             View::Final,
@@ -465,7 +465,7 @@ fn a_burst_of_revisions_renders_only_the_latest() {
         .previews
         .frame(
             &key,
-            Size::Detail,
+            Proxy::Detail,
             20,
             None,
             View::Final,
@@ -476,7 +476,7 @@ fn a_burst_of_revisions_renders_only_the_latest() {
         lab.previews
             .frame(
                 &key,
-                Size::Tile,
+                Proxy::Tile,
                 20,
                 Some(BeforeShows::Auto),
                 View::Final,
@@ -606,7 +606,7 @@ fn the_frame_and_capture_views_render_on_request() {
     let size = |view| {
         png_size(
             &lab.previews
-                .frame(&key, Size::Tile, 1, None, view, Duration::from_secs(5))
+                .frame(&key, Proxy::Tile, 1, None, view, Duration::from_secs(5))
                 .expect("a view"),
         )
     };
@@ -909,7 +909,7 @@ fn a_render_let_go_over_the_budget_is_made_again_when_asked_for_not_waited_on() 
         .previews
         .frame(
             &key(1),
-            Size::Tile,
+            Proxy::Tile,
             1,
             None,
             View::Final,
@@ -927,7 +927,7 @@ fn a_render_let_go_over_the_budget_is_made_again_when_asked_for_not_waited_on() 
             &lab.previews
                 .frame(
                     &key(3),
-                    Size::Tile,
+                    Proxy::Tile,
                     3,
                     None,
                     View::Final,
@@ -1336,7 +1336,7 @@ fn tile_with(
     lab.previews
         .frame(
             &key,
-            Size::Tile,
+            Proxy::Tile,
             rev,
             before,
             View::Final,
@@ -1364,7 +1364,7 @@ fn a_raw_gone_renders_from_the_proxies_it_last_had_after_a_restart_too() {
         lab.previews
             .frame(
                 &key,
-                Size::Detail,
+                Proxy::Detail,
                 2,
                 None,
                 View::Final,
@@ -1401,7 +1401,7 @@ fn a_raw_gone_renders_from_the_proxies_it_last_had_after_a_restart_too() {
     let again = previews
         .frame(
             &key,
-            Size::Tile,
+            Proxy::Tile,
             3,
             None,
             View::Final,

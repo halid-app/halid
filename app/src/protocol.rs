@@ -19,7 +19,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, FrameKey, PreviewSize, Previews, Size, View};
+use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, FrameKey, PreviewSize, Previews, Proxy, View};
 use tauri::http::{Request, Response, StatusCode};
 
 /// How long a request waits for a render, or an embedded preview being made.
@@ -89,9 +89,9 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
         ["preview", _, _, _] => Ask::Preview {
             key: key(),
             size: match query("size").as_deref() {
-                Some("detail") => PreviewSize::Proxy(Size::Detail),
+                Some("detail") => PreviewSize::Proxy(Proxy::Detail),
                 Some(px) if px.contains('x') => PreviewSize::Pixels(pixels()?),
-                _ => PreviewSize::Proxy(Size::Tile),
+                _ => PreviewSize::Proxy(Proxy::Tile),
             },
             rev: query("rev").and_then(|r| r.parse().ok()).unwrap_or(0),
             before,
@@ -282,7 +282,7 @@ mod tests {
             ),
             Some(Ask::Preview {
                 key: key(),
-                size: PreviewSize::Proxy(Size::Detail),
+                size: PreviewSize::Proxy(Proxy::Detail),
                 rev: 7,
                 before: Some(BeforeShows::Uncorrected),
                 view: View::CaptureNegative
@@ -292,7 +292,7 @@ mod tests {
             route("/preview/s-0123456789ab/default/f012", Some("rev=3")),
             Some(Ask::Preview {
                 key: key(),
-                size: PreviewSize::Proxy(Size::Tile),
+                size: PreviewSize::Proxy(Proxy::Tile),
                 rev: 3,
                 before: None,
                 view: View::Final

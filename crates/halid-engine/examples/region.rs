@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLook};
 use halid_core::synth::{textured_scene, SyntheticFilm};
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig};
-use halid_engine::previews::{Previews, Size, View};
+use halid_engine::previews::{Previews, Proxy, View};
 use halid_engine::Crop;
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, RenderFrame, Source};
@@ -162,7 +162,7 @@ fn main() {
     previews
         .frame(
             &key,
-            Size::Detail,
+            Proxy::Detail,
             1,
             None,
             View::Final,

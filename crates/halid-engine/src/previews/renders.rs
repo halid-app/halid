@@ -101,12 +101,12 @@ mod tests {
     use halid_core::model::FrameId;
 
     use super::*;
-    use crate::previews::Size;
+    use crate::previews::Proxy;
 
-    fn key(scan: &str, frame: u32, size: Size) -> Key {
+    fn key(scan: &str, frame: u32, proxy: Proxy) -> Key {
         (
             (scan.into(), "default".into(), FrameId::for_index(frame)),
-            PreviewSize::Proxy(size),
+            PreviewSize::Proxy(proxy),
         )
     }
 
@@ -120,29 +120,31 @@ mod tests {
     #[test]
     fn the_renders_keep_to_their_budget_the_least_recently_used_going_first() {
         let mut r = Renders::default();
-        r.store(key("s-1", 1, Size::Tile), done(1, 40), 100);
-        r.store(key("s-1", 2, Size::Tile), done(1, 40), 100);
+        r.store(key("s-1", 1, Proxy::Tile), done(1, 40), 100);
+        r.store(key("s-1", 2, Proxy::Tile), done(1, 40), 100);
         assert!(
-            r.get(&key("s-1", 1, Size::Tile)).is_some(),
+            r.get(&key("s-1", 1, Proxy::Tile)).is_some(),
             "used: kept longer"
         );
-        r.store(key("s-1", 1, Size::Detail), done(1, 40), 100);
+        r.store(key("s-1", 1, Proxy::Detail), done(1, 40), 100);
         assert_eq!(r.bytes(), 80);
         assert!(
-            r.get(&key("s-1", 2, Size::Tile)).is_none() && r.gone(&key("s-1", 2, Size::Tile)),
+            r.get(&key("s-1", 2, Proxy::Tile)).is_none() && r.gone(&key("s-1", 2, Proxy::Tile)),
             "the least recent went"
         );
-        assert!(r.get(&key("s-1", 1, Size::Tile)).is_some() && !r.gone(&key("s-1", 1, Size::Tile)));
+        assert!(
+            r.get(&key("s-1", 1, Proxy::Tile)).is_some() && !r.gone(&key("s-1", 1, Proxy::Tile))
+        );
         // Made again, it's no longer gone; a later revision replaces, an earlier one doesn't.
-        r.store(key("s-1", 2, Size::Tile), done(2, 10), 100);
-        assert!(!r.gone(&key("s-1", 2, Size::Tile)));
-        r.store(key("s-1", 2, Size::Tile), done(1, 20), 100);
-        assert_eq!(r.get(&key("s-1", 2, Size::Tile)).map(|d| d.rev), Some(2));
+        r.store(key("s-1", 2, Proxy::Tile), done(2, 10), 100);
+        assert!(!r.gone(&key("s-1", 2, Proxy::Tile)));
+        r.store(key("s-1", 2, Proxy::Tile), done(1, 20), 100);
+        assert_eq!(r.get(&key("s-1", 2, Proxy::Tile)).map(|d| d.rev), Some(2));
         assert_eq!(r.bytes(), 90);
         // One bigger than the budget is kept by itself.
-        r.store(key("s-1", 3, Size::Detail), done(1, 150), 100);
+        r.store(key("s-1", 3, Proxy::Detail), done(1, 150), 100);
         assert_eq!(r.bytes(), 150);
         r.forget(&"s-1".into());
-        assert_eq!((r.bytes(), r.gone(&key("s-1", 1, Size::Tile))), (0, false));
+        assert_eq!((r.bytes(), r.gone(&key("s-1", 1, Proxy::Tile))), (0, false));
     }
 }

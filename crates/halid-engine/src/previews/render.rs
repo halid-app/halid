@@ -13,7 +13,7 @@ use halid_core::{
 };
 use halid_state::RenderStats;
 
-use super::{Shared, Size, View, JPEG_QUALITY};
+use super::{Proxy, Shared, View, JPEG_QUALITY};
 use crate::analysis::FrameMeta;
 use crate::cache::Lru;
 use crate::frames::{
@@ -108,7 +108,7 @@ pub(super) fn negative(
 pub(super) fn render(
     s: &Shared,
     job: &Job,
-    size: Size,
+    proxy: Proxy,
     view: View,
     before: Option<BeforeShows>,
 ) -> Result<Rendering, RenderError> {
@@ -117,7 +117,7 @@ pub(super) fn render(
         None => {
             // Stage 2 as it is: no base, levels or geometry needed.
             let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
-            let lin = linear(&s.frames, &p.key, size)?;
+            let lin = linear(&s.frames, &p.key, proxy)?;
             (
                 shown(
                     negative_preview(&lin.image, &lin.clipped, &p.meta.frame.cam_to_2020),
@@ -134,7 +134,7 @@ pub(super) fn render(
                 settings,
                 in_use,
             } = resolve(&s.frames, job, before)?;
-            let prepared = density(s, &key, size, &meta, stage3_of(view, &settings), &settings)?;
+            let prepared = density(s, &key, proxy, &meta, stage3_of(view, &settings), &settings)?;
             let mut r = render_frame(&prepared, &meta, &settings, seed);
             r.stats.levels = Some(in_use);
             r.stats.points = Some(settings.levels);
@@ -383,14 +383,14 @@ fn shown(encoded: RgbImage, bw: bool, seed: u32) -> Rendered {
 pub(super) fn density(
     s: &Shared,
     key: &str,
-    size: Size,
+    proxy: Proxy,
     meta: &FrameMeta,
     stage3: Stage3,
     settings: &ConversionSettings,
 ) -> Result<Arc<PreparedFrame>, RenderError> {
-    let kept = match size {
-        Size::Tile => &s.tile_densities,
-        Size::Detail => &s.detail_densities,
+    let kept = match proxy {
+        Proxy::Tile => &s.tile_densities,
+        Proxy::Detail => &s.detail_densities,
     };
     let k = (
         key.to_owned(),
@@ -399,7 +399,7 @@ pub(super) fn density(
     if let Some(d) = kept.lock().unwrap().get(&k) {
         return Ok(d);
     }
-    let linear = linear(&s.frames, key, size)?;
+    let linear = linear(&s.frames, key, proxy)?;
     let d = Arc::new(linear.prepare(&prepare_params(stage3, settings, meta)));
     kept.lock().unwrap().insert(k, d.clone());
     Ok(d)
@@ -472,7 +472,7 @@ mod tests {
                 bw_source: BwSource::Luminance,
             };
             let stage3 = Stage3::cropped(&geometry, settings.optics);
-            density(s, &p.key, Size::Detail, &p.meta.frame, stage3, &settings).unwrap();
+            density(s, &p.key, Proxy::Detail, &p.meta.frame, stage3, &settings).unwrap();
         }
         assert_eq!(s.detail_densities.lock().unwrap().len(), DETAIL_DENSITIES);
     }

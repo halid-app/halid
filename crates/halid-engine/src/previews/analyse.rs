@@ -13,7 +13,7 @@ use halid_core::{FrameStats, Geometry, LinearFrame};
 use halid_state::{AnalyseFrame, AnalysisProblem, Fact, FileProblem, FoundBlank};
 
 use super::thumbs::embedded_first;
-use super::{AnalyseJob, Shared, Size};
+use super::{AnalyseJob, Proxy, Shared};
 use crate::analysis::{self, FrameMeta, StatsParams};
 use crate::budget::{decode_bytes, on_threads, DECODES};
 use crate::frames::{frame_stats, linear, proxies, stats_params, RenderError};
@@ -28,7 +28,7 @@ fn with_detail<T>(
 ) -> Option<T> {
     match fresh {
         Some(d) => Some(f(d)),
-        None => match linear(&s.frames, key, Size::Detail) {
+        None => match linear(&s.frames, key, Proxy::Detail) {
             Ok(d) => Some(f(&d)),
             Err(e) => {
                 log::warn!("couldn't read a detail proxy to find its frame: {e}");
@@ -87,7 +87,7 @@ fn base_sample(
         return b;
     }
     let b = analysis::base_sample(geometry, detection, || {
-        linear(&s.frames, key, Size::Detail).ok()
+        linear(&s.frames, key, Proxy::Detail).ok()
     });
     s.bases.lock().unwrap().insert(k, b);
     b

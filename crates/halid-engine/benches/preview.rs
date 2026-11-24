@@ -39,7 +39,7 @@ use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, Variant
 use halid_core::synth::{textured_scene, SyntheticFilm};
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, LinearFrame, PrepareParams};
 use halid_engine::analysis::FrameMeta;
-use halid_engine::previews::{render_frame, Previews, Size, View};
+use halid_engine::previews::{render_frame, Previews, Proxy, View};
 use halid_engine::BeforeShows;
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, Source};
@@ -333,7 +333,7 @@ fn crop_commit(c: &mut Criterion) {
             previews
                 .frame(
                     &key,
-                    Size::Detail,
+                    Proxy::Detail,
                     rev,
                     None,
                     View::Final,
@@ -433,7 +433,7 @@ fn rendered() -> (
     previews
         .frame(
             &key,
-            Size::Detail,
+            Proxy::Detail,
             1,
             None,
             View::Final,
