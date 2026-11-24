@@ -249,7 +249,7 @@ pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatRead, CommandE
     let picture = crate::previews::flat_picture(&decoded, &f.meta);
     let Some(path) = path else {
         return Ok(FlatRead {
-            warnings: halid_core::flatfield::validate_exposure(&f.field),
+            warnings: halid_core::flatfield::validate_exposure(&f.field.stats),
             peak,
             camera: None,
             picture,

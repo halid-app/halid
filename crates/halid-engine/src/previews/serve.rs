@@ -5,13 +5,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use halid_core::geometry::{Crop, Extent, Stage3};
+use halid_core::geometry::{Crop, Stage3};
 use halid_core::model::{BeforeShows, FrameId, ScanId};
-use halid_core::render::ClipEnd;
+use halid_core::render::{negative_white, ClipEnd};
 use halid_core::{LinearFrame, OutputSpace, RgbImage};
 
 use super::queue::store;
-use super::render::{density, fitted, render, render_frame, shown_size, Pixels, Sized};
+use super::render::{
+    density, fitted, negative, region_of, render, render_frame, shown_size, Pixels, Sized,
+};
 use super::{FrameKey, PreviewSize, Previews, Shared, Size, View};
 use crate::analysis::{self, Flat};
 use crate::frames::{flat, linear, prepare_params, resolve, Job, RenderError, Resolved};
@@ -35,13 +37,14 @@ pub enum Ask {
         px: [u32; 2],
         rev: u64,
     },
-    /// Part of the final view, `px` pixels from the frame's full resolution
+    /// Part of a view, `px` pixels from the frame's full resolution
     /// ([`Previews::region`]).
     Region {
         key: FrameKey,
         rect: Crop,
         px: [u32; 2],
         before: Option<BeforeShows>,
+        view: View,
         rev: Option<u64>,
     },
     /// Stage 5 at detail size; with `sharp`, fit's sharp density at a
@@ -140,8 +143,9 @@ impl Previews {
                 rect,
                 px,
                 before,
+                view,
                 rev,
-            } => self.region(&key, rect, px, before, rev),
+            } => self.region(&key, rect, px, before, view, rev),
             Ask::Density {
                 key,
                 sharp: Some((digest, px, ahead)),
@@ -306,9 +310,10 @@ impl Previews {
         halid_io::encode_png_mask(r.encoded.width as u32, r.encoded.height as u32, &mask).ok()
     }
 
-    /// Part of a frame's final view from its full resolution, as a PNG
-    /// (FR-VIEW-03): `rect` normalised to the view, `px` the pixels the view
-    /// shows it at, never more than the frame's own. The frame is decoded
+    /// Part of a frame's view from its full resolution, as a PNG: of its
+    /// final view zoomed in (FR-VIEW-03), or of its capture under the
+    /// corners' loupe (FR-GEO-10). `rect` is normalised to the view, `px`
+    /// the pixels the view shows it at, never more than the frame's own. The frame is decoded
     /// with the pixels that needs once, and kept while it's the one asked
     /// for. Regions render one at a time, behind every render a view is
     /// waiting on. `asked` is the revision the view has, if it names one:
@@ -320,6 +325,7 @@ impl Previews {
         rect: Crop,
         px: [u32; 2],
         before: Option<BeforeShows>,
+        view: View,
         asked: Option<u64>,
     ) -> Option<Vec<u8>> {
         let s = &self.shared;
@@ -333,8 +339,7 @@ impl Previews {
         let job = current()?;
         let inputs = Inputs::of(s, &job, before).ok()?;
         s.region_pool
-            .install(|| region(s, &job, inputs, rect, px))
-            .ok()
+            .install(|| region(s, &job, inputs, rect, px, view))
     }
 
     /// GPU previews (§9.4): a frame's stage 5 density at detail size, in
@@ -440,14 +445,16 @@ impl Inputs {
     }
 }
 
-/// Part of the final view at `px` pixels (see [`Previews::region`]).
+/// Part of a view at `px` pixels (see [`Previews::region`]): `None` for
+/// crop mode's, or when it can't be made.
 pub(super) fn region(
     s: &Shared,
     job: &Job,
     inputs: Inputs,
     rect: Crop,
     px: [u32; 2],
-) -> Result<Vec<u8>, RenderError> {
+    view: View,
+) -> Option<Vec<u8>> {
     let Inputs {
         resolved:
             Resolved {
@@ -458,19 +465,23 @@ pub(super) fn region(
             },
         flat,
     } = inputs;
-    let stage3 = Stage3 {
-        geometry: &settings.geometry,
-        optics: settings.optics,
-        extent: Extent::Region(rect),
-    };
+    let stage3 = region_of(view, &settings, rect)?;
     let (px, scale) = fitted(Pixels::Exactly(px), shown_size(&meta, &stage3));
     // Stages 3–5 of the region at its pixels, from the level of the decoded
-    // frame just above them.
-    let levels = decoded(s, &key, job, flat.as_deref(), scale, false)?;
-    let prepared =
-        level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);
-    let r = render_frame(&prepared, &meta, &settings, job.frame.index);
-    Ok(r.rgb.png()?)
+    // frame just above them; the negative is stage 2 as it is.
+    let levels = decoded(s, &key, job, flat.as_deref(), scale, false).ok()?;
+    let level = level_for(&levels, scale);
+    let rgb = if view == View::CaptureNegative {
+        // Balanced on the whole capture's light, as the capture view drawn
+        // from its detail proxy is: not on the part's own.
+        let whole = linear(&s.frames, &key, Size::Detail).ok()?;
+        let white = negative_white(&whole.image, &whole.clipped);
+        negative(&stage3, level, px, Some(white), &meta, job.frame.index)
+    } else {
+        let prepared = level.prepare_sized(&prepare_params(stage3, &settings, &meta), px);
+        render_frame(&prepared, &meta, &settings, job.frame.index).rgb
+    };
+    rgb.png().ok()
 }
 
 /// The whole of a frame's final view at `px` pixels, stage 5, in the GPU's
@@ -643,6 +654,7 @@ mod tests {
                 },
                 px: [512, 512],
                 before: None,
+                view: View::Final,
                 rev: None
             }
             .waits(),

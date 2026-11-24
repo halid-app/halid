@@ -336,7 +336,7 @@ fn opened_with_flat(core: &mut Core, flat: &str) -> Output {
     let mut file = scan_file(2);
     file.scan.setup = Some(ScanSetup {
         flat_field: Some(flat.into()),
-        ..ScanSetup::new("LED panel", None, &[])
+        ..ScanSetup::new("LED panel", None, &mut CountingIds::default())
     });
     let v = variant("default", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
@@ -907,6 +907,43 @@ fn asking_what_a_setup_would_change_changes_nothing() {
     );
 }
 
+/// A deleted setup's ID is never given to another: the scans made with it
+/// aren't tied to the next setup of its name (#502).
+#[test]
+fn a_deleted_setups_scans_are_not_tied_to_the_next_setup_of_its_name() {
+    let mut core = opened(2);
+    // A flat and no name: the import's "Scan setup".
+    import_with(&mut core, Some(draft("", Some("/flats/a.NEF"))));
+    let old = setup_views(&mut core)[0].setup.id.clone();
+    ok(command(
+        &mut core,
+        Command::SetScanSetup {
+            scan: SCAN.into(),
+            setup: old.clone(),
+            apply: true,
+        },
+    ));
+    ok(command(
+        &mut core,
+        Command::DeleteSetup { setup: old.clone() },
+    ));
+    import_with(&mut core, Some(draft("", Some("/flats/b.NEF"))));
+    let new = setup_views(&mut core).remove(0);
+    assert_eq!(new.setup.name, "Scan setup");
+    assert_ne!(new.setup.id, old);
+    assert_eq!(new.scans, 1, "only the scan made with it");
+    ok(command(
+        &mut core,
+        Command::FlipScan {
+            frame: FrameId::for_index(1),
+        },
+    ));
+    assert!(
+        !setup_views(&mut core)[0].setup.mirrored,
+        "an old scan's flip leaves the new setup's side as it was"
+    );
+}
+
 /// A flat-field file kept outside the scans' folders, located on another
 /// computer while one scan was read: the scans read later, in this session
 /// or the next, find it there too, though their own files still name the
@@ -934,7 +971,7 @@ fn a_located_flat_field_is_where_the_scans_read_later_find_it() {
         file.scan.id = id.into();
         file.scan.setup = Some(ScanSetup {
             flat_field: Some(was.into()),
-            ..ScanSetup::new("LED panel", None, &[])
+            ..ScanSetup::new("LED panel", None, &mut CountingIds::default())
         });
         let v = variant("default", &file);
         ok(core.handle(Input::Fact(Fact::ScanLoaded {

@@ -259,17 +259,17 @@ doc comment that reaches the UI changes the contract: regenerate it with
   `halid_io::dirs` with a scratch `HOME` (and `CARGO_HOME`, `RUSTUP_HOME` set
   to the real ones). A lookup only reads; moving files happens at app start,
   never as a side effect.
-- **Ports.** Vite's dev server is pinned to 5173, and the maintainer's is
-  often running there: never stop a server you didn't start. Playwright reuses
-  whatever answers on 5173, so `just e2e` from a worktree would quietly test
-  another checkout. Start yours with `just web 5174`, run Playwright with a
-  scratch config pointed at it (`baseURL`, `webServer.url`,
-  `reuseExistingServer: false`), then delete the config. The prototype scripts
-  take `APP_URL`.
+- **Ports.** The UI's dev server listens on `HALID_UI_PORT`, 5173 by default,
+  and the maintainer's is often running there: never stop a server you didn't
+  start. In a worktree, set `HALID_UI_PORT` to a port of your own: `just web`,
+  `just dev`, `just e2e` and the prototype scripts all follow it. `just e2e`
+  starts its own server on that port, and reuses one already there only when
+  `HALID_UI_PORT` names the port; on 5173 by default it stops, rather than
+  test whichever checkout answers there.
 - **One target directory per worktree.** Cargo names a workspace's path crates
   by their relative path, so two worktrees sharing a `CARGO_TARGET_DIR` can
-  build each other's `halid-state`, and the mock's WebAssembly with it. Two
-  Vite servers each need their own `cacheDir` too.
+  build each other's `halid-state`, and the mock's WebAssembly with it. Vite
+  keeps a cache per port, so two of its servers need two ports.
 - **Windows.** The tests run there as well (CI: the contract and the UI's checks
   on pull requests, the Rust tests on `main`): no trailing spaces or dots in
   folder names, and compare paths inside saved JSON in their JSON form,
