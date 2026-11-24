@@ -38,6 +38,9 @@ pub struct Shell {
     /// Scans to read again ([`Effect::ReadScan`]): after the batch that
     /// asked, so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf)>,
+    /// What carrying out a batch's effects found, told the core after the
+    /// batch, so the UI hears of it in order.
+    answers: Vec<Fact>,
     folders: folder::Reader,
 }
 
@@ -68,6 +71,7 @@ impl Shell {
             on_batch,
             ids: RandomIds,
             reads: Vec::new(),
+            answers: Vec::new(),
             folders,
         };
         let scans: Vec<_> = shell
@@ -649,6 +653,9 @@ impl Shell {
         for (scan, folder) in std::mem::take(&mut self.reads) {
             self.load(scan, folder);
         }
+        for answer in std::mem::take(&mut self.answers) {
+            self.run(Input::Fact(answer));
+        }
         out.response
     }
 
@@ -669,7 +676,7 @@ impl Shell {
                     variant,
                 } => {
                     self.autosave.cancel(&DocRef::Variant {
-                        scan,
+                        scan: scan.clone(),
                         variant: variant.clone(),
                     });
                     if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {
@@ -677,6 +684,11 @@ impl Shell {
                             "couldn't delete variant {variant} in {}: {e}",
                             folder.display()
                         );
+                        self.answers.push(Fact::VariantNotDeleted {
+                            scan,
+                            variant,
+                            problem: save_problem(&e),
+                        });
                     }
                 }
                 Effect::Analyse {
