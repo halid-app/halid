@@ -141,10 +141,10 @@ pub fn apply(
                     (
                         j,
                         FrameEdit {
-                            state: open(&lab),
                             lab,
                             ..(*f).clone()
-                        },
+                        }
+                        .reopen(),
                     )
                 })
                 .filter(|(j, next)| next != frames[*j])
@@ -648,5 +648,32 @@ mod tests {
             2,
             "frame 6 already has the steps"
         );
+    }
+
+    /// Each frame's state comes from its own settings, not the frame the
+    /// steps came from (#499).
+    #[test]
+    fn apply_to_remaining_opens_each_frame_by_its_own_settings() {
+        let turned = |state, d| {
+            let mut f = frame(state, d);
+            f.geometry.rotate90 = 1;
+            f
+        };
+        let fr = vec![turned(COR, 0), frame(AUTO, 0), turned(COR, 2)];
+        assert_eq!(
+            changed(&fr, 0, Action::ApplyToRemaining),
+            1,
+            "an untouched frame stays Auto"
+        );
+        let out = run(&fr, 0, Action::ApplyToRemaining, &CTX).unwrap();
+        assert_eq!(
+            states(&out),
+            [COR, AUTO, COR],
+            "a turned frame stays Corrected"
+        );
+
+        let fr = vec![frame(AUTO, 0), turned(COR, 2)];
+        let out = run(&fr, 0, Action::ApplyToRemaining, &CTX).unwrap();
+        assert_eq!(states(&out), [AUTO, COR], "a turned frame stays Corrected");
     }
 }
