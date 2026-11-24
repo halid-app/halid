@@ -119,8 +119,9 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     let flat_path = job.source.flat.as_deref();
     // Each frame read, and observed. A frame whose proxies aren't cached
     // yet is decoded under the decodes' memory budget (budget.rs), and only
-    // its proxies' key and meta are kept: the images are in the disk cache
-    // (NFR-MEM-01).
+    // its proxies' key and meta are kept: the images are in the disk cache.
+    // A roll's worth of them held in memory, the decodes unbounded, took the
+    // import to 3.8 GB on a 24 MP roll and 6.7 GB on a 60 MP one (NFR-MEM-01).
     let made: Vec<Option<(Read, Option<Observation>)>> = on_threads(&job.frames, |f| {
         if s.superseded(job) {
             return None;
