@@ -309,13 +309,7 @@ impl Core {
         docs.file.roll = meta;
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         if reformatted {
-            let variants: Vec<VariantId> =
-                docs.variants.iter().map(|v| v.meta.id.clone()).collect();
-            for variant in variants {
-                tx.analyse(scan, &variant);
-                self.render_all(scan, &variant, tx);
-            }
-            self.refresh_summary(scan, tx);
+            self.render_scan_again(scan, tx);
         }
         let Some(docs) = self.docs.get_mut(scan) else {
             return;
