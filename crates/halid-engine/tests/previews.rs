@@ -1414,6 +1414,47 @@ fn a_view_at_its_own_size_is_kept_so_one_fetched_ahead_is_there_at_once() {
     );
 }
 
+/// Edit's next frame on the CPU, fetched at the size it will fit at before
+/// it's shown, is kept for the step, and leaves the frame on show its
+/// decode: zoomed in after, it needn't read its RAW again (#333).
+#[test]
+fn the_next_frame_made_ahead_is_kept_and_leaves_the_frame_on_show_its_decode() {
+    let lab = lab(2);
+    let (base, roll) = analyse(&lab, &[false, false]);
+    lab.previews.render(
+        "s-1".into(),
+        "default".into(),
+        source(&lab),
+        look(base, roll),
+        LabConfig::default(),
+        vec![job(1, 1, 0), job(2, 1, 0)],
+    );
+    rendered(&lab, 1);
+    let key = |i: u32| -> FrameKey { ("s-1".into(), "default".into(), FrameId::for_index(i)) };
+    // Frame 1 on show at its own size, from its decoded RAW; frame 2 ahead.
+    assert!(lab
+        .previews
+        .sized(&key(1), [150, 100], 1, None, View::Final)
+        .is_some());
+    let ahead = lab
+        .previews
+        .ahead(&key(2), [150, 100], 1)
+        .expect("made from the RAW");
+    std::fs::rename(&lab.folder, lab.folder.with_file_name("roll moved")).unwrap();
+    assert_eq!(
+        lab.previews
+            .sized(&key(2), [150, 100], 1, None, View::Final),
+        Some(ahead),
+        "kept for the step"
+    );
+    assert!(
+        lab.previews
+            .sized(&key(1), [151, 101], 1, None, View::Final)
+            .is_some(),
+        "frame 1's decode is still the one kept"
+    );
+}
+
 /// Frames 1 and 2 of a two-frame roll rendered at `rev`, frame 1 corrected by `d`.
 fn two_frames(lab: &Lab, rev: u64, d: i32) -> VariantLook {
     let (base, roll) = analyse(lab, &[false, false]);
