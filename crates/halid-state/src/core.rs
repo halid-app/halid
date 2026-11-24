@@ -1162,11 +1162,6 @@ impl Core {
                 frame,
                 outcome,
             } => {
-                tx.events.push(Event::FrameExported {
-                    job,
-                    frame: frame.clone(),
-                    outcome: outcome.clone(),
-                });
                 if let Some(next) = self.exports.ended(job, &frame, outcome) {
                     self.queue_changed(next, tx);
                 }
