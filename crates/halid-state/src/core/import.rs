@@ -507,6 +507,17 @@ impl Core {
                 tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
             }
         }
+        // Its flat-field file, located elsewhere on this computer since it was saved.
+        if let Some(setup) = file.scan.setup.as_mut() {
+            if let Some(now) = setup
+                .flat_field
+                .as_ref()
+                .and_then(|f| self.located_flats.get(f))
+            {
+                setup.flat_field = Some(now.clone());
+                tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+            }
+        }
         let mut variants = order_variants(
             variants,
             self.scan_entry(scan).and_then(|(_, e)| e.summary.as_ref()),

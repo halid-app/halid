@@ -334,7 +334,8 @@ impl Core {
     /// "Locate…": the scan's copy of its setup points to where its flat-field
     /// file is now, and the scan renders with it again; so does everything
     /// else that used that file where it was (other scans' copies, the
-    /// library's setups).
+    /// library's setups), and the library keeps where it is for the scans
+    /// read later.
     pub(super) fn relink_flat(
         &mut self,
         scan: &ScanId,
@@ -352,13 +353,26 @@ impl Core {
         if setup.flat_field.as_deref() == Some(now.as_str()) {
             return Ok(Reply::Done);
         }
-        let was = setup.flat_field.replace(now);
+        let was = setup.flat_field.replace(now.clone());
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         self.render_scan_again(scan, tx);
         if let Some(was) = was {
             self.flats_moved(|f| (f == Path::new(&was)).then(|| flat.clone()), tx);
+            self.flat_located(was, now, tx);
         }
         Ok(Reply::Done)
+    }
+
+    /// The file a setup names `was` is at `now` on this computer, and so is
+    /// the file anything was located to `was` from.
+    fn flat_located(&mut self, was: String, now: String, tx: &mut Tx) {
+        for to in self.located_flats.values_mut().filter(|to| **to == was) {
+            to.clone_from(&now);
+        }
+        // Back where it was named.
+        self.located_flats.remove(&now);
+        self.located_flats.insert(was, now);
+        tx.dirty.insert(DocRef::Library);
     }
 
     /// The setup an import asks for (FR-IMP-06): the setup of that name, its

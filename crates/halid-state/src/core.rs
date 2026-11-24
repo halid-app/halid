@@ -348,6 +348,9 @@ pub struct Core {
     unreadable: BTreeMap<ScanId, StateProblem>,
     custom_stocks: Vec<Stock>,
     setups: Vec<ScanSetup>,
+    /// Flat-field files "Locate…" found elsewhere: the library's
+    /// `locatedFlats`.
+    located_flats: BTreeMap<String, String>,
     recipes: Vec<Recipe>,
     recipe_by_stock: BTreeMap<String, String>,
     export_presets: Vec<ExportPreset>,
@@ -422,6 +425,7 @@ impl Core {
             unreadable: BTreeMap::new(),
             custom_stocks: init.custom_stocks,
             setups: init.setups,
+            located_flats: init.library.located_flats,
             recipes: init.recipes,
             recipe_by_stock: init.recipe_by_stock,
             export_presets: init.export_presets,
@@ -1040,7 +1044,10 @@ impl Core {
     pub fn document(&self, doc: &DocRef) -> Option<Doc> {
         Some(match doc {
             DocRef::Library => Doc::Library {
-                file: LibraryFile::new(self.rolls.clone()),
+                file: LibraryFile {
+                    located_flats: self.located_flats.clone(),
+                    ..LibraryFile::new(self.rolls.clone())
+                },
             },
             DocRef::CustomStocks => Doc::CustomStocks {
                 file: StocksFile {
