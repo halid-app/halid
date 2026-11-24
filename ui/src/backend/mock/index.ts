@@ -287,14 +287,19 @@ class MockShell implements Transport {
             .map((o) => ({ scan: o.scan, folder: this.disk.found(o.folder) })),
         }),
     },
-    // Which folders are there: the core decides what follows (FR-LIB-11).
-    // The mock's RAW files are never renamed, so they aren't listed again.
+    // Which folders are there, and whose state a loaded scan's holds: the
+    // core decides what follows (FR-LIB-11). The mock's RAW files are never
+    // renamed, so they aren't listed again.
     checkFolders: {
       phase: 0,
       run: ({ folders }) =>
         this.answers.push({
           type: 'foldersChecked',
-          folders: folders.map(({ scan, folder }) => ({ scan, there: this.disk.exists(folder), files: null })),
+          folders: folders.map(({ scan, folder, frames }) => {
+            const there = this.disk.exists(folder);
+            const holds = frames && there ? (this.disk.read(folder)?.file.scan.id ?? null) : null;
+            return { scan, there, holds, files: null };
+          }),
         }),
     },
     // The mock writes at once: nothing waits to be saved again.

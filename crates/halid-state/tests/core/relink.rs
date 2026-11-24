@@ -10,6 +10,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
             there: false,
+            holds: None,
             files: None,
         }],
     })));
@@ -21,6 +22,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
             there: true,
+            holds: None,
             files: None,
         }],
     })));
@@ -45,6 +47,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
             there: true,
+            holds: None,
             files: None,
         }],
     })));
@@ -84,6 +87,7 @@ fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
             there: true,
+            holds: None,
             files: None,
         }],
     })));
@@ -95,6 +99,48 @@ fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
         }),
         "none of it taken: read again"
     );
+}
+
+/// A loaded scan's folder that holds another scan's state when it's looked
+/// for (another drive of the same name, folders swapped) is gone, for this
+/// scan: it goes offline, or stays so, nothing of the folder is taken and
+/// nothing is written there (#480).
+#[test]
+fn a_loaded_scans_folder_holding_another_scans_state_is_gone_for_it() {
+    let check = |files| {
+        Input::Fact(Fact::FoldersChecked {
+            folders: vec![FolderCheck {
+                scan: SCAN.into(),
+                there: true,
+                holds: Some("s-000000000eee".into()),
+                files,
+            }],
+        })
+    };
+    let mut core = opened(2);
+    let swapped = ok(core.handle(check(Some(raws(["DSC_0001.NEF"])))));
+    assert!(swapped.batch.events.contains(&Event::ScanStatus {
+        scan: SCAN.into(),
+        offline: true
+    }));
+    assert_eq!(writes(&swapped), [], "its files not matched to the other's");
+    let again = ok(core.handle(check(None)));
+    assert!(again.batch.events.is_empty(), "not online again");
+    assert_eq!(writes(&again), [], "nothing written over the other's");
+    // Its own state there again: online, its files written back.
+    let back = ok(core.handle(Input::Fact(Fact::FoldersChecked {
+        folders: vec![FolderCheck {
+            scan: SCAN.into(),
+            there: true,
+            holds: Some(SCAN.into()),
+            files: None,
+        }],
+    })));
+    assert!(back.batch.events.contains(&Event::ScanStatus {
+        scan: SCAN.into(),
+        offline: false
+    }));
+    assert!(writes(&back).contains(&DocRef::Scan { scan: SCAN.into() }));
 }
 
 /// A second scan of the roll at `path`, loaded.
@@ -181,6 +227,7 @@ fn a_scan_back_online_keeps_the_files_the_core_has_and_writes_them_back() {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
             there: true,
+            holds: None,
             files: None,
         }],
     })));

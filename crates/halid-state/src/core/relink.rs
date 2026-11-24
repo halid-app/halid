@@ -20,7 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{RawFile, ScanId};
+use halid_core::model::ScanId;
 
 use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
@@ -276,41 +276,42 @@ impl Core {
     /// A scan's folder, looked for again (FR-LIB-11): one gone puts its
     /// scan offline; one back brings it online, its files written back when
     /// the core has them (they're newer than the folder's), or read again.
+    /// One that holds another scan's state is gone, for this scan: nothing
+    /// of it is taken, and nothing written over it.
     /// The RAW files in a loaded scan's folder are matched again (FR-DATA-07):
     /// one renamed outside the app since is found, one gone shows as missing.
-    pub(super) fn folder_checked(
-        &mut self,
-        scan: &ScanId,
-        there: bool,
-        files: Option<&[RawFile]>,
-        tx: &mut Tx,
-    ) {
-        let Some(folder) = self.folder(scan) else {
+    pub(super) fn folder_checked(&mut self, check: FolderCheck, tx: &mut Tx) {
+        let FolderCheck {
+            scan,
+            there,
+            holds,
+            files,
+        } = check;
+        let Some(folder) = self.folder(&scan) else {
             return;
         };
+        let there = there && holds.is_none_or(|h| h == scan);
         match (
             there,
-            self.offline.contains(scan),
-            self.docs.contains_key(scan),
+            self.offline.contains(&scan),
+            self.docs.contains_key(&scan),
         ) {
-            (true, true, true) => self.scan_available(scan, tx),
+            (true, true, true) => self.scan_available(&scan, tx),
             (true, true, false) => tx.effects.push(Effect::ReadScan {
-                unreadable: self.unreadable.get(scan).cloned(),
+                unreadable: self.unreadable.get(&scan).cloned(),
                 scan: scan.clone(),
                 folder,
             }),
             (false, false, _) => {
-                self.set_offline(scan, true, tx);
+                self.set_offline(&scan, true, tx);
             }
             _ => {}
         }
         if let (true, Some(files)) = (there, files) {
-            self.take_files(scan, files, tx);
+            self.take_files(&scan, &files, tx);
         }
     }
 
-    /// A scan offline, its folder gone, or online again: the UI is told
-    /// when that's news. Whether it was.
     /// What the shell couldn't save of scans while their folders were gone,
     /// saved now that they're there.
     pub(super) fn save_again(&self, tx: &mut Tx) {
@@ -323,6 +324,8 @@ impl Core {
         tx.effects.push(Effect::SaveAgain { scans });
     }
 
+    /// A scan offline, its folder gone, or online again: the UI is told
+    /// when that's news. Whether it was.
     pub(super) fn set_offline(&mut self, scan: &ScanId, offline: bool, tx: &mut Tx) -> bool {
         let news = if offline {
             self.offline.insert(scan.clone())

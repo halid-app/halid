@@ -1214,6 +1214,11 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 pub struct FolderCheck {
     pub scan: ScanId,
     pub there: bool,
+    /// The scan whose saved state the folder holds, for a scan the core has
+    /// read ([`crate::Core::is_loaded`]) whose folder is there: another
+    /// scan's means it isn't this scan's folder any more (FR-LIB-11).
+    /// `None` when it holds none, it can't be read, or it wasn't read.
+    pub holds: Option<ScanId>,
     /// The RAW files in it now, for a scan the core has read
     /// ([`crate::Core::is_loaded`]) whose folder is there: what its frames
     /// are matched to again (FR-DATA-07). `None` when they weren't listed.

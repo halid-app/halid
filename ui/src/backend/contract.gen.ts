@@ -537,6 +537,13 @@ export type FlatWarning = { "type": "clipped", fraction: number, } | { "type": "
  */
 export type FolderCheck = { scan: ScanId, there: boolean, 
 /**
+ * The scan whose saved state the folder holds, for a scan the core has
+ * read ([`crate::Core::is_loaded`]) whose folder is there: another
+ * scan's means it isn't this scan's folder any more (FR-LIB-11).
+ * `None` when it holds none, it can't be read, or it wasn't read.
+ */
+holds: ScanId | null, 
+/**
  * The RAW files in it now, for a scan the core has read
  * ([`crate::Core::is_loaded`]) whose folder is there: what its frames
  * are matched to again (FR-DATA-07). `None` when they weren't listed.

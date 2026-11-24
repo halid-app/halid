@@ -52,7 +52,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
             };
         let store = halid_io::ScanStore::new(&roll.roll_dir, None);
         store.save_scan(&file).unwrap();
-        store.save_variant(&variant).unwrap();
+        store.save_variant(&file.scan.id, &variant).unwrap();
     }
 
     // The CLI, at proxy size, without a flat-field (an import without a setup has none).

@@ -178,6 +178,7 @@ fn an_offline_scans_variant_isnt_deleted() {
             folders: vec![FolderCheck {
                 scan: SCAN.into(),
                 there,
+                holds: None,
                 files: None,
             }],
         })
