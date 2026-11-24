@@ -1,12 +1,13 @@
 // While a failure takes the window (NFR-REL-03), nothing acts on the page
 // under it: only its own commands run, Quit, Copy diagnostics and Report a
 // problem, from its buttons, keys and menus alike.
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { recorded, requestQuit } from '../backend/mock';
 import { runCommand } from '../commands';
 import { d, press, s, settle } from '../test/edit';
+import { FailurePage } from './FailurePage';
 
 /** Review of the CineStill roll, then a failure drawing it. */
 async function failInReview() {
@@ -55,6 +56,33 @@ describe('the failure page', () => {
     // Ctrl Q, where there's no menu bar.
     await press('Ctrl+KeyQ');
     expect(recorded.quits.length).toBe(before + 2);
+  });
+
+  it('says which of its files the start couldn’t read, and what to do', () => {
+    const file = '/Users/me/Library/Application Support/halid/config/preferences.json';
+    const quit = vi.fn();
+    const { container, rerender } = render(
+      <FailurePage
+        failure={{
+          kind: 'notStarted',
+          why: { type: 'notStarted', problem: { type: 'newer', file, found: 99, supported: 2 } },
+        }}
+        quit={quit}
+        copyDiagnostics={() => {}}
+      />,
+    );
+    expect(container.textContent).toContain('Halid couldn’t start');
+    expect(container.textContent).toContain(
+      'preferences.json was saved by a newer version of Halid, and this one can’t read it. Nothing was changed: install the latest version to go on.',
+    );
+    expect(container.textContent).toContain(file);
+    screen.getByRole('button', { name: 'Quit' }).click();
+    expect(quit).toHaveBeenCalledOnce();
+    screen.getByRole('button', { name: 'Copy diagnostics' });
+    rerender(
+      <FailurePage failure={{ kind: 'notStarted', why: { type: 'notStarted', problem: { type: 'damaged', file } } }} />,
+    );
+    expect(container.textContent).toContain('To start without it, move it out of its folder.');
   });
 
   it('still copies the diagnostics and reports a problem', async () => {
