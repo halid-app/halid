@@ -115,15 +115,15 @@ impl Reader {
     }
 }
 
-/// The names of a folder's RAW files, as a folder to import: one that
-/// can't be listed is refused as having none.
-pub fn names(path: &Path) -> Result<Vec<String>, CommandError> {
-    let files = folder::list_raw_files(path, None).map_err(|_| CommandError::EmptyFolder)?;
-    Ok(files
+/// The names of a folder's RAW files: none when it can't be listed, which
+/// the core refuses as a folder without any.
+pub fn names(path: &Path) -> Vec<String> {
+    folder::list_raw_files(path, None)
+        .unwrap_or_default()
         .iter()
         .filter_map(|p| p.file_name())
         .map(|n| n.to_string_lossy().into_owned())
-        .collect())
+        .collect()
 }
 
 /// The folders beside one to import: its parent's, its own among them,

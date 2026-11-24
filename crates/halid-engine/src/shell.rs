@@ -114,9 +114,8 @@ impl Shell {
         settings: Option<SettingsChoice>,
     ) {
         // Every RAW file, the setup's flat-field too: the core leaves it
-        // out, and puts the rest in frame order. One that can't be listed
-        // has none, which the core refuses.
-        let names = folder::names(&path).unwrap_or_default();
+        // out, and puts the rest in frame order.
+        let names = folder::names(&path);
         // Start over: its settings, read without changing anything, are the
         // core's to set aside first (FR-IMP-09).
         let found = (settings == Some(SettingsChoice::StartOver))
@@ -190,7 +189,7 @@ impl Shell {
             "brought back {}'s settings {name}; its own are kept as {set_aside:?}",
             folder.display()
         );
-        let names = folder::names(&folder).unwrap_or_default();
+        let names = folder::names(&folder);
         let read = files::read_scan(&self.dirs, &folder, &mut self.ids);
         unreadable_logged(&read);
         self.answers.push(Fact::BroughtBack {
@@ -516,8 +515,7 @@ impl Shell {
                 }
                 Effect::PeekEarlier { scan, folder, name } => {
                     let settings = files::peek_earlier(&self.dirs, &folder, &name);
-                    // A folder that can't be listed has none.
-                    let files = folder::names(&folder).unwrap_or_default();
+                    let files = folder::names(&folder);
                     self.answers.push(Fact::EarlierPeeked {
                         scan,
                         name,
@@ -596,8 +594,7 @@ impl Shell {
                     .autosave
                     .retry(now, |doc| scan_of(doc).is_some_and(|s| scans.contains(s))),
                 Effect::ListFolder { path } => {
-                    // One that can't be listed has none: the core refuses it.
-                    let files = folder::names(&path).unwrap_or_default();
+                    let files = folder::names(&path);
                     let settings = files::peek_settings(&self.dirs, &path);
                     let beside = folder::beside(&path);
                     self.answers.push(Fact::FolderFound {
