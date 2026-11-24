@@ -366,7 +366,7 @@ impl Access {
     fn group(self) -> Option<PasteGroup> {
         match self {
             Access::Frame(_, _, group) => group,
-            _ => None,
+            Access::Variant(..) | Access::Preferences(..) => None,
         }
     }
 }
@@ -953,21 +953,21 @@ fn choice(v: &ControlValue) -> Result<&str, Refused> {
 fn text(v: &ControlValue) -> Result<&str, Refused> {
     match v {
         ControlValue::Text(t) => Ok(t),
-        _ => Err(Refused::Value),
+        ControlValue::Toggle(_) | ControlValue::Number(_) => Err(Refused::Value),
     }
 }
 
 fn number(v: &ControlValue) -> Result<f32, Refused> {
     match v {
         ControlValue::Number(n) => Ok(*n),
-        _ => Err(Refused::Value),
+        ControlValue::Toggle(_) | ControlValue::Text(_) => Err(Refused::Value),
     }
 }
 
 fn toggle(v: &ControlValue) -> Result<bool, Refused> {
     match v {
         ControlValue::Toggle(t) => Ok(*t),
-        _ => Err(Refused::Value),
+        ControlValue::Number(_) | ControlValue::Text(_) => Err(Refused::Value),
     }
 }
 
@@ -1074,7 +1074,7 @@ impl Scoped for FrameEdit {
     fn access(access: Access) -> Option<(Get<Self>, Put<Self>)> {
         match access {
             Access::Frame(get, put, _) => Some((get, put)),
-            _ => None,
+            Access::Variant(..) | Access::Preferences(..) => None,
         }
     }
 
@@ -1091,7 +1091,7 @@ impl Scoped for VariantLook {
     fn access(access: Access) -> Option<(Get<Self>, Put<Self>)> {
         match access {
             Access::Variant(get, put) => Some((get, put)),
-            _ => None,
+            Access::Frame(..) | Access::Preferences(..) => None,
         }
     }
 }
@@ -1102,7 +1102,7 @@ impl Scoped for Preferences {
     fn access(access: Access) -> Option<(Get<Self>, Put<Self>)> {
         match access {
             Access::Preferences(get, put) => Some((get, put)),
-            _ => None,
+            Access::Variant(..) | Access::Frame(..) => None,
         }
     }
 }

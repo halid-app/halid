@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use halid_core::geometry::{ScanOptics, Stage3};
+use halid_core::levels::frame_levels;
 use halid_core::levels::OutlierRejection;
 use halid_core::model::{BeforeShows, VariantLook};
-use halid_core::pipeline::frame_levels;
 use halid_core::{
     BwSource, ConversionSettings, FilmType, FrameStats, LabConfig, LabCorrection, Levels,
     LinearFrame, PrepareParams,

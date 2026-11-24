@@ -19,6 +19,7 @@ use super::gate::{locate, segments_found, Setup};
 use super::lines::{capture_lines, corners_of, lines_of, short_side, sides_of, Line};
 use super::mask::Mask;
 use super::observe::{Observation, UNITS};
+use super::sides::Sides;
 use super::Detection;
 use crate::geometry::{CornerOrigin, Corners};
 use crate::pipeline::LinearFrame;
@@ -47,11 +48,13 @@ pub(super) fn place(
     setup: &Setup,
 ) -> Detection {
     let full = frame.image.width.min(frame.image.height) as f32 / UNITS / frame.scale;
-    let edges = segments_found(obs).map(|side| {
-        side.into_iter()
-            .map(|s| s.map(|p| [p[0] * full, p[1] * full]))
-            .collect()
-    });
+    let edges = segments_found(obs)
+        .map(|side| {
+            side.into_iter()
+                .map(|s| s.map(|p| [p[0] * full, p[1] * full]))
+                .collect()
+        })
+        .into();
     let (mut corners, mut base) = place_in(frame, levels, obs, setup);
     // A frame the roll's gate doesn't place surely, in a run a frame placed
     // by hand taught (FR-GEO-11): by the taught gate, and still to check.
@@ -81,7 +84,12 @@ fn place_in(
     let levels = levels.in_roll(setup.opaque);
     let px = frame.image.width.min(frame.image.height) as f32 / UNITS;
     let located = locate(obs, setup);
-    let [top, right, bottom, left] = obs.window;
+    let Sides {
+        top,
+        right,
+        bottom,
+        left,
+    } = obs.window;
     let quad = located.as_ref().map_or(
         [[left, top], [right, top], [right, bottom], [left, bottom]],
         |l| l.corners,
@@ -105,7 +113,12 @@ fn place_in(
     // A side under the holder, or out on the light past the film, comes
     // back to where the film starts; and off what still reaches in over it.
     let mask = Mask::of(frame, &levels);
-    let [t, r, b, l] = mask.window();
+    let Sides {
+        top: t,
+        right: r,
+        bottom: b,
+        left: l,
+    } = mask.window();
     let window = lines_of([[l, t], [r, t], [r, b], [l, b]]);
     // By its middle: a holder turned on the capture is cleared row by row
     // below, as far in as the side's ends still lie under it.
@@ -146,7 +159,7 @@ fn place_in(
         && located.as_ref().is_some_and(|l| {
             hidden
                 .iter()
-                .zip(l.shown.iter().zip(&l.rival))
+                .zip(l.shown.iter().zip(l.rival.iter()))
                 .all(|(&hidden, (&shown, &rival))| shown || hidden && !rival)
         });
     let origin = if sure {

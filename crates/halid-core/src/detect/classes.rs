@@ -32,6 +32,15 @@ const LIGHT_SHARE: f32 = 0.15;
 const LIGHT_AT_BORDER: f32 = 0.9;
 const LIGHT_GAP: f32 = 0.2;
 const LIGHT_GAP_SHARE: f32 = 0.01;
+/// The thinnest half percent is one in this many of the film-like pixels:
+/// not the thinnest pixel, which a hot pixel or a pinhole would set. A
+/// capture with fewer has no half percent, and no light is set apart.
+const LIGHT_FROM: usize = 200;
+/// The outer eighth is one in this many of the capture's width or height,
+/// on each side. These values were set on a roll shot tight, CineStill
+/// 400D with its sprocket holes in view, where the light through the holes
+/// and past the film's edge lies in it.
+const LIGHT_BORDER: usize = 8;
 /// The thinnest common density is the base when it is within this of the
 /// film's thinnest half percent.
 const THIN_END: f32 = 0.05;
@@ -184,19 +193,20 @@ fn unclipped_light(l: &[f32], film: &[bool], w: usize, h: usize) -> Option<f32> 
         .map(|(&x, _)| x)
         .collect();
     let n = v.len();
-    if n < 200 {
+    if n < LIGHT_FROM {
         return None;
     }
     v.sort_by(f32::total_cmp);
-    let top = v[n / 200] + LIGHT_SPREAD;
+    let top = v[n / LIGHT_FROM] + LIGHT_SPREAD;
     let below = |d: f32| v.partition_point(|&x| x < d);
     let (cluster, gap) = (below(top), below(top + LIGHT_GAP) - below(top));
     if cluster as f32 > LIGHT_SHARE * n as f32 || gap as f32 >= LIGHT_GAP_SHARE * n as f32 {
         return None;
     }
+    let (bx, by) = (w / LIGHT_BORDER, h / LIGHT_BORDER);
     let at_border = |i: usize| {
         let (x, y) = (i % w, i / w);
-        x < w / 8 || x >= w - w / 8 || y < h / 8 || y >= h - h / 8
+        x < bx || x >= w - bx || y < by || y >= h - by
     };
     let light = (0..l.len()).filter(|&i| film[i] && l[i] < top);
     let at = light.clone().filter(|&i| at_border(i)).count();
