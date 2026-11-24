@@ -22,7 +22,12 @@ run?: RunId, } | { "type": "resetCorrections" } | { "type": "resetColour" } | { 
  * A frame to analyse: its file, and what decides its part in the roll's
  * statistics.
  */
-export type AnalyseFrame = { frame: FrameId, file: string, geometry: Geometry, 
+export type AnalyseFrame = { frame: FrameId, file: string, 
+/**
+ * Where it lies on its capture ([`Geometry::for_roll`]): not how it's
+ * framed, which the roll's statistics don't follow (FR-LVL-05).
+ */
+geometry: Geometry, 
 /**
  * Skipped frames are left out of the base and the roll levels (FR-LAB-08).
  */

@@ -213,7 +213,8 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             });
         }
     }
-    // The statistics are taken inside the crops the core now has.
+    // The statistics are taken inside each frame where the core now has it
+    // on its capture (FR-LVL-05).
     let geometries: Vec<Geometry> = job
         .frames
         .iter()

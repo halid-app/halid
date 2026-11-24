@@ -623,6 +623,53 @@ fn ctrl_backspace_resets_the_corrections_and_keeps_the_geometry() {
     );
 }
 
+/// Whether an input asked for the roll's analysis.
+fn analyses(out: &Output) -> bool {
+    out.effects
+        .iter()
+        .any(|e| matches!(e, Effect::Analyse { .. }))
+}
+
+/// Framing a frame by hand renders that frame alone: the roll's statistics
+/// see where it lies on its capture, not how it's framed, so the roll's
+/// levels, and the other frames, stay as they are (FR-LVL-05, #470).
+#[test]
+fn framing_a_frame_leaves_the_roll_as_it_is() {
+    let mut core = opened(3);
+    for c in [
+        Control::Straighten,
+        Control::Rotate,
+        Control::Flip,
+        Control::Perspective,
+    ] {
+        let out = ok(act(&mut core, 2, control(c, nudge(true))));
+        assert!(!analyses(&out), "{c:?}");
+        let rendered: Vec<FrameId> = out
+            .effects
+            .iter()
+            .flat_map(|e| match e {
+                Effect::Render { frames, .. } => frames.iter().map(|f| f.frame.clone()).collect(),
+                _ => vec![],
+            })
+            .collect();
+        assert_eq!(rendered, [FrameId::for_index(2)], "{c:?}");
+    }
+    let framed = frames(&mut core)[1].geometry.clone();
+    assert!(framed.straighten != 0.0 && framed.flip && framed.rotate90 != 0);
+    // Skipping one still analyses the roll, and its analysis sees the
+    // framed frame as it lies on its capture.
+    let out = ok(act(&mut core, 3, Action::ToggleSkip));
+    let Some(Effect::Analyse { frames, .. }) = out
+        .effects
+        .iter()
+        .find(|e| matches!(e, Effect::Analyse { .. }))
+    else {
+        panic!("an analysis")
+    };
+    assert_eq!(frames[1].geometry, framed.for_roll());
+    assert_eq!(frames[1].geometry, Default::default());
+}
+
 #[test]
 fn the_crop_and_the_corners_are_set_in_their_views() {
     let mut core = opened(1);
@@ -647,23 +694,22 @@ fn the_crop_and_the_corners_are_set_in_their_views() {
     })));
     let out = ok(act(&mut core, 1, Action::SetCrop { crop }));
     assert!(
-        out.effects
-            .iter()
-            .any(|e| matches!(e, Effect::Analyse { .. })),
-        "the levels follow the crop (FR-LVL-06)"
+        !analyses(&out),
+        "the roll's levels don't follow the crop (FR-LVL-05)"
     );
     let c = frames(&mut core)[0].geometry.crop.expect("a crop");
     assert!(
         (c.w / c.h - 1.0).abs() < 1e-3 && c.w <= 0.5 + 1e-6,
         "kept at 3:2 in pixels: {c:?}"
     );
-    ok(act(
+    let out = ok(act(
         &mut core,
         1,
         Action::PlaceCorners {
             corners: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
         },
     ));
+    assert!(analyses(&out), "they follow its corners (FR-LVL-06)");
     let g = frames(&mut core)[0].geometry.clone();
     assert_eq!(
         g.corners.map(|c| (c.origin, c.points[2])),
