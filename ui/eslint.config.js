@@ -83,7 +83,16 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['../store', '../store/*', '../commands', '../commands/*', '../backend', '../backend/*'],
+              group: [
+                '../store',
+                '../store/*',
+                '../commands',
+                '../commands/*',
+                '../backend',
+                '../backend/*',
+                '../keys',
+                '../keys/*',
+              ],
               allowTypeImports: true,
               message: 'src/ui is plain: it takes state and actions as props (types are fine).',
             },

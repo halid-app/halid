@@ -5,7 +5,7 @@ import { sleeveRows } from '../../domain/libraryLayout';
 import { libraryRowInfo } from '../../domain/rolls';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
-import { show, type HintSpec } from '../../keys/hints';
+import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
@@ -129,7 +129,7 @@ export function SleeveOverlay() {
           </div>
         ))}
       </div>
-      <HintText spaced hints={HINTS} scopes={['sleeve']} className="text-fg-faint" />
+      <HintText spaced hints={resolveHints(HINTS, ['sleeve'])} className="text-fg-faint" />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { rollExporting } from '../../domain/exportJobs';
 import { stripInfo } from '../../domain/ranges';
 import { countAccepted, isDone, stateCounts } from '../../domain/states';
 import { keyLabel } from '../../keys/describe';
+import { helpHint } from '../../keys/hints';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
@@ -69,7 +70,7 @@ export function ReviewBar() {
           <ButtonKey>{keyLabel('export.open')}</ButtonKey>
         </Button>
       </div>
-      <KeyHintLine buttons hints={scanHints(false, reviewMode)} className="gap-1.5 px-4.5" />
+      <KeyHintLine buttons help={helpHint()} hints={scanHints(false, reviewMode)} className="gap-1.5 px-4.5" />
     </div>
   );
 }

@@ -1,11 +1,10 @@
-import { act, resolveHints, type KeyHint } from '../keys/hints';
+import type { KeyHint } from '../keys/hints';
 import { cn } from '../lib/cn';
 import { KeyCap } from './KeyCap';
 
-/** Help (F1, FR-HELP-03), first on every hint line, so it's found: the rest are the page's. */
-const help = () => resolveHints([act('help.open', 'help')], ['global'])[0];
-
 interface KeyHintLineProps {
+  /** Help's hint (`helpHint`), first and never dropped: the rest are the page's. */
+  help: KeyHint;
   hints: KeyHint[];
   /** "SCANS" / "EDITING" on the roll page. */
   mode?: string;
@@ -14,8 +13,7 @@ interface KeyHintLineProps {
   className?: string;
 }
 
-export function KeyHintLine({ hints, mode, buttons = false, className }: KeyHintLineProps) {
-  const h = help();
+export function KeyHintLine({ help, hints, mode, buttons = false, className }: KeyHintLineProps) {
   return (
     <div
       data-component="KeyHintLine"
@@ -32,11 +30,11 @@ export function KeyHintLine({ hints, mode, buttons = false, className }: KeyHint
         type="button"
         title="Help"
         data-part="help"
-        onClick={h.onClick}
+        onClick={help.onClick}
         className="flex h-6 flex-none cursor-pointer items-center gap-1.5 rounded-control px-1.5 text-meta text-fg-tertiary hover:bg-row-hover hover:text-fg"
       >
-        <KeyCap>{h.k}</KeyCap>
-        {h.t}
+        <KeyCap>{help.k}</KeyCap>
+        {help.t}
       </button>
       {/* A narrow window drops hints from the end, whole: what doesn't fit wraps out of sight. */}
       <div className="flex h-6 min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden">

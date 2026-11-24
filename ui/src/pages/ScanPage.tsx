@@ -1,3 +1,4 @@
+import { helpHint } from '../keys/hints';
 import { KeyHintLine, ScreenLayout } from '../ui';
 import { EditSidebar } from '../features/scan/EditSidebar';
 import { LightTable } from '../features/scan/LightTable';
@@ -15,7 +16,7 @@ function EditHints() {
   const mode = useApp((s) => s.mode?.kind ?? null);
   // The hints follow the step convention and the Shift multiplier.
   useData((d) => d.preferences);
-  return <KeyHintLine buttons hints={scanHints(true, 'grid', mode)} className="gap-1.5 px-4.5" />;
+  return <KeyHintLine buttons help={helpHint()} hints={scanHints(true, 'grid', mode)} className="gap-1.5 px-4.5" />;
 }
 
 /** Review (the scanning view) and Edit (`Z`), sharing one header. */

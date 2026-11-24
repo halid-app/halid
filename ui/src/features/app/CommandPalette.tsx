@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { runCommand } from '../../commands';
 import { filterPalette, paletteContext, paletteItems } from '../../commands/palette';
 import { keyLabel } from '../../keys/describe';
-import { show, type HintSpec } from '../../keys/hints';
+import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
@@ -103,8 +103,7 @@ export function CommandPalette() {
       </div>
       <HintText
         spaced
-        hints={HINTS}
-        scopes={['palette']}
+        hints={resolveHints(HINTS, ['palette'])}
         className="border-t border-line-card px-3.5 py-2 text-fg-faint"
       />
     </DialogShell>
