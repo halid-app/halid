@@ -140,11 +140,11 @@ export function FolderSettingsDialog() {
         </Badge>
       }
       text={ask?.ask?.text}
-      width="w-[560px]"
+      width="w-140"
       component="FolderSettingsDialog"
       actions={buttons(answers)}
     >
-      <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12.5px] leading-normal">
+      <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-control leading-normal">
         {ask?.ask?.details?.map(([k, v]) => (
           <span key={k} className="contents">
             <span className="text-fg-tertiary">{k}</span>

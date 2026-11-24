@@ -16,13 +16,13 @@ const button = cva('inline-flex flex-none items-center justify-center gap-2 roun
       text: 'border-0 bg-transparent text-fg-tertiary hover:text-fg',
     },
     size: {
-      '20': 'h-5 px-[7px] text-[11px]',
-      '22': 'h-[22px] px-2.5 text-[11.5px]',
+      '20': 'h-5 px-1.75 text-caption',
+      '22': 'h-5.5 px-2.5 text-meta',
       '24': 'h-6 px-2.5 text-small',
-      '26': 'h-[26px] px-3 text-small',
-      '28': 'h-7 px-3 text-[12.5px]',
-      '30': 'h-[30px] px-3.5 text-[12.5px]',
-      '32': 'h-8 px-4 text-[12.5px]',
+      '26': 'h-6.5 px-3 text-small',
+      '28': 'h-7 px-3 text-control',
+      '30': 'h-7.5 px-3.5 text-control',
+      '32': 'h-8 px-4 text-control',
       inline: 'px-1.5 py-px text-small',
     },
   },
@@ -37,5 +37,5 @@ export function Button({ variant, size, className, type = 'button', ...props }: 
 
 /** A key hint printed inside a button, e.g. "Import  Ctrl I". */
 export function ButtonKey({ children, className }: { children: string; className?: string }) {
-  return <span className={cn('font-mono text-[10.5px] font-medium opacity-70', className)}>{children}</span>;
+  return <span className={cn('font-mono text-keycap font-medium opacity-70', className)}>{children}</span>;
 }

@@ -91,11 +91,14 @@ pub enum NotSaved {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Saving {
     /// As they change, 500 ms after the last change, and everything when a
-    /// scan closes and on quit (FR-DATA-03): the app.
+    /// scan closes and on quit (FR-DATA-03): the app. The engine holds the
+    /// data directory while it runs ([`halid_io::dirs::hold`]), and doesn't
+    /// start while another does.
     #[default]
     AsYouGo,
     /// Only a scan's, when [`Engine::save_scan`] is called: `halid convert`,
-    /// which writes nothing it isn't told to (`--save`).
+    /// which writes nothing it isn't told to (`--save`, which holds the
+    /// data directory itself).
     WhenAsked,
 }
 

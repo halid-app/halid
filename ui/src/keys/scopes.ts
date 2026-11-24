@@ -130,9 +130,15 @@ const inPlay = (st: StateFor) => (s: Scope) => IN_PLAY[s]?.(st) ?? true;
 /** Scopes from app state, those in play now. */
 export const stateScopes = (st: StateFor): readonly Scope[] => onScreen(st).filter(inPlay(st));
 
+/**
+ * Text fields: they take the keys typed (as a select and editable text do)
+ * and keep the webview's Cut, Copy and Paste (contextMenu.ts). index.css
+ * lets their text be selected.
+ */
+export const TEXT_FIELDS = 'input, textarea';
+
 const isTextEntry = (el: Element) =>
-  el instanceof HTMLElement &&
-  (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  el instanceof HTMLElement && (el.matches(`${TEXT_FIELDS}, select`) || el.isContentEditable);
 
 /**
  * Scopes from the focused element and its ancestors' data-key-scope

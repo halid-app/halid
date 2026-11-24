@@ -34,7 +34,7 @@ export function ColourHint({ k, more, hidden }: ColourHintProps) {
     <span
       data-component="ColourHint"
       aria-hidden
-      className="size-[7px] flex-none rounded-full"
+      className="size-1.75 flex-none rounded-full"
       style={{
         background: hidden ? 'transparent' : hint.bg,
         boxShadow: !hidden && hint.ring ? '0 0 0 1px var(--color-fg-tertiary)' : undefined,

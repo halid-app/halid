@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { keyLabel } from '../../keys/describe';
-import type { HintSpec } from '../../keys/hints';
+import { resolveHints, type HintSpec } from '../../keys/hints';
 import { overlayScopes, type Scope } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import type { IDS } from '../../store/dom';
@@ -69,8 +69,8 @@ export function SheetDialog({
         className,
       )}
     >
-      <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-[22px] pt-5 pb-3.5">
-        <span className="text-[17px] font-semibold">{heading}</span>
+      <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-5.5 pt-5 pb-3.5">
+        <span className="text-sheet-title font-semibold">{heading}</span>
         {aside}
         <div className="flex-1" />
         {tools}
@@ -80,8 +80,8 @@ export function SheetDialog({
       </div>
       {children}
       {hints && (
-        <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-[22px] py-2.5">
-          <HintText hints={hints} scopes={hintScopes} className="min-w-0 flex-1 truncate text-fg-muted" />
+        <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-5.5 py-2.5">
+          <HintText hints={resolveHints(hints, hintScopes)} className="min-w-0 flex-1 truncate text-fg-muted" />
           {actions}
         </div>
       )}

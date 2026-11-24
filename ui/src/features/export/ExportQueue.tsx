@@ -16,7 +16,7 @@ import {
   type TagLook,
 } from '../../domain/exportJobs';
 import { keyLabel } from '../../keys/describe';
-import { show, type HintSpec } from '../../keys/hints';
+import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
@@ -48,12 +48,12 @@ function FailedFrames({ job }: { job: JobView }) {
   return (
     <div
       data-component="FailedFrames"
-      className="flex flex-col gap-1 rounded-control border border-line-strong px-[9px] py-[7px]"
+      className="flex flex-col gap-1 rounded-control border border-line-strong px-2.25 py-1.75"
     >
       {job.failed.map((f) => {
         const line = failedLine(f);
         return (
-          <div key={f.number} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 font-mono text-[11.5px]">
+          <div key={f.number} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 font-mono text-meta">
             <span className="text-fg">{line.frame}</span>
             <span className="wrap-anywhere text-fg-soft">{line.text}</span>
           </div>
@@ -75,11 +75,11 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
       aria-current={chosen || undefined}
       onClick={() => useApp.setState({ queueSel: at })}
       className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-[5px] border-b border-line-subtle py-3 pr-4 pl-2.5',
+        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-1.25 border-b border-line-subtle py-3 pr-4 pl-2.5',
         chosen && 'bg-job-selected',
       )}
     >
-      <SelectionMarker on={chosen} className="row-span-8 leading-[18px]" />
+      <SelectionMarker on={chosen} className="row-span-8 leading-4.5" />
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="min-w-0 truncate text-body font-semibold">{jobName(job)}</span>
         <div className="flex-1" />
@@ -87,10 +87,10 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
           {tag.text}
         </Badge>
       </div>
-      <span title={dest} className="min-w-0 truncate font-mono text-[11.5px] text-fg-tertiary">
+      <span title={dest} className="min-w-0 truncate font-mono text-meta text-fg-tertiary">
         {destinationLine(job.title.destination)}
       </span>
-      <span className="truncate font-mono text-[11px] text-fg-faint">{jobSettings(job)}</span>
+      <span className="truncate font-mono text-caption text-fg-faint">{jobSettings(job)}</span>
       {job.state.type === 'running' && (
         <>
           <div className="flex items-center gap-2.5 pt-0.5">
@@ -99,11 +99,11 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
               className="h-0.5 flex-1 bg-progress-track"
               fill="bg-progress-fill"
             />
-            <span className="font-mono text-[12px] font-medium text-fg tabular-nums">
+            <span className="font-mono text-small font-medium text-fg tabular-nums">
               {job.finished}/{job.total}
             </span>
           </div>
-          <span className="truncate font-mono text-[11.5px] text-fg-secondary">{writingText(job)}</span>
+          <span className="truncate font-mono text-meta text-fg-secondary">{writingText(job)}</span>
         </>
       )}
       {job.state.type === 'waiting' && (
@@ -111,7 +111,7 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
           Waits its turn · {job.total} frame{job.total === 1 ? '' : 's'}
         </span>
       )}
-      {note && <span className="font-mono text-[12px] text-pretty text-fg-soft">{note}</span>}
+      {note && <span className="font-mono text-small text-pretty text-fg-soft">{note}</span>}
       {job.failed.length > 0 && <FailedFrames job={job} />}
       <div className="flex gap-1.5 pt-0.5">
         {isActive(job) && (
@@ -162,12 +162,12 @@ export function ExportQueue() {
       screenLabel="Export queue"
       backdrop="bg-black/40"
       placement="corner"
-      className="flex w-queue-panel max-w-full flex-col overflow-hidden rounded-dialog border border-line-popover bg-panel shadow-[0_18px_44px_rgba(0,0,0,.65)]"
+      className="flex w-queue-panel max-w-full flex-col overflow-hidden rounded-dialog border border-line-popover bg-panel shadow-panel"
     >
       <div id={IDS.dialogPrimary.queue} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
         <div className="flex h-12 flex-none items-center gap-3 border-b border-line-sheet px-4">
-          <span className="flex-none text-[15px] font-semibold">Exports</span>
-          <span className="min-w-0 truncate font-mono text-[11.5px] whitespace-nowrap text-fg-tertiary tabular-nums">
+          <span className="flex-none text-heading font-semibold">Exports</span>
+          <span className="min-w-0 truncate font-mono text-meta whitespace-nowrap text-fg-tertiary tabular-nums">
             {queueSummary(jobs)}
           </span>
           <div className="flex-1" />
@@ -186,7 +186,7 @@ export function ExportQueue() {
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {jobs.length === 0 ? (
-            <div className="px-4 py-7 text-[12.5px] leading-normal text-fg-tertiary">
+            <div className="px-4 py-7 text-control leading-normal text-fg-tertiary">
               No exports. {keyLabel('export.open')} starts one — it runs here while you keep working.
             </div>
           ) : (
@@ -195,9 +195,8 @@ export function ExportQueue() {
         </div>
         <HintText
           spaced
-          hints={HINTS}
-          scopes={overlayScopes('queue')}
-          className="h-[34px] flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-faint"
+          hints={resolveHints(HINTS, overlayScopes('queue'))}
+          className="h-8.5 flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-faint"
         />
       </div>
     </DialogShell>

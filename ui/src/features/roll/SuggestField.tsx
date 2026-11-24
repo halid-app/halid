@@ -54,9 +54,9 @@ export function SuggestField({ field, value, onText, onBlur, names, roll, ...res
           hi={list.hi}
           itemKey={(item) => item}
           onTake={takeSuggestion}
-          className="top-[34px]"
+          className="top-8.5"
         >
-          {(item) => <span className="min-w-0 flex-1 truncate text-[12.5px] text-fg">{item}</span>}
+          {(item) => <span className="min-w-0 flex-1 truncate text-control text-fg">{item}</span>}
         </CompletionList>
       )}
     </div>
