@@ -3,7 +3,9 @@
 
 use halid_io::dng::{self, CfaDng};
 use halid_io::Overwrite;
-use halid_raw::{decode_file, glance, probe_file, scan_exif, DecodeOptions, RawError, Sensor};
+use halid_raw::{
+    decode_file, embedded_preview, glance, probe_file, scan_exif, DecodeOptions, RawError, Sensor,
+};
 
 const BLACK: u16 = 512;
 const WHITE: u16 = 16383;
@@ -99,6 +101,7 @@ fn write_fixture(
             color_matrix: cm,
             captured: Some(CAPTURED),
             exposure: Some(EXPOSED),
+            preview: None,
         },
         Overwrite::Replace,
     )
@@ -165,6 +168,40 @@ fn bayer_dng_proxy_and_full() {
         }
     }
     assert_eq!(proxy.info.matrix_illuminant.as_deref(), Some("D65"));
+}
+
+/// A synthetic RAW embeds a preview, as a camera's does: the folder's
+/// thumbnail and the frame's preview are it, and the RAW image decodes as
+/// it would without it, at its own size.
+#[test]
+fn a_synthetic_raws_preview_is_found_beside_its_raw_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let (w, h) = (600, 400);
+    let scene_image =
+        halid_core::RgbImage::from_vec(w, h, (0..w * h).map(|i| scene(i % w, w)).collect());
+    let path = dir.path().join("synthetic.dng");
+    let synthetic = dng::Synthetic {
+        cfa: dng::Cfa::Bayer,
+        make: "Halid",
+        model: "synthetic",
+        captured: None,
+        exposure: None,
+    };
+    dng::write_linear(&path, &scene_image, &synthetic).unwrap();
+    // A third of the size, the smallest whole share within 256 px, its
+    // values sRGB-encoded.
+    let srgb = |v: f32| (halid_core::color::OutputSpace::Srgb.encode(v) * 255.0).round() as u8;
+    let thumbnail = glance(&path).unwrap().thumbnail.expect("a thumbnail");
+    assert_eq!((thumbnail.width, thumbnail.height), (200, 133));
+    assert_eq!(&thumbnail.rgb[..3], &scene(0, w).map(srgb));
+    let preview = embedded_preview(&path, 1024).unwrap().expect("a preview");
+    assert_eq!((preview.width, preview.height), (200, 133));
+    let full = decode_file(&path, &DecodeOptions::full()).unwrap();
+    assert_eq!(
+        (full.frame.image.width, full.frame.image.height),
+        (600, 400)
+    );
+    check_bands(&full.frame.image, &full.frame.clipped, 2e-4);
 }
 
 #[test]
