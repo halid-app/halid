@@ -43,6 +43,8 @@ use ts_rs::TS;
 /// What the UI asks for (SPEC §9.3): one of the core's commands, or one of
 /// the shell's. On the wire they're one tagged union; here the compiler
 /// routes them, so no shell command reaches the core.
+// One per user action; the size of `ImportScan` doesn't matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(untagged)]
@@ -89,27 +91,6 @@ pub enum ShellCommand {
     /// moved with it ([`crate::Core::relink_candidates`]), and reports
     /// [`Fact::Relink`]: the core decides.
     RelinkScan { scan: ScanId, path: PathBuf },
-    /// Import a folder as a new roll or a new scan of an existing roll
-    /// (FR-IMP-01, FR-VER-01), with its scan setup (FR-IMP-06). The shell
-    /// lists the folder and reads any state it carries, and passes the
-    /// import on as [`Fact::Import`]; the core leaves the setup's
-    /// flat-field out of the frames. `recipe` is the name of the one its
-    /// first variant starts with (FR-ADJ-06). `settings` is what to do with
-    /// the settings the folder already has, as the person chose
-    /// (FR-IMP-09). With [`SettingsChoice::StartOver`], the shell reads
-    /// them without changing anything ([`FolderImport::aside`]), and the
-    /// core decides whether they may be set aside, and as what: they're set
-    /// aside first, nothing deleted ([`Effect::SetAside`]), then the folder
-    /// is imported as new. Without an answer, a folder that has settings is
-    /// refused ([`CommandError::SettingsFound`]), and nothing changes.
-    ImportScan {
-        path: PathBuf,
-        target: ImportTarget,
-        setup: Option<SetupDraft>,
-        recipe: Option<String>,
-        scan_date: Option<Date>,
-        settings: Option<SettingsChoice>,
-    },
     /// Bring back the scan's earlier settings of `name` (FR-DATA-08), once
     /// the core says they may ([`crate::Core::bringing_back`]): what the scan
     /// has still to save is saved, its settings are set aside in their
@@ -155,6 +136,28 @@ pub enum Command {
     /// ([`Effect::ReadCamera`]): for Copy diagnostics (FR-HELP-05). The
     /// reply is [`Reply::ScanCamera`].
     ScanCamera,
+    /// Import a folder as a new roll or a new scan of an existing roll
+    /// (FR-IMP-01, FR-VER-01), with its scan setup (FR-IMP-06). The shell
+    /// lists the folder and reads any state it carries
+    /// ([`Effect::ReadImport`]), and passes the import on as
+    /// [`Fact::Import`]; the core leaves the setup's
+    /// flat-field out of the frames. `recipe` is the name of the one its
+    /// first variant starts with (FR-ADJ-06). `settings` is what to do with
+    /// the settings the folder already has, as the person chose
+    /// (FR-IMP-09). With [`SettingsChoice::StartOver`], the shell reads
+    /// them without changing anything ([`FolderImport::aside`]), and the
+    /// core decides whether they may be set aside, and as what: they're set
+    /// aside first, nothing deleted ([`Effect::SetAside`]), then the folder
+    /// is imported as new. Without an answer, a folder that has settings is
+    /// refused ([`CommandError::SettingsFound`]), and nothing changes.
+    ImportScan {
+        path: PathBuf,
+        target: ImportTarget,
+        setup: Option<SetupDraft>,
+        recipe: Option<String>,
+        scan_date: Option<Date>,
+        settings: Option<SettingsChoice>,
+    },
     /// List a folder before importing it (FR-IMP-01, -02): the shell finds
     /// its RAW files ([`Effect::ListFolder`]), and the core has them read in
     /// the background ([`Effect::ReadFolder`]), saying how far it has got
@@ -801,7 +804,7 @@ pub enum Fact {
         rev: u64,
         files: Vec<RawGlance>,
     },
-    /// A folder to import, listed by the shell.
+    /// A folder to import, read by the shell ([`Effect::ReadImport`]).
     Import(Box<FolderImport>),
     /// A frame was rendered at this revision (§9.4), from a capture of this
     /// full-resolution size.
@@ -2675,6 +2678,20 @@ pub enum Effect {
     /// beside it. The shell reports [`Fact::FolderFound`] at once: none
     /// when it can't be listed.
     ListFolder { path: PathBuf },
+    /// Read a folder to import, as [`Command::ImportScan`] asks: its RAW
+    /// files, and the state it carries, an M0 one migrated; or, starting
+    /// over, its settings, read without changing anything. The shell
+    /// reports [`Fact::Import`] at once, then where the state it carries is
+    /// kept ([`Fact::KeptAt`]) and the files of it that came back from
+    /// their `.bak` ([`Fact::Restored`]).
+    ReadImport {
+        path: PathBuf,
+        target: ImportTarget,
+        setup: Option<SetupDraft>,
+        recipe: Option<String>,
+        scan_date: Option<Date>,
+        settings: Option<SettingsChoice>,
+    },
     /// List a damaged scan's folder's RAW files, to start it over
     /// (NFR-REL-02). The shell reports [`Fact::StartingOver`] at once.
     StartOver { scan: ScanId, folder: PathBuf },

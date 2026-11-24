@@ -103,7 +103,7 @@ fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
     let target = ImportTarget::NewRoll { meta };
     // Keep: a folder with settings comes back with them, as the person
     // would choose; one without is imported as new.
-    match app.ok(ShellCommand::ImportScan {
+    match app.ok(Command::ImportScan {
         settings: Some(SettingsChoice::Keep),
         path: folder.to_owned(),
         target,
@@ -383,7 +383,7 @@ fn recipes_come_back_after_quitting_and_a_variant_keeps_its_copy() {
         let mut meta = RollMeta::new("".into(), "");
         meta.stock = Some(portra);
         let target = ImportTarget::NewRoll { meta };
-        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan {
+        let Reply::Imported { scan, .. } = app.ok(Command::ImportScan {
             settings: None,
             path: folder.clone(),
             target,
@@ -506,7 +506,7 @@ fn a_scan_removed_from_the_library_keeps_its_last_change() {
     let (roll, scan) = import(&app, &folder, None);
     // A second scan, so the roll stays.
     let other = lab.folder("portra again", 2);
-    app.ok(ShellCommand::ImportScan {
+    app.ok(Command::ImportScan {
         settings: None,
         path: other,
         target: ImportTarget::ExistingRoll { roll },
@@ -721,7 +721,7 @@ fn a_scan_folder_carries_its_roll_to_another_library() {
         [FrameState::Accepted, FrameState::Auto]
     );
     assert_eq!(
-        app.send(ShellCommand::ImportScan {
+        app.send(Command::ImportScan {
             settings: Some(SettingsChoice::Keep),
             path: folder,
             target: ImportTarget::NewRoll {
@@ -1108,7 +1108,7 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
         flat: Some(flat.clone()),
         mirrored: None,
     };
-    let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan {
+    let Reply::Imported { scan, .. } = app.ok(Command::ImportScan {
         settings: None,
         path: folder.clone(),
         target: ImportTarget::NewRoll { meta },
@@ -1184,7 +1184,7 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
             flat: Some(folder.join("flat.dng")),
             mirrored: None,
         };
-        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan {
+        let Reply::Imported { scan, .. } = app.ok(Command::ImportScan {
             settings: None,
             path: folder.clone(),
             target: ImportTarget::NewRoll { meta },
@@ -1248,7 +1248,7 @@ fn scanned_on_another_computer(flat: &str, here: &Lab) -> PathBuf {
         flat: Some(folder.join(flat)),
         mirrored: None,
     };
-    app.ok(ShellCommand::ImportScan {
+    app.ok(Command::ImportScan {
         settings: None,
         path: folder.clone(),
         target: ImportTarget::NewRoll { meta },
@@ -1413,7 +1413,7 @@ fn a_folder_whose_state_cant_be_read_is_never_imported_over() {
         std::fs::write(state.join(file), bytes).unwrap();
         let _ = std::fs::remove_file(state.join(format!("{file}.bak")));
         let before = contents(&folder);
-        let refused = app.send(ShellCommand::ImportScan {
+        let refused = app.send(Command::ImportScan {
             settings: None,
             path: folder.clone(),
             target: ImportTarget::NewRoll {
@@ -1624,7 +1624,7 @@ fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
         other => panic!("{other:?}"),
     }
     assert_eq!(contents(&folder), before, "read, not changed");
-    let import = |settings| ShellCommand::ImportScan {
+    let import = |settings| Command::ImportScan {
         settings,
         path: folder.clone(),
         target: ImportTarget::NewRoll {
@@ -1681,7 +1681,7 @@ fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
 fn a_damaged_folder_imports_as_new_with_start_over_and_a_newer_one_not_at_all() {
     let lab = Lab::new();
     let app = lab.start();
-    let import = |folder: &Path, settings| ShellCommand::ImportScan {
+    let import = |folder: &Path, settings| Command::ImportScan {
         settings,
         path: folder.to_owned(),
         target: ImportTarget::NewRoll {
@@ -1746,7 +1746,7 @@ fn a_start_over_the_import_refuses_leaves_the_settings_in_place() {
     let app = lab.start();
     let (folder, _) = corrected_elsewhere(&lab, "trip");
     let before = contents(&folder);
-    let refused = app.send(ShellCommand::ImportScan {
+    let refused = app.send(Command::ImportScan {
         settings: Some(SettingsChoice::StartOver),
         path: folder.clone(),
         target: ImportTarget::ExistingRoll {
@@ -1779,7 +1779,7 @@ fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
     let lab = Lab::new();
     let app = lab.start();
     let (folder, old) = corrected_elsewhere(&lab, "trip");
-    let import = ShellCommand::ImportScan {
+    let import = Command::ImportScan {
         settings: Some(SettingsChoice::StartOver),
         path: folder.clone(),
         target: ImportTarget::NewRoll {

@@ -749,6 +749,24 @@ impl Core {
                 tx.effects.push(Effect::SampleBase { job, region, apply });
                 Ok(Reply::Pending)
             }
+            Command::ImportScan {
+                path,
+                target,
+                setup,
+                recipe,
+                scan_date,
+                settings,
+            } => {
+                tx.effects.push(Effect::ReadImport {
+                    path,
+                    target,
+                    setup,
+                    recipe,
+                    scan_date,
+                    settings,
+                });
+                Ok(Reply::Pending)
+            }
             Command::ScanFolder { path } => {
                 tx.effects.push(Effect::ListFolder { path });
                 Ok(Reply::Pending)

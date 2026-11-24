@@ -44,7 +44,7 @@ use halid_state::jobs::{ExportFailure, FrameOutcome};
 use halid_state::{
     Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView,
     ImportTarget, Outcome, Reply, Request, ScanSnapshot, SettingsChoice, SetupDraft, SetupPatch,
-    ShellCommand, Thing,
+    Thing,
 };
 
 use crate::steps::StepSpec;
@@ -572,7 +572,7 @@ impl Run<'_> {
             mirrored: o.mirrored.then_some(true),
         });
         let from = self.s.mark();
-        let imported = self.s.ask(ShellCommand::ImportScan {
+        let imported = self.s.ask(Command::ImportScan {
             settings: Some(SettingsChoice::Keep),
             path: o.scan_dir.clone(),
             target,

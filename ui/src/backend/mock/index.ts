@@ -159,37 +159,6 @@ class MockShell implements Transport {
 
   async send(command: Request): Promise<Response> {
     switch (command.type) {
-      case 'importScan': {
-        const { path, target, setup, recipe, scanDate, settings: answer } = command;
-        const sample = this.disk.sample(path);
-        const folder = sample ? undefined : this.disk.read(path);
-        if (!sample && !folder) return this.refuse({ type: 'emptyFolder' });
-        // Every file, the setup's flat-field too: the core leaves it out.
-        const files = sample ? rawFiles(sample.files.map((f) => f.name)) : filesOf(folder!.file);
-        const fact = (state: FolderState): FolderImport => ({
-          path,
-          files,
-          target,
-          setup,
-          recipe,
-          scanDate,
-          state,
-          settings: answer,
-          aside: null,
-        });
-        // A scan's folder carries its state; with Start over, the core has
-        // it set aside first (FR-IMP-09).
-        const settings = this.disk.settings(path);
-        if (answer === 'startOver' && settings)
-          return this.run({ kind: 'fact', input: { type: 'import', ...fact({ type: 'fresh' }), aside: settings } });
-        const state: FolderState =
-          settings?.type === 'unreadable'
-            ? settings
-            : settings && folder
-              ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
-              : { type: 'fresh' };
-        return this.run({ kind: 'fact', input: { type: 'import', ...fact(state) } });
-      }
       case 'checkScans': {
         // Which folders are there: the core decides what follows (FR-LIB-11).
         // The mock's RAW files are never renamed, so they aren't listed again.
@@ -344,6 +313,41 @@ class MockShell implements Transport {
         const on: Surface = surfaceAt(this.capture(this.disk.pathOf(scan)), [x + w / 2, y + h / 2]);
         const base = on === 'holder' ? null : SAMPLE_BASE;
         this.answers.push({ type: 'baseSampled', scan, variant, frame: frame.frame, on, base, apply });
+      },
+    },
+    // A folder to import: its files, and the state it carries; with Start
+    // over, its settings for the core to set aside first (FR-IMP-09). One the
+    // sample disk hasn't has no RAW files.
+    readImport: {
+      phase: 0,
+      run: ({ path, target, setup, recipe, scanDate, settings: answer }) => {
+        const sample = this.disk.sample(path);
+        const folder = sample ? undefined : this.disk.read(path);
+        // Every file, the setup's flat-field too: the core leaves it out.
+        const files = sample ? rawFiles(sample.files.map((f) => f.name)) : folder ? filesOf(folder.file) : [];
+        const fact = (state: FolderState): FolderImport => ({
+          path,
+          files,
+          target,
+          setup,
+          recipe,
+          scanDate,
+          state,
+          settings: answer,
+          aside: null,
+        });
+        const settings = this.disk.settings(path);
+        if (answer === 'startOver' && settings) {
+          this.answers.push({ type: 'import', ...fact({ type: 'fresh' }), aside: settings });
+          return;
+        }
+        const state: FolderState =
+          settings?.type === 'unreadable'
+            ? settings
+            : settings && folder
+              ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
+              : { type: 'fresh' };
+        this.answers.push({ type: 'import', ...fact(state) });
       },
     },
     // A folder to import, or a scan's, with the settings it has: one the

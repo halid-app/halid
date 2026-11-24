@@ -16,7 +16,7 @@ use halid_engine::analysis;
 use halid_engine::previews::{render_frame, Size, View};
 use halid_engine::{Dirs, Engine, Options};
 use halid_state::{
-    Batch, Command, Event, ImportTarget, Outcome, Reply, ScanSnapshot, SettingsChoice, ShellCommand,
+    Batch, Command, Event, ImportTarget, Outcome, Reply, ScanSnapshot, SettingsChoice,
 };
 
 #[test]
@@ -79,14 +79,14 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
-    let shell = |c: ShellCommand| match engine.dispatch(c).unwrap().outcome {
+    let shell = |c: Command| match engine.dispatch(c).unwrap().outcome {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
     let target = ImportTarget::NewRoll {
         meta: halid_core::model::RollMeta::new("".into(), ""),
     };
-    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan {
+    let Reply::Imported { scan, .. } = shell(Command::ImportScan {
         settings: Some(SettingsChoice::Keep),
         path: roll.roll_dir.clone(),
         target,
@@ -262,14 +262,14 @@ fn a_real_roll_exports_from_the_app_as_from_the_cli() {
         move |b| sink.lock().unwrap().push(b),
     )
     .unwrap();
-    let shell = |c: ShellCommand| match engine.dispatch(c).unwrap().outcome {
+    let shell = |c: Command| match engine.dispatch(c).unwrap().outcome {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
     let target = ImportTarget::NewRoll {
         meta: halid_core::model::RollMeta::new("".into(), ""),
     };
-    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan {
+    let Reply::Imported { scan, .. } = shell(Command::ImportScan {
         settings: Some(SettingsChoice::Keep),
         path: roll.clone(),
         target,

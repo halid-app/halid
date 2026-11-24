@@ -102,22 +102,17 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            ShellCommand::ImportScan {
-                path,
-                target,
-                setup,
-                recipe,
-                scan_date,
-                settings,
-            } => self.import_scan(path, target, setup, recipe, scan_date, settings),
             ShellCommand::CheckScans => self.check_scans(),
             ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
             ShellCommand::BringBack { scan, name } => self.bring_back(scan, name),
         }
     }
 
-    /// Import a folder: its RAW files, and the state it carries.
-    fn import_scan(
+    /// A folder to import, read as the core asks ([`Effect::ReadImport`]):
+    /// its RAW files, and the state it carries, or, starting over, its
+    /// settings read without changing anything.
+    #[allow(clippy::too_many_arguments)]
+    fn read_import(
         &mut self,
         path: PathBuf,
         target: ImportTarget,
@@ -125,41 +120,40 @@ impl Shell {
         recipe: Option<String>,
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
-    ) -> Response {
+    ) {
         // Every RAW file, the setup's flat-field too: the core leaves it
-        // out, and puts the rest in frame order.
-        let names = match folder::names(&path) {
-            Ok(names) => names,
-            Err(e) => return self.refuse(e),
-        };
+        // out, and puts the rest in frame order. One that can't be listed
+        // has none, which the core refuses.
+        let names = folder::names(&path).unwrap_or_default();
         // Start over: its settings, read without changing anything, are the
         // core's to set aside first (FR-IMP-09).
-        if settings == Some(SettingsChoice::StartOver) {
-            if let Some(found) = files::peek_settings(&self.dirs, &path) {
-                let import = FolderImport {
-                    files: files::identify(&path, &names, &[]),
-                    path,
-                    target,
-                    setup,
-                    recipe,
-                    scan_date,
-                    state: FolderState::Fresh,
-                    settings,
-                    aside: Some(found),
-                };
-                let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
-                if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
-                    self.kept(scan.clone(), None);
-                }
-                return response;
-            }
+        let found = (settings == Some(SettingsChoice::StartOver))
+            .then(|| files::peek_settings(&self.dirs, &path))
+            .flatten();
+        if let Some(found) = found {
+            self.answers.push(Fact::Import(Box::new(FolderImport {
+                files: files::identify(&path, &names, &[]),
+                path,
+                target,
+                setup,
+                recipe,
+                scan_date,
+                state: FolderState::Fresh,
+                settings,
+                aside: Some(found),
+            })));
+            return;
         }
         // A folder that carries its state keeps it (FR-LIB-12), an M0
         // one migrated; one whose state can't be read is refused.
         let read = files::read_scan(&self.dirs, &path, &mut self.ids);
         unreadable_logged(&read);
         let files = files::identify(&path, &names, read.frames());
-        let import = FolderImport {
+        let carried = match &read.state {
+            FolderState::Saved { scan } => Some(scan.file.scan.id.clone()),
+            FolderState::Fresh | FolderState::Unreadable { .. } => None,
+        };
+        self.answers.push(Fact::Import(Box::new(FolderImport {
             path,
             files,
             target,
@@ -169,13 +163,15 @@ impl Shell {
             state: read.state,
             settings,
             aside: None,
-        };
-        let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
-        if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
-            self.kept(scan.clone(), read.kept_at);
+        })));
+        if let (Some(scan), Some(at)) = (carried, read.kept_at) {
+            self.answers.push(Fact::KeptAt { scan, at: Some(at) });
         }
-        self.restored(read.restored);
-        response
+        if !read.restored.is_empty() {
+            self.answers.push(Fact::Restored {
+                files: read.restored,
+            });
+        }
     }
 
     /// Folders gone and come back (FR-LIB-11): the core decides what
@@ -619,6 +615,14 @@ impl Shell {
                     };
                     self.answers.push(fact);
                 }
+                Effect::ReadImport {
+                    path,
+                    target,
+                    setup,
+                    recipe,
+                    scan_date,
+                    settings,
+                } => self.read_import(path, target, setup, recipe, scan_date, settings),
                 Effect::ListFolder { path } => {
                     // One that can't be listed has none: the core refuses it.
                     let files = folder::names(&path).unwrap_or_default();

@@ -109,7 +109,7 @@ impl App {
             flat,
             mirrored: None,
         });
-        match self.ok(ShellCommand::ImportScan {
+        match self.ok(Command::ImportScan {
             settings: None,
             path: folder.to_owned(),
             target,
