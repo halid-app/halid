@@ -93,7 +93,11 @@ A few need more than the code:
 - `just e2e` runs the UI's keyboard tests in Chrome and in Playwright's
   WebKit (`just setup` installs it), and `just e2e-app` the real app's
   (SPEC §12), on a test build it makes first. On macOS, `just e2e-app-update`
-  installs an update end to end ("Releases and updates", below).
+  installs an update end to end ("Releases and updates", below). `just e2e`
+  starts a dev server of its own on `HALID_UI_PORT` (5173 by default), so it
+  stops when another server holds the port: pick another one
+  (`HALID_UI_PORT=5180 just e2e`), or name the port of a `just web` you
+  started in the same checkout to reuse it.
 - `just golden-detect` checks frame detection on the synthetic captures, and
   with `--manifest` on your own rolls, against crops you checked
   ([tests/golden/README.md](../tests/golden/README.md#frame-detection)).
