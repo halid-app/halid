@@ -51,7 +51,7 @@ export function PasteDialog() {
               {key ? <KeyCap>{key}</KeyCap> : <span />}
               <span
                 className={cn(
-                  'flex size-4 items-center justify-center rounded-[2px] border font-mono text-caption leading-none font-semibold',
+                  'flex size-4 items-center justify-center rounded-badge border font-mono text-caption leading-none font-semibold',
                   on ? 'border-highlight' : 'border-line-emphasis',
                 )}
               >

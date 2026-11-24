@@ -162,7 +162,7 @@ export function ExportQueue() {
       screenLabel="Export queue"
       backdrop="bg-black/40"
       placement="corner"
-      className="flex w-queue-panel max-w-full flex-col overflow-hidden rounded-dialog border border-line-popover bg-panel shadow-[0_18px_44px_rgba(0,0,0,.65)]"
+      className="flex w-queue-panel max-w-full flex-col overflow-hidden rounded-dialog border border-line-popover bg-panel shadow-panel"
     >
       <div id={IDS.dialogPrimary.queue} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
         <div className="flex h-12 flex-none items-center gap-3 border-b border-line-sheet px-4">

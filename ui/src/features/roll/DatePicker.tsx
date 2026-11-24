@@ -40,7 +40,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
     <div
       data-component="DatePicker"
       onMouseDown={(e) => e.preventDefault()}
-      className="absolute top-9.5 left-0 z-35 flex w-67 flex-col gap-2 rounded-control border border-line-popover bg-raised px-2.5 pt-2.5 pb-2 shadow-[0_12px_32px_rgba(0,0,0,.6)]"
+      className="absolute top-9.5 left-0 z-35 flex w-67 flex-col gap-2 rounded-control border border-line-popover bg-raised px-2.5 pt-2.5 pb-2 shadow-popover"
     >
       <div className="flex items-center gap-1.5">
         <button
@@ -81,7 +81,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
               type="button"
               onMouseDown={hold(() => dpPick(date))}
               className={cn(
-                'h-7.5 rounded-[2px] border-0 font-mono text-small tabular-nums underline-offset-3 outline-1 -outline-offset-1 hover:outline-line-emphasis',
+                'h-7.5 rounded-badge border-0 font-mono text-small tabular-nums underline-offset-3 outline-1 -outline-offset-1 hover:outline-line-emphasis',
                 selected ? 'bg-highlight font-semibold text-app' : inRange ? 'bg-line-page' : 'bg-transparent',
                 !selected && (inMonth ? (date > now ? 'text-fg-faint' : 'text-fg') : 'text-out-of-month'),
                 cursor ? 'outline-accent' : 'outline-transparent',

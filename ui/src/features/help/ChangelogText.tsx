@@ -47,7 +47,7 @@ const COMPONENTS: Components = {
   ),
   strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
   code: ({ children }) => (
-    <code className="rounded-[3px] bg-raised px-1 py-px font-mono text-meta text-fg">{children}</code>
+    <code className="rounded-control bg-raised px-1 py-px font-mono text-meta text-fg">{children}</code>
   ),
   pre: ({ children }) => (
     <pre className="overflow-auto rounded-control bg-app p-2.5 [&>code]:bg-transparent">{children}</pre>

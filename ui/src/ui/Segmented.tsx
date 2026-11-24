@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../lib/cn';
 
-const option = cva('rounded-[2px] border-0', {
+const option = cva('rounded-badge border-0', {
   variants: {
     size: {
       /** Header switches (Review/Edit, layout, surround). */

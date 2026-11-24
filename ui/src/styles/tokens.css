@@ -133,10 +133,17 @@
   --text-mini: 9px;
   --text-tag: 8.5px;
 
-  /* Radius: rounded-badge, rounded-control, rounded-dialog */
+  /* Radius: rounded-badge, rounded-control, rounded-dialog, rounded-hairline */
   --radius-badge: 2px;
   --radius-control: 3px;
   --radius-dialog: 4px;
+  --radius-hairline: 1px;
+
+  /* Shadows: shadow-popover, shadow-toast, shadow-palette, shadow-panel */
+  --shadow-popover: 0 12px 32px rgba(0,0,0,.6);
+  --shadow-toast: 0 8px 24px rgba(0,0,0,.5);
+  --shadow-palette: 0 20px 50px rgba(0,0,0,.7);
+  --shadow-panel: 0 18px 44px rgba(0,0,0,.65);
 
   /* Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default … */
   --spacing-header: 44px;

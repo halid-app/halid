@@ -91,8 +91,11 @@ for (const [k, v] of Object.entries(t.type)) {
   if (v.letterSpacing !== undefined) add(`${name}--letter-spacing`, String(v.letterSpacing).split('–')[0]);
 }
 
-group('Radius: rounded-badge, rounded-control, rounded-dialog');
+group('Radius: rounded-badge, rounded-control, rounded-dialog, rounded-hairline');
 for (const [k, v] of Object.entries(t.radius)) add(`radius-${k}`, px(v));
+
+group('Shadows: shadow-popover, shadow-toast, shadow-palette, shadow-panel');
+for (const [k, v] of Object.entries(t.shadow)) add(`shadow-${kebab(k)}`, v);
 
 group('Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default …');
 for (const [k, v] of Object.entries(t.size)) {

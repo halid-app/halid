@@ -98,7 +98,7 @@ export function Slider({
         style={{ left: at(defaultValue, min, max) }}
       />
       <div
-        className="absolute top-1 -ml-0.5 h-slider-thumb-h w-slider-thumb-w rounded-[1px] bg-highlight"
+        className="absolute top-1 -ml-0.5 h-slider-thumb-h w-slider-thumb-w rounded-hairline bg-highlight"
         style={{ left: at(value, min, max) }}
       />
     </div>

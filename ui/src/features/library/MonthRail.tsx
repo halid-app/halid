@@ -83,7 +83,7 @@ export function MonthRail({ months, layout, scroller, height, onGo }: MonthRailP
       className="relative w-10 flex-none cursor-pointer border-l border-line-subtle"
     >
       <div
-        className="absolute inset-x-1 min-h-1 rounded-[2px] bg-fg/12"
+        className="absolute inset-x-1 min-h-1 rounded-badge bg-fg/12"
         style={{ top: `${(top / total) * 100}%`, height: `${(Math.min(height, total) / total) * 100}%` }}
       />
       {months.map((m, i) =>
@@ -114,7 +114,7 @@ export function MonthRail({ months, layout, scroller, height, onGo }: MonthRailP
       ))}
       {pointed && (
         <span
-          className="pointer-events-none absolute right-full mr-2 -translate-y-1/2 rounded-control border border-line-popover bg-toast px-2 py-1 font-mono text-caption whitespace-nowrap text-fg shadow-[0_8px_24px_rgba(0,0,0,.5)]"
+          className="pointer-events-none absolute right-full mr-2 -translate-y-1/2 rounded-control border border-line-popover bg-toast px-2 py-1 font-mono text-caption whitespace-nowrap text-fg shadow-toast"
           style={{ top: pointed.y }}
         >
           {months[pointed.month].label}

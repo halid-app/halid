@@ -57,7 +57,7 @@ export function CommandPalette() {
       screenLabel="Command palette"
       backdrop="bg-black/60"
       placement="top"
-      className="flex w-155 max-w-[92vw] flex-col rounded-dialog border border-line-popover bg-panel shadow-[0_20px_50px_rgba(0,0,0,.7)]"
+      className="flex w-155 max-w-[92vw] flex-col rounded-dialog border border-line-popover bg-panel shadow-palette"
     >
       <div className="flex h-11.5 items-center gap-2.5 border-b border-line-card px-3.5">
         <span className="font-mono text-subheading font-semibold text-accent">{keyLabel('palette.open')}</span>
