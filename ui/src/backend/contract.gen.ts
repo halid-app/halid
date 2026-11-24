@@ -983,7 +983,13 @@ roll: Levels | null, };
 /**
  * `library.json` in the app data directory (FR-LIB-02).
  */
-export type LibraryFile = { schemaVersion: number, rolls: Array<RollEntry>, };
+export type LibraryFile = { schemaVersion: number, rolls: Array<RollEntry>, 
+/**
+ * Flat-field files "Locate…" found elsewhere on this computer: the
+ * path a setup names, and where the file is. A scan read later that
+ * names one takes its new place (FR-LIB-11).
+ */
+locatedFlats?: { [key in string]: string }, };
 
 export type LibraryQuery = { 
 /**
