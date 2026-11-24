@@ -43,7 +43,13 @@ impl Updates {
     }
 
     fn mark_checked(&self, now: u64) {
-        if let Err(e) = std::fs::write(&self.file, format!("{{\"checked\": {now}}}\n")) {
+        // A new library has no data directory until it saves something.
+        let written = self
+            .file
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&self.file, format!("{{\"checked\": {now}}}\n")));
+        if let Err(e) = written {
             log::warn!(
                 "couldn't note the update check in {}: {e}",
                 self.file.display()
@@ -190,11 +196,13 @@ mod tests {
     #[test]
     fn the_last_check_is_kept_in_the_data_directory() {
         let dir = tempfile::tempdir().unwrap();
-        let updates = Updates::new(dir.path());
+        // A new library's: not made yet.
+        let data = dir.path().join("data");
+        let updates = Updates::new(&data);
         assert_eq!(updates.last_checked(), None);
         updates.mark_checked(1_800_000_000);
         assert_eq!(updates.last_checked(), Some(1_800_000_000));
-        std::fs::write(dir.path().join(FILE), b"{ not json").unwrap();
+        std::fs::write(data.join(FILE), b"{ not json").unwrap();
         assert_eq!(updates.last_checked(), None, "unreadable: due");
     }
 }
