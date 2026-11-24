@@ -515,7 +515,7 @@ export const useApp = create<Store>()((set, get) => {
 
     ...setupActions({
       ...host,
-      impSet: (p) => get().impSet(p),
+      changeImport: (patch) => get().changeImport(patch),
       scan(scan) {
         const entry = findScan(data().rolls, scan)?.entry;
         if (!entry) return null;

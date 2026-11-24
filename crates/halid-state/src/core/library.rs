@@ -55,6 +55,8 @@ impl Core {
             jobs: self.exports.views(),
         });
         tx.events.extend(self.folder_events());
+        self.last_import = None;
+        tx.import = true;
     }
 
     pub(super) fn update_roll_meta(

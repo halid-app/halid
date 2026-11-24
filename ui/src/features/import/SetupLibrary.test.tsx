@@ -186,7 +186,7 @@ describe('the import’s setup', () => {
     expect(library()?.textContent).toContain('Choose a scan setup');
     await press('ArrowDown');
     await press('Enter');
-    expect(s().imp.setup).toBe('Copy stand · Valoi');
+    expect(d().importView?.setup).toBe('Copy stand · Valoi');
     expect(s().toastMsg).toBe('Setup for this import: Copy stand · Valoi');
     expect(library()).toBeNull();
   });

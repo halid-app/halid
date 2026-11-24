@@ -224,6 +224,14 @@ struct FolderRead {
     beside: Vec<Neighbour>,
 }
 
+/// The import's flat-field, asked to be checked against its folder.
+struct FlatAsked {
+    flat: PathBuf,
+    folder: PathBuf,
+    rev: u64,
+    check: Option<ImportFlatCheck>,
+}
+
 /// An import whose frames are still being read (FR-IMP-04).
 #[derive(Clone, Debug, Default)]
 struct Importing {
@@ -258,6 +266,8 @@ struct Tx {
     rolls: BTreeSet<RollId>,
     removed: Vec<RollId>,
     view: bool,
+    /// The import being set up may have changed: its scan setup, or its folder.
+    import: bool,
     work: Work,
     /// The export presets changed, or the settings in use.
     presets: bool,
@@ -365,6 +375,13 @@ pub struct Core {
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
     folder: ImportFolder,
+    /// The scan setup of the import being set up, as chosen (FR-IMP-06),
+    /// and what its steps were last told of it.
+    import: ImportSetup,
+    last_import: Option<ImportView>,
+    /// The import's flat-field as last asked to be checked against its
+    /// folder, at a revision, and the shell's answer once it's in.
+    flat_check: Option<FlatAsked>,
     /// The GPU, as the UI reported it (FR-VIEW-05).
     gpu: GpuStatus,
     /// The flat-field files the shell has checked, and those it is checking.
@@ -435,6 +452,9 @@ impl Core {
             clipboard: None,
             paste_groups: PasteGroup::ALL.to_vec(),
             importing: BTreeMap::new(),
+            import: ImportSetup::default(),
+            last_import: None,
+            flat_check: None,
             folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
@@ -757,6 +777,14 @@ impl Core {
                 self.close_folder(tx);
                 Ok(Reply::Done)
             }
+            Command::ChangeImport { patch } => {
+                self.change_import(patch, tx);
+                Ok(Reply::Done)
+            }
+            Command::CheckImportFlat => {
+                self.check_import_flat(tx);
+                Ok(Reply::Done)
+            }
             Command::OpenScan { scan, variant } => self.open_variant(scan, variant, tx),
             Command::CloseScan => {
                 if self.open.take().is_some() {
@@ -886,6 +914,10 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::Import(f) => self.import(*f, tx),
+            Fact::ImportFlatChecked { rev, check } => {
+                self.import_flat_checked(rev, check, tx);
+                Ok(Reply::Done)
+            }
             Fact::FlatsChecked { flats } => {
                 self.flats_checked(flats, tx);
                 Ok(Reply::Done)
@@ -1026,6 +1058,14 @@ impl Core {
         for ((scan, variant), frames) in ready.renders {
             tx.effects
                 .extend(self.render_effect(&scan, &variant, &frames));
+        }
+        // The import being set up, when it or the setups it's made from changed.
+        if tx.import || tx.dirty.contains(&DocRef::Setups) {
+            let view = self.import_view();
+            if self.last_import.as_ref() != Some(&view) {
+                self.last_import = Some(view.clone());
+                tx.events.push(Event::Import { import: view });
+            }
         }
         // The setups, and how much they're used, as the library now has them.
         if tx.dirty.contains(&DocRef::Setups) || !tx.rolls.is_empty() {

@@ -8,7 +8,7 @@ import { EXPORT_MS, READ_MS } from '../backend/mock';
 import { runCommand } from '../commands';
 import { visiblePalette } from '../commands/palette';
 import { curRoll, useApp } from '../store/app';
-import { importProgress, suggestedFlat } from '../store/import';
+import { importProgress } from '../store/import';
 import { useData } from '../store/data';
 import { onBlur, onKeyDown, onKeyUp } from './dispatcher';
 
@@ -710,7 +710,7 @@ describe('Import', () => {
     await press('Enter');
     await press('Enter'); // → Scan setup
     await press('KeyK');
-    expect(s().imp.flat).toBe('none');
+    expect(d().importView?.chosen.flat).toBe('none');
     await press('Enter'); // start import
     expect(importProgress(s().imp, d().imports)).toMatchObject({ done: 0, total: 37, finished: false });
     await press('Enter'); // nothing yet: still importing
@@ -752,8 +752,8 @@ describe('Import', () => {
   it('suggests the folder’s flat-field on the last used setup, and saves them as a setup', async () => {
     vi.useFakeTimers();
     await toSetup();
-    expect(s().imp.setup).toBe('Copy stand · LED panel · 60mm macro 1:1');
-    expect(suggestedFlat(s().imp, d())).toEqual({ path: `${FOLDER}/DSC_0001.NEF`, from: 'folder' });
+    expect(d().importView?.setup).toBe('Copy stand · LED panel · 60mm macro 1:1');
+    expect(d().importView?.suggested).toEqual({ path: `${FOLDER}/DSC_0001.NEF`, from: 'folder' });
     await press('Enter'); // start import
     await vi.advanceTimersByTimeAsync(READ_MS * 40);
     await press('Enter');
@@ -771,9 +771,10 @@ describe('Import', () => {
     vi.useFakeTimers();
     await toSetup();
     await press('KeyJ');
-    expect(s().imp.flat).toBe('file');
+    expect(d().importView?.chosen.flat).toBe('file');
     await press('Enter'); // no file yet: the picker
-    expect(s().imp).toMatchObject({ step: 'setup', flatFile: '/Users/eva/Scans/flats/flat_2026-10-02.NEF' });
+    expect(s().imp.step).toBe('setup');
+    expect(d().importView?.chosen.flatFile).toBe('/Users/eva/Scans/flats/flat_2026-10-02.NEF');
     await press('Enter'); // start import
     await vi.advanceTimersByTimeAsync(READ_MS * 40);
     await press('Enter');

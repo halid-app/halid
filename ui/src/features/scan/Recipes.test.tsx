@@ -102,7 +102,8 @@ describe('recipes', () => {
     expect(s().imp.recipe).toEqual({ name: null });
     fireEvent.change(select, { target: { value: 'LED panel' } });
     await act(async () => {
-      s().impSet({ step: 'setup', flat: 'none' });
+      s().impSet({ step: 'setup' });
+      await s().changeImport({ flat: 'none' });
       await s().impNext();
     });
     await settle();

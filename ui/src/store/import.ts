@@ -1,30 +1,32 @@
 // The import wizard (FR-IMP-01…07), a slice of the app store: what it takes
 // from the folder (the backend's, as it's read: `DataState.importFolder`),
 // what to do with the settings the folder already has (FR-IMP-09), the roll
-// it makes or joins, its recipe, the scan setup, the film's side to the
-// camera and the flat-field, and the import's progress once the backend has
-// it.
+// it makes or joins, its recipe, and the import's progress once the backend
+// has it. Its scan setup, the film's side to the camera and the flat-field
+// are the core's to hold and work out (`DataState.importView`): the steps
+// change them with `changeImport`.
 import { backend } from '../backend';
 import type {
+  FlatChoice,
   FolderListing,
-  FoundSettings,
+  ImportPatch,
   ImportTarget,
+  ImportView,
   Neighbour,
   Pick as VariantRef,
   RollId,
   RollMeta,
   ScanId,
-  ScanSetup,
+  SettingsAnswer,
   SettingsChoice,
   Stock,
 } from '../backend/contract.gen';
-import { showTime, toIso } from '../domain/dates';
+import { showDay, toIso } from '../domain/dates';
 import { stockRecipe } from '../domain/recipes';
 import { rowOf } from '../domain/rolls';
 import type { NamedFormat } from '../domain/formats';
 import type { Screen } from '../domain/types';
 import { cycle } from '../lib/lists';
-import { fileIn } from '../lib/paths';
 import { useData, type DataState, type ImportFolder } from './data';
 import type { Overlay, OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
@@ -35,14 +37,13 @@ export const IMPORT_CHOICES = {
   /** A new roll, or a new scan of a roll the library has. */
   mode: ['new', 'existing'],
   /**
-   * Where the flat-field comes from (FR-IMP-06): the one suggested
-   * (`suggestedFlat`), a file picked with "Choose another file…", or none.
+   * Where the flat-field comes from (FR-IMP-06): the one suggested, a file
+   * picked with "Choose another file…", or none. The core holds it.
    */
-  flat: ['suggested', 'file', 'none'],
+  flat: ['suggested', 'file', 'none'] satisfies FlatChoice[],
 } as const;
 
 type Choice = keyof typeof IMPORT_CHOICES;
-export type FlatChoice = (typeof IMPORT_CHOICES.flat)[number];
 
 interface ImportStep {
   readonly id: string;
@@ -76,20 +77,10 @@ export interface ImportState {
   step: StepId;
   mode: (typeof IMPORT_CHOICES.mode)[number];
   target: RollId;
-  flat: FlatChoice;
-  /** The file "Choose another file…" picked. */
-  flatFile: string | null;
   stock: Stock | null;
   format: NamedFormat;
   camera: string;
   lens: string;
-  /** The scan setup's name: the last used setup's to start with. */
-  setup: string;
-  /**
-   * Whether the film faced the camera emulsion side, so its frames are
-   * flipped back (FR-GEO-03): `null` follows the setup's.
-   */
-  mirrored: boolean | null;
   /**
    * The recipe its first variant starts with (FR-ADJ-06), by name: the one
    * last used with its stock until one is chosen, `null` for none.
@@ -112,53 +103,14 @@ export interface ImportState {
 /** The settings the folder chosen already has, as the core read them (FR-IMP-09); null for none. */
 export const foundSettings = (l: FolderListing | null) => l?.settings ?? null;
 
-/** An answer to what to do with the settings a folder has: its own, or its library scan's. */
-export type SettingsAnswer = 'keep' | 'startOver' | 'openRoll' | 'newVariant';
-
 /**
- * What Continue asks of the settings a folder has, by their kind (FR-IMP-09):
- * the answers it takes, the main one (↵) first. None: there's nothing to
- * ask, and Continue is off.
+ * What Continue asks of the settings a folder has (FR-IMP-09), as the core
+ * says: the answers they take, the main one (↵) first. None: there's
+ * nothing to ask, and Continue is off.
  */
-const SETTINGS_ANSWERS = {
-  saved: ['keep', 'startOver'],
-  inLibrary: ['openRoll', 'newVariant'],
-  damaged: ['startOver'],
-  blocked: [],
-} as const satisfies Record<FoundSettings['type'], readonly SettingsAnswer[]>;
-
-/** The answers the folder's settings take, the main one first; none without settings. */
-export function settingsAnswers(l: FolderListing | null): readonly SettingsAnswer[] {
-  const found = foundSettings(l);
-  return found ? SETTINGS_ANSWERS[found.type] : [];
-}
+export const settingsAnswers = (l: FolderListing | null): readonly SettingsAnswer[] => l?.answers ?? [];
 
 const data = () => useData.getState();
-
-/**
- * The files an import will make frames of, for the form: every RAW file
- * but the flat-field chosen for it, when that's in the folder. The core
- * decides at import; this only shows what it will.
- */
-export const importFrameFiles = (l: FolderListing | null, flat: string | null) =>
-  l ? l.files.filter((f) => fileIn(l.path, f) !== flat) : [];
-
-/** How many frames an import will make. */
-export const importFrames = (l: FolderListing | null, flat: string | null) => importFrameFiles(l, flat).length;
-
-/** What the import's flat-field is chosen from: the setups, and the folder's own files. */
-type FlatSources = Pick<DataState, 'setups' | 'importFolder'>;
-
-/**
- * The flat-field the setup step suggests: the folder's own, when one of
- * its files looks like one (FR-IMP-02), or else the named setup's.
- */
-export function suggestedFlat(imp: ImportState, d: FlatSources) {
-  const l = d.importFolder.listing;
-  if (l?.flatField) return { path: fileIn(l.path, l.flatField), from: 'folder' as const };
-  const flat = d.setups.find((s) => s.name === imp.setup.trim())?.flatField;
-  return flat ? { path: flat, from: 'setup' as const } : null;
-}
 
 /** The stock the import's roll has: its own, or the roll it joins. */
 const importStock = (imp: ImportState, d: Pick<DataState, 'rolls'>) =>
@@ -181,27 +133,19 @@ export function besideFolder({ reading, listing }: ImportFolder, by: number): Ne
   return i < 0 ? null : (listing?.beside[i + by] ?? null);
 }
 
-/** The flat-field the import will use, if any. */
-export const chosenFlat = (imp: ImportState, d: FlatSources) =>
-  imp.flat === 'suggested' ? (suggestedFlat(imp, d)?.path ?? null) : imp.flat === 'file' ? imp.flatFile : null;
-
-/** Whether the import's frames come out flipped back (FR-GEO-03): as chosen, or as the named setup's do. */
-export const chosenMirrored = (imp: ImportState, setups: readonly ScanSetup[]) =>
-  imp.mirrored ?? setups.find((s) => s.name === imp.setup.trim())?.mirrored ?? false;
-
 /** How far the import has got (FR-IMP-04): its frames read, of all of them. */
 export function importProgress(imp: ImportState, imports: DataState['imports']) {
   const p = imp.imported ? imports[imp.imported.scan] : undefined;
   return {
     done: p?.read ?? 0,
-    total: p?.total ?? importFrames(data().importFolder.listing, chosenFlat(imp, data())),
+    total: p?.total ?? data().importView?.frames.length ?? 0,
     /** Its stages (FR-IMP-04): frames read, found on their captures, rendered. */
     detected: p?.detected ?? 0,
     rendered: p?.rendered ?? 0,
     /** Frames detection was unsure of (FR-GEO-01). */
     check: p?.check ?? [],
     failed: p?.failed ?? [],
-    finished: !!p && p.read >= p.total,
+    finished: !!p?.done,
   };
 }
 
@@ -226,10 +170,16 @@ export interface ImportNext {
 
 /**
  * What Continue does now and says: one decision for the key and the
- * button. `folder` is the one chosen, as it's read; `finished`, whether
- * the import has read every frame.
+ * button. `folder` is the one chosen, as it's read; `view`, the import as
+ * the core has it set up; `finished`, whether the import has read every
+ * frame.
  */
-export function importNext(imp: ImportState, folder: ImportFolder, finished: boolean): ImportNext {
+export function importNext(
+  imp: ImportState,
+  folder: ImportFolder,
+  view: ImportView | null,
+  finished: boolean,
+): ImportNext {
   const says = (action: NextAction | null, label: string, also?: Partial<ImportNext>): ImportNext => ({
     action,
     label,
@@ -248,7 +198,7 @@ export function importNext(imp: ImportState, folder: ImportFolder, finished: boo
       if (!settingsAnswers(folder.listing).length) return says(null, 'Continue', { blocked: true });
       return says('askSettings', 'Continue');
     case 'setup':
-      return says(imp.flat === 'file' && !imp.flatFile ? 'chooseFlatFile' : 'start', 'Start import');
+      return says(view?.chosen.flat === 'file' && !view.chosen.flatFile ? 'chooseFlatFile' : 'start', 'Start import');
     case 'progress':
       if (!finished) return says(null, 'Importing…', { keyed: false });
       return says('finish', imp.mode === 'new' ? 'Open roll' : 'Go to roll page');
@@ -268,14 +218,10 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     step: 'folder',
     mode,
     target: target ?? d.order[0] ?? '',
-    flat: 'suggested',
-    flatFile: null,
     stock: null,
     format: '35mm',
     camera: '',
     lens: '',
-    setup: d.setups[0]?.name ?? '',
-    mirrored: null,
     recipe: 'stock',
     from: '',
     to: '',
@@ -286,24 +232,24 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
 };
 
 /**
- * A folder summed up for the import (FR-IMP-01) sets what the steps take
- * from it, until they're chosen otherwise: its first capture as the scan
- * date (FR-LIB-05) and its own flat-field suggested. What to do with its
- * settings is asked again (FR-IMP-09).
+ * A folder summed up for the import (FR-IMP-01) sets the scan date it
+ * suggests (FR-LIB-05) in its field, until it's typed otherwise. What to
+ * do with its settings is asked again (FR-IMP-09).
  */
 export function watchImport(app: typeof useApp) {
   useData.subscribe((d, prev) => {
     const l = d.importFolder.listing;
     if (!l || l === prev.importFolder.listing) return;
-    const first = l.captured?.first;
-    app
-      .getState()
-      .impSet({ scanDate: first ? showTime(first)[0] : '', flat: 'suggested', flatFile: null, settings: null });
+    app.getState().impSet({ scanDate: showDay(l.scanDate), settings: null });
   });
 }
 
 export interface ImportActions {
   impSet(p: Partial<ImportState>): void;
+  /** The import's scan setup changed (FR-IMP-06): the core works out what follows. */
+  changeImport(patch: ImportPatch): Promise<void>;
+  /** The flat-field the setup step shows, checked against the folder (FR-LENS-03). */
+  checkImportFlat(): Promise<void>;
   /**
    * Sum up a folder to import (FR-IMP-02). Its files are read in the
    * background, the folder step saying how far it has got; one asked for
@@ -343,6 +289,8 @@ export interface ImportHost
 
 export function importActions(host: ImportHost): ImportActions {
   const impSet = (p: Partial<ImportState>) => host.set({ imp: { ...host.state().imp, ...p } });
+  const changeImport = async (patch: ImportPatch) => void (await host.send({ type: 'changeImport', patch }));
+  const view = () => data().importView;
 
   const readFolder = async (path: string) => {
     // Another folder, dropped on the window while the last one's question was open, asks its own (FR-IMP-09).
@@ -360,7 +308,7 @@ export function importActions(host: ImportHost): ImportActions {
 
   const chooseFlatFile = async () => {
     const path = await backend().platform.chooseRaw(data().catalog.rawExtensions);
-    if (path) impSet({ flat: 'file', flatFile: path });
+    if (path) await changeImport({ flatFile: path });
   };
 
   const newRoll = (im: ImportState): RollMeta => ({
@@ -380,12 +328,13 @@ export function importActions(host: ImportHost): ImportActions {
     if (!listing) return;
     const target: ImportTarget =
       im.mode === 'new' ? { type: 'newRoll', meta: newRoll(im) } : { type: 'existingRoll', roll: im.target };
+    const v = view();
     impSet({ step: 'progress' });
     const reply = await host.send({
       type: 'importScan',
       path: listing.path,
       target,
-      setup: { name: im.setup, flat: chosenFlat(im, data()), mirrored: chosenMirrored(im, data().setups) },
+      setup: v && { name: v.setup, flat: v.flat, mirrored: v.mirrored },
       recipe: importRecipe(im, data()),
       scanDate: toIso(im.scanDate),
       settings: im.settings,
@@ -469,6 +418,10 @@ export function importActions(host: ImportHost): ImportActions {
 
   return {
     impSet,
+    changeImport,
+    async checkImportFlat() {
+      await host.send({ type: 'checkImportFlat' });
+    },
     readFolder,
     stepFolder(by) {
       const to = besideFolder(data().importFolder, by);
@@ -477,8 +430,7 @@ export function importActions(host: ImportHost): ImportActions {
     chooseFolder,
     chooseFlatFile,
     impFlipSide() {
-      const im = host.state().imp;
-      impSet({ mirrored: !chosenMirrored(im, data().setups) });
+      void changeImport({ mirrored: !view()?.mirrored });
     },
     async dropFolder(path) {
       const s = host.state();
@@ -492,7 +444,7 @@ export function importActions(host: ImportHost): ImportActions {
     },
     async impNext() {
       const im = host.state().imp;
-      const { action } = importNext(im, data().importFolder, importProgress(im, data().imports).finished);
+      const { action } = importNext(im, data().importFolder, view(), importProgress(im, data().imports).finished);
       if (action) await next[action]();
     },
     impPrev() {
@@ -501,8 +453,14 @@ export function importActions(host: ImportHost): ImportActions {
     },
     impChoose(by) {
       const im = host.state().imp;
-      const choice = stepChoice(im);
-      if (choice) impSet({ [choice]: cycle(IMPORT_CHOICES[choice], im[choice], by) });
+      switch (stepChoice(im)) {
+        case 'mode':
+          return impSet({ mode: cycle(IMPORT_CHOICES.mode, im.mode, by) });
+        case 'flat':
+          return void changeImport({ flat: cycle(IMPORT_CHOICES.flat, view()?.chosen.flat ?? 'suggested', by) });
+        case null:
+          return;
+      }
     },
     async answerSettings(answer) {
       if (!settingsAnswers(data().importFolder.listing).includes(answer)) return;

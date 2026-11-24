@@ -699,6 +699,9 @@ impl Shell {
                     frames,
                 } => self.previews.frame_files(&scan, &folder, &frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
+                Effect::CheckImportFlat { flat, folder, rev } => {
+                    self.previews.check_import_flat(flat, folder, rev)
+                }
                 Effect::ReadFolder { path, rev, files } => self.folders.read(path, rev, files),
                 Effect::StopReadingFolder => self.folders.stop(),
                 Effect::Export { job } => self.exports.run(*job),

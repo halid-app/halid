@@ -1,9 +1,9 @@
 // Roll page and import commands.
-import type { RollId, ScanId } from '../backend/contract.gen';
+import type { RollId, ScanId, SettingsAnswer } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
-import { besideFolder, prevStep, settingsAnswers, stepChoice, type SettingsAnswer } from '../store/import';
+import { besideFolder, prevStep, settingsAnswers, stepChoice } from '../store/import';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();

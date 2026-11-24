@@ -70,9 +70,14 @@ pub fn listing(
         path,
         files: files.into_iter().map(|f| f.name).collect(),
         camera,
+        scan_date: captured.map(|c| c.first.date()),
         captured,
         flat_field,
         varied_exposure,
+        answers: settings
+            .as_ref()
+            .map(FoundSettings::answers)
+            .unwrap_or_default(),
         settings,
         beside: neighbours(beside),
     }

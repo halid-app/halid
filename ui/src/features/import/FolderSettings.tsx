@@ -3,11 +3,11 @@
 // and what starting over will do. One table says each, for each kind the
 // core reads them as.
 import type { ReactNode } from 'react';
-import type { FoundSettings } from '../../backend/contract.gen';
+import type { FoundSettings, SettingsAnswer } from '../../backend/contract.gen';
 import { showDay, showMoment } from '../../domain/dates';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
-import { foundSettings, settingsAnswers, type ImportState, type SettingsAnswer } from '../../store/import';
+import { foundSettings, settingsAnswers, type ImportState } from '../../store/import';
 import { stateProblemText } from '../../store/messages';
 import { Badge, CopyableText } from '../../ui';
 import type { CommandId } from '../../commands';

@@ -429,6 +429,41 @@ fn a_flat_field_checked_keeps_its_picture_for_the_setup_step() {
     assert_eq!(picture("notes.txt"), None);
 }
 
+/// #344: the import's flat-field, as the core has it chosen, is checked
+/// by the shell off its thread, its picture kept before the core hears.
+#[test]
+fn the_imports_flat_field_is_checked_as_the_core_asks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = roll(&tmp.path().join("scans/lomo"), true);
+    let app = start(tmp.path());
+    let listing = app.listing(&folder).unwrap();
+    app.ok(Command::ChangeImport {
+        patch: ImportPatch {
+            flat_file: Some(folder.join("DSC_0005.dng")),
+            ..Default::default()
+        },
+    });
+    let from = app.batches.lock().unwrap().len();
+    app.ok(Command::CheckImportFlat);
+    let check = app.wait_for_after(from, |e| match e {
+        Event::Import { import } => import.check.clone(),
+        _ => None,
+    });
+    let ImportFlatCheck::Checked { camera, peak, .. } = check else {
+        panic!("{check:?}")
+    };
+    assert_eq!(camera.as_deref(), Some("Halid synthetic"));
+    assert!(peak > 0.25);
+    let picture = app.engine.previews().answer(
+        Ask::Flat {
+            path: folder.join("DSC_0005.dng"),
+        },
+        Duration::ZERO,
+    );
+    assert!(picture.is_some_and(|p| p[..2] == [0xFF, 0xD8]));
+    assert_eq!(listing.path, folder);
+}
+
 #[test]
 fn a_new_roll_and_a_new_scan_of_it_come_back_after_quitting() {
     let tmp = tempfile::tempdir().unwrap();
