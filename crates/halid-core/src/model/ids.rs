@@ -1,7 +1,9 @@
 //! Identifiers of rolls, scans, variants and frames (§9.6).
 //!
-//! Roll and scan IDs travel with the scan folders (FR-LIB-12), so they must
-//! stay unique across libraries: they carry 48 random bits. Variant and
+//! Roll and scan IDs travel with the scan folders (FR-LIB-12), and so does
+//! the ID of a scan's setup ([`super::ScanSetup`]), so they must stay unique
+//! across libraries: they carry 48 random bits. A setup's is never given
+//! again once the setup is deleted, as its scans still name it. Variant and
 //! frame IDs only need to be unique within their scan.
 
 use std::fmt;
