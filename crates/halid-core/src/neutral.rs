@@ -45,6 +45,13 @@ use std::ops::RangeInclusive;
 
 use crate::levels::Levels;
 
+/// The channels of a pixel's `[R, G, B]` densities, and of levels: green is
+/// what the axis is measured along, and red and blue are fitted to it.
+const RED: usize = 0;
+const GREEN: usize = 1;
+const BLUE: usize = 2;
+const FITTED: [usize; 2] = [RED, BLUE];
+
 /// Bands of green density between green's black and white points.
 pub const BANDS: usize = 16;
 /// Chroma, in density, at which a pixel stops counting: about 15 colour
@@ -89,9 +96,10 @@ impl NeutralAxis {
     /// The axis levels put greys on: each channel's black point against
     /// green's, and its white point against green's.
     pub fn of(levels: &Levels) -> Self {
-        let slope =
-            std::array::from_fn(|c| (levels.hi[c] - levels.lo[c]) / (levels.hi[1] - levels.lo[1]));
-        let offset = std::array::from_fn(|c| levels.lo[c] - slope[c] * levels.lo[1]);
+        let slope = std::array::from_fn(|c| {
+            (levels.hi[c] - levels.lo[c]) / (levels.hi[GREEN] - levels.lo[GREEN])
+        });
+        let offset = std::array::from_fn(|c| levels.lo[c] - slope[c] * levels.lo[GREEN]);
         Self { offset, slope }
     }
 
@@ -104,10 +112,10 @@ impl NeutralAxis {
     /// axis, at green's.
     pub fn levels(&self, levels: &Levels) -> Levels {
         let mut on = *levels;
-        for c in [0, 2] {
-            on.lo[c] = self.at(c, levels.lo[1]);
+        for c in FITTED {
+            on.lo[c] = self.at(c, levels.lo[GREEN]);
             on.hi[c] = self
-                .at(c, levels.hi[1])
+                .at(c, levels.hi[GREEN])
                 .max(on.lo[c] + crate::levels::MIN_LEVEL_RANGE);
         }
         on
@@ -129,7 +137,7 @@ impl NeutralFit {
     pub fn is_clear(&self) -> bool {
         self.near >= MIN_NEAR
             && self.bands >= MIN_BANDS
-            && [0, 2].iter().all(|&c| SLOPES.contains(&self.axis.slope[c]))
+            && FITTED.iter().all(|&c| SLOPES.contains(&self.axis.slope[c]))
     }
 }
 
@@ -195,8 +203,8 @@ impl<'a> Pixels<'a> {
         let frames: Vec<&[[f32; 3]]> = frames.iter().copied().filter(|f| !f.is_empty()).collect();
         (!frames.is_empty()).then_some(Self {
             frames,
-            lo: levels.lo[1],
-            hi: levels.hi[1],
+            lo: levels.lo[GREEN],
+            hi: levels.hi[GREEN],
         })
     }
 
@@ -227,8 +235,8 @@ impl<'a> Pixels<'a> {
             offset: [0.0; 3],
             slope: [0.0, 1.0, 0.0],
         };
-        for c in [0, 2] {
-            (axis.offset[c], axis.slope[c]) = line(points.iter().map(|p| (p[1], p[c])));
+        for c in FITTED {
+            (axis.offset[c], axis.slope[c]) = line(points.iter().map(|p| (p[GREEN], p[c])));
         }
         Some(axis)
     }
@@ -238,7 +246,7 @@ impl<'a> Pixels<'a> {
         let mut bands = [Band::default(); BANDS];
         let mut members: Vec<Vec<(&[f32; 3], f64)>> = vec![Vec::new(); BANDS];
         for (p, w) in self.weighed() {
-            if let Some(b) = self.band(p[1]) {
+            if let Some(b) = self.band(p[GREEN]) {
                 bands[b].add(p, w);
                 members[b].push((p, w));
             }
@@ -265,7 +273,7 @@ impl<'a> Pixels<'a> {
                 let w = each * biweight(p, &axis, REACH);
                 near += w;
                 let w = w * biweight(p, &start, TRUST);
-                if let Some(b) = self.band(p[1]).filter(|_| w > 0.0) {
+                if let Some(b) = self.band(p[GREEN]).filter(|_| w > 0.0) {
                     bands[b].add(p, w);
                 }
             }
@@ -293,7 +301,7 @@ impl<'a> Pixels<'a> {
 /// A pixel's chroma off `axis`, squared: its distance from it in red and
 /// blue together, in density.
 fn chroma2(p: &[f32; 3], axis: &NeutralAxis) -> f32 {
-    (p[0] - axis.at(0, p[1])).powi(2) + (p[2] - axis.at(2, p[1])).powi(2)
+    (p[RED] - axis.at(RED, p[GREEN])).powi(2) + (p[BLUE] - axis.at(BLUE, p[GREEN])).powi(2)
 }
 
 /// Tukey's biweight of a pixel's chroma off `axis`: 1 on it, 0 from `reach`.
@@ -356,9 +364,9 @@ mod tests {
                 let g = rng.next_f32();
                 let grain = |rng: &mut SplitMix64| 0.01 * (rng.next_f32() + rng.next_f32() - 1.0);
                 [
-                    axis.at(0, g) + grain(rng),
+                    axis.at(RED, g) + grain(rng),
                     g + grain(rng),
-                    axis.at(2, g) + grain(rng),
+                    axis.at(BLUE, g) + grain(rng),
                 ]
             })
             .collect()
@@ -378,13 +386,13 @@ mod tests {
                         v
                     }
                 };
-                [axis.at(0, g) + off(rng), g, axis.at(2, g) + off(rng)]
+                [axis.at(RED, g) + off(rng), g, axis.at(BLUE, g) + off(rng)]
             })
             .collect()
     }
 
     fn close(a: &NeutralAxis, b: &NeutralAxis, tol: f32) -> bool {
-        [0, 2].iter().all(|&c| {
+        FITTED.iter().all(|&c| {
             (a.at(c, 0.0) - b.at(c, 0.0)).abs() < tol && (a.at(c, 1.0) - b.at(c, 1.0)).abs() < tol
         })
     }
@@ -394,12 +402,12 @@ mod tests {
         let axis = NeutralAxis::of(&LEVELS);
         for c in 0..3 {
             assert!(
-                (axis.at(c, LEVELS.lo[1]) - LEVELS.lo[c]).abs() < 1e-6
-                    && (axis.at(c, LEVELS.hi[1]) - LEVELS.hi[c]).abs() < 1e-6
+                (axis.at(c, LEVELS.lo[GREEN]) - LEVELS.lo[c]).abs() < 1e-6
+                    && (axis.at(c, LEVELS.hi[GREEN]) - LEVELS.hi[c]).abs() < 1e-6
             );
         }
         assert_eq!(
-            (axis.offset[1], axis.slope[1]),
+            (axis.offset[GREEN], axis.slope[GREEN]),
             (0.0, 1.0),
             "green against itself"
         );
@@ -468,9 +476,9 @@ mod tests {
         pixels.extend((0..7500).map(|_| {
             let g = rng.next_f32();
             [
-                truth.at(0, g) - 0.2 - 0.05 * rng.next_f32(),
+                truth.at(RED, g) - 0.2 - 0.05 * rng.next_f32(),
                 g,
-                truth.at(2, g) - 0.25 - 0.05 * rng.next_f32(),
+                truth.at(BLUE, g) - 0.25 - 0.05 * rng.next_f32(),
             ]
         }));
         let fit = fit(&[&pixels], &LEVELS, None).unwrap();
@@ -479,8 +487,8 @@ mod tests {
         // What the medians would have found: the leaves.
         let mut reds: Vec<f32> = pixels
             .iter()
-            .filter(|p| (0.45..0.55).contains(&p[1]))
-            .map(|p| p[0] - truth.at(0, p[1]))
+            .filter(|p| (0.45..0.55).contains(&p[GREEN]))
+            .map(|p| p[RED] - truth.at(RED, p[GREEN]))
             .collect();
         assert!(crate::image::median_in_place(&mut reds).unwrap() < -0.15);
     }
@@ -504,11 +512,11 @@ mod tests {
         let pixels: Vec<[f32; 3]> = greys(&axis, 8000, &mut rng)
             .into_iter()
             .map(|p| {
-                let g = 0.4 + 0.2 * p[1];
+                let g = 0.4 + 0.2 * p[GREEN];
                 [
-                    axis.at(0, g) + p[0] - axis.at(0, p[1]),
+                    axis.at(RED, g) + p[RED] - axis.at(RED, p[GREEN]),
                     g,
-                    axis.at(2, g) + p[2] - axis.at(2, p[1]),
+                    axis.at(BLUE, g) + p[BLUE] - axis.at(BLUE, p[GREEN]),
                 ]
             })
             .collect();
@@ -534,7 +542,7 @@ mod tests {
             greys(&other, 2000, &mut rng),
         );
         let one = fit(&[&big, &small], &LEVELS, None).unwrap().axis;
-        for c in [0, 2] {
+        for c in FITTED {
             let half_way = 0.5 * (truth.at(c, 0.5) + other.at(c, 0.5));
             assert!((one.at(c, 0.5) - half_way).abs() < 0.004, "{one:?}");
         }
@@ -566,10 +574,10 @@ mod tests {
             (a.near - b.near).abs() < 1e-5 && a.bands == b.bands,
             "{a:?} {b:?}"
         );
-        for c in [0, 2] {
+        for c in FITTED {
             let g = 0.5;
             assert!(
-                (b.axis.at(c, g + shift[1]) - (a.axis.at(c, g) + shift[c])).abs() < 1e-4,
+                (b.axis.at(c, g + shift[GREEN]) - (a.axis.at(c, g) + shift[c])).abs() < 1e-4,
                 "{a:?} {b:?}"
             );
             assert!((b.axis.slope[c] - a.axis.slope[c]).abs() < 1e-4);
