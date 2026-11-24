@@ -25,13 +25,15 @@ fn commands_say_which_scans_they_need_loaded() {
         scan: SCAN.into(),
         variant: VariantId::first(),
     };
+    let portra = || ScanToLoad {
+        scan: SCAN.into(),
+        folder: "/scans/portra".into(),
+    };
     assert_eq!(
         core.needs(&open),
         Needs {
-            scans: vec![ScanToLoad {
-                scan: SCAN.into(),
-                folder: "/scans/portra".into()
-            }],
+            look_for: vec![portra()],
+            scans: vec![portra()],
             writable: None
         }
     );
@@ -47,7 +49,17 @@ fn commands_say_which_scans_they_need_loaded() {
         file: Box::new(file),
         variants: vec![v],
     })));
-    assert_eq!(core.needs(&open), Needs::default());
+    assert_eq!(
+        core.needs(&open),
+        Needs {
+            look_for: vec![portra()],
+            ..Needs::default()
+        },
+        "read: its folder is still looked for"
+    );
+    // Offline, it isn't: nothing to find out.
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    assert!(core.needs(&open).look_for.is_empty());
     let out = ok(command(&mut core, open));
     assert!(
         matches!(&out.batch.events[0], Event::ScanOpened { snapshot } if snapshot.frames.len() == 2 && snapshot.frames_per_strip == 6)

@@ -750,11 +750,7 @@ fn is_full_path(path: &str) -> bool {
         || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
 }
 
-/// A saved path's file name, whichever computer wrote it: to
-/// [`Path::file_name`] on macOS, a Windows path is one name.
-pub fn saved_file_name(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
-}
+pub use halid_core::model::saved_file_name;
 
 /// Variant IDs become file names, so only plain ones are accepted.
 fn is_safe_id(id: &str) -> bool {

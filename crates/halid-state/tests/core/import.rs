@@ -2057,3 +2057,74 @@ fn a_folder_without_raw_files_isnt_imported() {
         Err(CommandError::EmptyFolder)
     );
 }
+
+/// #356: a folder read's thumbnails are shown only when it's the read the
+/// core still wants.
+#[test]
+fn a_folder_reads_thumbnails_are_shown_only_when_its_wanted() {
+    let mut core = opened(1);
+    let first = read_rev(&ok(found(&mut core, "/scans/a", &["A1.NEF"])));
+    let second = read_rev(&ok(found(&mut core, "/scans/b", &["B1.NEF"])));
+    let read = |core: &mut Core, rev| {
+        ok(core.handle(Input::Fact(Fact::FolderRead {
+            rev,
+            files: glances(&["X.NEF"]),
+        })))
+        .effects
+    };
+    assert!(read(&mut core, first).is_empty(), "superseded");
+    assert_eq!(
+        read(&mut core, second),
+        [Effect::ShowFolder { rev: second }]
+    );
+}
+
+/// #356: a loaded scan's flat-field is looked for beside its RAW files, by
+/// its name, and a scan whose file the shell found there points to it.
+#[test]
+fn a_flat_field_found_beside_a_scans_raws_is_the_one_it_uses() {
+    let mut core = opened(1);
+    let flats = |out: &Output| {
+        out.effects.iter().find_map(|e| match e {
+            Effect::FindFlats { flats } => Some(flats.clone()),
+            _ => None,
+        })
+    };
+    let out = command(&mut core, Command::Snapshot);
+    assert_eq!(
+        flats(&out),
+        None,
+        "only when scans are read, imported or found"
+    );
+    let Input::Fact(Fact::Import(mut f)) = folder(
+        "/scans/new",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        2,
+        None,
+    ) else {
+        unreachable!()
+    };
+    f.setup = Some(draft("Stand", Some("/old/disk/flat.NEF")));
+    let out = ok(core.handle(Input::Fact(Fact::Import(f))));
+    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else {
+        panic!()
+    };
+    let asked = flats(&out).expect("asked");
+    let this = asked
+        .iter()
+        .find(|f| f.scan == scan)
+        .expect("the scan imported");
+    assert_eq!(this.flat, std::path::PathBuf::from("/old/disk/flat.NEF"));
+    assert_eq!(this.beside, std::path::PathBuf::from("/scans/new/flat.NEF"));
+    let out = ok(core.handle(Input::Fact(Fact::FlatsBeside {
+        flats: vec![this.clone()],
+    })));
+    assert!(writes(&out).contains(&DocRef::Scan { scan: scan.clone() }));
+    let Some(Doc::Scan { file, .. }) = core.document(&DocRef::Scan { scan }) else {
+        panic!("loaded")
+    };
+    assert_eq!(
+        file.scan.setup.and_then(|s| s.flat_field).as_deref(),
+        Some("/scans/new/flat.NEF")
+    );
+}

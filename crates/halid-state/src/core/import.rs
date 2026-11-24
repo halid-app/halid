@@ -253,6 +253,7 @@ impl Core {
             settings.map(|s| self.found_settings(s)),
             beside,
         );
+        tx.effects.push(Effect::ShowFolder { rev });
         self.folder.listing = Some(listing.clone());
         tx.events.push(Event::FolderListed {
             listing: Some(listing),

@@ -315,6 +315,9 @@ class MockShell implements Transport {
         return this.run({ kind: 'fact', input: { type: 'startedOver', scan: command.scan, files } });
       }
       default: {
+        // A folder gone since it was last looked for is offline before the command (FR-LIB-11).
+        for (const { scan, folder } of this.core.needs(command).lookFor)
+          if (!this.disk.exists(folder)) this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan } });
         const needs = this.core.needs(command);
         for (const { scan, folder } of needs.scans) this.load(scan, folder);
         // An export's destination: can it be written to (FR-EXP-10)?
@@ -373,8 +376,12 @@ class MockShell implements Transport {
     analyse: { phase: 2, run: (e) => this.analyse(e) },
     checkFlats: { phase: 3, run: (e) => this.checkFlats(e.flats) },
     checkImportFlat: { phase: 3, run: (e) => this.checkImportFlat(e) },
+    // The sample disk's scan folders hold only their frames: no flat-field is found beside them.
+    findFlats: { phase: 0, run: () => {} },
     readFolder: { phase: 3, run: (e) => this.readFolder(e) },
     stopReadingFolder: { phase: 3, run: () => this.stopReadingFolder() },
+    // The mock's previews draw a listed folder's files from its listing.
+    showFolder: { phase: 0, run: () => {} },
     export: { phase: 4, run: (e) => this.exportJob(e.job) },
     cancelExport: { phase: 5, run: (e) => this.cancelExport(e.job) },
     render: { phase: 6, run: (e) => this.render(e) },

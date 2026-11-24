@@ -60,15 +60,6 @@ impl Core {
         self.docs.get(scan).and_then(|d| d.kept_at.as_deref())
     }
 
-    /// The loaded scans' flat-field files, with their folders: one missing
-    /// from where its setup says may be beside the scan's RAWs.
-    pub fn scan_flats(&self) -> Vec<(ScanId, PathBuf, PathBuf)> {
-        self.docs
-            .iter()
-            .filter_map(|(id, d)| Some((id.clone(), d.flat_field()?, self.folder(id)?)))
-            .collect()
-    }
-
     /// The scan open in Review and Edit.
     pub fn open_scan(&self) -> Option<&ScanId> {
         self.open.as_ref().map(|(scan, _)| scan)

@@ -587,6 +587,17 @@ pub enum FlatState {
     Missing,
 }
 
+/// A scan's flat-field file as its setup names it, and where it would be
+/// beside the scan's RAW files, by the same name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FlatBeside {
+    pub scan: ScanId,
+    pub flat: PathBuf,
+    pub beside: PathBuf,
+}
+
 /// A flat-field file and its state.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
@@ -857,6 +868,10 @@ pub enum Fact {
     /// all of them again: whether each is there ([`FlatState::Found`] or
     /// missing), then how each one there is exposed.
     FlatsChecked { flats: Vec<FlatCheck> },
+    /// Scans' flat-field files that weren't where their setups say, found
+    /// beside their RAW files ([`Effect::FindFlats`]): the scans point to
+    /// them from now on.
+    FlatsBeside { flats: Vec<FlatBeside> },
     /// The import's flat-field checked against its folder at revision `rev`
     /// ([`Effect::CheckImportFlat`]).
     ImportFlatChecked {
@@ -884,6 +899,11 @@ pub enum Fact {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Needs {
+    /// Scans whose folders to look for first, the one the command opens and
+    /// the one open, which it may edit: a folder gone since it was last
+    /// looked for is [`Fact::ScanUnavailable`] before the command, which
+    /// never waits for the window's focus to find out (FR-LIB-11).
+    pub look_for: Vec<ScanToLoad>,
     /// Scans to read: [`Fact::ScanLoaded`], or [`Fact::ScanUnavailable`].
     pub scans: Vec<ScanToLoad>,
     /// An export's destination to check: [`Fact::DestinationChecked`].
@@ -2479,6 +2499,13 @@ pub enum Effect {
     /// renders of a scan whose file it is wait for that, and not for the
     /// file to be read.
     CheckFlats { flats: Vec<PathBuf> },
+    /// Look for loaded scans' flat-field files beside their RAW files
+    /// (FR-LENS-03): a setup names its flat-field by where it was, and one
+    /// that moved with the scan's folder, or was saved on another computer,
+    /// is there by the same name. The shell reports those it found there,
+    /// not where the setup says, after the batch that asked
+    /// ([`Fact::FlatsBeside`]).
+    FindFlats { flats: Vec<FlatBeside> },
     /// Check the import's flat-field against its folder (FR-LENS-03), and
     /// keep its picture for the setup step to show (`fc://flat`, §9.4): the
     /// shell reports [`Fact::ImportFlatChecked`].
@@ -2503,6 +2530,13 @@ pub enum Effect {
     },
     /// Stop reading the folder to import: a new import let it go.
     StopReadingFolder,
+    /// The folder read at revision `rev` is the one to import now
+    /// (FR-IMP-01): the shell serves the thumbnails it read of its files
+    /// (`listed`, §9.4) from now on, before the UI hears of the listing.
+    ShowFolder {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+    },
     /// Write an export job's frames (§9.5), when its turn comes. The shell
     /// reports each frame as it starts ([`Fact::ExportFrameStarted`]) and
     /// ends ([`Fact::ExportFrameEnded`]).

@@ -262,7 +262,7 @@ mod tests {
             parse(needs_json(
                 br#"{"type":"openScan","scan":"s-1","variant":"default"}"#
             )),
-            json!({ "ok": { "scans": [], "writable": null } })
+            json!({ "ok": { "lookFor": [], "scans": [], "writable": null } })
         );
         assert_eq!(
             parse(document_json(br#"{"type":"library"}"#))["ok"]["type"],

@@ -474,6 +474,29 @@ impl Core {
     /// [`Fact::ScanUnavailable`]), and an export's destination to check,
     /// which it reports with [`Fact::DestinationChecked`].
     pub fn needs(&self, command: &Command) -> Needs {
+        let opening = match command {
+            Command::OpenScan { scan, .. } => Some(scan),
+            _ => None,
+        };
+        let look_for: Vec<ScanToLoad> = opening
+            .into_iter()
+            .chain(self.open.as_ref().map(|(scan, _)| scan))
+            .filter(|scan| !self.offline.contains(*scan))
+            .filter_map(|scan| {
+                Some(ScanToLoad {
+                    scan: scan.clone(),
+                    folder: self.folder(scan)?,
+                })
+            })
+            .collect();
+        Needs {
+            look_for,
+            ..self.needs_files(command)
+        }
+    }
+
+    /// What a command needs read or checked before the core sees it.
+    fn needs_files(&self, command: &Command) -> Needs {
         // The Export tab's preview: where the open scan's files would go.
         if let (Command::NamePreview { .. }, Some((scan, _))) = (command, &self.open) {
             let writable = if self.offline.contains(scan) {
@@ -482,8 +505,8 @@ impl Core {
                 self.export_destination(scan)
             };
             return Needs {
-                scans: Vec::new(),
                 writable,
+                ..Needs::default()
             };
         }
         let scan = match command {
@@ -514,7 +537,11 @@ impl Core {
             }
             _ => None,
         };
-        Needs { scans, writable }
+        Needs {
+            scans,
+            writable,
+            ..Needs::default()
+        }
     }
 
     pub fn handle(&mut self, input: Input) -> Output {
@@ -835,6 +862,7 @@ impl Core {
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 self.load(&scan, *file, variants, tx);
                 self.take_files(&scan, &files, tx);
+                self.find_flats(tx);
                 Ok(Reply::Done)
             }
             Fact::KeptAt { scan, at } => {
@@ -873,7 +901,11 @@ impl Core {
                 scan,
                 chosen,
                 others,
-            } => self.relink(&scan, *chosen, others, tx),
+            } => {
+                let relinked = self.relink(&scan, *chosen, others, tx);
+                self.find_flats(tx);
+                relinked
+            }
             Fact::ScanUnavailable { scan } => {
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
@@ -883,6 +915,14 @@ impl Core {
             Fact::FoldersChecked { folders } => {
                 for FolderCheck { scan, there, files } in folders {
                     self.folder_checked(&scan, there, files.as_deref(), tx);
+                }
+                self.find_flats(tx);
+                Ok(Reply::Done)
+            }
+            Fact::FlatsBeside { flats } => {
+                for FlatBeside { scan, beside, .. } in flats {
+                    // A scan gone, or without a setup, since it was asked about: nothing to point.
+                    let _ = self.relink_flat(&scan, beside, tx);
                 }
                 Ok(Reply::Done)
             }
@@ -913,7 +953,13 @@ impl Core {
                 self.folder_read(rev, files, tx);
                 Ok(Reply::Done)
             }
-            Fact::Import(f) => self.import(*f, tx),
+            Fact::Import(f) => {
+                let imported = self.import(*f, tx);
+                if matches!(imported, Ok(Reply::Imported { .. })) {
+                    self.find_flats(tx);
+                }
+                imported
+            }
             Fact::ImportFlatChecked { rev, check } => {
                 self.import_flat_checked(rev, check, tx);
                 Ok(Reply::Done)
