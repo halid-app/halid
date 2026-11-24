@@ -180,7 +180,7 @@ jobs:
             Windows) cp ${{ matrix.out }}/nsis/*.exe dist/; cp ${{ matrix.out }}/nsis/*.exe.sig dist/ 2>/dev/null || true ;;
             Linux)
               cp ${{ matrix.out }}/appimage/*.AppImage ${{ matrix.out }}/deb/*.deb dist/
-              cp ${{ matrix.out }}/appimage/*.AppImage.sig dist/ 2>/dev/null || true ;;
+              cp ${{ matrix.out }}/appimage/*.AppImage.sig ${{ matrix.out }}/deb/*.deb.sig dist/ 2>/dev/null || true ;;
           esac
           ls -l dist
       - uses: actions/upload-artifact@v7
