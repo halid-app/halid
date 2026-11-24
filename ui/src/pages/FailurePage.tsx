@@ -29,7 +29,11 @@ const WORDS: { [K in Exclude<Fatal['kind'], 'notStarted'>]: Words } = {
 /** What the page says, and the detail to copy: the error, or the file the start couldn't read. */
 const shown = (f: Fatal): Words & { detail?: string } =>
   f.kind === 'notStarted'
-    ? { title: 'Halid couldn’t start', text: notStartedText(f.why), detail: f.why.problem.file }
+    ? {
+        title: f.why.type === 'alreadyOpen' ? 'Halid is already open' : 'Halid couldn’t start',
+        text: notStartedText(f.why),
+        detail: f.why.type === 'notStarted' ? f.why.problem.file : undefined,
+      }
     : { ...WORDS[f.kind], detail: 'message' in f ? f.message : undefined };
 
 /**
