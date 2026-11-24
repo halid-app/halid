@@ -39,6 +39,8 @@ pub struct Shell {
     /// asked, so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf)>,
     folders: folder::Reader,
+    /// The data directory, held while the shell runs ([`halid_io::dirs::hold`]).
+    _held: Option<std::fs::File>,
 }
 
 impl Shell {
@@ -53,6 +55,12 @@ impl Shell {
         folders: folder::Reader,
         on_batch: OnBatch,
     ) -> Result<Self, StoreError> {
+        // One copy of Halid writes a library at a time; `halid convert`
+        // holds it only for `--save`.
+        let held = match saving {
+            Saving::AsYouGo => Some(halid_io::dirs::hold(&dirs.data)?),
+            Saving::WhenAsked => None,
+        };
         let (init, restored) = files::load(&dirs)?;
         let core = Core::new(init, Box::new(RandomIds));
         // Thumbnails of scans the library no longer has go (§9.4).
@@ -69,6 +77,7 @@ impl Shell {
             ids: RandomIds,
             reads: Vec::new(),
             folders,
+            _held: held,
         };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {

@@ -23,7 +23,10 @@ export function fileProblemText(p: FileProblem): string {
 }
 
 /** Why Halid couldn't start, and what to do: nothing was changed. */
-export function notStartedText({ problem: p }: NotStarted): string {
+export function notStartedText(why: NotStarted): string {
+  if (why.type === 'alreadyOpen')
+    return 'Halid is open in another window, and two would write over each other’s changes. Nothing was changed: quit this one, and go on in the other.';
+  const p = why.problem;
   const name = baseName(p.file);
   switch (p.type) {
     case 'newer':

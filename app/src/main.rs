@@ -45,6 +45,9 @@ enum Refused {
     /// nothing was written. Every command gets this, so the window says why
     /// instead of the app closing at once.
     NotStarted { problem: StateProblem },
+    /// It never started: another copy of Halid has the library open, and
+    /// the two would write over each other's changes.
+    AlreadyOpen,
 }
 
 /// One command; resolves once the engine has handled it.
@@ -269,8 +272,11 @@ fn main() {
                 Ok(engine) => engine,
                 Err(e) => {
                     log::error!("Halid couldn't start: {e}");
-                    app.manage(Refused::NotStarted {
-                        problem: halid_engine::state_problem(e),
+                    app.manage(match e {
+                        halid_io::StoreError::InUse { .. } => Refused::AlreadyOpen,
+                        e => Refused::NotStarted {
+                            problem: halid_engine::state_problem(e),
+                        },
                     });
                     return Ok(());
                 }

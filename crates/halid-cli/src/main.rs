@@ -60,7 +60,8 @@ struct ConvertArgs {
     #[arg(long, value_name = "ID")]
     variant: Option<String>,
     /// Save the scan's state to <scan>/.halid/ (scan.json and the variants
-    /// that changed).
+    /// that changed). Refused while Halid is open on the same data
+    /// directory, which would write over it.
     #[arg(long, alias = "save-roll")]
     save: bool,
     /// The app data directory: the library (for the pick) and the state of

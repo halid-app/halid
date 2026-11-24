@@ -644,6 +644,35 @@ fn migrates_an_m0_folder() {
     );
 }
 
+/// The app open on the library would write over what `--save` saves:
+/// refused before any work, saying so. Without `--save`, nothing is
+/// written there, and Halid being open is no matter.
+#[test]
+fn save_is_refused_while_halid_is_open() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 360, 240)).unwrap();
+    let convert = |extra: &[&str]| {
+        run(halid_cli(d.path())
+            .arg("convert")
+            .arg(&roll.roll_dir)
+            .args(extra)
+            .arg("--out")
+            .arg(d.path().join("out")))
+    };
+    let app = halid_io::dirs::hold(&d.path().join("app/data")).unwrap();
+    let (ok, log) = convert(&["--save"]);
+    assert!(
+        !ok && log.contains("Halid is open on this library"),
+        "{log}"
+    );
+    assert!(!roll.roll_dir.join(".halid").exists(), "nothing saved");
+    let (ok, log) = convert(&[]);
+    assert!(ok, "{log}");
+    drop(app);
+    let (ok, log) = convert(&["--save"]);
+    assert!(ok && roll.roll_dir.join(".halid").exists(), "{log}");
+}
+
 /// `--variant` and the library's pick choose what is rendered (§9.6).
 #[test]
 fn renders_the_picked_or_named_variant() {

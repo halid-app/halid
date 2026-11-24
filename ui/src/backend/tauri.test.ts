@@ -56,6 +56,8 @@ describe('the desktop app backend', () => {
     refusal = why;
     await expect(b.call({ type: 'snapshot' })).rejects.toEqual(new EngineNotStarted(why as never));
     await expect(b.call({ type: 'snapshot' })).rejects.toHaveProperty('why', why);
+    refusal = { type: 'alreadyOpen' };
+    await expect(b.call({ type: 'snapshot' })).rejects.toHaveProperty('why', { type: 'alreadyOpen' });
     refusal = 'command dispatch not found';
     await expect(b.call({ type: 'snapshot' })).rejects.toBe('command dispatch not found');
     refusal = null;

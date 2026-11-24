@@ -85,6 +85,15 @@ describe('the failure page', () => {
     expect(container.textContent).toContain('To start without it, move it out of its folder.');
   });
 
+  it('says another copy has the library open, with nothing to copy', () => {
+    const { container } = render(
+      <FailurePage failure={{ kind: 'notStarted', why: { type: 'alreadyOpen' } }} quit={() => {}} />,
+    );
+    expect(container.textContent).toContain('Halid is already open');
+    expect(container.textContent).toContain('quit this one, and go on in the other');
+    expect(container.querySelector('[data-component="CopyableText"]')).toBeNull();
+  });
+
   it('still copies the diagnostics and reports a problem', async () => {
     await failInReview();
     const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});

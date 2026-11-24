@@ -683,6 +683,30 @@ fn a_read_only_folder_saves_to_the_data_directory() {
     mode(0o755);
 }
 
+/// Two copies of Halid on one library would each write the whole of it
+/// over the other's changes: the second doesn't start, until the first
+/// has gone.
+#[test]
+fn a_second_engine_on_the_same_library_doesnt_start() {
+    let lab = Lab::new();
+    let first = lab.start();
+    let second = halid_engine::Engine::start(lab.dirs(), |_| {});
+    assert!(
+        matches!(second, Err(halid_io::StoreError::InUse { .. })),
+        "{:?}",
+        second.err()
+    );
+    // One that only saves when asked (`halid convert`) writes nothing there.
+    let options = halid_engine::Options {
+        saving: halid_engine::Saving::WhenAsked,
+        ..Default::default()
+    };
+    assert!(halid_engine::Engine::start_with(lab.dirs(), options, |_| {}).is_ok());
+    first.engine.shutdown();
+    drop(first);
+    lab.start();
+}
+
 #[test]
 fn a_scan_folder_carries_its_roll_to_another_library() {
     let lab = Lab::new();
