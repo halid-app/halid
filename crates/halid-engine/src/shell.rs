@@ -729,7 +729,6 @@ fn unreadable_logged(read: &files::ReadScan) {
     }
 }
 
-/// Why a sampler was refused.
 /// Why a sample couldn't be taken, as the core is told.
 fn sample_problem(e: SampleError) -> SampleProblem {
     match e {

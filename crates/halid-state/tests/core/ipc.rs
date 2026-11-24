@@ -1,4 +1,4 @@
-//! How the core takes its inputs (§9.3): the two kinds of request, what a
+//! How the core takes its inputs (§9.3): a command on the wire, what a
 //! command needs loaded first, sequence numbers, the snapshot and the
 //! catalog.
 
