@@ -241,10 +241,12 @@ pub enum Command {
     },
     /// "Change setup…": copy a setup into a scan, and render every variant
     /// of it again. A frame flipped by hand looks as it did when the mirror
-    /// changes (FR-GEO-03).
+    /// changes (FR-GEO-03). The reply is [`Reply::SetupChanges`]; without
+    /// `apply`, nothing changes.
     SetScanSetup {
         scan: ScanId,
         setup: String,
+        apply: bool,
     },
     /// The scan keeps its copy of its setup over the setup as edited since
     /// ([`NewerSetup`]): it isn't asked again until the next edit.
@@ -1407,6 +1409,11 @@ pub enum Reply {
     VariantDeleted {
         scan: ScanId,
         variant: VariantId,
+    },
+    /// How a setup renders a scan differently from the scan's copy of it
+    /// (FR-LENS-02): what changing the scan's setup to it changes, or would.
+    SetupChanges {
+        changes: Vec<SetupChange>,
     },
     /// What a variant deleted, or a roll or scan removed, does to its roll,
     /// or would do: where the roll's pick moves (FR-VER-03), when what goes

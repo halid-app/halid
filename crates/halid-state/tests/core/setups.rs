@@ -95,6 +95,7 @@ fn editing_or_deleting_a_setup_leaves_every_scan_as_it_was() {
         Command::SetScanSetup {
             scan: scan.clone(),
             setup: spare,
+            apply: true,
         },
     ));
     assert_eq!(sources(&out, &scan)[0].flat, None, "Spare has no flat");
@@ -142,6 +143,7 @@ fn change_setup_renders_every_variant_with_the_new_flat_k1_and_mirror() {
         Command::SetScanSetup {
             scan: scan.clone(),
             setup: b.id.clone(),
+            apply: true,
         },
     ));
     let s = sources(&flats_found(&mut core, &["/flats/old.NEF"]), &scan);
@@ -179,6 +181,7 @@ fn change_setup_renders_every_variant_with_the_new_flat_k1_and_mirror() {
         Command::SetScanSetup {
             scan: scan.clone(),
             setup: b.id,
+            apply: true,
         },
     ));
     assert!(sources(&out, &scan).is_empty());
@@ -213,6 +216,7 @@ fn a_mirrored_setup_renders_the_open_scan_again_and_its_view_shows_the_flip() {
         Command::SetScanSetup {
             scan: SCAN.into(),
             setup: mirror.id,
+            apply: true,
         },
     ));
     // A mirror leaves the base and levels as they were, so the analysis
@@ -589,6 +593,7 @@ fn flipping_a_whole_scan_takes_its_side_to_its_setup_and_to_no_other_scan() {
         Command::SetScanSetup {
             scan: SCAN.into(),
             setup: id,
+            apply: true,
         },
     ));
     let out = ok(command(
@@ -661,6 +666,7 @@ fn a_scan_opened_after_its_setup_was_edited_asks_once_for_each_edit() {
         Command::SetScanSetup {
             scan: scan.clone(),
             setup: id.clone(),
+            apply: true,
         },
     ));
     let edit = |core: &mut Core, patch: SetupPatch| {
@@ -734,6 +740,7 @@ fn a_scan_opened_after_its_setup_was_edited_asks_once_for_each_edit() {
         Command::SetScanSetup {
             scan: scan.clone(),
             setup: id,
+            apply: true,
         },
     ));
     assert!(sources(&out, &scan)
@@ -764,6 +771,7 @@ fn change_setup_keeps_the_frames_flipped_by_hand_as_they_look() {
         Command::SetScanSetup {
             scan: SCAN.into(),
             setup: mirror.id,
+            apply: true,
         },
     ));
     assert_eq!(
@@ -790,6 +798,7 @@ fn an_import_that_says_the_other_side_is_an_edit_the_older_scans_ask_about() {
         Command::SetScanSetup {
             scan: scan.clone(),
             setup: id,
+            apply: true,
         },
     ));
     // Said again as it is: no edit.
@@ -811,5 +820,69 @@ fn an_import_that_says_the_other_side_is_an_edit_the_older_scans_ask_about() {
     assert_eq!(
         reopened(&mut core, &scan),
         Some(vec![SetupChange::Mirrored { now: true }])
+    );
+}
+
+#[test]
+fn asking_what_a_setup_would_change_changes_nothing() {
+    let mut core = opened(2);
+    let scan = led_scan(&mut core);
+    let id = setup_views(&mut core)[0].setup.id.clone();
+    let ask = |core: &mut Core| {
+        ok(command(
+            core,
+            Command::SetScanSetup {
+                scan: scan.clone(),
+                setup: id.clone(),
+                apply: false,
+            },
+        ))
+    };
+    // Its own setup, as it is: nothing renders differently.
+    let out = ask(&mut core);
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::SetupChanges {
+            changes: Vec::new()
+        })
+    );
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
+    // Its name renders nothing; its flat-field does.
+    ok(command(
+        &mut core,
+        Command::UpdateSetup {
+            setup: id.clone(),
+            patch: SetupPatch {
+                name: Some("Valoi".into()),
+                ..Default::default()
+            },
+        },
+    ));
+    assert_eq!(
+        ask(&mut core).response.outcome,
+        Outcome::Ok(Reply::SetupChanges {
+            changes: Vec::new()
+        })
+    );
+    ok(command(
+        &mut core,
+        Command::SetSetupFlat {
+            setup: id.clone(),
+            flat: Some("/flats/b.NEF".into()),
+        },
+    ));
+    let out = ask(&mut core);
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::SetupChanges {
+            changes: vec![SetupChange::FlatField {
+                now: Some("/flats/b.NEF".into()),
+            }]
+        })
+    );
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
+    assert!(
+        reopened(&mut core, &scan).is_some(),
+        "still asked when opened"
     );
 }

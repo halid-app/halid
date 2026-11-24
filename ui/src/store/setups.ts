@@ -6,7 +6,7 @@
 import { backend } from '../backend';
 import type { FlatWarning, NewerSetup, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
 import { findScan } from '../domain/rolls';
-import { fileName, flatWarningText, setupCopyState } from '../domain/setups';
+import { fileName, flatWarningText } from '../domain/setups';
 import { clampIndex } from '../lib/lists';
 import { focusById, IDS, selectField } from './dom';
 import { useData } from './data';
@@ -67,7 +67,7 @@ export interface SetupActions {
   useCandidate(): Promise<void>;
   /** Delete setup…: the first press asks, the second deletes. */
   deleteSetup(): Promise<void>;
-  pickSetup(id: string): void;
+  pickSetup(id: string): Promise<void>;
   /** Change setup, confirmed: the scan is rendered again with it. */
   applySetup(): Promise<void>;
   /** Locate…: a scan's missing flat-field file, where it is now. */
@@ -100,7 +100,7 @@ export function setupActions(host: SetupHost): SetupActions {
   };
   const chooseFlat = () => backend().platform.chooseRaw(useData.getState().catalog.rawExtensions);
 
-  const pickSetup = (id: string) => {
+  const pickSetup = async (id: string) => {
     const l = lib();
     const setup = byId(id);
     if (!l?.pickFor || !setup) return;
@@ -110,11 +110,13 @@ export function setupActions(host: SetupHost): SetupActions {
       return host.toast(`Setup for this import: ${setup.name}`);
     }
     const { scan, name } = l.pickFor;
-    // Its own setup again takes the library's edits since, as a recipe does (FR-ADJ-06).
+    // Its own setup again takes the library's edits since, as a recipe does (FR-ADJ-06): when they render it differently.
     const again = setupOfScan(scan) === id;
-    const copy = findScan(useData.getState().rolls, scan)?.entry.summary?.setup;
-    if (again && copy && setupCopyState(copy, setups()) === 'same')
-      return host.toast(`${name} already uses this setup`);
+    if (again) {
+      const reply = await host.send({ type: 'setScanSetup', scan, setup: id, apply: false });
+      if (reply?.type !== 'setupChanges') return;
+      if (!reply.changes.length) return host.toast(`${name} already uses this setup`);
+    }
     host.open('confirmSetup', { pendingSetup: { scan, name, setup: id, again } });
   };
 
@@ -144,7 +146,7 @@ export function setupActions(host: SetupHost): SetupActions {
     },
     enterSetup() {
       const l = lib();
-      if (l?.pickFor && l.selected) pickSetup(l.selected);
+      if (l?.pickFor && l.selected) void pickSetup(l.selected);
       else focusById(IDS.setupName);
     },
     async newSetup() {
@@ -195,7 +197,7 @@ export function setupActions(host: SetupHost): SetupActions {
       const setup = byId(p?.setup ?? null);
       if (!p || !setup) return;
       host.close();
-      if (!(await host.send({ type: 'setScanSetup', scan: p.scan, setup: setup.id }))) return;
+      if (!(await host.send({ type: 'setScanSetup', scan: p.scan, setup: setup.id, apply: true }))) return;
       const held = host.scan(p.scan);
       const n = held?.variants ?? 1;
       host.toast(
@@ -223,7 +225,7 @@ export function setupActions(host: SetupHost): SetupActions {
       const offer = host.state().newerSetup;
       if (!offer) return;
       host.close();
-      if (!(await host.send({ type: 'setScanSetup', scan: offer.scan, setup: offer.setup }))) return;
+      if (!(await host.send({ type: 'setScanSetup', scan: offer.scan, setup: offer.setup, apply: true }))) return;
       const held = host.scan(offer.scan);
       const n = held?.variants ?? 1;
       host.toast(

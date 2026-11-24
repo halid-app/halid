@@ -65,7 +65,7 @@ function SetupRow({ s, first, selected, flats }: { s: SetupView; first: boolean;
       selected={selected}
       component="SetupRow"
       onClick={() => app().selectSetup(s.id)}
-      onDoubleClick={() => pick && app().pickSetup(s.id)}
+      onDoubleClick={() => pick && void app().pickSetup(s.id)}
       className="grid-cols-[12px_minmax(0,1fr)_auto]"
     >
       <span className="truncate text-[13px] font-medium">{s.name}</span>
@@ -268,7 +268,7 @@ export function SetupLibrary() {
       actions={
         pickFor &&
         selected && (
-          <Button variant="primary" size="30" onClick={() => app().pickSetup(selected.id)}>
+          <Button variant="primary" size="30" onClick={() => void app().pickSetup(selected.id)}>
             {pickLabel} <ButtonKey>{keyLabel('setups.enter', ['dialog.setups'])}</ButtonKey>
           </Button>
         )

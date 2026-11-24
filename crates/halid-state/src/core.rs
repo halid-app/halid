@@ -628,7 +628,9 @@ impl Core {
             Command::UpdateSetup { setup, patch } => self.update_setup(&setup, patch, tx),
             Command::SetSetupFlat { setup, flat } => self.set_setup_flat(&setup, flat, tx),
             Command::DeleteSetup { setup } => self.delete_setup(&setup, tx),
-            Command::SetScanSetup { scan, setup } => self.set_scan_setup(&scan, &setup, tx),
+            Command::SetScanSetup { scan, setup, apply } => {
+                self.set_scan_setup(&scan, &setup, apply, tx)
+            }
             Command::KeepScanSetup { scan } => self.keep_scan_setup(&scan, tx),
             Command::RelinkFlat { scan, flat } => self.relink_flat(&scan, flat, tx),
             Command::CreateRecipe { name, steps } => self.create_recipe(&name, steps, tx),
