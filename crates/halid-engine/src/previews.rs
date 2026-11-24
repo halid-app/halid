@@ -617,7 +617,8 @@ impl Previews {
     /// each is there first, from a look at it, as soon as that's known, as
     /// the renders of a scan whose file it is wait for it; the looks are
     /// taken side by side, so a file on a share that doesn't answer holds up
-    /// no other. Then how those there are exposed, read one at a time. Under
+    /// no other. Then how those there are exposed: kept in the cache for a
+    /// file unchanged since it was read, else read, one at a time. Under
     /// way as a task is until it has, so [`Previews::wait_idle`] waits for
     /// it.
     pub fn check_flats(&self, flats: Vec<PathBuf>) {

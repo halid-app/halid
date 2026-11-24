@@ -1222,6 +1222,55 @@ fn a_flat_field_check_says_which_files_are_there_before_it_reads_them() {
     );
 }
 
+/// A flat-field's check reads the file only once it has changed: what it
+/// measured is kept in the cache by the file's path, size and date, so a
+/// check at open on a slow share doesn't read a whole RAW file (#387).
+#[test]
+fn a_flat_field_check_reads_the_file_again_only_once_it_has_changed() {
+    let lab = lab(1);
+    let flat = lab.folder.join("DSC_0001.dng");
+    let check = |previews: &Previews, facts: &mpsc::Receiver<Fact>| {
+        previews.check_flats(vec![flat.clone()]);
+        assert!(previews.wait_idle(Duration::from_secs(30)));
+        facts
+            .try_iter()
+            .filter_map(|f| match f {
+                Fact::FlatsChecked { flats } => flats.into_iter().last(),
+                _ => None,
+            })
+            .last()
+            .unwrap()
+            .state
+    };
+    let read = check(&lab.previews, &lab.facts);
+    assert!(
+        matches!(read, FlatState::Ok | FlatState::Warned { .. }),
+        "{read:?}"
+    );
+    // Its bytes now unreadable, its size and date the same: a new session
+    // answers from what was kept, so it didn't read them.
+    let date = std::fs::metadata(&flat).unwrap().modified().unwrap();
+    let size = std::fs::metadata(&flat).unwrap().len() as usize;
+    std::fs::write(&flat, vec![0; size]).unwrap();
+    let dated = |date| {
+        std::fs::File::options()
+            .write(true)
+            .open(&flat)
+            .unwrap()
+            .set_modified(date)
+            .unwrap()
+    };
+    dated(date);
+    let (tx, facts) = mpsc::channel();
+    let previews = Previews::start(lab._dir.path().join("cache"), 1, move |f| {
+        let _ = tx.send(f);
+    });
+    assert_eq!(check(&previews, &facts), read);
+    // Changed since: read again, and it can't be.
+    dated(date + Duration::from_secs(1));
+    assert_eq!(check(&previews, &facts), FlatState::Missing);
+}
+
 #[test]
 fn a_frame_without_a_base_waits_for_the_analysis() {
     let lab = lab(1);
