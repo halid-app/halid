@@ -18,8 +18,9 @@ use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use halid_core::color::{self, OutputSpace};
 use halid_core::detect;
 use halid_core::geometry::{CornerOrigin, Corners, ScanOptics, Stage3};
+use halid_core::levels::frame_levels;
 use halid_core::lut::{self, LutParams};
-use halid_core::pipeline::{frame_levels, LinearFrame, PrepareParams};
+use halid_core::pipeline::{LinearFrame, PrepareParams};
 use halid_core::render::{self, ColorParams, OutputTransform};
 use halid_core::synth::{textured_scene, CaptureSpec, SyntheticFilm};
 use halid_core::{

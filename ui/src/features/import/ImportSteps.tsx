@@ -130,12 +130,12 @@ export function FolderStep({ imp }: { imp: ImportState }) {
             ))}
           </div>
           {l.settings && <FolderSettingsNotice settings={l.settings} />}
-          {/* Every frame is measured against one base, so the scan's exposure shows in each (FR-IMP-10). */}
+          {/* Each frame's base follows its exposure only as well as the camera's nominal settings (FR-IMP-10). */}
           {l.variedExposure && (
             <Notice label="EXPOSURE">
               This roll was scanned at different exposures, {exposureText(l.variedExposure)}, as when the camera chooses
-              them. Each frame then comes out lighter or darker by its scan’s exposure, not by the film’s. To keep the
-              roll as it was shot, scan it in manual exposure, every frame at the same settings.
+              them. Halid follows each frame’s exposure, so it comes out as the film was exposed, but only to about a
+              tenth of a stop. For the best result, scan in manual exposure, every frame at the same settings.
             </Notice>
           )}
           <FolderContents listing={l} />

@@ -451,12 +451,20 @@ pub enum Command {
         frame: FrameId,
     },
     /// Undo or redo the last change to a frame (FR-LAB-11). A change made to
-    /// several frames at once is undone on all of them.
+    /// several frames at once is undone on all of them. With `run`, only the
+    /// change that run made, and nothing when another is the last: how one
+    /// of Edit's modes undoes its own steps and none made outside it.
     Undo {
         frame: FrameId,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<RunId>,
     },
     Redo {
         frame: FrameId,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<RunId>,
     },
     /// The frame the UI shows as active, saved so reopening returns to it
     /// (FR-DATA-04). The UI owns the cursor; this only writes it through.
@@ -780,6 +788,9 @@ pub enum Fact {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         rev: u64,
         base: Option<[f32; 3]>,
+        /// Each frame's scan exposure, in stops from the roll's, where it
+        /// differs (FR-CONV-02): what its base follows.
+        exposure: BTreeMap<FrameId, f32>,
         roll: Option<Levels>,
         blanks: Vec<FoundBlank>,
     },
@@ -933,12 +944,11 @@ pub enum Action {
         control: LabControl,
         direction: Direction,
         coarse: bool,
-        /// A step of a run after its first (the key held, or pressed again
-        /// quickly, on the same frame): it amends the change the run began
-        /// with, so a whole run is one step to undo.
-        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        run: bool,
+        /// The run it is a step of: the key held, or pressed again quickly,
+        /// on the same frame.
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<RunId>,
     },
     /// Accept, from any state; a skipped frame is unskipped (FR-LAB-06).
     Accept,
@@ -961,11 +971,10 @@ pub enum Action {
     Control {
         control: Control,
         op: Op,
-        /// A step of a drag after its first: it amends the change the drag
-        /// began with, so a whole drag is one step to undo.
-        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        drag: bool,
+        /// The run it is a step of: a drag, or a key's, as `Step`'s.
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<RunId>,
     },
     /// `Ctrl+⌫`: every correction off but the geometry: the Lab steps, the
     /// levels back to auto, the fine-tune gone.
@@ -989,6 +998,39 @@ pub enum Action {
     /// before stops, in the same change. Corners not placed teach nothing.
     TeachRoll,
 }
+
+impl Action {
+    /// The run it is a step of: a Lab step's or a control's, when it says.
+    pub fn run(&self) -> Option<RunId> {
+        match self {
+            Action::Step { run, .. } | Action::Control { run, .. } => *run,
+            Action::Accept
+            | Action::ToggleAccept
+            | Action::ToggleSkip
+            | Action::CopyPrevious
+            | Action::Reset
+            | Action::AcceptStrip
+            | Action::ApplyToRemaining
+            | Action::ResetCorrections
+            | Action::ResetColour
+            | Action::ResetFineTune
+            | Action::SetCrop { .. }
+            | Action::ResetCrop
+            | Action::PlaceCorners { .. }
+            | Action::TeachRoll => None,
+        }
+    }
+}
+
+/// A run of changes, as the UI numbers it (FR-LAB-11): a key held, or
+/// pressed again quickly, or a drag. Its first change is a step to undo,
+/// and each later one amends it while it is still the last change to those
+/// frames, so the whole run is one step; after another change, or when its
+/// first changed nothing, a run's change is a step of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(transparent)]
+pub struct RunId(pub u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
@@ -1459,7 +1501,7 @@ pub enum Reply {
         preset: ExportPreset,
     },
     Variant {
-        variant: VariantView,
+        variant: Box<VariantView>,
     },
     /// A frame's name by the template.
     NamePreview {
@@ -1536,9 +1578,9 @@ pub struct FolderListing {
     /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
     pub flat_field: Option<String>,
     /// The exposures the frames span, when the scanning camera exposed them
-    /// differently (FR-IMP-10): each comes out lighter or darker by its own,
-    /// as every frame is measured against one base (§8, stage 4). `None`
-    /// when they share one, or don't record it.
+    /// differently (FR-IMP-10): each frame's base follows its own only as
+    /// well as the camera's nominal settings (§8, stage 4). `None` when they
+    /// share one, or don't record it.
     pub varied_exposure: Option<ExposureRange>,
     /// The settings the folder already has, read without changing anything,
     /// and what importing it asks (FR-IMP-09); none when it has none.
@@ -2072,7 +2114,7 @@ impl VariantView {
         Self {
             scan: scan.clone(),
             meta: v.meta.clone(),
-            base: v.base,
+            base: v.base.clone(),
             levels: v.levels,
             strip: v.strip,
             controls: crate::controls::values(&v.look(), &()),
@@ -2428,7 +2470,7 @@ mod tests {
                 control: LabControl::D,
                 direction: Direction::Increase,
                 coarse: true,
-                run: false,
+                run: None,
             },
         };
         let json = serde_json::to_string(&Input::Command(c.clone())).unwrap();

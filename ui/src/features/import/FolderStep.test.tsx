@@ -111,8 +111,8 @@ describe('a roll scanned at different exposures (FR-IMP-10)', () => {
     expect(d().importFolder.listing?.path).toBe(PORTRA);
     expect(notice()).toBe(
       'EXPOSUREThis roll was scanned at different exposures, 1/500–1/200 s at f/5.6, as when the camera chooses them. ' +
-        'Each frame then comes out lighter or darker by its scan’s exposure, not by the film’s. To keep the roll as it ' +
-        'was shot, scan it in manual exposure, every frame at the same settings.',
+        'Halid follows each frame’s exposure, so it comes out as the film was exposed, but only to about a tenth of a ' +
+        'stop. For the best result, scan in manual exposure, every frame at the same settings.',
     );
     // A warning, not a block.
     await press('Enter');
