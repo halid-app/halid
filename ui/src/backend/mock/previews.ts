@@ -101,6 +101,7 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
       const film = negative ? { filter: NEGATIVE_FILTER, tint: r.bw ? undefined : NEGATIVE_TINT } : p;
       return { src: p.src, ...film, backdrop, inset: capture.frame };
     },
+    ahead: (ref, rev, px) => previews.frame(ref, rev, px, null),
     // The detail's photo, drawn so the region fills the picture.
     region: (ref, _rev, rect, _px, before) => ({
       ...picture(ref, before, true),

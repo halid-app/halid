@@ -7,11 +7,8 @@ import type { Direction, Op } from '../backend/contract.gen';
 import { liveControl } from '../controls/live';
 import type { ControlModel } from '../controls/model';
 import { parseNumber } from '../domain/controls';
-import { useApp } from '../store/app';
 import { blurActive, cssEscape, focusControl } from '../store/dom';
 import { defineCommands } from './define';
-
-const s = () => useApp.getState();
 
 /** The focused element's control, by its `data-ctl`. */
 const focusedId = () => {
@@ -30,9 +27,6 @@ const usable = () => {
 };
 
 const isChoice = (c: ControlModel | undefined) => c?.kind.type === 'choice' || c?.kind.type === 'toggle';
-
-/** ↵ and Esc belong to an open mode, even with a control focused. */
-const free = () => !s().mode;
 
 const nudge = (direction: Direction, coarse = false): Op => ({ type: 'nudge', direction, coarse });
 
@@ -82,11 +76,10 @@ export const controlCommands = defineCommands({
     enabled: () => !!usable(),
     run: (a: Coarse) => usable()?.change(nudge('decrease', !!a?.coarse)),
   },
-  // ↵, Space and ⇧↵ never fall through to accepting the frame; on a
-  // panel's button they press it.
+  // ↵, Space and ⇧↵ never reach accepting the frame; on a panel's button
+  // they press it. An open mode takes them (keys/scopes.ts).
   'control.enter': {
     title: 'Next option · type a value (sliders)',
-    enabled: free,
     run: () => {
       const c = focused();
       if (!c) return 'pass';
@@ -97,12 +90,10 @@ export const controlCommands = defineCommands({
   },
   'control.next': {
     title: 'Next option',
-    enabled: free,
     run: () => (focused() ? void (isChoice(usable()) && usable()?.change(nudge('increase'))) : 'pass'),
   },
   'control.previous': {
     title: 'Previous option',
-    enabled: free,
     run: () => (focused() ? void (isChoice(usable()) && usable()?.change(nudge('decrease'))) : 'pass'),
   },
   'control.reset': {
@@ -110,31 +101,28 @@ export const controlCommands = defineCommands({
     enabled: () => !!usable(),
     run: () => usable()?.change({ type: 'reset' }),
   },
-  // In a dialog, Esc closes it instead.
-  'control.leave': {
-    title: 'Back to the image',
-    enabled: () => free() && !s().overlay,
-    run: () => blurActive(),
-  },
+  // In a dialog or a mode, Esc closes or cancels it instead (keys/scopes.ts).
+  'control.leave': { title: 'Back to the image', run: () => blurActive() },
   'control.focusNext': { title: 'Next control', run: () => cycle(1) },
   'control.focusPrevious': { title: 'Previous control', run: () => cycle(-1) },
   // While a control has focus the correction keys do nothing: Esc first.
-  'control.ignore': { title: 'Correction keys are off while a control has focus', enabled: free, run: () => {} },
+  'control.ignore': { title: 'Correction keys are off while a control has focus', run: () => {} },
 
+  // Their keys are the value field's own scope (`controlField`).
   'control.commit': {
     title: 'Use the typed value',
-    enabled: () => !!field(),
     run: () => {
-      const el = field()!;
+      const el = field();
+      if (!el) return;
       commitField(el);
       focusControl(el.dataset.ctlInput!);
     },
   },
   'control.revert': {
     title: 'Back to the value before typing',
-    enabled: () => !!field(),
     run: () => {
-      const el = field()!;
+      const el = field();
+      if (!el) return;
       const c = liveControl(el.dataset.ctlInput!);
       if (c) el.value = c.text;
       focusControl(el.dataset.ctlInput!);

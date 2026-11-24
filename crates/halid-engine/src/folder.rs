@@ -15,7 +15,7 @@ use halid_raw::{DecodeOptions, Preview};
 use halid_state::{CommandError, Fact, FileProblem, Neighbour, RawGlance};
 
 use crate::analysis;
-use crate::budget::{decode_bytes, on_threads, DECODES};
+use crate::budget::{decode_bytes, look_bytes, on_threads, DECODES};
 use crate::previews::JPEG_QUALITY;
 
 /// What the shell read of a folder to import, at revision `rev`
@@ -166,7 +166,9 @@ fn look_at(path: &Path, wanted: &dyn Fn() -> bool) -> (RawGlance, Option<Vec<u8>
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let glance = halid_raw::glance(path).ok();
+    let glance = DECODES
+        .take_unless(look_bytes(path), || !wanted())
+        .and_then(|_held| halid_raw::glance(path).ok());
     let embedded = glance.as_ref().and_then(|g| g.thumbnail.as_ref());
     // The camera's own image, the negative as it saw it: no thumbnail is
     // made from the RAW data, which would need converting to be shown.
