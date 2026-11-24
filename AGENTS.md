@@ -88,17 +88,7 @@ The app's rules are a pure state machine, so they're tested without files, run
 in a browser, and behave the same everywhere. Everything that touches the world
 is a thin shell around them.
 
-| | |
-|---|---|
-| `halid-core` | the pipeline (§8) and the data model (§9.6): pure computation, no I/O, no UI |
-| `halid-raw` | RAW decoding through rawler, whose LGPL-2.1 licence keeps it in this one crate |
-| `halid-io` | files: writers, ICC profiles, the scan and library files, migrations, atomic writes |
-| `halid-state` | the rules: one input (a command from the UI, or a fact from the shell) in; a reply, one batch of events and the side effects out. No I/O, so it builds to WebAssembly |
-| `halid-engine` | the shell: runs `halid-state` on its own thread, carries out its effects, reports what it found as facts |
-| `halid-wasm` | `halid-state` for the UI's mock backend |
-| `halid-cli` | headless conversion and the golden-image harness |
-| `app/` | the Tauri shell: commands in, event batches out, previews over `fc://` |
-| `ui/` | the React UI |
+[SPEC §9.2](SPEC.md#92-workspace-layout) says what each crate holds.
 
 What follows from it:
 
@@ -152,8 +142,9 @@ them:
   `e.code` through the active key map. Elements don't take key handlers of
   their own (a lint rule).
 - A command's `enabled` says whether it can run now, never which page,
-  mode or list is open: that's its scope's job, in the key map. #358 moves
-  the commands that still mix the two.
+  mode or list is open: that's its scope's job, in the key map. A key
+  bound in a scope stays there: when its command can't run, nothing
+  happens, and outer scopes don't get it.
 - A command's title is its name in the palette and the menus. A button may
   say it for its place, shorter or with what's on screen (*Choose another
   folder…* once one is shown), and the shortcut sheet may add where its
@@ -274,17 +265,17 @@ doc comment that reaches the UI changes the contract: regenerate it with
   `halid_io::dirs` with a scratch `HOME` (and `CARGO_HOME`, `RUSTUP_HOME` set
   to the real ones). A lookup only reads; moving files happens at app start,
   never as a side effect.
-- **Ports.** Vite's dev server is pinned to 5173, and the maintainer's is
-  often running there: never stop a server you didn't start. Playwright reuses
-  whatever answers on 5173, so `just e2e` from a worktree would quietly test
-  another checkout. Start yours with `just web 5174`, run Playwright with a
-  scratch config pointed at it (`baseURL`, `webServer.url`,
-  `reuseExistingServer: false`), then delete the config. The prototype scripts
-  take `APP_URL`.
+- **Ports.** The UI's dev server listens on `HALID_UI_PORT`, 5173 by default,
+  and the maintainer's is often running there: never stop a server you didn't
+  start. In a worktree, set `HALID_UI_PORT` to a port of your own: `just web`,
+  `just dev`, `just e2e` and the prototype scripts all follow it. `just e2e`
+  starts its own server on that port, and reuses one already there only when
+  `HALID_UI_PORT` names the port; on 5173 by default it stops, rather than
+  test whichever checkout answers there.
 - **One target directory per worktree.** Cargo names a workspace's path crates
   by their relative path, so two worktrees sharing a `CARGO_TARGET_DIR` can
-  build each other's `halid-state`, and the mock's WebAssembly with it. Two
-  Vite servers each need their own `cacheDir` too.
+  build each other's `halid-state`, and the mock's WebAssembly with it. Vite
+  keeps a cache per port, so two of its servers need two ports.
 - **Windows.** The tests run there as well (CI: the contract and the UI's checks
   on pull requests, the Rust tests on `main`): no trailing spaces or dots in
   folder names, and compare paths inside saved JSON in their JSON form,

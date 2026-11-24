@@ -22,6 +22,7 @@ const badge = cva(
         sm: 'h-4 px-1.25 text-badge leading-3.5',
         md: 'h-4.5 px-1.5 text-badge leading-4',
         note: 'h-4 px-1.25 text-mini leading-none',
+        /** Padding-sized, for badges that sit in a text baseline. */
         inline: 'inline px-1.25 py-0.5 text-badge',
       },
     },

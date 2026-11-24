@@ -131,6 +131,8 @@ impl Core {
         if docs.variants.len() == 1 {
             return Err(CommandError::LastVariant);
         }
+        // Its file is out of reach, and would come back (FR-LIB-11).
+        self.ensure_online(scan)?;
         let roll = self.roll_of(scan)?;
         let deleted = self.remove_variant(&roll, scan, position, tx);
         self.deleted.undo.push(deleted);
@@ -197,9 +199,23 @@ impl Core {
         let Some(mut d) = self.deleted.undo.pop() else {
             return Ok(Reply::Nothing);
         };
-        let (Ok(roll), true) = (self.roll_of(&d.scan), self.docs.contains_key(&d.scan)) else {
-            // The scan has left the library or isn't loaded: nothing to restore into.
+        if !self.put_back(&mut d, tx) {
             return Ok(Reply::Nothing);
+        }
+        let reply = Reply::VariantRestored {
+            scan: d.scan.clone(),
+            variant: d.variant.meta.id.clone(),
+        };
+        self.deleted.redo.push(d);
+        Ok(reply)
+    }
+
+    /// A deleted variant back where it was, with its session and the roll's
+    /// pick as they were, to be saved again. Whether it could be: not when
+    /// its scan has left the library or isn't loaded.
+    fn put_back(&mut self, d: &mut Deleted, tx: &mut Tx) -> bool {
+        let (Ok(roll), true) = (self.roll_of(&d.scan), self.docs.contains_key(&d.scan)) else {
+            return false;
         };
         let docs = self.docs.get_mut(&d.scan).expect("loaded");
         let id = d.variant.meta.id.clone();
@@ -211,19 +227,48 @@ impl Core {
         self.rolls[i].pick = d.pick.clone();
         tx.dirty.insert(DocRef::Variant {
             scan: d.scan.clone(),
-            variant: id.clone(),
+            variant: id,
         });
         tx.roll(&roll);
         self.refresh_summary(&d.scan, tx);
-        let reply = Reply::VariantRestored {
-            scan: d.scan.clone(),
-            variant: id,
-        };
-        self.deleted.redo.push(d);
-        Ok(reply)
+        true
+    }
+
+    /// A variant whose file the shell couldn't delete is still in its
+    /// folder, and would come back when the scan is read again: it's put
+    /// back now, no longer a delete to undo, and the user is told. One
+    /// whose folder has gone is offline too (FR-LIB-11).
+    pub(super) fn variant_not_deleted(
+        &mut self,
+        scan: ScanId,
+        variant: VariantId,
+        problem: SaveProblem,
+        tx: &mut Tx,
+    ) -> Reply {
+        let undone = self
+            .deleted
+            .undo
+            .iter()
+            .rposition(|d| d.scan == scan && d.variant.meta.id == variant);
+        if let Some(i) = undone {
+            let mut d = self.deleted.undo.remove(i);
+            self.put_back(&mut d, tx);
+        }
+        if problem == SaveProblem::FolderGone {
+            self.set_offline(&scan, true, tx);
+        }
+        tx.events.push(Event::VariantNotDeleted {
+            scan,
+            variant,
+            problem,
+        });
+        Reply::Done
     }
 
     pub(super) fn library_redo(&mut self, tx: &mut Tx) -> Result<Reply> {
+        if let Some(d) = self.deleted.redo.last() {
+            self.ensure_online(&d.scan)?;
+        }
         let Some(d) = self.deleted.redo.pop() else {
             return Ok(Reply::Nothing);
         };
@@ -277,19 +322,22 @@ impl Core {
             .variant(variant)
             .ok_or_else(|| not_found(Thing::Variant, variant))?;
         let look = controls::apply(control, op, &v.look(), &())?;
-        self.change_variant(scan, variant, look, false, tx);
+        self.change_variant(scan, variant, look, None, tx);
         self.variant_view(scan, variant)
-            .map(|variant| Reply::Variant { variant })
+            .map(|variant| Reply::Variant {
+                variant: Box::new(variant),
+            })
     }
 
     /// A variant's own settings changed by hand (its controls, the base
-    /// eyedropper): one change to undo, then the variant's look as any.
+    /// eyedropper): one change to undo, or a step of `run`'s, then the
+    /// variant's look as any.
     pub(super) fn change_variant(
         &mut self,
         scan: &ScanId,
         variant: &VariantId,
         look: VariantLook,
-        drag: bool,
+        run: Option<RunId>,
         tx: &mut Tx,
     ) -> Reply {
         let Some(before) = self.variant_mut(scan, variant).map(|v| v.look()) else {
@@ -306,10 +354,9 @@ impl Core {
         else {
             return Reply::Nothing;
         };
-        if drag {
-            history.amend_variant(before, look.clone());
-        } else {
-            history.record_variant(before, look.clone());
+        match run {
+            Some(run) => history.record_variant_run(before, look.clone(), run),
+            None => history.record_variant(before, look.clone()),
         }
         self.set_look(scan, variant, look, tx);
         Reply::Changed {

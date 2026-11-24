@@ -29,7 +29,7 @@ export const setupCommands = defineCommands({
   'setup.keepOwn': { title: 'Keep the scan as it was made', run: () => void s().keepScanSetup() },
   'roll.changeSetup': {
     title: 'Change the scan’s setup…',
-    enabled: () => s().screen === 'roll' && !!selectedScan(),
+    enabled: () => !!selectedScan(),
     run: () => s().openSetups(selectedScan() ?? null),
   },
 });

@@ -101,11 +101,16 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
       const film = negative ? { filter: NEGATIVE_FILTER, tint: r.bw ? undefined : NEGATIVE_TINT } : p;
       return { src: p.src, ...film, backdrop, inset: capture.frame };
     },
-    // The detail's photo, drawn so the region fills the picture.
-    region: (ref, _rev, rect, _px, before) => ({
-      ...picture(ref, before, true),
-      inset: { x: -rect.x / rect.w, y: -rect.y / rect.h, w: 1 / rect.w, h: 1 / rect.h },
-    }),
+    ahead: (ref, rev, px) => previews.frame(ref, rev, px, null),
+    // The detail's photo, drawn so the region fills the picture. The mock
+    // has no full resolution of the capture: the loupe shows its picture.
+    region: (ref, _rev, rect, _px, before, view = 'final') =>
+      view === 'final'
+        ? {
+            ...picture(ref, before, true),
+            inset: { x: -rect.x / rect.w, y: -rect.y / rect.h, w: 1 / rect.w, h: 1 / rect.h },
+          }
+        : { src: '' },
     clipMask(ref, _rev, end) {
       const r = resolve(ref);
       const s = r && stats(r.px.seed, r.px.cast, r.edit.lab, r.bw, r.edit.fineTune, r.px.night);

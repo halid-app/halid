@@ -75,7 +75,8 @@ export function DateRangeField({ target, from, to, single = false, onFrom, onTo,
   return (
     <div
       data-component="DateRangeField"
-      data-key-scope="dateField"
+      // Its keys move the calendar's cursor while the calendar is open, and are the field's otherwise.
+      data-key-scope={open ? 'dateField' : undefined}
       className="relative flex flex-wrap items-center gap-2.5"
     >
       <div className="flex h-8 items-center rounded-control border border-line bg-field">

@@ -157,9 +157,11 @@ impl Core {
         }
     }
 
-    /// Every variant of a scan analysed and rendered again: its source
-    /// changed, and with it every frame's look and layout, whether or not
-    /// the analysis finds a new base or levels (a mirror doesn't).
+    /// Every variant of a scan analysed and rendered again, and its summary
+    /// refreshed: the scan is new to the library, or what every frame is
+    /// made from changed (its files, its setup, its format), and with it
+    /// every frame's look or layout, whether or not the analysis finds a new
+    /// base or levels (a mirror doesn't).
     pub(super) fn render_scan_again(&mut self, scan: &ScanId, tx: &mut Tx) {
         let variants: Vec<_> = self
             .docs
@@ -189,7 +191,7 @@ impl Core {
     pub(super) fn create_setup(&mut self, name: &str, tx: &mut Tx) -> Result<Reply> {
         let base = names::given(name)?;
         let name = names::numbered(&base, |n| self.setups.iter().any(|s| s.name == n));
-        let setup = ScanSetup::new(&name, None, &self.setups);
+        let setup = ScanSetup::new(&name, None, &mut *self.ids);
         self.setups.push(setup.clone());
         self.setups_changed(tx);
         Ok(Reply::Setup { setup })
@@ -334,7 +336,8 @@ impl Core {
     /// "Locate…": the scan's copy of its setup points to where its flat-field
     /// file is now, and the scan renders with it again; so does everything
     /// else that used that file where it was (other scans' copies, the
-    /// library's setups).
+    /// library's setups), and the library keeps where it is for the scans
+    /// read later.
     pub(super) fn relink_flat(
         &mut self,
         scan: &ScanId,
@@ -352,13 +355,26 @@ impl Core {
         if setup.flat_field.as_deref() == Some(now.as_str()) {
             return Ok(Reply::Done);
         }
-        let was = setup.flat_field.replace(now);
+        let was = setup.flat_field.replace(now.clone());
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         self.render_scan_again(scan, tx);
         if let Some(was) = was {
             self.flats_moved(|f| (f == Path::new(&was)).then(|| flat.clone()), tx);
+            self.flat_located(was, now, tx);
         }
         Ok(Reply::Done)
+    }
+
+    /// The file a setup names `was` is at `now` on this computer, and so is
+    /// the file anything was located to `was` from.
+    fn flat_located(&mut self, was: String, now: String, tx: &mut Tx) {
+        for to in self.located_flats.values_mut().filter(|to| **to == was) {
+            to.clone_from(&now);
+        }
+        // Back where it was named.
+        self.located_flats.remove(&now);
+        self.located_flats.insert(was, now);
+        tx.dirty.insert(DocRef::Library);
     }
 
     /// The setup an import asks for (FR-IMP-06): the setup of that name, its
@@ -377,7 +393,7 @@ impl Core {
         let found = self.setups.iter().position(|s| s.name == name);
         let mut setup = match found {
             Some(i) => self.setups.remove(i),
-            None => ScanSetup::new(&name, flat.clone(), &self.setups),
+            None => ScanSetup::new(&name, flat.clone(), &mut *self.ids),
         };
         let was = setup.clone();
         if flat.is_some() {

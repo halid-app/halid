@@ -24,6 +24,7 @@ import { ClipOverlay } from './ClipOverlay';
 import { RegionTool } from './RegionTool';
 import { ZoomNavigator } from './ZoomNavigator';
 import { GpuFrame } from './GpuFrame';
+import { ownAhead } from './ownAhead';
 
 const app = () => useApp.getState();
 
@@ -132,6 +133,12 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   const [ownShown, setOwnShown] = useState<string | null>(null);
   const [underRev, setUnderRev] = useState(rev);
   if (!(ownKey && ownShown === ownKey) && underRev !== rev) setUnderRev(rev);
+  // Once it's on show, the next frame is fetched at its own size (LightTable).
+  const ownOnShow = ownKey !== null && ownShown === ownKey;
+  useEffect(() => {
+    ownAhead.showing(ownOnShow);
+    return () => ownAhead.showing(false);
+  }, [ownOnShow]);
 
   const { picture, tile } = useMemo(() => {
     const previews = backend().previews;

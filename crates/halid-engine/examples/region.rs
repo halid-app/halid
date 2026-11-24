@@ -99,6 +99,7 @@ fn main() {
             mode: BaseMode::Auto,
             rgb: None,
             frame: None,
+            ..Default::default()
         },
         levels: LevelsSettings::default(),
         recipe: None,
@@ -133,6 +134,7 @@ fn main() {
             mode: BaseMode::Manual,
             rgb: base,
             frame: None,
+            ..Default::default()
         },
         levels: LevelsSettings {
             roll,
@@ -173,7 +175,7 @@ fn main() {
     let region = |rect: Crop, px: [u32; 2]| {
         let t = Instant::now();
         let png = previews
-            .region(&key, rect, px, None, None)
+            .region(&key, rect, px, None, View::Final, None)
             .expect("a region");
         (ms(t.elapsed()), png.len())
     };

@@ -332,7 +332,7 @@ fn opened_with_flat(core: &mut Core, flat: &str) -> Output {
     let mut file = scan_file(2);
     file.scan.setup = Some(ScanSetup {
         flat_field: Some(flat.into()),
-        ..ScanSetup::new("LED panel", None, &[])
+        ..ScanSetup::new("LED panel", None, &mut CountingIds::default())
     });
     let v = variant("default", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
@@ -774,8 +774,20 @@ fn change_setup_keeps_the_frames_flipped_by_hand_as_they_look() {
     assert!(frames(&mut core).iter().all(|e| !e.geometry.flip));
     // Undo keeps to how the frames look: frame 1's density, not its flip;
     // frame 2 back as it was before it was flipped by hand.
-    ok(command(&mut core, Command::Undo { frame: f(1) }));
-    ok(command(&mut core, Command::Undo { frame: f(2) }));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: f(1),
+            run: None,
+        },
+    ));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: f(2),
+            run: None,
+        },
+    ));
     assert_eq!(shown_flipped(&mut core), [true, false, true]);
 }
 
@@ -812,4 +824,144 @@ fn an_import_that_says_the_other_side_is_an_edit_the_older_scans_ask_about() {
         reopened(&mut core, &scan),
         Some(vec![SetupChange::Mirrored { now: true }])
     );
+}
+
+/// A deleted setup's ID is never given to another: the scans made with it
+/// aren't tied to the next setup of its name (#502).
+#[test]
+fn a_deleted_setups_scans_are_not_tied_to_the_next_setup_of_its_name() {
+    let mut core = opened(2);
+    // A flat and no name: the import's "Scan setup".
+    import_with(&mut core, Some(draft("", Some("/flats/a.NEF"))));
+    let old = setup_views(&mut core)[0].setup.id.clone();
+    ok(command(
+        &mut core,
+        Command::SetScanSetup {
+            scan: SCAN.into(),
+            setup: old.clone(),
+        },
+    ));
+    ok(command(
+        &mut core,
+        Command::DeleteSetup { setup: old.clone() },
+    ));
+    import_with(&mut core, Some(draft("", Some("/flats/b.NEF"))));
+    let new = setup_views(&mut core).remove(0);
+    assert_eq!(new.setup.name, "Scan setup");
+    assert_ne!(new.setup.id, old);
+    assert_eq!(new.scans, 1, "only the scan made with it");
+    ok(command(
+        &mut core,
+        Command::FlipScan {
+            frame: FrameId::for_index(1),
+        },
+    ));
+    assert!(
+        !setup_views(&mut core)[0].setup.mirrored,
+        "an old scan's flip leaves the new setup's side as it was"
+    );
+}
+
+/// A flat-field file kept outside the scans' folders, located on another
+/// computer while one scan was read: the scans read later, in this session
+/// or the next, find it there too, though their own files still name the
+/// old place (#343). Located again, it moves for them again.
+#[test]
+fn a_located_flat_field_is_where_the_scans_read_later_find_it() {
+    const OTHER: &str = "s-000000000ccc";
+    let was = r"Z:\flats\LED.RW2";
+    let entry = |id: &str, path: &str| ScanEntry {
+        id: id.into(),
+        path: path.into(),
+        summary: None,
+    };
+    let start = |library: LibraryFile| {
+        Core::new(
+            Init {
+                library,
+                ..Default::default()
+            },
+            Box::new(CountingIds::default()),
+        )
+    };
+    let read = |core: &mut Core, id: &str| {
+        let mut file = scan_file(2);
+        file.scan.id = id.into();
+        file.scan.setup = Some(ScanSetup {
+            flat_field: Some(was.into()),
+            ..ScanSetup::new("LED panel", None, &mut CountingIds::default())
+        });
+        let v = variant("default", &file);
+        ok(core.handle(Input::Fact(Fact::ScanLoaded {
+            scan: id.into(),
+            files: present(&file),
+            file: Box::new(file),
+            variants: vec![v],
+        })))
+    };
+    let flat_of = |core: &mut Core, id: &str| {
+        library(core)[0]
+            .scans
+            .iter()
+            .find(|s| s.id == ScanId::from(id))
+            .and_then(|s| s.summary.as_ref()?.setup.as_ref()?.flat_field.clone())
+    };
+    let library_written = |core: &Core, out: &Output| {
+        written(core, out).into_iter().find_map(|d| match d {
+            Doc::Library { file } => Some(file),
+            _ => None,
+        })
+    };
+
+    let mut core = start(LibraryFile::new(vec![RollEntry {
+        meta: meta(),
+        scans: vec![
+            entry(SCAN, "/scans/portra"),
+            entry(OTHER, "/scans/portra-2"),
+        ],
+        pick: None,
+    }]));
+    read(&mut core, SCAN);
+    let now = "/Volumes/share/flats/LED.RW2";
+    let out = ok(command(
+        &mut core,
+        Command::RelinkFlat {
+            scan: SCAN.into(),
+            flat: now.into(),
+        },
+    ));
+    let saved = library_written(&core, &out).expect("the library is saved");
+    assert_eq!(
+        saved.located_flats,
+        std::collections::BTreeMap::from([(was.to_owned(), now.to_owned())])
+    );
+
+    // The next session, from the library as saved: the other scan, read
+    // now, takes the file's new place, and saves it.
+    let mut core = start(saved);
+    let out = read(&mut core, OTHER);
+    assert_eq!(flat_of(&mut core, OTHER).as_deref(), Some(now));
+    assert!(out.effects.iter().any(
+        |e| matches!(e, Effect::CheckFlats { flats } if flats == &[std::path::PathBuf::from(now)])
+    ));
+    assert!(writes(&out).contains(&DocRef::Scan { scan: OTHER.into() }));
+
+    // Located again: what was located there is located with it.
+    let again = "/Volumes/share-1/flats/LED.RW2";
+    let out = ok(command(
+        &mut core,
+        Command::RelinkFlat {
+            scan: OTHER.into(),
+            flat: again.into(),
+        },
+    ));
+    assert_eq!(
+        library_written(&core, &out).unwrap().located_flats,
+        std::collections::BTreeMap::from([
+            (now.to_owned(), again.to_owned()),
+            (was.to_owned(), again.to_owned()),
+        ])
+    );
+    read(&mut core, SCAN);
+    assert_eq!(flat_of(&mut core, SCAN).as_deref(), Some(again));
 }

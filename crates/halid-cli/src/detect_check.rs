@@ -394,15 +394,33 @@ fn corner_error(found: Option<Quad>, truth: Option<Quad>, size: [f32; 2]) -> f32
         / short.max(1.0)
 }
 
+/// How many frames got each verdict.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Verdicts {
+    pub right: usize,
+    pub wrong: usize,
+    pub unchecked: usize,
+}
+
+impl Verdicts {
+    fn count(&mut self, verdict: Verdict) {
+        match verdict {
+            Verdict::Right => self.right += 1,
+            Verdict::Wrong => self.wrong += 1,
+            Verdict::Unchecked => self.unchecked += 1,
+        }
+    }
+}
+
 /// What a set of scored frames adds up to.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Summary {
     pub frames: usize,
     pub checked: usize,
-    /// Right, wrong and unchecked, of the frames detection was sure of and
-    /// of those it wasn't.
-    pub sure: [usize; 3],
-    pub unsure: [usize; 3],
+    /// The verdicts on the frames detection was sure of, and on those it
+    /// wasn't.
+    pub sure: Verdicts,
+    pub unsure: Verdicts,
     /// The corner error at the median and at worst, of the checked frames.
     pub error: Option<[f32; 2]>,
 }
@@ -413,15 +431,10 @@ impl Summary {
         let mut errors = Vec::new();
         for f in frames {
             s.frames += 1;
-            let i = match f.verdict {
-                Verdict::Right => 0,
-                Verdict::Wrong => 1,
-                Verdict::Unchecked => 2,
-            };
             if f.sure {
-                s.sure[i] += 1;
+                s.sure.count(f.verdict);
             } else {
-                s.unsure[i] += 1;
+                s.unsure.count(f.verdict);
             }
             errors.extend(f.error);
         }
@@ -436,18 +449,23 @@ impl Summary {
 
 impl std::fmt::Display for Summary {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let line =
-            |f: &mut std::fmt::Formatter<'_>, what: &str, [right, wrong, unchecked]: [usize; 3]| {
-                write!(
-                    f,
-                    "\n  {what:<7}{:>4}: {right} right, {wrong} wrong",
-                    right + wrong + unchecked
-                )?;
-                if unchecked > 0 {
-                    write!(f, ", {unchecked} unchecked")?;
-                }
-                Ok(())
-            };
+        let line = |f: &mut std::fmt::Formatter<'_>,
+                    what: &str,
+                    Verdicts {
+                        right,
+                        wrong,
+                        unchecked,
+                    }: Verdicts| {
+            write!(
+                f,
+                "\n  {what:<7}{:>4}: {right} right, {wrong} wrong",
+                right + wrong + unchecked
+            )?;
+            if unchecked > 0 {
+                write!(f, ", {unchecked} unchecked")?;
+            }
+            Ok(())
+        };
         write!(f, "{} frames, {} checked", self.frames, self.checked)?;
         line(f, "sure", self.sure)?;
         line(f, "unsure", self.unsure)?;
@@ -911,9 +929,14 @@ mod tests {
         );
         assert_eq!(r.sure_and_wrong(), 1);
         let s = Summary::of(&r.frames);
+        let verdicts = |right, wrong, unchecked| Verdicts {
+            right,
+            wrong,
+            unchecked,
+        };
         assert_eq!(
             (s.frames, s.checked, s.sure, s.unsure),
-            (5, 4, [2, 1, 1], [1, 0, 0])
+            (5, 4, verdicts(2, 1, 1), verdicts(1, 0, 0))
         );
         assert!(
             report(&r).contains("   2  b  sure    wrong  9.38%"),
