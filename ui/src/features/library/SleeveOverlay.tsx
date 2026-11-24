@@ -5,7 +5,7 @@ import { sleeveRows } from '../../domain/libraryLayout';
 import { libraryRowInfo } from '../../domain/rolls';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
-import { show, type HintSpec } from '../../keys/hints';
+import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
@@ -62,7 +62,7 @@ export function SleeveOverlay() {
         className="flex max-w-full items-center gap-4 border border-line-card bg-raised px-3.5 py-2.5"
         style={{ width: headerW }}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.75">
           <span className="truncate text-heading font-semibold">{roll.name}</span>
           <span className="truncate text-small text-fg-tertiary">{info.meta}</span>
         </div>
@@ -100,7 +100,7 @@ export function SleeveOverlay() {
       >
         {rows.map((row, r) => (
           <div key={r} className="bg-film-base px-1.5 pt-1.5">
-            <div className="flex gap-[5px]">
+            <div className="flex gap-1.25">
               {row.frames.map(({ f }) => (
                 <Thumb
                   key={f.id}
@@ -116,7 +116,7 @@ export function SleeveOverlay() {
                 <div key={`pad${z}`} className="flex-1" style={{ aspectRatio: F.ar }} />
               ))}
             </div>
-            <div className="flex h-4 items-center gap-[5px]">
+            <div className="flex h-4 items-center gap-1.25">
               {row.frames.map(({ f }) => (
                 <span key={f.id} className="flex-1 font-mono text-badge font-medium text-edge">
                   {f.index}
@@ -129,7 +129,7 @@ export function SleeveOverlay() {
           </div>
         ))}
       </div>
-      <HintText spaced hints={HINTS} scopes={['sleeve']} className="text-fg-faint" />
+      <HintText spaced hints={resolveHints(HINTS, ['sleeve'])} className="text-fg-faint" />
     </div>
   );
 }

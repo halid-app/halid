@@ -95,6 +95,7 @@
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   /* Type scale: text-readout-xl, text-label, text-badge … */
+  --text-*: initial;
   --text-readout-xl: 44px;
   --text-readout-xl--line-height: 1;
   --text-readout-xl--font-weight: 500;
@@ -120,11 +121,30 @@
   --text-edge-print--letter-spacing: 0.08em;
   --text-keycap: 10.5px;
   --text-keycap--font-weight: 500;
+  --text-readout-m: 22px;
+  --text-readout-s: 18px;
+  --text-sheet-title: 17px;
+  --text-dialog-title: 16px;
+  --text-subheading: 14px;
+  --text-control: 12.5px;
+  --text-meta: 11.5px;
+  --text-caption: 11px;
+  --text-hint: 10.5px;
+  --text-micro: 10px;
+  --text-mini: 9px;
+  --text-tag: 8.5px;
 
-  /* Radius: rounded-badge, rounded-control, rounded-dialog */
+  /* Radius: rounded-badge, rounded-control, rounded-dialog, rounded-hairline */
   --radius-badge: 2px;
   --radius-control: 3px;
   --radius-dialog: 4px;
+  --radius-hairline: 1px;
+
+  /* Shadows: shadow-popover, shadow-toast, shadow-palette, shadow-panel */
+  --shadow-popover: 0 12px 32px rgba(0,0,0,.6);
+  --shadow-toast: 0 8px 24px rgba(0,0,0,.5);
+  --shadow-palette: 0 20px 50px rgba(0,0,0,.7);
+  --shadow-panel: 0 18px 44px rgba(0,0,0,.65);
 
   /* Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default … */
   --spacing-header: 44px;

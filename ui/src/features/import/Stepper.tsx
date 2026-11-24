@@ -26,10 +26,10 @@ export function Stepper({ steps, current, onStep, canRevisit }: StepperProps) {
           )}
         >
           <SelectionMarker on={i === current} />
-          <span className="w-3.5 font-mono text-[11px] font-medium text-fg-faint">{i + 1}</span>
+          <span className="w-3.5 font-mono text-caption font-medium text-fg-faint">{i + 1}</span>
           <span>{label}</span>
           <div className="flex-1" />
-          <span className="font-mono text-[10px] text-fg-muted">{i < current ? 'DONE' : ''}</span>
+          <span className="font-mono text-micro text-fg-muted">{i < current ? 'DONE' : ''}</span>
         </button>
       ))}
     </div>

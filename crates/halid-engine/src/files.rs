@@ -377,7 +377,9 @@ pub fn file_problem(e: &StoreError) -> FileProblem {
         StoreError::Io { source, .. } => FileProblem::of(source),
         StoreError::ReadOnly { .. } => FileProblem::ReadOnly,
         StoreError::Missing { .. } => FileProblem::NotFound,
-        StoreError::TooNew { .. } | StoreError::Invalid { .. } => FileProblem::Other,
+        StoreError::TooNew { .. } | StoreError::Invalid { .. } | StoreError::InUse { .. } => {
+            FileProblem::Other
+        }
     }
 }
 
@@ -398,7 +400,8 @@ pub fn state_problem(e: StoreError) -> StateProblem {
         // Read-only: only a migration writes as it reads, an M0 folder that can't take its new files.
         StoreError::Io { path, .. }
         | StoreError::ReadOnly { path }
-        | StoreError::Missing { path } => StateProblem::Unreadable {
+        | StoreError::Missing { path }
+        | StoreError::InUse { path } => StateProblem::Unreadable {
             file: path,
             problem,
         },

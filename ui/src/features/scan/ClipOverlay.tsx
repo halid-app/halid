@@ -46,7 +46,7 @@ export function ClipOverlay({ highlights, shadows }: ClipOverlayProps) {
 /** What the patterns mean, with how much of the frame clips at each end. */
 export function ClipLegend({ lo, hi }: { lo: number; hi: number }) {
   return (
-    <div data-component="ClipLegend" className="flex flex-none flex-wrap gap-x-3.5 gap-y-1 text-[11.5px] text-fg-soft">
+    <div data-component="ClipLegend" className="flex flex-none flex-wrap gap-x-3.5 gap-y-1 text-meta text-fg-soft">
       <span className="flex items-center gap-1.5">
         <span
           className="h-2.5 w-3.5 border border-line-emphasis"

@@ -13,7 +13,7 @@ export function QuitDialog() {
       title="Quit while exporting"
       heading="Quit while exporting?"
       text={q.text}
-      width="w-[500px]"
+      width="w-125"
       component="QuitWhileExporting"
       screenLabel="Quit while exporting"
       actions={[

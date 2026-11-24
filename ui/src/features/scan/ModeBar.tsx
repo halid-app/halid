@@ -116,10 +116,10 @@ export function ModeBar() {
     >
       {/* What it's working on gives way first, whole, from its end: the actions always fit. */}
       <div className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-4 overflow-hidden">
-        <span className="max-w-full min-w-0 truncate font-mono text-[10.5px] font-semibold tracking-[.14em] text-fg">
+        <span className="max-w-full min-w-0 truncate font-mono text-label font-semibold tracking-[.14em] text-fg">
           {b.title}
         </span>
-        {b.tag && <Badge className="text-[9px]">{b.tag}</Badge>}
+        {b.tag && <Badge className="text-mini">{b.tag}</Badge>}
         <span className="min-w-0 truncate font-mono text-small font-medium text-fg-secondary tabular-nums">
           {b.info}
         </span>

@@ -5,7 +5,7 @@ import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 
 const stateBadge = cva(
-  'inline-flex h-4 flex-none items-center rounded-badge border px-[5px] font-mono text-badge leading-none tracking-[.08em]',
+  'inline-flex h-4 flex-none items-center rounded-badge border px-1.25 font-mono text-badge leading-none tracking-[.08em]',
   {
     variants: {
       state: {

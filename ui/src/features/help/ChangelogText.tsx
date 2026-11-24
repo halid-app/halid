@@ -5,7 +5,7 @@ import { linkTarget, type ChangelogVersion } from '../../domain/changelog';
 import { showDay } from '../../domain/dates';
 import { Badge } from '../../ui';
 
-const TEXT = 'text-[12.5px] leading-[1.6] text-pretty text-fg-secondary';
+const TEXT = 'text-control leading-[1.6] text-pretty text-fg-secondary';
 
 /** A section of a release (Features, Fixes): a label and a rule, as the library's groups have. */
 function SectionLabel({ children }: { children?: ReactNode }) {
@@ -18,7 +18,10 @@ function SectionLabel({ children }: { children?: ReactNode }) {
 }
 
 function ChangeHeading({ children }: { children?: ReactNode }) {
-  return <h5 className="pt-1 text-[13.5px] leading-snug font-semibold text-fg">{children}</h5>;
+  return (
+    // eslint-disable-next-line no-restricted-syntax -- a change's heading in the notes, between body and heading
+    <h5 className="pt-1 text-[13.5px] leading-snug font-semibold text-fg">{children}</h5>
+  );
 }
 
 const COMPONENTS: Components = {
@@ -33,7 +36,7 @@ const COMPONENTS: Components = {
     // A paragraph that's only bold text labels the lines under it.
     const only = node?.children.length === 1 ? node.children[0] : null;
     if (only?.type === 'element' && only.tagName === 'strong')
-      return <p className="pt-1.5 text-[12.5px] font-semibold text-fg">{children}</p>;
+      return <p className="pt-1.5 text-control font-semibold text-fg">{children}</p>;
     return <p className={TEXT}>{children}</p>;
   },
   ul: ({ children }) => <ul className="flex flex-col gap-1.5">{children}</ul>,
@@ -47,7 +50,7 @@ const COMPONENTS: Components = {
   ),
   strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
   code: ({ children }) => (
-    <code className="rounded-[3px] bg-raised px-1 py-px font-mono text-[11.5px] text-fg">{children}</code>
+    <code className="rounded-control bg-raised px-1 py-px font-mono text-meta text-fg">{children}</code>
   ),
   pre: ({ children }) => (
     <pre className="overflow-auto rounded-control bg-app p-2.5 [&>code]:bg-transparent">{children}</pre>
@@ -109,7 +112,7 @@ export function ChangelogText({
         >
           {headings && (
             <header className="flex items-baseline gap-2.5">
-              <h3 className="text-[16px] font-semibold text-fg">Halid {v.version}</h3>
+              <h3 className="text-dialog-title font-semibold text-fg">Halid {v.version}</h3>
               {v.date && <span className="text-small text-fg-tertiary">{showDay(v.date)}</span>}
               {v.version === current && (
                 <Badge tone="info" size="sm" className="self-center">

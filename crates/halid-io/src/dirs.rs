@@ -12,9 +12,14 @@
 //! a directory only the old name has. Finding the directories never moves
 //! anything: one only the old name has is used where it is.
 
+use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 
+use crate::StoreError;
+
 const APP: &str = "halid";
+/// In the data directory, locked by the copy of Halid that writes it.
+const LOCK_FILE: &str = "halid.lock";
 /// The name the app's directories had until M4.
 const OLD_APP: &str = "film-converter";
 
@@ -74,6 +79,36 @@ pub fn data_dir() -> Option<PathBuf> {
 /// Custom stocks, scan setups, key maps and preferences (FR-DATA-06).
 pub fn config_dir() -> Option<PathBuf> {
     config_base().map(|b| renamed(&b).current())
+}
+
+/// Hold the data directory `data` for this process until the returned
+/// file is dropped: two copies of Halid each write the whole library over
+/// the other's changes. Fails with [`StoreError::InUse`] while another
+/// process holds it. Where the file system can't lock at all (some network
+/// shares), it isn't held, and the log says so: refusing to start there
+/// would leave Halid unusable.
+pub fn hold(data: &Path) -> Result<File, StoreError> {
+    std::fs::create_dir_all(data).map_err(|e| StoreError::io(data, e))?;
+    let path = data.join(LOCK_FILE);
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|e| StoreError::io(&path, e))?;
+    match file.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => {
+            return Err(StoreError::InUse {
+                path: data.to_owned(),
+            })
+        }
+        Err(TryLockError::Error(e)) => log::warn!(
+            "couldn't lock {}: {e}; a second copy of Halid wouldn't be noticed",
+            path.display()
+        ),
+    }
+    Ok(file)
 }
 
 /// Proxies and thumbnails (§9.4): safe to delete.

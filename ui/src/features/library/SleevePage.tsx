@@ -46,9 +46,9 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
         )}
         style={{ aspectRatio: SLEEVES.aspect }}
       >
-        <div className="flex flex-col gap-[7px]" style={{ width }}>
+        <div className="flex flex-col gap-1.75" style={{ width }}>
           {strips.map((strip, r) => (
-            <div key={r} className="flex gap-[3px] bg-film-base p-1">
+            <div key={r} className="flex gap-0.75 bg-film-base p-1">
               {scan &&
                 variant &&
                 strip.frames.map(({ f }) => (
@@ -83,7 +83,7 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
         </span>
         {offline && <Badge size="xs">OFFLINE</Badge>}
         <div className="flex-1" />
-        <span className="font-mono text-[11.5px] text-fg-tertiary">{acceptedText(frames.map((f) => f.state))}</span>
+        <span className="font-mono text-meta text-fg-tertiary">{acceptedText(frames.map((f) => f.state))}</span>
       </div>
     </div>
   );

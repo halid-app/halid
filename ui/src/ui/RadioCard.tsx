@@ -24,8 +24,8 @@ function RadioCard({ selected, onSelect, title, sub, layout = 'stacked', titleCl
       <RadioDot on={selected} className={stacked ? 'mt-0.5' : undefined} />
       {stacked ? (
         <span className="flex flex-col gap-1">
-          <span className={cn('text-[14px] font-medium', titleClassName)}>{title}</span>
-          {sub && <span className="text-[12.5px] leading-normal text-fg-secondary">{sub}</span>}
+          <span className={cn('text-subheading font-medium', titleClassName)}>{title}</span>
+          {sub && <span className="text-control leading-normal text-fg-secondary">{sub}</span>}
         </span>
       ) : (
         <>

@@ -34,7 +34,7 @@ const CURSOR: Record<Corner | Edge, string> = {
 function CropHandle({ at, onDown }: { at: Corner | Edge; onDown: (e: MouseEvent, at: Corner | Edge) => void }) {
   const [x, y] = HANDLE_AT[at];
   const bar =
-    at === 'up' || at === 'down' ? 'h-[5px] w-3.5' : at === 'left' || at === 'right' ? 'h-3.5 w-[5px]' : 'size-2';
+    at === 'up' || at === 'down' ? 'h-1.25 w-3.5' : at === 'left' || at === 'right' ? 'h-3.5 w-1.25' : 'size-2';
   return (
     <div
       data-component="CropHandle"

@@ -39,7 +39,7 @@ export function ZoomNavigator({ picture, aspect, visible, onCentre, latestRender
       data-component="ZoomNavigator"
       title="Drag to move around"
       onMouseDown={down}
-      className="absolute right-[14px] bottom-3 z-[4] cursor-pointer overflow-hidden border border-line-strong bg-app"
+      className="absolute right-3.5 bottom-3 z-[4] cursor-pointer overflow-hidden border border-line-strong bg-app"
       style={{ width: w, height: h }}
     >
       <Frame

@@ -3,16 +3,16 @@ import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn';
 
 const keyCap = cva(
-  'inline-flex flex-none items-center justify-center rounded-control border border-b-2 border-line-strong font-mono text-[10.5px] leading-none font-medium whitespace-nowrap',
+  'inline-flex flex-none items-center justify-center rounded-control border border-b-2 border-line-strong font-mono text-keycap leading-none font-medium whitespace-nowrap',
   {
     variants: {
       size: {
         /** Key-hint lines. */
-        sm: 'h-keycap min-w-[18px] bg-raised px-1 text-cap',
+        sm: 'h-keycap min-w-4.5 bg-raised px-1 text-cap',
         /** Shortcut sheet. */
-        md: 'h-5 min-w-5 bg-toast px-[5px] text-fg',
+        md: 'h-5 min-w-5 bg-toast px-1.25 text-fg',
         /** Clickable caps under the large readout. */
-        deck: 'h-5 min-w-[26px] bg-raised px-1 hover:bg-hover',
+        deck: 'h-5 min-w-6.5 bg-raised px-1 hover:bg-hover',
       },
     },
     defaultVariants: { size: 'sm' },
