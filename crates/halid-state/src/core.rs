@@ -43,6 +43,7 @@ use crate::history::History;
 use crate::names;
 use crate::preview;
 use crate::query::{self, LibraryQuery, LibraryView};
+use crate::suggest;
 use crate::template::Token;
 
 /// A loaded scan folder: `scan.json` and its variants, in display order,
@@ -715,6 +716,9 @@ impl Core {
                 let (name, seq) = names::suggest(stock.as_ref(), &shot, &self.rolls);
                 Ok(Reply::RollName { name, seq })
             }
+            Command::SuggestNames { field, typed, roll } => Ok(Reply::Suggestions {
+                names: suggest::suggest(&self.rolls, roll.as_ref(), &field, &typed),
+            }),
             Command::UpdateRollMeta { roll, patch } => self.update_roll_meta(&roll, patch, tx),
             Command::AddCustomStock { name, process, iso } => {
                 self.add_custom_stock(&name, process, iso, tx)

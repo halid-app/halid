@@ -34,6 +34,7 @@ use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope, Values};
 use crate::export::{ExportBlock, ExportOffer, ExportPlan, ExportScope};
 use crate::jobs::{ExportJob, FrameOutcome, JobId, JobView};
 use crate::query::{LibraryQuery, LibraryView};
+use crate::suggest::NameField;
 use crate::template::{NamePreview, TokenSpec};
 
 #[cfg(feature = "ts")]
@@ -192,6 +193,15 @@ pub enum Command {
     SuggestRollName {
         stock: Option<Stock>,
         shot: ShotDates,
+    },
+    /// What a roll's film camera or lens field offers for what's typed
+    /// (FR-LIB-06, [`crate::suggest`]): the names on the library's rolls,
+    /// `roll`, the one being edited, left out. The reply is
+    /// [`Reply::Suggestions`].
+    SuggestNames {
+        field: NameField,
+        typed: String,
+        roll: Option<RollId>,
     },
     UpdateRollMeta {
         roll: RollId,
@@ -1335,6 +1345,10 @@ pub enum Reply {
         name: String,
         /// Its order among the rolls shot that day, when there are others.
         seq: Option<u32>,
+    },
+    /// What a name field offers, the most likely first.
+    Suggestions {
+        names: Vec<String>,
     },
     /// A custom stock, saved.
     Stock {

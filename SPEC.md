@@ -624,6 +624,7 @@ halid/
   - `export_key_map(path)` and `read_key_map(path)`: the shell writes the key map changes to a file the user chose, or reads them from one; the UI then sends what it can take with `set_key_map`.
   - `set_library_query(query)`: filters, sort and search (FR-LIB-09, -10). The result arrives as a `library_view` event, and again whenever the library changes. This takes the place of `list_rolls(sort, filter)` and `get_roll(roll_id)`: the UI holds every roll's entry from the `library` event.
   - `suggest_roll_name(stock, shot)`: the default name and same-day order (FR-LIB-06)
+  - `suggest_names(field, typed, roll?)`: what a roll's camera or lens field offers for what's typed (FR-LIB-06), from the library's rolls but the one being edited. Names that differ only in case, accents or spaces at the ends are one, as for the Camera filter.
   - `update_roll_meta(roll_id, patch)`
   - `add_custom_stock(name, process, iso)`: saves a custom stock for reuse and returns it, with the ID the core gives it from its name (FR-LIB-03)
   - `close_folder()`: a new import lets the last one's folder go (FR-IMP-01): a read under way stops, and none is listed. Leaving the import doesn't: a folder still being read is there when you come back.

@@ -311,7 +311,7 @@ fn values(rolls: &[RollEntry]) -> FilterValues {
 
 /// Lower case without accents: "Ilford Delta" and "Café" match "ilford
 /// delta" and "cafe".
-fn fold(s: &str) -> String {
+pub(crate) fn fold(s: &str) -> String {
     s.nfd()
         .filter(|c| !matches!(*c as u32, 0x300..=0x36F))
         .flat_map(char::to_lowercase)

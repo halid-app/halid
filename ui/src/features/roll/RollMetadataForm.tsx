@@ -12,8 +12,6 @@ import { Button, Segmented, SectionLabel, TextArea, TextField, FormGrid, FormLab
 import { DateRangeField } from './DateRangeField';
 import { StockPicker } from './StockPicker';
 import { SuggestField } from './SuggestField';
-import { cameras, lenses } from '../../domain/suggest';
-import { useShallow } from 'zustand/react/shallow';
 import { DetailControls } from '../controls/DetailControls';
 
 const RANGE_OPTIONS = [
@@ -52,8 +50,6 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
   // While typing, an empty name is just a cleared field: the backend keeps the old one.
   const name = useDraft(roll.name, (v) => setRoll(roll.id, { name: v }, { emptyName: null }));
   const seq = useDraft(String(roll.seq ?? 1), (v) => set({ seq: Number(v.replace(/\D/g, '')) || null }));
-  // What the other rolls were shot with (FR-LIB-06).
-  const others = useData(useShallow((d) => Object.values(d.rolls).filter((r) => r.id !== roll.id)));
   const camera = useDraft(roll.camera, (camera) => set({ camera }));
   const lens = useDraft(roll.lens, (lens) => set({ lens }));
   const notes = useDraft(roll.notes, (notes) => set({ notes }));
@@ -119,7 +115,8 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
           value={camera.field.value}
           onText={camera.setText}
           onBlur={camera.field.onBlur}
-          options={cameras(others)}
+          names={{ type: 'camera' }}
+          roll={roll.id}
           aria-label="Camera"
         />
         <FormLabel>Lens</FormLabel>
@@ -128,7 +125,8 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
           value={lens.field.value}
           onText={lens.setText}
           onBlur={lens.field.onBlur}
-          options={lenses(others, camera.field.value)}
+          names={{ type: 'lens', camera: camera.field.value }}
+          roll={roll.id}
           aria-label="Lens"
         />
         <FormLabel top>Notes</FormLabel>
