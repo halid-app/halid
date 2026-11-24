@@ -57,8 +57,8 @@ id_type!(
     FrameId
 );
 
-/// Where new IDs come from: random in the app and the CLI, deterministic in
-/// tests and in the browser build's mock backend.
+/// Where new IDs come from: random in the app, deterministic in tests and in
+/// the browser build's mock backend.
 pub trait IdSource {
     /// `digits` random lower-case hex digits.
     fn hex(&mut self, digits: usize) -> String;
@@ -77,7 +77,7 @@ impl ScanId {
 }
 
 impl VariantId {
-    /// A scan's first variant, and the one `halid-cli` uses outside a library.
+    /// A scan's first variant.
     pub fn first() -> Self {
         Self("default".to_owned())
     }

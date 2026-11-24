@@ -1,26 +1,15 @@
-//! `--steps` parsing: `f012:d=2,m=-1`, several frames separated by `;` or
-//! by repeating the flag. The frame key is a frame id (`f012`), a frame
-//! number (`12`), a file name, or `*` for every frame. Values are absolute
-//! step counts (the readout, in the step convention), not increments.
+//! Steps as the golden cases give them: `f012:d=2,m=-1`, several frames
+//! separated by `;`. The frame key is a frame id (`f012`), a frame number
+//! (`12`), a file name, or `*` for every frame. Values are absolute step
+//! counts (the readout), not increments.
 
-use halid_core::{LabControl, LabCorrection, StepConvention};
+use halid_core::LabControl;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StepSpec {
     pub frame: String,
     /// Controls to set; controls not mentioned keep their value.
     pub values: Vec<(LabControl, i32)>,
-}
-
-impl StepSpec {
-    /// Apply onto an existing correction (values clamp to the §5.2 range),
-    /// the values read in `convention` (FR-LAB-05).
-    pub fn apply(&self, mut lab: LabCorrection, convention: &StepConvention) -> LabCorrection {
-        for &(c, v) in &self.values {
-            lab.set(c, v * convention.sign(c));
-        }
-        lab
-    }
 }
 
 pub fn parse(arg: &str) -> Result<Vec<StepSpec>, String> {
@@ -73,42 +62,12 @@ mod tests {
 
     #[test]
     fn parses_exit_criterion_example() {
-        let s = parse("f012:d=2,m=-1").unwrap();
         assert_eq!(
-            s,
+            parse("f012:d=2,m=-1").unwrap(),
             vec![StepSpec {
                 frame: "f012".into(),
                 values: vec![(LabControl::D, 2), (LabControl::M, -1)]
             }]
-        );
-        let lab = s[0].apply(
-            LabCorrection {
-                y: 1,
-                ..Default::default()
-            },
-            &StepConvention::default(),
-        );
-        assert_eq!(
-            lab,
-            LabCorrection {
-                d: 2,
-                m: -1,
-                y: 1,
-                ..Default::default()
-            }
-        );
-        // Read the other way round (FR-LAB-05), they are saved in print density.
-        let inverted = StepConvention {
-            invert_density: true,
-            ..Default::default()
-        };
-        assert_eq!(
-            s[0].apply(LabCorrection::default(), &inverted),
-            LabCorrection {
-                d: -2,
-                m: -1,
-                ..Default::default()
-            }
         );
     }
 
