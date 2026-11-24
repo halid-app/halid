@@ -173,7 +173,7 @@ fn main() {
     let region = |rect: Crop, px: [u32; 2]| {
         let t = Instant::now();
         let png = previews
-            .region(&key, rect, px, None, None)
+            .region(&key, rect, px, None, View::Final, None)
             .expect("a region");
         (ms(t.elapsed()), png.len())
     };

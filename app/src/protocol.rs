@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! /preview/{scan}/{variant}/{frame}?size=tile|detail|WxH&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
-//! /region/{scan}/{variant}/{frame}?rev=n&rect=x,y,w,h&size=WxH[&before=…]  from full resolution, zoomed
+//! /region/{scan}/{variant}/{frame}?rev=n&rect=x,y,w,h&size=WxH[&before=…][&view=negative|capture]  from full resolution, zoomed
 //! /clip/{scan}/{variant}/{frame}?rev=n&end=shadows|highlights               a PNG mask
 //! /density/{scan}/{variant}/{frame}?key=k[&size=WxH[&ahead=1]]   stage 5 at detail size, or fit's sharp one, for GPU previews
 //! /look/{scan}/{variant}/{frame}?rev=n[&before=…]   its look, for GPU previews
@@ -70,6 +70,14 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
         _ => None,
     };
     let key = || -> FrameKey { (part(1).into(), part(2).into(), part(3).into()) };
+    // §9.4's views: the frame uncropped, or the whole capture as the
+    // negative or converted.
+    let view = || match query("view").as_deref() {
+        Some("frame") => View::Frame,
+        Some("negative") => View::CaptureNegative,
+        Some("capture") => View::CaptureConverted,
+        _ => View::Final,
+    };
     // A size in pixels, as a view shows it: `WxH`.
     let pixels = || -> Option<[u32; 2]> {
         let size = query("size")?;
@@ -86,14 +94,7 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
             },
             rev: query("rev").and_then(|r| r.parse().ok()).unwrap_or(0),
             before,
-            // §9.4's views: the frame uncropped, or the whole capture as the
-            // negative or converted.
-            view: match query("view").as_deref() {
-                Some("frame") => View::Frame,
-                Some("negative") => View::CaptureNegative,
-                Some("capture") => View::CaptureConverted,
-                _ => View::Final,
-            },
+            view: view(),
         },
         ["region", _, _, _] => {
             let rect: Vec<f32> = query("rect")?
@@ -108,6 +109,7 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
                 rect: Crop { x, y, w, h },
                 px: pixels()?,
                 before,
+                view: view(),
                 rev: query("rev").and_then(|v| v.parse().ok()),
             }
         }
@@ -319,8 +321,29 @@ mod tests {
                 },
                 px: [512, 381],
                 before: Some(BeforeShows::Auto),
+                view: View::Final,
                 rev: Some(2)
             })
+        );
+        assert_eq!(
+            route(
+                "/region/s-0123456789ab/default/f012",
+                Some("rev=2&rect=0.5,0.25,0.125,0.25&size=240x240&view=negative")
+            ),
+            Some(Ask::Region {
+                key: key(),
+                rect: Crop {
+                    x: 0.5,
+                    y: 0.25,
+                    w: 0.125,
+                    h: 0.25
+                },
+                px: [240, 240],
+                before: None,
+                view: View::CaptureNegative,
+                rev: Some(2)
+            }),
+            "of the capture, under the corners' loupe"
         );
         assert_eq!(
             route("/density/s-0123456789ab/default/f012", Some("key=ab12")),

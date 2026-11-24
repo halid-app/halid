@@ -439,7 +439,7 @@ fn region(c: &mut Criterion) {
         h: 512.0 / 4000.0,
     };
     previews
-        .region(&key, rect, [512, 512], None, None)
+        .region(&key, rect, [512, 512], None, View::Final, None)
         .expect("a region");
     let mut g = c.benchmark_group("region");
     g.sample_size(20);
@@ -447,7 +447,7 @@ fn region(c: &mut Criterion) {
         b.iter(|| {
             black_box(
                 previews
-                    .region(&key, rect, [512, 512], None, None)
+                    .region(&key, rect, [512, 512], None, View::Final, None)
                     .expect("a region"),
             )
         })

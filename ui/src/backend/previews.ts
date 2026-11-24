@@ -53,10 +53,12 @@ export interface Previews {
    */
   frame(ref: FrameRef, rev: number, size: PreviewSize, before: BeforeShows | null, view?: PreviewView): Picture;
   /**
-   * Part of the frame's final view from its full resolution (FR-VIEW-03):
-   * `rect` normalised to the view, `px` the device pixels it's shown at.
+   * Part of a view of the frame from its full resolution: its final view
+   * zoomed in (FR-VIEW-03), or its capture under the corners' loupe
+   * (FR-GEO-10). `rect` normalised to the view, `px` the device pixels it's
+   * shown at.
    */
-  region(ref: FrameRef, rev: number, rect: Crop, px: Size, before: BeforeShows | null): Picture;
+  region(ref: FrameRef, rev: number, rect: Crop, px: Size, before: BeforeShows | null, view?: PreviewView): Picture;
   /** Where the detail render clips at one end, as a mask image (FR-VIEW-04). */
   clipMask(ref: FrameRef, rev: number, end: ClipEnd): string;
   /**
