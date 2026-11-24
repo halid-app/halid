@@ -742,6 +742,9 @@ pub struct Init {
     rename_all_fields = "camelCase"
 )]
 pub enum Fact {
+    /// The shell has started, the library read: the core asks for what
+    /// start-up does ([`Effect::KeepThumbs`], [`Effect::LookFor`]).
+    Started,
     /// A scan's files, read from its folder ([`Effect::ReadScan`]), the RAW
     /// files in it now, which its frames are matched to (FR-DATA-07), and
     /// where its state is kept when its folder can't take it (FR-DATA-02).
@@ -2571,11 +2574,11 @@ pub enum Effect {
         folder: PathBuf,
         unreadable: Option<StateProblem>,
     },
-    /// Look for scans' folders before a command (FR-LIB-11): the one it
-    /// opens and the one open, which it may edit, so a folder gone since it
-    /// was last looked for is offline before the command, which never waits
-    /// for the window's focus to find out. The shell reports
-    /// [`Fact::LookedFor`] at once.
+    /// Look for scans' folders (FR-LIB-11): every library scan's at start;
+    /// before a command, the one it opens and the one open, which it may
+    /// edit, so a folder gone since it was last looked for is offline
+    /// before the command, which never waits for the window's focus to
+    /// find out. The shell reports [`Fact::LookedFor`] at once.
     LookFor { folders: Vec<ScanToLoad> },
     /// Check whether an export's destination can be written to
     /// (FR-EXP-10), creating nothing. The shell reports
@@ -2585,6 +2588,9 @@ pub enum Effect {
     /// one leaves the library and the core forgets it. The shell reports
     /// [`Fact::SavedAll`] after the batch that asked.
     SaveAll,
+    /// At start: the thumbnails of scans the library no longer has go
+    /// (§9.4), these being every scan it has.
+    KeepThumbs { scans: Vec<ScanId> },
     /// Work out a variant's film base and roll levels from its frames: after
     /// import, a new variant, a new film type, or a change of which frames
     /// are skipped (FR-LVL-06). The shell reports [`Fact::Analysed`]. What

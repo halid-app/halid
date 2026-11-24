@@ -1091,6 +1091,19 @@ impl Core {
 
     fn fact(&mut self, fact: Fact, tx: &mut Tx) -> Result<Reply> {
         match fact {
+            Fact::Started => {
+                let scans = self.scans();
+                tx.effects.push(Effect::KeepThumbs {
+                    scans: scans.iter().map(|(scan, _)| scan.clone()).collect(),
+                });
+                tx.effects.push(Effect::LookFor {
+                    folders: scans
+                        .into_iter()
+                        .map(|(scan, folder)| ScanToLoad { scan, folder })
+                        .collect(),
+                });
+                Ok(Reply::Done)
+            }
             Fact::ScanLoaded {
                 scan,
                 file,

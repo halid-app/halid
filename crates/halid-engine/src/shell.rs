@@ -56,9 +56,8 @@ pub struct Shell {
 }
 
 impl Shell {
-    /// Start from the files the app saved, and mark the scans whose
-    /// folders are gone offline (FR-LIB-11). A scan's files are read when a
-    /// command needs them.
+    /// Start from the files the app saved: the core asks for what start-up
+    /// does. A scan's files are read when a command needs them.
     pub fn start(
         dirs: Dirs,
         saving: Saving,
@@ -68,12 +67,8 @@ impl Shell {
         on_batch: OnBatch,
     ) -> Result<Self, StoreError> {
         let (init, restored) = files::load(&dirs)?;
-        let core = Core::new(init, Box::new(RandomIds));
-        // Thumbnails of scans the library no longer has go (§9.4).
-        let scans: Vec<ScanId> = core.scans().into_iter().map(|(scan, _)| scan).collect();
-        previews.keep_thumbs_of(&scans);
         let mut shell = Self {
-            core,
+            core: Core::new(init, Box::new(RandomIds)),
             dirs,
             saving,
             autosave: Autosave::default(),
@@ -89,11 +84,7 @@ impl Shell {
             bring_backs: Vec::new(),
             saving_all: false,
         };
-        for (scan, folder) in shell.core.scans() {
-            if !folder.is_dir() {
-                shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
-            }
-        }
+        shell.run(Input::Fact(Fact::Started));
         shell.restored(restored);
         Ok(shell)
     }
@@ -369,6 +360,7 @@ impl Shell {
                         .push(Fact::DestinationChecked { folder, writable });
                 }
                 Effect::SaveAll => self.saving_all = true,
+                Effect::KeepThumbs { scans } => self.previews.keep_thumbs_of(&scans),
                 Effect::DropPreviews {
                     scan,
                     folder,

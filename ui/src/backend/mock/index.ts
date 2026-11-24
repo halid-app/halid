@@ -217,6 +217,8 @@ class MockShell implements Transport {
     },
     // What's due is written after each batch's documents, below: all of it, before the answer's told.
     saveAll: { phase: 0, run: () => this.answers.push({ type: 'savedAll' }) },
+    // The mock's thumbnails are drawn as they're asked for: it keeps none.
+    keepThumbs: { phase: 0, run: () => {} },
     analyse: { phase: 2, run: (e) => this.analyse(e) },
     checkFlats: { phase: 3, run: (e) => this.checkFlats(e.flats) },
     checkImportFlat: { phase: 3, run: (e) => this.checkImportFlat(e) },

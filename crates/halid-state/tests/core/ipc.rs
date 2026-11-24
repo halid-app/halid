@@ -92,6 +92,36 @@ fn a_command_waits_for_its_folder_looked_for_and_its_scan_read() {
     assert!(opened(&out));
 }
 
+/// At start, the core has every scan's folder looked for, and the
+/// thumbnails of the library's scans kept (FR-LIB-11, §9.4): a scan whose
+/// folder is gone is offline.
+#[test]
+fn start_up_looks_for_every_scans_folder() {
+    let mut core = unloaded();
+    let out = ok(core.handle(Input::Fact(Fact::Started)));
+    assert_eq!(
+        out.effects,
+        [
+            Effect::KeepThumbs {
+                scans: vec![SCAN.into()]
+            },
+            Effect::LookFor {
+                folders: vec![ScanToLoad {
+                    scan: SCAN.into(),
+                    folder: "/scans/portra".into(),
+                }]
+            }
+        ]
+    );
+    let out = ok(core.handle(Input::Fact(Fact::LookedFor {
+        gone: vec![SCAN.into()],
+    })));
+    assert!(out.batch.events.contains(&Event::ScanStatus {
+        scan: SCAN.into(),
+        offline: true
+    }));
+}
+
 /// A command on the wire is its type and fields, camelCase.
 #[test]
 fn a_command_on_the_wire() {
