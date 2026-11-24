@@ -12,7 +12,7 @@ use halid_core::{LinearFrame, OutputSpace, RgbImage};
 
 use super::queue::store;
 use super::render::{
-    density, fitted, negative, region_of, render, render_frame, shown_size, Pixels, Sized,
+    density, fitted, negative, region_of, render, render_frame, shown_size, Sized, Target,
 };
 use super::{FrameKey, PreviewSize, Previews, Proxy, Shared, View};
 use crate::analysis::{self, Flat};
@@ -263,7 +263,7 @@ impl Previews {
         let sized = {
             let _view = s.views.enter();
             let _computing = s.computing.enter();
-            let sized = Sized::new(s, &job, view, before, Pixels::Exactly(px)).ok()?;
+            let sized = Sized::new(s, &job, view, before, Target::Exactly(px)).ok()?;
             if let Some(rgb) = sized.render_kept(&s.sized_densities) {
                 return rgb.png().ok().map(keep);
             }
@@ -466,7 +466,7 @@ pub(super) fn region(
         flat,
     } = inputs;
     let stage3 = region_of(view, &settings, rect)?;
-    let (px, scale) = fitted(Pixels::Exactly(px), shown_size(&meta, &stage3));
+    let (px, scale) = fitted(Target::Exactly(px), shown_size(&meta, &stage3));
     // Stages 3–5 of the region at its pixels, from the level of the decoded
     // frame just above them; the negative is stage 2 as it is.
     let levels = decoded(s, &key, job, flat.as_deref(), scale, false).ok()?;
@@ -504,7 +504,7 @@ fn sharp_density(
         flat,
     } = inputs;
     let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-    let (px, scale) = fitted(Pixels::Exactly(px), shown_size(&meta, &stage3));
+    let (px, scale) = fitted(Target::Exactly(px), shown_size(&meta, &stage3));
     let levels = decoded(s, &key, job, flat.as_deref(), scale, ahead)?;
     let prepared =
         level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);

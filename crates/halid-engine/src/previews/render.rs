@@ -173,9 +173,9 @@ pub(super) type SizedKey = (String, [usize; 2], String);
 /// re-runs stages 6–10 only ([`Sized::render_kept`]).
 pub(super) type Densities = Mutex<Lru<SizedKey, Arc<PreparedFrame>>>;
 
-/// The pixels a sized view asks for.
+/// The pixels a sized view renders to.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Pixels {
+pub(super) enum Target {
     /// Exactly these, across and down: a view's box.
     Exactly([u32; 2]),
     /// The output's shape, this many across its long edge: a thumbnail.
@@ -183,13 +183,14 @@ pub(super) enum Pixels {
 }
 
 impl Sized {
-    /// A frame's `view` at `px` pixels as shown, a before's when asked for.
+    /// A frame's `view` at `target`'s pixels as shown, a before's when asked
+    /// for.
     pub(super) fn new(
         s: &Shared,
         job: &Job,
         view: View,
         before: Option<BeforeShows>,
-        px: Pixels,
+        target: Target,
     ) -> Result<Self, RenderError> {
         let (key, meta, converted) = match Converted::of(view) {
             None => {
@@ -210,7 +211,7 @@ impl Sized {
             Some((view, settings)) => shown_size(&meta, &stage3_of(*view, settings)),
             None => shown_size(&meta, &whole_capture()),
         };
-        let (px, scale) = fitted(px, shown);
+        let (px, scale) = fitted(target, shown);
         Ok(Self {
             key,
             meta,
@@ -297,10 +298,10 @@ pub(super) fn shown_size(meta: &FrameMeta, stage3: &Stage3) -> [f64; 2] {
 
 /// A view's pixels for an output `shown` full-resolution pixels across and
 /// down, and their scale: as asked, or the output's own when it has fewer.
-pub(super) fn fitted(px: Pixels, shown: [f64; 2]) -> ([usize; 2], f32) {
-    let px = match px {
-        Pixels::Exactly(px) => px,
-        Pixels::LongEdge(n) => {
+pub(super) fn fitted(target: Target, shown: [f64; 2]) -> ([usize; 2], f32) {
+    let px = match target {
+        Target::Exactly(px) => px,
+        Target::LongEdge(n) => {
             shown.map(|v| (v * n as f64 / shown[0].max(shown[1])).round() as u32)
         }
     };
