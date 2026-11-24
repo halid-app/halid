@@ -85,6 +85,36 @@ describe('the import’s scan setup step', () => {
     expect(useData.getState().setups.find((x) => x.id === 'led')!.mirrored).toBe(true);
   });
 
+  it('sums up the setup the frames are corrected with under its name, as the import chooses it (#367)', async () => {
+    await setupStep();
+    const summary = () => document.querySelector('[data-part="setup-summary"]')?.textContent;
+    // The LED stand, with the folder's own flat-field.
+    expect(summary()).toBe('Nikkor 60mm f/2.8 Micro · 1.0× · k1 +0.004 · flat DSC_0001.NEF');
+    await press('KeyS');
+    expect(summary()).toBe('Nikkor 60mm f/2.8 Micro · 1.0× · k1 +0.004 · mirrored · flat DSC_0001.NEF');
+    await act(() => s().changeImport({ flat: 'none' }));
+    await settle();
+    expect(summary()).toBe('Nikkor 60mm f/2.8 Micro · 1.0× · k1 +0.004 · mirrored · no flat-field');
+    // Another setup: its own lens and side.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Setup' }), { target: { value: 'Old light box' } });
+    await settle();
+    expect(summary()).toBe('Nikkor 55mm f/3.5 Micro · 0.8× · k1 +0.011 · mirrored · no flat-field');
+  });
+
+  it('with one setup, shows it and Change…, not a list of one (#367)', async () => {
+    for (const setup of ['valoi', 'old']) await act(() => backend().call({ type: 'deleteSetup', setup }));
+    await setupStep();
+    expect(screen.queryByRole('combobox', { name: 'Setup' })).toBeNull();
+    expect(document.querySelector('[data-part="setup-name"]')?.textContent).toBe(
+      'Copy stand · LED panel · 60mm macro 1:1',
+    );
+    expect(document.querySelector('[data-part="setup-summary"]')?.textContent).toContain('Nikkor 60mm');
+    // Change…: the library, to pick or make another for this import.
+    fireEvent.click(screen.getByRole('button', { name: 'Change…' }));
+    await settle();
+    expect(s().setupLib?.pickFor).toBe('import');
+  });
+
   it('shows the detected flat-field’s picture, and follows the pick', async () => {
     await setupStep();
     expect(img()?.getAttribute('src')).toBe(src(DETECTED));
