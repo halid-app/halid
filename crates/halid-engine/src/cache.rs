@@ -6,6 +6,7 @@
 //! proxies/<key>/meta.json     what rendering needs from the RAW
 //! proxies/<key>/observe.json  what detection saw on it (FR-GEO-01)
 //! proxies/<key>/detect.json   the frame placed on it in its roll's setup
+//! flats/<digest of its path>.json   a flat-field's exposure, as its check measured it
 //! thumbs/<scan>/<frame>/<look>-<edge>.jpg   thumbnails, named by look and long edge (FR-LIB-11)
 //! ```
 //!
@@ -14,7 +15,8 @@
 //! observation holds a digest of the detection's version, and a detection
 //! one of it and the roll's setup: either is made again when they differ,
 //! and only the latest is kept, so a roll whose other frames change places
-//! its frames again.
+//! its frames again. A flat-field's exposure holds a digest of its file's
+//! identity: its check reads the file again only once that has changed.
 //!
 //! The cache keeps to a budget on disk: [`Cache::trim`] deletes
 //! entries another version made, then the least recently used, by when
@@ -28,6 +30,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use halid_core::detect::{self, Detection, Observation, Setup};
+use halid_core::flatfield::FlatStats;
 use halid_core::LinearFrame;
 use serde::{Deserialize, Serialize};
 
@@ -225,15 +228,6 @@ impl Cache {
 
     /// The key of a RAW file's proxies with this flat-field.
     fn key(raw: &Path, flat: Option<&Path>) -> Result<String, CacheError> {
-        let identity = |p: &Path| -> Result<(String, u64, u128), CacheError> {
-            let m = std::fs::metadata(p).map_err(io(p))?;
-            let modified = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_nanos());
-            Ok((p.display().to_string(), m.len(), modified))
-        };
         let flat = flat.map(identity).transpose()?;
         Ok(halid_core::digest::digest(&(VERSION, identity(raw)?, flat)))
     }
@@ -419,6 +413,38 @@ impl Cache {
         )
     }
 
+    /// A flat-field file's exposure (FR-LENS-03), as its last check
+    /// measured it while the file is the same (its path, size and
+    /// modification time), else `measure`d and kept: its check at open
+    /// needs only the file's size and date, where reading it on a slow
+    /// share takes as long as a RAW file. `None` when it can't be measured.
+    pub fn flat_stats(
+        &self,
+        flat: &Path,
+        measure: impl FnOnce() -> Option<FlatStats>,
+    ) -> Option<FlatStats> {
+        // How proxies are made covers how a flat-field is read.
+        let of = halid_core::digest::digest(&(VERSION, identity(flat).ok()?));
+        let dir = self.root.join("flats");
+        let p = dir.join(format!(
+            "{}.json",
+            halid_core::digest::digest(&flat.display().to_string())
+        ));
+        let kept = std::fs::read(&p)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Kept<FlatStats>>(&b).ok());
+        if let Some(kept) = kept.filter(|k| k.of == of) {
+            return Some(kept.value);
+        }
+        let stats = measure()?;
+        // One not kept is measured again at the next check.
+        if std::fs::create_dir_all(&dir).is_ok() {
+            let kept = Kept { of, value: stats };
+            let _ = write(&p, &serde_json::to_vec(&kept).expect("serialises"));
+        }
+        Some(stats)
+    }
+
     /// Where a scan's thumbnails are kept: `None` for a name that could
     /// reach outside the cache.
     fn thumbs_of(&self, scan: &str) -> Option<PathBuf> {
@@ -479,6 +505,18 @@ impl Cache {
         }
         Ok(())
     }
+}
+
+/// What names a file's content in a key: its path, size and modification
+/// time.
+fn identity(p: &Path) -> Result<(String, u64, u128), CacheError> {
+    let m = std::fs::metadata(p).map_err(io(p))?;
+    let modified = m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    Ok((p.display().to_string(), m.len(), modified))
 }
 
 /// A name that can't reach outside the cache.
