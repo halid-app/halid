@@ -7,11 +7,9 @@ import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
-import { selectedCount } from '../../store/selection';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Badge, Button, ButtonKey, KeyHintLine } from '../../ui';
-import { StateBadge } from './StateBadge';
-import { FrameNotes } from './FrameNotes';
+import { Button, ButtonKey, KeyHintLine } from '../../ui';
+import { FrameHeading } from './FrameHeading';
 import { MiniHistogram } from './Histogram';
 import { RollNavigator } from './RollNavigator';
 import { scanHints } from './scanHints';
@@ -26,7 +24,6 @@ export function ReviewBar() {
   const states = useOpenStates();
   const reviewMode = useApp((s) => s.reviewMode);
   // Several frames (FR-ROLL-03).
-  const selected = useApp(selectedCount);
   const { hist, verdict } = useActiveHistogram();
   // This roll's export, beside the Export button: no marks on frames.
   const jobs = useData((d) => d.exports);
@@ -39,15 +36,7 @@ export function ReviewBar() {
     <div data-component="ReviewBar" className="flex flex-none flex-col border-t border-line-subtle bg-app">
       <div className="flex h-17 min-w-0 items-center gap-5.5 px-6">
         <div className="flex flex-none items-center gap-2.5">
-          <span className="font-mono text-label font-medium tracking-[.08em] text-fg-muted">FRAME</span>
-          <span className="min-w-7.5 font-mono text-readout-m leading-none font-medium text-fg">{frame.index}</span>
-          <StateBadge edit={frame.edit} />
-          {selected > 1 && (
-            <Badge tone="info" data-part="selected">
-              {selected} SELECTED
-            </Badge>
-          )}
-          <FrameNotes frame={frame} crop={false} />
+          <FrameHeading frame={frame} crop={false} numberClassName="min-w-7.5" />
         </div>
         <MiniHistogram h={hist} verdict={verdict} />
         <div className="flex min-w-30 flex-1 flex-col gap-1.25">
