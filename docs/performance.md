@@ -464,6 +464,17 @@ Measured on the M5 Pro, with `/usr/bin/time -l`'s peak memory footprint:
 
 The whole 60 MP session's worst run was over NFR-MEM-01 by 0.13 GB: the export on top of what a fresh import leaves in the previews' memory (#198).
 
+**RAW files are read whole, not memory-mapped** (#425). rawler maps a file, and a read that fails under a map (a network drive that drops, a file cut short) raises SIGBUS, which ends the app. A failed read is now an error: the frame can't be read, and the rest go on. The map read no less: rawler asks the kernel to read all of it ahead, so a decode, and each look at a file's metadata or embedded preview, read the whole file either way (`mincore` on cold copies of 20 RW2 and DNG files: 100% each). What changes is memory: the file is on the heap while rawler reads it, where a map's pages were the system's to drop. The looks ran on every thread at once with no budget, so they now take the decodes' budget at the file's size. Without it, the 60 MP import below peaked at 2.57–3.08 GB.
+
+Measured on 2026-11-24, M5 Pro, with other builds running (load average 60–80), so the times varied too much to compare:
+
+| The import (`--import`) | Mapped | Read whole, looks in the budget |
+|---|---|---|
+| 36 × 20 MP RW2 | 1.72–2.13 GB (four runs) | 2.21–2.35 GB (two) |
+| 36 × 60 MP synthetic DNG | 1.73–1.94 GB (four runs) | 2.01–2.09 GB (two) |
+
+Not measured: a network drive. A look at a file there now waits for the whole of it; under a map it waited only for the pages it read, while the kernel read the rest ahead.
+
 **The renders kept for the views now keep to a budget** (#198): 192 MiB, the least recently used going first, and a tile that went is rendered again when it's asked for. Measured again on 2026-10-21, same machine and roll, the session peaked at 2.36–2.85 GB in ten runs with the budget (median 2.64), and at 2.29–3.22 GB in five runs without it (median 2.81, one over 3 GB). The runs vary a lot, so this doesn't show the budget is what keeps the session under 3 GB: in this session the renders are 24 tiles, a few MB. None of the ten runs went over.
 
 The preview cache on disk keeps to a 4 GB budget, the least recently used going first. At start, what an older cache version left or never finished goes, with the thumbnails of scans no longer in the library, and a frame keeps its latest four thumbnails. A scan removed from the library takes its proxies and thumbnails with it (#172).
