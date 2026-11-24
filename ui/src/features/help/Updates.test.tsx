@@ -137,6 +137,18 @@ describe('updates', () => {
   });
 });
 
+describe('an install the app refused', () => {
+  it('says why: an export started while it downloaded, or the install failed', async () => {
+    await start('0.2.0');
+    const install = vi.spyOn(backend().platform, 'installUpdate').mockRejectedValueOnce('exporting');
+    await act(() => s().installUpdate());
+    expect(s().toastMsg).toBe('After the export: Halid installs an update only when nothing is being written');
+    install.mockRejectedValueOnce('the app is on a read-only volume');
+    await act(() => s().installUpdate());
+    expect(s().toastMsg).toBe('Couldn’t install the update: the app is on a read-only volume');
+  });
+});
+
 describe('the first start’s welcome asks about new versions', () => {
   const welcome = () => document.querySelector('[data-component="WelcomeDialog"]');
   const answers = () =>
