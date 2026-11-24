@@ -63,8 +63,8 @@
    * selects nothing, and an image doesn't drag off. WebKit, the webview on
    * macOS and Linux, still shows the I-beam over text it won't select, so
    * the cursor is set too; and macOS's knows only the -webkit- names. Text
-   * fields select as they always do, and text worth copying is
-   * CopyableText (src/ui).
+   * fields (TEXT_FIELDS, src/keys/scopes.ts) select as they always do, and
+   * text worth copying is CopyableText (src/ui).
    */
   html {
     -webkit-user-select: none;

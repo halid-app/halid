@@ -95,9 +95,15 @@ export function stateScopes(st: StateFor): readonly Scope[] {
   return SCREEN_SCOPES[st.screen];
 }
 
+/**
+ * Text fields: they take the keys typed (as a select and editable text do)
+ * and keep the webview's Cut, Copy and Paste (contextMenu.ts). index.css
+ * lets their text be selected.
+ */
+export const TEXT_FIELDS = 'input, textarea';
+
 const isTextEntry = (el: Element) =>
-  el instanceof HTMLElement &&
-  (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  el instanceof HTMLElement && (el.matches(`${TEXT_FIELDS}, select`) || el.isContentEditable);
 
 /** Scopes from the focused element and its ancestors' data-key-scope attributes. */
 function focusScopes(target: EventTarget | null): Scope[] {
