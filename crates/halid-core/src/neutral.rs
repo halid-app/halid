@@ -75,9 +75,13 @@ pub const MIN_NEAR: f32 = 0.2;
 /// Bands of tone that must have near-neutral pixels: half of them.
 pub const MIN_BANDS: usize = BANDS / 2;
 /// A band has near-neutral pixels when they carry this share of all the
-/// pixels' weight…
+/// pixels' weight, a 25th of what a band carries when a roll's tones are
+/// spread evenly…
 const MIN_BAND_SHARE: f64 = 0.0025;
-/// …and are this many, counted by their weights.
+/// …and are this many, counted by their weights (`(Σw)² / Σw²`): their
+/// mean has a fifth of their spread, which within [`REACH`] of the axis
+/// puts the band's point within about half a colour step. Both were set on
+/// the test rolls, with the constants above.
 const MIN_BAND_PIXELS: f64 = 25.0;
 /// Red's and blue's slopes against green that a film's neutral axis can
 /// have: its dye layers' contrasts, as the camera sees them, are within a
