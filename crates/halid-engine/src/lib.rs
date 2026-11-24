@@ -37,7 +37,7 @@ pub mod previews;
 mod shell;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -170,6 +170,16 @@ impl Engine {
         options: Options,
         on_batch: impl FnMut(Batch) + Send + 'static,
     ) -> Result<Self, StoreError> {
+        Self::start_looking(dirs, options, Arc::new(|p: &Path| p.is_dir()), on_batch)
+    }
+
+    /// [`Engine::start_with`], a scan's folder looked for with `look`.
+    fn start_looking(
+        dirs: Dirs,
+        options: Options,
+        look: files::Look,
+        on_batch: impl FnMut(Batch) + Send + 'static,
+    ) -> Result<Self, StoreError> {
         let (tx, rx) = mpsc::channel::<Msg>();
         let previews = Arc::new(Previews::start_with(
             dirs.cache.clone(),
@@ -199,6 +209,7 @@ impl Engine {
                     shell_previews,
                     shell_exports,
                     folders,
+                    look,
                     Box::new(on_batch),
                 ) {
                     Ok(shell) => {
@@ -258,8 +269,9 @@ impl Engine {
     }
 
     /// Wait, at most `at_most`, until the engine has nothing left to do: no
-    /// analysis or render queued or under way, and what they found handed
-    /// to the core, which set nothing new off. False if it never was.
+    /// analysis or render queued or under way, nor the scans' folders being
+    /// looked for, and what they found handed to the core, which set nothing
+    /// new off. False if it never was.
     /// Exports aren't waited for: their jobs say when they're done.
     pub fn wait_idle(&self, at_most: Duration) -> Result<bool, Stopped> {
         let until = Instant::now() + at_most;
@@ -413,5 +425,90 @@ mod tests {
                 .contains("Lomo 400"),
             "saved before it stopped"
         );
+    }
+
+    /// On a share that's mounted but doesn't answer, a look for a scan's
+    /// folder waits for its timeout: no command waits with it (FR-LIB-11).
+    #[test]
+    fn a_look_that_never_answers_holds_up_no_command() {
+        use halid_core::model::{LibraryFile, RollEntry, RollMeta, ScanEntry};
+        use halid_state::{Outcome, Reply};
+        use std::sync::Condvar;
+
+        let root = tempfile::tempdir().unwrap();
+        let dirs = Dirs::under(root.path());
+        let folder = root.path().join("scans/portra");
+        std::fs::create_dir_all(&folder).unwrap();
+        let library = LibraryFile::new(vec![RollEntry {
+            meta: RollMeta::new("r-000000000aaa".into(), "Portra 400"),
+            scans: vec![ScanEntry {
+                id: "s-000000000bbb".into(),
+                path: folder,
+                summary: None,
+            }],
+            pick: None,
+        }]);
+        halid_io::library_store::save(&dirs.data, &library).unwrap();
+        // Looks taken and answered, and whether the test lets them answer.
+        #[derive(Default)]
+        struct Looks {
+            taken: usize,
+            answered: usize,
+            go: bool,
+        }
+        let gate = Arc::new((Mutex::new(Looks::default()), Condvar::new()));
+        let held = gate.clone();
+        let look: files::Look = Arc::new(move |_| {
+            let (looks, changed) = &*held;
+            let mut l = looks.lock().unwrap();
+            l.taken += 1;
+            changed.notify_all();
+            // Should a command wait for the look, it ends after a while, for
+            // the test to fail rather than hang.
+            let mut l = changed
+                .wait_timeout_while(l, Duration::from_secs(10), |l| !l.go)
+                .unwrap()
+                .0;
+            l.answered += 1;
+            changed.notify_all();
+            true
+        });
+        let engine = Engine::start_looking(
+            dirs,
+            Options {
+                workers: 1,
+                ..Options::default()
+            },
+            look,
+            |_| {},
+        )
+        .unwrap();
+        let (looks, changed) = &*gate;
+        let counts = || {
+            let l = looks.lock().unwrap();
+            (l.taken, l.answered)
+        };
+        // Start-up looks for the scan's folder.
+        drop(
+            changed
+                .wait_timeout_while(looks.lock().unwrap(), Duration::from_secs(10), |l| {
+                    l.taken == 0
+                })
+                .unwrap(),
+        );
+        assert!(matches!(
+            engine.dispatch(Command::Snapshot).unwrap().outcome,
+            Outcome::Ok(_)
+        ));
+        // The window gets focus: it says so at once.
+        assert_eq!(
+            engine.dispatch(Command::CheckScans).unwrap().outcome,
+            Outcome::Ok(Reply::Done)
+        );
+        assert_eq!(counts(), (1, 0), "answered while the look is under way");
+        looks.lock().unwrap().go = true;
+        changed.notify_all();
+        assert!(engine.wait_idle(Duration::from_secs(30)).unwrap());
+        assert_eq!(counts(), (2, 2), "one look at a time, and one more after");
     }
 }

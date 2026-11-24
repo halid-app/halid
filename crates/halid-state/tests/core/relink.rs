@@ -9,6 +9,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     let gone = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: false,
             files: None,
         }],
@@ -20,6 +21,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     let back = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             files: None,
         }],
@@ -44,6 +46,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     let again = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             files: None,
         }],
@@ -56,6 +59,103 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
         )),
         "nothing read again: only the looks that follow every one"
     );
+}
+
+/// The window's focus has the folders looked for off the shell's thread,
+/// one look at a time: on a share that doesn't answer each waits for its
+/// timeout. Focus again meanwhile, and once more after it, however often:
+/// a drive may have come or gone since the look started (FR-LIB-11).
+#[test]
+fn the_folders_are_looked_for_one_look_at_a_time_and_once_more_after() {
+    let mut core = unloaded();
+    let looks = |out: &Output| {
+        out.effects
+            .iter()
+            .filter(|e| matches!(e, Effect::CheckFolders { .. }))
+            .count()
+    };
+    let checked = || {
+        Input::Fact(Fact::FoldersChecked {
+            folders: vec![FolderCheck {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+                there: true,
+                files: None,
+            }],
+        })
+    };
+    let out = core.handle(Input::Command(Command::CheckScans));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Done), "no wait");
+    assert_eq!(looks(&out), 1);
+    for _ in 0..3 {
+        let out = core.handle(Input::Command(Command::CheckScans));
+        assert_eq!(out.response.outcome, Outcome::Ok(Reply::Done));
+        assert_eq!(looks(&out), 0, "one look at a time");
+    }
+    assert_eq!(looks(&ok(core.handle(checked()))), 1, "once more after it");
+    assert_eq!(looks(&ok(core.handle(checked()))), 0, "and only once");
+    assert_eq!(looks(&core.handle(Input::Command(Command::CheckScans))), 1);
+}
+
+/// A scan relinked while its old folder was being looked at isn't put
+/// offline by that folder's answer, nor one removed from the library
+/// (FR-LIB-11).
+#[test]
+fn an_answer_about_a_folder_a_scan_has_left_is_dropped() {
+    let mut core = opened(2);
+    ok(core.handle(Input::Command(Command::CheckScans)));
+    // Relinked meanwhile, as "Locate…" finds it.
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    let file = scan_file(2);
+    ok(core.handle(Input::Fact(Fact::Relink {
+        scan: SCAN.into(),
+        chosen: Box::new(FoundFolder {
+            path: "/Volumes/B/portra".into(),
+            files: present(&file),
+            state: saved(Some(ExistingScan {
+                variants: vec![variant("default", &file)],
+                file,
+            })),
+        }),
+        others: Vec::new(),
+    })));
+    let out = ok(core.handle(Input::Fact(Fact::FoldersChecked {
+        folders: vec![
+            FolderCheck {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+                there: false,
+                files: None,
+            },
+            FolderCheck {
+                scan: "s-000000000eee".into(),
+                folder: "/scans/removed".into(),
+                there: false,
+                files: None,
+            },
+        ],
+    })));
+    assert!(
+        !out.batch
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::ScanStatus { .. })),
+        "{:?}",
+        out.batch.events
+    );
+    // Its own folder's answer counts.
+    let out = ok(core.handle(Input::Fact(Fact::FoldersChecked {
+        folders: vec![FolderCheck {
+            scan: SCAN.into(),
+            folder: "/Volumes/B/portra".into(),
+            there: false,
+            files: None,
+        }],
+    })));
+    assert!(out.batch.events.contains(&Event::ScanStatus {
+        scan: SCAN.into(),
+        offline: true
+    }));
 }
 
 /// A folder holding another scan's state isn't this scan's folder any more
@@ -83,6 +183,7 @@ fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
     let back = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             files: None,
         }],
@@ -180,6 +281,7 @@ fn a_scan_back_online_keeps_the_files_the_core_has_and_writes_them_back() {
     let out = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             files: None,
         }],

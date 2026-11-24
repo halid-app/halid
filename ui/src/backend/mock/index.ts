@@ -294,7 +294,7 @@ class MockShell implements Transport {
       run: ({ folders }) =>
         this.answers.push({
           type: 'foldersChecked',
-          folders: folders.map(({ scan, folder }) => ({ scan, there: this.disk.exists(folder), files: null })),
+          folders: folders.map(({ scan, folder }) => ({ scan, folder, there: this.disk.exists(folder), files: null })),
         }),
     },
     // The mock writes at once: nothing waits to be saved again.

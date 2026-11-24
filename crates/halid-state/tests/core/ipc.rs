@@ -105,16 +105,22 @@ fn start_up_looks_for_every_scans_folder() {
             Effect::KeepThumbs {
                 scans: vec![SCAN.into()]
             },
-            Effect::LookFor {
-                folders: vec![ScanToLoad {
+            Effect::CheckFolders {
+                folders: vec![FolderToCheck {
                     scan: SCAN.into(),
                     folder: "/scans/portra".into(),
+                    frames: None,
                 }]
             }
         ]
     );
-    let out = ok(core.handle(Input::Fact(Fact::LookedFor {
-        gone: vec![SCAN.into()],
+    let out = ok(core.handle(Input::Fact(Fact::FoldersChecked {
+        folders: vec![FolderCheck {
+            scan: SCAN.into(),
+            folder: "/scans/portra".into(),
+            there: false,
+            files: None,
+        }],
     })));
     assert!(out.batch.events.contains(&Event::ScanStatus {
         scan: SCAN.into(),

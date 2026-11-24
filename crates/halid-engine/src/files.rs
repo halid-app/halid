@@ -3,6 +3,7 @@
 //! in the data directory when the folder is read-only).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use halid_core::model::{
     ExportPresetsFile, IdSource, KeyMapFile, PreferencesFile, RawFile, RawIdentity, RecipesFile,
@@ -310,10 +311,14 @@ pub fn bring_back(dirs: &Dirs, folder: &Path, name: &str) -> Result<Option<Strin
     dirs.scan(folder).bring_back(name)
 }
 
+/// Whether a folder is there (FR-LIB-11): [`Path::is_dir`], or a test's,
+/// which may never answer.
+pub type Look = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
 /// Each scan's folder looked for (FR-LIB-11), with the RAW files in it now
 /// for a scan given its frames, whose folder is there (FR-DATA-07). The
-/// looks are taken side by side: on a network share each is a round trip,
-/// and the engine waits for them. `there` is the look.
+/// looks are taken side by side: on a network share each is a round trip.
+/// `there` is the look.
 pub fn check_folders(
     scans: &[(ScanId, PathBuf, Option<&[ScanFrame]>)],
     there: impl Fn(&Path) -> bool + Sync,
@@ -322,6 +327,7 @@ pub fn check_folders(
         let there = there(folder);
         FolderCheck {
             scan: scan.clone(),
+            folder: folder.clone(),
             there,
             files: frames
                 .filter(|_| there)

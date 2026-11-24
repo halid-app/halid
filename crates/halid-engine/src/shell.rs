@@ -2,7 +2,7 @@
 //! carries out the effects the core returns, reporting what it found as
 //! facts. Everything runs on the engine's thread, one input at a time.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -38,6 +38,7 @@ pub struct Shell {
     /// so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf, Option<StateProblem>)>,
     folders: folder::Reader,
+    look: files::Look,
     /// A folder read to import, its thumbnails held while the core says
     /// whether it's the one to show ([`Effect::ShowFolder`]).
     read: Option<folder::Read>,
@@ -67,6 +68,7 @@ impl Shell {
         previews: Arc<Previews>,
         exports: Arc<Exports>,
         folders: folder::Reader,
+        look: files::Look,
         on_batch: OnBatch,
     ) -> Result<Self, StoreError> {
         // One copy of Halid writes a library at a time; `halid convert`
@@ -87,6 +89,7 @@ impl Shell {
             ids: RandomIds,
             reads: Vec::new(),
             folders,
+            look,
             read: None,
             finds: Vec::new(),
             answers: Vec::new(),
@@ -363,7 +366,7 @@ impl Shell {
                         .map(|f| (f.scan, f.folder, None))
                         .collect();
                     self.answers.push(Fact::LookedFor {
-                        gone: files::check_folders(&scans, Path::is_dir)
+                        gone: files::check_folders(&scans, &*self.look)
                             .into_iter()
                             .filter(|c| !c.there)
                             .map(|c| c.scan)
@@ -567,13 +570,16 @@ impl Shell {
                     }
                 }
                 Effect::CheckFolders { folders } => {
-                    // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
-                    let scans: Vec<_> = folders
-                        .iter()
-                        .map(|f| (f.scan.clone(), f.folder.clone(), f.frames.as_deref()))
-                        .collect();
-                    let folders = files::check_folders(&scans, Path::is_dir);
-                    self.answers.push(Fact::FoldersChecked { folders });
+                    let look = self.look.clone();
+                    self.previews.aside(move |report| {
+                        // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
+                        let scans: Vec<_> = folders
+                            .iter()
+                            .map(|f| (f.scan.clone(), f.folder.clone(), f.frames.as_deref()))
+                            .collect();
+                        let folders = files::check_folders(&scans, &*look);
+                        report(Fact::FoldersChecked { folders });
+                    });
                 }
                 Effect::SaveAgain { scans } => self
                     .autosave

@@ -351,6 +351,7 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             files: None,
         }],

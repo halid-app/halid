@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use halid_core::model::{RawFile, ScanId};
 
-use super::{not_found, Core, Result, Tx};
+use super::{not_found, Core, FolderLook, Result, Tx};
 use crate::contract::*;
 
 /// Where a folder moved: the parts of its old and new paths before what
@@ -273,19 +273,42 @@ impl Core {
         }
     }
 
+    /// Look for every scan's folder (FR-LIB-11): at start-up, and when the
+    /// window gets focus. The RAW files in those of the scans the core has
+    /// read are listed too (FR-DATA-07). One look at a time ([`FolderLook`]).
+    pub(super) fn check_folders(&mut self, tx: &mut Tx) {
+        if self.folder_look != FolderLook::Idle {
+            self.folder_look = FolderLook::Again;
+            return;
+        }
+        self.folder_look = FolderLook::UnderWay;
+        let folders = self
+            .scans()
+            .into_iter()
+            .map(|(scan, folder)| FolderToCheck {
+                frames: self.docs.get(&scan).map(|d| d.file.scan.frames.clone()),
+                scan,
+                folder,
+            })
+            .collect();
+        tx.effects.push(Effect::CheckFolders { folders });
+    }
+
     /// A scan's folder, looked for again (FR-LIB-11): one gone puts its
     /// scan offline; one back brings it online, its files written back when
     /// the core has them (they're newer than the folder's), or read again.
     /// The RAW files in a loaded scan's folder are matched again (FR-DATA-07):
     /// one renamed outside the app since is found, one gone shows as missing.
+    /// A scan removed or relinked while `looked` was looked at isn't touched.
     pub(super) fn folder_checked(
         &mut self,
         scan: &ScanId,
+        looked: &Path,
         there: bool,
         files: Option<&[RawFile]>,
         tx: &mut Tx,
     ) {
-        let Some(folder) = self.folder(scan) else {
+        let Some(folder) = self.folder(scan).filter(|f| f == looked) else {
             return;
         };
         match (
