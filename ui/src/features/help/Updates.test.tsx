@@ -4,6 +4,8 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { backend } from '../../backend';
+import type { UpdateCheck } from '../../backend/client';
+import { keyLabel } from '../../keys/describe';
 import { App } from '../../App';
 import { createMockBackend, recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
@@ -32,6 +34,42 @@ describe('updates', () => {
     expect(recorded.updateChecks).toEqual([false]);
     expect(dialog()?.textContent).toContain('Halid 0.2.0 is out');
     expect(dialog()?.textContent).toContain("What's new in 0.2.0.");
+  });
+
+  it('at start, once the person has begun, says so in a toast rather than a dialog over their work', async () => {
+    await start('0.2.0');
+    await act(() => s().setPreference('checkUpdates', { type: 'set', value: true }));
+    const found: UpdateCheck = { type: 'available', version: '0.2.0', notes: null, date: null };
+    const slow = () => {
+      let answer!: () => void;
+      vi.spyOn(backend().platform, 'checkUpdate').mockReturnValueOnce(new Promise((r) => (answer = () => r(found))));
+      return { checking: s().checkUpdatesAtStart(), answer: () => answer() };
+    };
+    const toast = `Halid 0.2.0 is out · Help (${keyLabel('help.open')}) › Check for updates… installs it`;
+    // A roll opened in Review while it looked: Enter accepts frames there.
+    let check = slow();
+    await act(() => s().openScan('cs', 15));
+    check.answer();
+    await act(() => check.checking);
+    await settle();
+    expect(dialog()).toBeNull();
+    expect(s().toastMsg).toBe(toast);
+    // Help opened on the page it started on.
+    act(() => s().toast(''));
+    check = slow();
+    act(() => s().openHelp());
+    check.answer();
+    await act(() => check.checking);
+    await settle();
+    expect(dialog()).toBeNull();
+    expect(s().toastMsg).toBe(toast);
+    // Nothing done meanwhile: the dialog.
+    await press('Escape');
+    check = slow();
+    check.answer();
+    await act(() => check.checking);
+    await settle();
+    expect(dialog()?.textContent).toContain('Halid 0.2.0 is out');
   });
 
   it('Help checks now; the dialog installs only when asked', async () => {
