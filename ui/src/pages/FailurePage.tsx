@@ -29,7 +29,11 @@ const WORDS: { [K in Exclude<Fatal['kind'], 'notStarted'>]: Words } = {
 /** What the page says, and the detail to copy: the error, or the file the start couldn't read. */
 const shown = (f: Fatal): Words & { detail?: string } =>
   f.kind === 'notStarted'
-    ? { title: 'Halid couldn’t start', text: notStartedText(f.why), detail: f.why.problem.file }
+    ? {
+        title: f.why.type === 'alreadyOpen' ? 'Halid is already open' : 'Halid couldn’t start',
+        text: notStartedText(f.why),
+        detail: f.why.type === 'notStarted' ? f.why.problem.file : undefined,
+      }
     : { ...WORDS[f.kind], detail: 'message' in f ? f.message : undefined };
 
 /**
@@ -52,8 +56,8 @@ export function FailurePage({
       role="alert"
       className="fixed inset-0 flex items-center justify-center bg-app p-8 font-sans text-body text-fg"
     >
-      <div className="flex w-[520px] max-w-full flex-col gap-3">
-        <span className="text-[16px] font-semibold">{words.title}</span>
+      <div className="flex w-130 max-w-full flex-col gap-3">
+        <span className="text-dialog-title font-semibold">{words.title}</span>
         <span className="leading-[1.55] text-pretty text-fg-secondary">{words.text}</span>
         {words.detail && (
           <CopyableText className="font-mono text-small break-words text-fg-soft">{words.detail}</CopyableText>

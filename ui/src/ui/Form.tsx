@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 /** A field's label in a FormGrid; `top` for a field taller than a line (Notes). */
 export const FormLabel = ({ children, top = false }: { children: ReactNode; top?: boolean }) => (
-  <label className={top ? 'self-start pt-2 text-[12.5px] text-fg-tertiary' : 'text-[12.5px] text-fg-tertiary'}>
+  <label className={top ? 'self-start pt-2 text-control text-fg-tertiary' : 'text-control text-fg-tertiary'}>
     {children}
   </label>
 );

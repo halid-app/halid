@@ -36,6 +36,9 @@ export const show = (command: CommandRef, label: string): HintSpec => ({ keys: [
 /** A hint showing a command's keys that runs the command when clicked. */
 export const act = (command: CommandRef, label: string): HintSpec => ({ keys: [command], label, run: command });
 
+/** Help (F1, FR-HELP-03): first on every hint line, so it's found. */
+export const helpHint = (): KeyHint => resolveHints([act('help.open', 'help')], ['global'])[0];
+
 export const resolveHints = (specs: readonly HintSpec[], scopes: readonly Scope[]): KeyHint[] =>
   specs.map((h) => {
     const run = h.run;

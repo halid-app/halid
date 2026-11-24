@@ -49,7 +49,7 @@ const FrameCaption = memo(function FrameCaption({
       onClick={(e) => onClick(index, e.shiftKey)}
       title={layout === 'focus' && corrections ? `${title} · ${corrections}` : title}
       className={cn(
-        'flex h-[18px] min-w-0 flex-none cursor-pointer items-center gap-2 overflow-hidden rounded-[1px]',
+        'flex h-4.5 min-w-0 flex-none cursor-pointer items-center gap-2 overflow-hidden rounded-hairline',
         active ? 'bg-press shadow-[0_0_0_4px_var(--color-press)]' : 'bg-transparent',
       )}
       style={{ width }}
@@ -61,7 +61,7 @@ const FrameCaption = memo(function FrameCaption({
         <span
           data-component="StepReadout"
           className={cn(
-            'min-w-0 flex-1 truncate font-mono text-[11px] font-medium tabular-nums',
+            'min-w-0 flex-1 truncate font-mono text-caption font-medium tabular-nums',
             corrections ? 'text-accent' : 'text-fg-faint',
           )}
         >

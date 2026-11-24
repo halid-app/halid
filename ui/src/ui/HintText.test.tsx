@@ -1,7 +1,7 @@
 // A dialog's footer names its keys from the key map, run together or apart.
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { show } from '../keys/hints';
+import { resolveHints, show } from '../keys/hints';
 import { overlayScopes } from '../keys/scopes';
 import { HintText } from './HintText';
 
@@ -9,8 +9,10 @@ describe('HintText', () => {
   it('runs the hints together with "·"', () => {
     const { container } = render(
       <HintText
-        hints={[{ keys: ['queue.next', 'queue.previous'], each: true, label: 'choose' }, show('dialog.close', 'close')]}
-        scopes={overlayScopes('queue')}
+        hints={resolveHints(
+          [{ keys: ['queue.next', 'queue.previous'], each: true, label: 'choose' }, show('dialog.close', 'close')],
+          overlayScopes('queue'),
+        )}
       />,
     );
     expect(container.textContent).toBe('j k choose · Esc close');
@@ -20,11 +22,13 @@ describe('HintText', () => {
     const { container } = render(
       <HintText
         spaced
-        hints={[
-          { keys: ['palette.next', 'palette.previous'], each: true, separator: ' / ', label: 'move' },
-          show('palette.run', 'run'),
-        ]}
-        scopes={['palette']}
+        hints={resolveHints(
+          [
+            { keys: ['palette.next', 'palette.previous'], each: true, separator: ' / ', label: 'move' },
+            show('palette.run', 'run'),
+          ],
+          ['palette'],
+        )}
       />,
     );
     expect([...container.querySelectorAll('span')].map((s) => s.textContent)).toEqual([

@@ -54,6 +54,8 @@ pub struct Shell {
     /// Everything still to save, to save ([`Effect::SaveAll`]): after the
     /// batch that asked, as a save may find a folder gone and tell the core.
     saving_all: bool,
+    /// The data directory, held while the shell runs ([`halid_io::dirs::hold`]).
+    _held: Option<std::fs::File>,
 }
 
 impl Shell {
@@ -67,6 +69,12 @@ impl Shell {
         folders: folder::Reader,
         on_batch: OnBatch,
     ) -> Result<Self, StoreError> {
+        // One copy of Halid writes a library at a time; `halid convert`
+        // holds it only for `--save`.
+        let held = match saving {
+            Saving::AsYouGo => Some(halid_io::dirs::hold(&dirs.data)?),
+            Saving::WhenAsked => None,
+        };
         let (init, restored) = files::load(&dirs)?;
         let mut shell = Self {
             core: Core::new(init, Box::new(RandomIds)),
@@ -84,6 +92,7 @@ impl Shell {
             answers: Vec::new(),
             bring_backs: Vec::new(),
             saving_all: false,
+            _held: held,
         };
         shell.run(Input::Fact(Fact::Started));
         shell.restored(restored);

@@ -21,12 +21,12 @@ export function ExportIndicator() {
       onClick={() => runCommand('queue.toggle')}
       className="fixed right-0 bottom-0 z-45 flex h-hint-line items-center gap-2.5 border-t border-l border-line-subtle bg-app px-3.5 text-fg hover:bg-raised"
     >
-      <span className="font-mono text-[10px] font-semibold tracking-[.12em] text-fg-soft">{i.label}</span>
-      {i.count && <span className="font-mono text-[11.5px] font-medium text-fg tabular-nums">{i.count}</span>}
+      <span className="font-mono text-micro font-semibold tracking-[.12em] text-fg-soft">{i.label}</span>
+      {i.count && <span className="font-mono text-meta font-medium text-fg tabular-nums">{i.count}</span>}
       {i.progress !== null && (
         <ProgressBar value={i.progress} className="h-0.5 w-indicator-bar bg-selected" fill="bg-progress-fill" />
       )}
-      {i.more && <span className="font-mono text-[10.5px] font-medium text-fg-tertiary">{i.more}</span>}
+      {i.more && <span className="font-mono text-hint font-medium text-fg-tertiary">{i.more}</span>}
       <KeyCap>{keyLabel('queue.toggle')}</KeyCap>
     </button>
   );

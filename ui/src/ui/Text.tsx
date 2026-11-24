@@ -28,7 +28,7 @@ export function SelectionMarker({ on, className }: { on: boolean; className?: st
     <span
       aria-hidden
       className={cn(
-        'inline-block w-3 flex-none font-mono text-[11px] font-semibold',
+        'inline-block w-3 flex-none font-mono text-caption font-semibold',
         on ? 'text-accent' : 'text-transparent',
         className,
       )}
@@ -40,7 +40,7 @@ export function SelectionMarker({ on, className }: { on: boolean; className?: st
 
 /** A 1px vertical rule between header items. */
 export function VDivider({ className }: { className?: string }) {
-  return <span aria-hidden className={cn('h-[18px] w-px flex-none bg-selected', className)} />;
+  return <span aria-hidden className={cn('h-4.5 w-px flex-none bg-selected', className)} />;
 }
 
 /** The "|" separator in the scan header. */
@@ -55,7 +55,7 @@ export function BeforeBadge({ shows, className }: { shows: BeforeShows; classNam
   return (
     <div
       className={cn(
-        'h-5 border border-line-strong bg-app px-2 font-mono text-[10px] leading-[18px] font-semibold tracking-[.12em] text-fg',
+        'h-5 border border-line-strong bg-app px-2 font-mono text-micro leading-4.5 font-semibold tracking-[.12em] text-fg',
         className,
       )}
     >
@@ -74,7 +74,7 @@ export function ProgressBar({
   fill?: string;
 }) {
   return (
-    <div className={cn('relative h-[3px] bg-line-card', className)}>
+    <div className={cn('relative h-0.75 bg-line-card', className)}>
       <div
         className={cn('absolute inset-y-0 left-0', fill)}
         style={{ width: `${Math.max(0, Math.min(100, value * 100))}%` }}

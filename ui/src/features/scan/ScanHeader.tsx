@@ -37,12 +37,13 @@ export function ScanHeader() {
   return (
     <div
       data-component="ScanHeader"
-      className="flex h-header flex-none items-center gap-2.5 overflow-hidden border-b border-line-subtle pr-4 pl-2 text-[12.5px] whitespace-nowrap text-fg-secondary"
+      className="flex h-header flex-none items-center gap-2.5 overflow-hidden border-b border-line-subtle pr-4 pl-2 text-control whitespace-nowrap text-fg-secondary"
     >
       <button
         type="button"
         title={`Back (${keyLabel('nav.up')})`}
         onClick={() => runCommand('nav.up')}
+        // eslint-disable-next-line no-restricted-syntax -- the back arrow's glyph, at the heading's size but not its weight
         className="size-7 text-[15px] text-fg-secondary hover:text-fg"
       >
         ‹
@@ -50,7 +51,7 @@ export function ScanHeader() {
       <span className="flex-none font-semibold text-fg">{roll.name}</span>
       <span className="min-w-0 flex-[0_1_auto] truncate">
         <Pipe /> {roll.stock?.name ?? 'No stock'} <Pipe /> {scan.name} · {open.variant.meta.name} <Pipe />{' '}
-        <span className="font-mono text-[11.5px]">{PROCESS_LABELS[open.variant.meta.filmType]}</span> <Pipe /> Levels:{' '}
+        <span className="font-mono text-meta">{PROCESS_LABELS[open.variant.meta.filmType]}</span> <Pipe /> Levels:{' '}
         {LEVELS[open.variant.levels.mode]}
       </span>
       {scan.flat === 'none' && (
@@ -74,7 +75,7 @@ export function ScanHeader() {
           tone="info"
           size="md"
           title={`Recipe ${open.variant.recipe.name}: ${recipeSteps(open.variant.recipe, open.variant.meta.filmType, convention)}, under every frame’s own steps. Change it on the roll page.`}
-          className="max-w-[200px] min-w-0 overflow-hidden"
+          className="max-w-50 min-w-0 overflow-hidden"
         >
           <span className="truncate">RECIPE · {open.variant.recipe.name}</span>
         </Badge>
@@ -121,7 +122,7 @@ export function ScanHeader() {
         <Segmented size="xs" options={LAYOUT} value={reviewMode} onChange={setReviewMode} aria-label="Review layout" />
       )}
       <Pipe />
-      <span className="text-[11.5px] text-fg-muted">Surround</span>
+      <span className="text-meta text-fg-muted">Surround</span>
       <Segmented
         size="xs"
         options={SURROUND}
@@ -131,7 +132,7 @@ export function ScanHeader() {
         aria-label="Surround"
       />
       <Pipe />
-      <span className="font-mono text-[12.5px] font-medium text-fg tabular-nums">{acceptedText(states)}</span>
+      <span className="font-mono text-control font-medium text-fg tabular-nums">{acceptedText(states)}</span>
       <button
         type="button"
         title={commandTitle('shortcuts.toggle')}

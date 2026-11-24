@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { runCommand } from '../../commands';
 import { filterPalette, paletteContext, paletteItems } from '../../commands/palette';
 import { keyLabel } from '../../keys/describe';
-import { show, type HintSpec } from '../../keys/hints';
+import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
@@ -59,19 +59,19 @@ export function CommandPalette() {
       screenLabel="Command palette"
       backdrop="bg-black/60"
       placement="top"
-      className="flex w-[620px] max-w-[92vw] flex-col rounded-dialog border border-line-popover bg-panel shadow-[0_20px_50px_rgba(0,0,0,.7)]"
+      className="flex w-155 max-w-[92vw] flex-col rounded-dialog border border-line-popover bg-panel shadow-palette"
     >
-      <div className="flex h-[46px] items-center gap-2.5 border-b border-line-card px-3.5">
-        <span className="font-mono text-[14px] font-semibold text-accent">{keyLabel('palette.open')}</span>
+      <div className="flex h-11.5 items-center gap-2.5 border-b border-line-card px-3.5">
+        <span className="font-mono text-subheading font-semibold text-accent">{keyLabel('palette.open')}</span>
         <input
           id={IDS.paletteInput}
           value={palette.q}
           onChange={(e) => setPaletteQuery(e.target.value)}
           placeholder="Go to a roll, filter, sort, view…"
-          className="h-11 flex-1 border-0 bg-transparent text-[14px] text-fg outline-none"
+          className="h-11 flex-1 border-0 bg-transparent text-subheading text-fg outline-none"
           aria-label="Command"
         />
-        <span className="font-mono text-[11px] text-fg-faint tabular-nums">
+        <span className="font-mono text-caption text-fg-faint tabular-nums">
           {list.length ? hi + 1 : 0} / {list.length}
         </span>
       </div>
@@ -98,15 +98,14 @@ export function CommandPalette() {
                 {c.group.toUpperCase()}
               </span>
               <span className="truncate text-body text-fg">{c.label}</span>
-              <span className="font-mono text-[10.5px] text-fg-muted">{keyLabel(c.hintFrom ?? c)}</span>
+              <span className="font-mono text-hint text-fg-muted">{keyLabel(c.hintFrom ?? c)}</span>
             </div>
           );
         })}
       </div>
       <HintText
         spaced
-        hints={HINTS}
-        scopes={['palette']}
+        hints={resolveHints(HINTS, ['palette'])}
         className="border-t border-line-card px-3.5 py-2 text-fg-faint"
       />
     </DialogShell>

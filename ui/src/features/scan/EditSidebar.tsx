@@ -12,12 +12,10 @@ import { drag } from '../../lib/drag';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
-import { selectedCount } from '../../store/selection';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Badge, Button } from '../../ui';
-import { StateBadge } from './StateBadge';
+import { Button } from '../../ui';
 import { ExposureReadout } from './ExposureReadout';
-import { FrameNotes } from './FrameNotes';
+import { FrameHeading } from './FrameHeading';
 import { Histogram } from './Histogram';
 import { LevelsHistogram } from './LevelsHistogram';
 import { RollNavigator } from './RollNavigator';
@@ -64,7 +62,7 @@ function SidebarHistogram({ tab }: { tab: DetailTab }) {
     <div
       data-component="SidebarHistogram"
       className={cn(
-        'flex min-w-0 flex-none flex-col gap-2 overflow-hidden border-t border-line-subtle px-[18px] py-2.5',
+        'flex min-w-0 flex-none flex-col gap-2 overflow-hidden border-t border-line-subtle px-4.5 py-2.5',
         // A short window (200% on a laptop) gives its room to the tab's controls; Levels' is its own.
         !levels && '[@media(max-height:639px)]:hidden',
       )}
@@ -96,9 +94,7 @@ function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
             t.tab === tab ? 'border-accent text-fg' : 'border-transparent text-fg-muted',
           )}
         >
-          <span className="font-mono text-[10px] text-fg-faint">
-            {keyLabel(invocation('edit.tab', { tab: t.tab }))}
-          </span>
+          <span className="font-mono text-micro text-fg-faint">{keyLabel(invocation('edit.tab', { tab: t.tab }))}</span>
           {t.tab}
           <span className={cn('size-1 rounded-full', t.changed ? 'bg-accent' : 'bg-transparent')} />
         </button>
@@ -117,7 +113,7 @@ function LabRecipe() {
   const recipe = open?.variant.recipe;
   return (
     <div data-component="LabRecipe" className="flex min-w-0 items-center gap-2 px-0.5">
-      <span className="flex-none font-mono text-[9.5px] font-semibold tracking-[.12em] text-fg-muted">RECIPE</span>
+      <span className="flex-none font-mono text-badge font-semibold tracking-[.12em] text-fg-muted">RECIPE</span>
       <span
         className="min-w-0 flex-1 truncate text-small text-fg-secondary"
         title={recipe ? `Under these steps: ${recipeSteps(recipe, open.variant.meta.filmType, steps)}` : undefined}
@@ -179,7 +175,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
   return (
     <div
       data-component="SidebarControls"
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-auto border-t border-line-subtle px-[18px] pt-2.5 pb-3"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-auto border-t border-line-subtle px-4.5 pt-2.5 pb-3"
     >
       <div className="flex min-w-0 flex-none flex-col items-stretch gap-1.5 border-b border-line-subtle pb-1.5">
         <Tabs tabs={tabs} tab={tab} />
@@ -188,7 +184,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
             data-component="TabDiff"
             title={view?.diff}
             className={cn(
-              'min-w-0 truncate font-mono text-[11px] font-medium',
+              'min-w-0 truncate font-mono text-caption font-medium',
               view?.diff ? 'text-accent' : 'text-fg-faint',
             )}
           >
@@ -199,7 +195,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
       {tab === 'Lab' ? (
         <LabTab />
       ) : (
-        <DetailControls rows={view?.rows ?? []} className="min-h-0 flex-1 pt-[3px] pr-1 pb-1 pl-[3px]" />
+        <DetailControls rows={view?.rows ?? []} className="min-h-0 flex-1 pt-0.75 pr-1 pb-1 pl-0.75" />
       )}
     </div>
   );
@@ -212,7 +208,6 @@ function SidebarFrame() {
   const frame = useFrame(id);
   const states = useOpenStates();
   // Selected in Review, changed here: a paste or Sync selection goes to them all (FR-ROLL-03).
-  const selected = useApp(selectedCount);
   const { hist, verdict, rendered } = useActiveHistogram();
   if (!open || !frame) return null;
   const per = open.framesPerStrip;
@@ -220,28 +215,18 @@ function SidebarFrame() {
   return (
     <div
       data-component="SidebarFrame"
-      className="flex min-w-0 flex-none flex-col gap-[9px] border-t border-line-subtle bg-frame-panel px-[18px] pt-3 pb-3.5"
+      className="flex min-w-0 flex-none flex-col gap-2.25 border-t border-line-subtle bg-frame-panel px-4.5 pt-3 pb-3.5"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
-        <span className="font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
-        <StateBadge edit={frame.edit} />
-        {selected > 1 && (
-          <Badge tone="info" data-part="selected">
-            {selected} SELECTED
-          </Badge>
-        )}
-        <FrameNotes frame={frame} />
+        <FrameHeading frame={frame} />
         <div className="flex-1" />
-        <span className="font-mono text-[10.5px] font-medium text-fg-muted">
-          {stripInfo(states.length, per, active)}
-        </span>
+        <span className="font-mono text-hint font-medium text-fg-muted">{stripInfo(states.length, per, active)}</span>
       </div>
       <div className="flex min-w-0 items-baseline gap-2.5">
         <ExposureReadout ev={rendered ? hist.ev : null} verdict={verdict} />
         <div className="flex-1" />
         {corners && (
-          <span className="font-mono text-[9.5px] font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
+          <span className="font-mono text-badge font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
             CORNERS {corners === 'placed' ? 'PLACED' : 'DETECTED'}
           </span>
         )}
@@ -251,13 +236,13 @@ function SidebarFrame() {
         <Button variant="primary" size="30" className="px-0 text-small" onClick={() => runCommand('frame.accept')}>
           Accept {keyLabel('frame.accept')}
         </Button>
-        <Button size="30" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.copyPrevious')}>
+        <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.copyPrevious')}>
           Prev {keyLabel('frame.copyPrevious')}
         </Button>
-        <Button size="30" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.skip')}>
+        <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.skip')}>
           Skip {keyLabel('frame.skip')}
         </Button>
-        <Button size="30" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.reset')}>
+        <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.reset')}>
           Auto {keyLabel('frame.reset')}
         </Button>
       </div>

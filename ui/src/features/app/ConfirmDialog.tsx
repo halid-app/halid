@@ -61,21 +61,21 @@ export function ConfirmDialog({
   badge,
   sub,
   text,
-  width = 'w-[480px]',
+  width = 'w-120',
   component,
   screenLabel,
   actions,
   footnote,
   children,
 }: ConfirmDialogProps) {
-  const head = <span className="text-[16px] font-semibold">{heading}</span>;
+  const head = <span className="text-dialog-title font-semibold">{heading}</span>;
   return (
     <DialogShell
       overlay={overlay}
       when={when}
       title={title}
       screenLabel={screenLabel}
-      className={cn('max-w-full rounded-dialog border border-line bg-panel px-6 py-[22px]', width)}
+      className={cn('max-w-full rounded-dialog border border-line bg-panel px-6 py-5.5', width)}
     >
       <div data-component={component} className="flex flex-col gap-3">
         {badge ? (
@@ -129,5 +129,5 @@ function ActionButton({ action: a, id }: { action: DialogAction; id?: string }) 
 
 /** A line that matters more than the text: who becomes the pick, what's dropped. */
 export const ConfirmNote = ({ children }: { children: ReactNode }) => (
-  <span className="text-[12.5px] text-fg">{children}</span>
+  <span className="text-control text-fg">{children}</span>
 );

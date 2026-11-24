@@ -36,6 +36,10 @@ pub enum StoreError {
     /// to a folder made in its place.
     #[error("{path}: the folder is gone")]
     Missing { path: PathBuf },
+    /// Another copy of Halid holds the data directory
+    /// ([`crate::dirs::hold`]): two would write over each other's changes.
+    #[error("{path}: another copy of Halid has this library open")]
+    InUse { path: PathBuf },
 }
 
 impl StoreError {

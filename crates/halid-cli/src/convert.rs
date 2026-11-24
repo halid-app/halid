@@ -342,6 +342,8 @@ struct Output {
 struct Session {
     engine: Engine,
     events: Arc<Events>,
+    /// The data directory, held for `--save` ([`halid_io::dirs::hold`]).
+    _held: Option<std::fs::File>,
     /// Its config and preview cache, its data directory too without one.
     _scratch: tempfile::TempDir,
 }
@@ -359,6 +361,15 @@ impl Session {
         if let Some(data) = &opts.data_dir {
             dirs.data = data.clone();
         }
+        // The app open on this library would write its own copy of the
+        // scan over what --save writes: refused before any work.
+        let held = match opts.save.then(|| halid_io::dirs::hold(&dirs.data)) {
+            Some(Err(halid_io::StoreError::InUse { path })) => bail!(
+                "Halid is open on this library ({}): quit it first, or it would write over what --save saves",
+                path.display()
+            ),
+            held => held.transpose().context("holding the data directory")?,
+        };
         let tuning = Tuning {
             print: opts.print,
             outlier_rejection: opts.outlier_rejection,
@@ -379,6 +390,7 @@ impl Session {
         Ok(Self {
             engine,
             events,
+            _held: held,
             _scratch: scratch,
         })
     }
