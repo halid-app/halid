@@ -30,5 +30,5 @@ export async function startBackend(make: () => Promise<Backend> = forHere): Prom
   return current;
 }
 
-export { CommandFailure, EngineStopped, type Backend } from './client';
+export { CommandFailure, EngineNotStarted, EngineStopped, type Backend } from './client';
 export type { FrameRef, Picture, PreviewView } from './previews';
