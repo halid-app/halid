@@ -2,11 +2,13 @@
 //! setup and each frame placed in it, the base sampled, the blank frames
 //! found (FR-LAB-19), and the roll's base and levels.
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
 use halid_core::detect::{Detection, Observation, Setup};
 use halid_core::geometry::{CornerOrigin, Stage3};
 use halid_core::model::BaseMode;
 use halid_core::{FrameStats, Geometry, LinearFrame};
-use halid_state::{AnalysisProblem, Fact, FoundBlank};
+use halid_state::{AnalyseFrame, AnalysisProblem, Fact, FileProblem, FoundBlank};
 
 use super::thumbs::embedded_first;
 use super::{AnalyseJob, Shared, Size};
@@ -113,43 +115,57 @@ fn teacher(
     })
 }
 
+/// A frame read, and observed. One whose proxies aren't cached yet is
+/// decoded under the decodes' memory budget (budget.rs), and only its
+/// proxies' key and meta are kept: the images are in the disk cache
+/// (NFR-MEM-01).
+fn read(s: &Shared, job: &AnalyseJob, f: &AnalyseFrame) -> Option<(Read, Option<Observation>)> {
+    let flat_path = job.source.flat.as_deref();
+    let raw = job.source.folder.join(&f.file);
+    let _held = DECODES.take(if s.frames.cache.has_proxies(&raw, flat_path) {
+        0
+    } else {
+        decode_bytes(&raw)
+    });
+    let made = proxies(&s.frames, &raw, flat_path);
+    if let Err(e) = &made {
+        log::warn!("couldn't analyse {}: {e}", f.file);
+    }
+    let problem = made.as_ref().err().map(RenderError::problem);
+    (s.report)(Fact::FrameRead {
+        scan: job.scan.clone(),
+        frame: f.frame.clone(),
+        problem,
+    });
+    let p = made.ok()?;
+    let o = observation(s, &p.key, p.detail.as_ref());
+    Some((
+        Read {
+            key: p.key,
+            meta: p.meta.frame,
+        },
+        o,
+    ))
+}
+
 pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     use rayon::prelude::*;
     embedded_first(s, job);
     let flat_path = job.source.flat.as_deref();
-    // Each frame read, and observed. A frame whose proxies aren't cached
-    // yet is decoded under the decodes' memory budget (budget.rs), and only
-    // its proxies' key and meta are kept: the images are in the disk cache
-    // (NFR-MEM-01).
+    // Each frame read, and observed.
     let made: Vec<Option<(Read, Option<Observation>)>> = on_threads(&job.frames, |f| {
         if s.superseded(job) {
             return None;
         }
-        let raw = job.source.folder.join(&f.file);
-        let _held = DECODES.take(if s.frames.cache.has_proxies(&raw, flat_path) {
-            0
-        } else {
-            decode_bytes(&raw)
-        });
-        let made = proxies(&s.frames, &raw, flat_path);
-        if let Err(e) = &made {
-            log::warn!("couldn't analyse {}: {e}", f.file);
-        }
-        let problem = made.as_ref().err().map(RenderError::problem);
-        (s.report)(Fact::FrameRead {
-            scan: job.scan.clone(),
-            frame: f.frame.clone(),
-            problem,
-        });
-        let p = made.ok()?;
-        let o = observation(s, &p.key, p.detail.as_ref());
-        Some((
-            Read {
-                key: p.key,
-                meta: p.meta.frame,
-            },
-            o,
-        ))
+        // A panic fails that frame, not the roll (NFR-REL-03).
+        catch_unwind(AssertUnwindSafe(|| read(s, job, f))).unwrap_or_else(|_| {
+            (s.report)(Fact::FrameRead {
+                scan: job.scan.clone(),
+                frame: f.frame.clone(),
+                problem: Some(FileProblem::Other),
+            });
+            None
+        })
     });
     // The roll's setup, from every frame it read, and each frame placed in
     // it. A frame read with no film in view has nothing to place.

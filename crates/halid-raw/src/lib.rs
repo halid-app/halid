@@ -170,7 +170,9 @@ pub struct Decoded {
 
 /// Decode a RAW file (stage 1).
 pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded> {
-    decode(path, load(path)?, opts)
+    let raw = load(path)?;
+    // rawler's demosaics can panic too.
+    guarded(path, || Ok(decode(path, raw, opts)))?
 }
 
 /// Decode only far enough to read metadata. (rawler decodes the image data
@@ -494,6 +496,11 @@ impl Layout {
                 return Err("monochrome sensors are not supported".into())
             }
         };
+        // A tag the file gives with no values parses, but leaves nothing to
+        // scale by.
+        if raw.blacklevel.levels.is_empty() || raw.whitelevel.0.is_empty() {
+            return Err("no black or white level".into());
+        }
         let full = Rect::new(Point::new(0, 0), Dim2::new(raw.width, raw.height));
         let area = raw.crop_area.or(raw.active_area).unwrap_or(full);
         let n = mosaic.sensor().block();
