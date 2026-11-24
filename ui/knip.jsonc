@@ -11,6 +11,8 @@
   ],
   // Named only as strings in the WebdriverIO configs: `runner: 'local'`, `reporters: ['spec']`.
   "ignoreDependencies": ["@wdio/local-runner", "@wdio/spec-reporter"],
+  // macOS's own, for the updater's end-to-end test: copying an app, reading its version.
+  "ignoreBinaries": ["ditto", "plutil"],
   // A type a module exports and uses itself is part of what it says.
   "ignoreExportsUsedInFile": { "interface": true, "type": true }
 }

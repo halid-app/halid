@@ -64,11 +64,14 @@ panic = "abort"
 opt-level = 2
 
 # Dependencies the tests' hot paths run through (RAW decoding, compression,
-# TIFF and JPEG encoding, Little CMS, the thread pool) are optimised even in
-# test builds. The rest, the desktop app's several hundred among them, are
-# not: optimising every dependency more than doubled a cold build and saved
-# only a few seconds of tests (measured locally: 76 s → 33 s to build, tests
-# 7.8 s → 8.1 s).
+# TIFF and JPEG encoding, Little CMS, the thread pool), and those that read
+# a folder to import (the camera's JPEG previews, decoded and made small),
+# are optimised even in dev and test builds. The rest, the desktop app's
+# several hundred among them, are not: optimising every dependency more than
+# doubled a cold build and saved only a few seconds of tests (measured
+# locally: 76 s → 33 s to build, tests 7.8 s → 8.1 s). The previews' two
+# add about 30 s of CPU to a cold build, and a dev build reads a roll's
+# previews as fast as a release build does.
 #
 # rawler 0.8.0's X-Trans Markesteijn demosaic calls `CFA::color_at` with
 # negative offsets cast to usize and relies on wrapping arithmetic
@@ -109,6 +112,12 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.jpeg-encoder]
+opt-level = 2
+
+[profile.dev.package.image]
+opt-level = 2
+
+[profile.dev.package.zune-jpeg]
 opt-level = 2
 
 [profile.dev.package.rayon]

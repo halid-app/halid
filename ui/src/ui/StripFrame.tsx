@@ -4,7 +4,7 @@
 import { memo, useState, type MouseEventHandler } from 'react';
 import type { Picture } from '../backend';
 import type { RenderStats } from '../backend/contract.gen';
-import { pictureBox, placed, shownOutput, type Size } from '../domain/shape';
+import { pictureBox, placed, sameShape, shownOutput, type Size } from '../domain/shape';
 import { cn } from '../lib/cn';
 import { Frame } from './Frame';
 
@@ -43,10 +43,14 @@ export const StripFrame = memo(function StripFrame({
   onShown,
   latestRender,
 }: StripFrameProps) {
-  // The picture on show, in pixels, once it has loaded: its shape.
-  const [drawn, setDrawn] = useState<[number, number] | null>(null);
   const place = aspect === undefined ? { w: width, h: height } : { w: aspect, h: 1 };
-  const shape = shownOutput(output ?? place, drawn);
+  const latest = output ?? place;
+  // The picture on show, in pixels once it has loaded, and the frame's own
+  // shape until then: a picture of the shape it has sets nothing, so a
+  // screen of thumbnails arriving renders no frame again. Only one of
+  // another shape does (a portrait frame in a landscape place).
+  const [drawn, setDrawn] = useState<readonly [number, number]>(() => [latest.w, latest.h]);
+  const shape = shownOutput(latest, drawn);
   // In a place of known pixels, on whole device pixels: a picture asked for at its box shows one to one.
   const fixed = aspect === undefined ? pictureBox(shape, place, window.devicePixelRatio || 1) : null;
   const box = placed(shape, place);
@@ -72,7 +76,8 @@ export const StripFrame = memo(function StripFrame({
         style={at}
         latestRender={latestRender}
         onShown={(img) => {
-          setDrawn([img.naturalWidth, img.naturalHeight]);
+          const next = [img.naturalWidth, img.naturalHeight] as const;
+          setDrawn((d) => (sameShape({ w: d[0], h: d[1] }, { w: next[0], h: next[1] }) ? d : next));
           onShown?.(img);
         }}
       />

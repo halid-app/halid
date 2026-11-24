@@ -12,8 +12,10 @@ export interface CommandContext {
 export interface CommandSpec<A = void> {
   title: string;
   /**
-   * Whether the command applies right now. A disabled command lets the key
-   * fall through to outer scopes, as if it weren't bound.
+   * Whether the command can run now: there's something for it to act on.
+   * Never where it applies: that's the scope of its keys, in the key map
+   * (keys/scopes.ts). A key bound to a command that can't run keeps the
+   * key: nothing happens, and outer scopes don't get it.
    */
   enabled?: (args: A) => boolean;
   /**

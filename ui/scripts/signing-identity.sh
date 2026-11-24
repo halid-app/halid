@@ -77,10 +77,11 @@ chmod 700 "$dir"
 random_password() { "$openssl" rand -hex 24; }
 
 if [[ ${1:-} == "--import" ]]; then
-  # CI: the identity exported by the owner's Mac, with its password. No new key is ever made here.
+  # CI: the identity exported by the owner's Mac, with its password. No new key is ever made here,
+  # and no copy of the two is kept: the keychain is made from them where they are.
   [[ -f ${2:-} && -f ${3:-} ]] || { echo "usage: $0 --import <p12> <password file>" >&2; exit 2; }
-  cp "$2" "$p12"
-  cp "$3" "$p12pw"
+  p12="$2"
+  p12pw="$3"
   "$openssl" pkcs12 ${legacy[@]+"${legacy[@]}"} -in "$p12" -nokeys -clcerts -passin "file:$p12pw" 2>/dev/null |
     "$openssl" x509 -out "$crt" 2>/dev/null || { rm -f "$crt"; echo "Can't read the certificate in $2 with that password." >&2; exit 1; }
   rm -f "$kc"

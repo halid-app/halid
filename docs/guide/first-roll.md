@@ -19,8 +19,8 @@ next and `Backspace` back.
    flat-field. It reads each file first: on a large roll or a slow drive, the folder's path says how far it has got.
    Not the roll you meant? `←` and `→` step to the folders beside it, their frames showing as you go, and
    `F` chooses another folder: the picker opens beside the one you chose.
-   If the camera scanned the frames at different exposures, as it does when it chooses them, the step says so: each
-   frame comes out lighter or darker by its scan, not by the film. You can import it anyway; for the next roll,
+   If the camera scanned the frames at different exposures, as it does when it chooses them, the step says so: Halid
+   follows each frame's exposure, but only to about a tenth of a stop. You can import it anyway; for the next roll,
    scan in manual exposure ([how](flat-field.md#expose-to-just-below-clipping)).
    A folder Halid has worked on before already has its settings in `.halid`. The step says whose, and `Enter` asks
    what to do with them before anything changes, naming the roll and when its settings were last saved: **Keep its
