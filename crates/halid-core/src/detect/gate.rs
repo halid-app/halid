@@ -93,6 +93,14 @@ const GAIN_LEAST: f32 = 20.0;
 
 type P2 = [f32; 2];
 
+/// A frame's size, units: as it lies on the capture, not its long and
+/// short sides.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Size {
+    pub across: f32,
+    pub down: f32,
+}
+
 /// The frame's quad in its own space, across and down from its centre: the
 /// top and bottom lie at `down = c + s × across`, the left and right at
 /// `across = c + s × down`.
@@ -130,8 +138,11 @@ impl Gate {
         ]
     }
 
-    pub(super) fn size(&self) -> [f32; 2] {
-        [self.c.right - self.c.left, self.c.bottom - self.c.top]
+    pub(super) fn size(&self) -> Size {
+        Size {
+            across: self.c.right - self.c.left,
+            down: self.c.bottom - self.c.top,
+        }
     }
 
     /// The gate whose sides are these lines on a capture of `extent`, each
@@ -490,7 +501,7 @@ fn crossing(o: &Observation, q: &Gate, m: Motion, side: Side, t: f32) -> Option<
     let (sn, cs) = m.rot.sin_cos();
     let (x0, y0) = (o.extent[0] / 2.0 + m.tx, o.extent[1] / 2.0 + m.ty);
     let (c, s) = (q.c[side], q.s[side]);
-    let [w, h] = q.size();
+    let Size { across: w, down: h } = q.size();
     match side {
         Side::Top | Side::Bottom => {
             let u = (t - x0 + c * sn) / (cs - s * sn);
@@ -530,7 +541,7 @@ fn window_centre(o: &Observation) -> P2 {
 /// two sides vote for; then finely.
 fn motion(o: &Observation, q: &Gate) -> (Motion, f32) {
     let centre = window_centre(o);
-    let [w, h] = q.size();
+    let Size { across: w, down: h } = q.size();
     let range = [
         ((w - (o.window.right - o.window.left)).abs() / 2.0 + WINDOW_SLACK).min(FAR * o.extent[0]),
         ((h - (o.window.bottom - o.window.top)).abs() / 2.0 + WINDOW_SLACK).min(FAR * o.extent[1]),
@@ -679,7 +690,7 @@ fn candidates(alone: &[Sides<Found>], aspect: Option<f32>, extent: [f32; 2]) -> 
         .filter(|f| f.iter().all(shows))
         .filter_map(|f| {
             let q = Gate::of_lines(f.map(|s| (s.0, s.1)), extent).0;
-            let [w, h] = q.size();
+            let Size { across: w, down: h } = q.size();
             let parallel = (q.s.top - q.s.bottom).abs() < APART[0]
                 && (q.s.right - q.s.left).abs() < APART[1]
                 && (q.s.top + q.s.bottom).abs() < SHEAR;
@@ -822,10 +833,11 @@ fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
                     .collect(),
             );
             shows.is_some_and(|shows| {
-                let mut size = gate.size();
-                let longer = shows > size[side.normal()];
-                size[side.normal()] = shows;
-                longer && fits(aspect, size[0], size[1])
+                let Size { across, down } = gate.size();
+                match side {
+                    Side::Top | Side::Bottom => shows > down && fits(aspect, across, shows),
+                    Side::Right | Side::Left => shows > across && fits(aspect, shows, down),
+                }
             })
         });
         let between = |a: Side, b: Side| {
@@ -942,7 +954,7 @@ impl Setup {
         };
         // Two magnifications: captures whose own width or height is off
         // the gate's, and one point along the roll where it changes.
-        let [w, h] = whole.gate.size();
+        let Size { across: w, down: h } = whole.gate.size();
         let off: Vec<usize> = (0..n)
             .filter(|&i| {
                 let f = &alone[i];
@@ -1004,8 +1016,8 @@ impl Setup {
         vec![setup(&whole); n]
     }
 
-    /// The gate's size across and down, units.
-    pub fn size(&self) -> Option<[f32; 2]> {
+    /// The gate's size, units.
+    pub fn size(&self) -> Option<Size> {
         self.gate.map(|g| g.size())
     }
 
@@ -1025,7 +1037,7 @@ impl Setup {
         let quad = corners.map(|p| [p[0] * extent[0], p[1] * extent[1]]);
         let own = Gate::of_lines(lines_of(&quad, extent), extent).0;
         let taught = run.gate.map_or(own, |mut gate| {
-            let [w, h] = own.size();
+            let Size { across: w, down: h } = own.size();
             (gate.c.right, gate.c.left) = (w / 2.0, -w / 2.0);
             (gate.c.bottom, gate.c.top) = (h / 2.0, -h / 2.0);
             gate.centred(extent)
