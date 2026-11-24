@@ -18,7 +18,7 @@ import {
   type NotStarted,
   type UpdateCheck,
 } from './client';
-import type { Batch, Request, Response } from './contract.gen';
+import type { Batch, Command, Response } from './contract.gen';
 import type { FrameRef, PreviewSize, Previews } from './previews';
 import type { Size } from '../domain/shape';
 
@@ -78,7 +78,7 @@ export async function createTauriBackend(): Promise<Backend> {
   await invoke('subscribe', { onBatch: channel });
   return createBackend(
     {
-      send: (command: Request) =>
+      send: (command: Command) =>
         invoke<Response>('dispatch', { command }).catch((e: unknown) => {
           // A string is Tauri's own: a command it couldn't deliver.
           if (typeof e !== 'object' || e === null) throw e;

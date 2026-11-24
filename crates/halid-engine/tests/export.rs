@@ -62,7 +62,7 @@ impl App {
             end: None,
         };
         let target = ImportTarget::NewRoll { meta };
-        let Reply::Imported { scan, .. } = self.ok(ShellCommand::ImportScan {
+        let Reply::Imported { scan, .. } = self.ok(Command::ImportScan {
             settings: None,
             path: folder.to_owned(),
             target,

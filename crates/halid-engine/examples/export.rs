@@ -116,7 +116,7 @@ fn main() {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
-    let shell = |c: ShellCommand| match engine.dispatch(c).unwrap().outcome {
+    let shell = |c: Command| match engine.dispatch(c).unwrap().outcome {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
@@ -149,7 +149,7 @@ fn main() {
     let target = ImportTarget::NewRoll {
         meta: RollMeta::new("".into(), ""),
     };
-    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan {
+    let Reply::Imported { scan, .. } = shell(Command::ImportScan {
         settings: None,
         path: folder.clone(),
         target,

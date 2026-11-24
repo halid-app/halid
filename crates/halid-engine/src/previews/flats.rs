@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use halid_core::render::{negative_preview, quantize_u8};
 use halid_core::{LinearFrame, RgbImage};
 
-use halid_state::{Fact, ImportFlatCheck};
+use halid_state::{Fact, FlatReport};
 
 use super::render::RgbFrame;
 use super::{Previews, Working};
@@ -42,13 +42,13 @@ impl Previews {
                     if let Some(picture) = r.picture {
                         s.flat_pictures.lock().unwrap().insert(flat, picture);
                     }
-                    ImportFlatCheck::Checked {
+                    FlatReport::Checked {
                         warnings: r.warnings,
                         peak: r.peak,
                         camera: r.camera,
                     }
                 }
-                Err(error) => ImportFlatCheck::Refused { error },
+                Err(error) => FlatReport::Refused { error },
             };
             (s.report)(Fact::ImportFlatChecked { rev, check });
         });

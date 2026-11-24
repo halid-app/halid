@@ -408,7 +408,7 @@ impl Core {
     }
 
     /// The import's flat-field checked: kept, unless another was asked for since.
-    pub(super) fn import_flat_checked(&mut self, rev: u64, check: ImportFlatCheck, tx: &mut Tx) {
+    pub(super) fn import_flat_checked(&mut self, rev: u64, check: FlatReport, tx: &mut Tx) {
         if let Some(asked) = self.flat_check.as_mut().filter(|a| a.rev == rev) {
             asked.check = Some(check);
             tx.import = true;
@@ -615,6 +615,16 @@ impl Core {
             scan,
             set_aside,
         })
+    }
+
+    /// Where a loaded scan's state is kept when its folder can't take it
+    /// (FR-DATA-02), or `None` once it's in the folder again: the UI hears
+    /// when that changes.
+    pub(super) fn kept_in(&mut self, scan: ScanId, at: Option<PathBuf>, tx: &mut Tx) {
+        if let Some(docs) = self.docs.get_mut(&scan).filter(|d| d.kept_at != at) {
+            docs.kept_at = at.clone();
+            tx.events.push(Event::ScanKeptAt { scan, at });
+        }
     }
 
     /// The setup a scan's summary keeps a copy of, or the library's of its

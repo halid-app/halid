@@ -51,12 +51,12 @@ use halid_core::model::ScanId;
 /// What the previews' requests name: a before, a region, a clipping mask's end.
 pub use halid_core::{geometry::Crop, gpu::Parity, model::BeforeShows, render::ClipEnd};
 pub use halid_io::StoreError;
-use halid_state::{Batch, Doc, DocRef, Fact, Request, Response};
+use halid_state::{Batch, Command, Doc, DocRef, Fact, Response};
 pub use previews::{Ask, FrameKey, PreviewSize, Previews, SampleError, Size, View};
 use shell::Shell;
 
 enum Msg {
-    Dispatch(Box<Request>, mpsc::Sender<Response>),
+    Dispatch(Box<Command>, mpsc::Sender<Response>),
     /// A result of background work.
     Fact(Box<Fact>),
     /// A folder to import, read in the background.
@@ -241,8 +241,8 @@ impl Engine {
 
     /// Handle one command; returns once the core has, its batch already
     /// sent. Commands are handled one at a time, in the order they arrive.
-    pub fn dispatch(&self, request: impl Into<Request>) -> Result<Response, Stopped> {
-        self.ask(|reply| Msg::Dispatch(Box::new(request.into()), reply))
+    pub fn dispatch(&self, command: Command) -> Result<Response, Stopped> {
+        self.ask(|reply| Msg::Dispatch(Box::new(command), reply))
     }
 
     /// Save a scan's documents now, those that changed: its `scan.json` and

@@ -61,10 +61,6 @@ fn main() {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
-    let shell = |c: ShellCommand| match engine.dispatch(c).unwrap().outcome {
-        Outcome::Ok(r) => r,
-        Outcome::Error(e) => panic!("{e:?}"),
-    };
     let wait = |what: &str, done: &dyn Fn(&Seen) -> bool| {
         let until = Instant::now() + Duration::from_secs(120);
         while !done(&events.lock().unwrap()) {
@@ -82,7 +78,7 @@ fn main() {
 
     // Its files are read in the background: timed to its listing.
     let t = Instant::now();
-    shell(ShellCommand::ScanFolder {
+    send(Command::ScanFolder {
         path: folder.clone(),
     });
     let listed = |seen: &Seen| {
@@ -120,7 +116,7 @@ fn main() {
     let target = ImportTarget::NewRoll {
         meta: RollMeta::new("".into(), ""),
     };
-    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan {
+    let Reply::Imported { scan, .. } = send(Command::ImportScan {
         settings: None,
         path: folder.clone(),
         target,

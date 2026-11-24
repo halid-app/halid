@@ -22,8 +22,8 @@ fn generate() -> String {
     let cfg = Config::new()
         .with_out_dir(dir.path())
         .with_large_int("number");
-    // What the UI sends: the core's commands and the shell's.
-    halid_state::Request::export_all(&cfg).unwrap();
+    // What the UI sends: the core's commands.
+    halid_state::Command::export_all(&cfg).unwrap();
     halid_state::Input::export_all(&cfg).unwrap();
     halid_state::Output::export_all(&cfg).unwrap();
     halid_state::Init::export_all(&cfg).unwrap();

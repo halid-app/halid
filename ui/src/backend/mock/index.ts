@@ -8,28 +8,25 @@
 // and the reading of a folder to import when `glanceMs` says.
 import type {
   Batch,
-  CommandError,
+  Command,
   Corners,
   DocRef,
   Effect,
   ExportJob,
   Fact,
   FlatCheck,
+  FlatReport,
   FlatWarning,
   FolderImport,
   FolderListing,
   FolderState,
   FormatInfo,
   FrameId,
-  ImportFlatCheck,
   Input,
   Preferences,
-  Reply,
-  Request,
   Response,
   ScanId,
   Surface,
-  VariantId,
 } from '../contract.gen';
 import { LIBRARY_SCHEMA_VERSION } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
@@ -86,10 +83,7 @@ interface Carry<T extends Effect['type']> {
 
 class MockShell implements Transport {
   private listeners = new Set<(batch: Batch) => void>();
-  private seq = 0;
   private formats = new Map<string, FormatInfo>();
-  /** The open scan, as the core's events say: what a sample is of. */
-  private open: { scan: ScanId; variant: VariantId } | null = null;
   /** The offline scans, as the core's events say. */
   private offline = new Set<ScanId>();
   private renderer;
@@ -161,170 +155,19 @@ class MockShell implements Transport {
     return () => this.listeners.delete(listener);
   }
 
-  async send(command: Request): Promise<Response> {
-    switch (command.type) {
-      case 'scanFolder': {
-        // A folder to import, or a scan's, with the settings it has: the
-        // shell lists it, and the core has its files read (`readFolder`)
-        // and sums it up.
-        const { path } = command;
-        const files = this.disk.glances(path);
-        if (!files) return this.refuse({ type: 'emptyFolder' });
-        return this.run({
-          kind: 'fact',
-          input: {
-            type: 'folderFound',
-            path,
-            files: files.map((f) => f.name),
-            settings: this.disk.settings(path),
-            beside: this.disk.beside(path),
-          },
-        });
-      }
-      case 'importScan': {
-        const { path, target, setup, recipe, scanDate, settings: answer } = command;
-        const sample = this.disk.sample(path);
-        const folder = sample ? undefined : this.disk.read(path);
-        if (!sample && !folder) return this.refuse({ type: 'emptyFolder' });
-        // Every file, the setup's flat-field too: the core leaves it out.
-        const files = sample ? rawFiles(sample.files.map((f) => f.name)) : filesOf(folder!.file);
-        const fact = (state: FolderState): FolderImport => ({
-          path,
-          files,
-          target,
-          setup,
-          recipe,
-          scanDate,
-          state,
-          settings: answer,
-          aside: null,
-        });
-        // A scan's folder carries its state; with Start over, the core has
-        // it set aside first (FR-IMP-09).
-        const settings = this.disk.settings(path);
-        if (answer === 'startOver' && settings)
-          return this.run({ kind: 'fact', input: { type: 'import', ...fact({ type: 'fresh' }), aside: settings } });
-        const state: FolderState =
-          settings?.type === 'unreadable'
-            ? settings
-            : settings && folder
-              ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
-              : { type: 'fresh' };
-        return this.run({ kind: 'fact', input: { type: 'import', ...fact(state) } });
-      }
-      case 'checkFlat': {
-        const flat = flatOn(command.flat, !!command.folder);
-        if (flat === 'missing') return this.refuse({ type: 'unreadable', file: command.flat, problem: 'notFound' });
-        return this.reply({
-          type: 'flatChecked',
-          warnings: flat.warnings,
-          peak: flat.peak,
-          camera: command.folder ? SCAN_CAMERA : null,
-        });
-      }
-      // The samplers read the frame's pixels in the app; the mock's
-      // frames lean a touch red, and sit in a holder with a band of rebate
-      // round them.
-      case 'pickNeutral': {
-        if (!this.open) return this.refuse({ type: 'noOpenScan' });
-        const n: [number, number, number] = [0.52, 0.5, 0.48];
-        return this.run({
-          kind: 'fact',
-          input: { type: 'neutralSampled', ...this.open, frame: command.frame, n, apply: command.apply },
-        });
-      }
-      case 'sampleBase': {
-        if (!this.open) return this.refuse({ type: 'noOpenScan' });
-        const { x, y, w, h } = command.region;
-        const on: Surface = surfaceAt(this.capture(this.disk.pathOf(this.open.scan)), [x + w / 2, y + h / 2]);
-        const base = on === 'holder' ? null : SAMPLE_BASE;
-        return this.run({
-          kind: 'fact',
-          input: { type: 'baseSampled', ...this.open, frame: command.frame, on, base, apply: command.apply },
-        });
-      }
-      case 'checkScans': {
-        // Which folders are there: the core decides what follows (FR-LIB-11).
-        // The mock's RAW files are never renamed, so they aren't listed again.
-        const folders = this.disk.library.flatMap((r) =>
-          r.scans.map((s) => ({ scan: s.id, there: this.disk.exists(s.path), files: null })),
-        );
-        this.run({ kind: 'fact', input: { type: 'foldersChecked', folders } });
-        return { seq: this.seq, outcome: { status: 'ok', value: { type: 'done' } } };
-      }
-      case 'exportKeyMap': {
-        const doc = this.core.document({ type: 'keyMap' });
-        if (doc?.type === 'keyMap') this.disk.keymapFiles.set(command.path, doc.file);
-        return this.reply({ type: 'done' });
-      }
-      case 'readKeyMap': {
-        const file = this.disk.keymapFiles.get(command.path);
-        if (!file)
-          return this.refuse({
-            type: 'unreadableState',
-            problem: { type: 'unreadable', file: command.path, problem: 'notFound' },
-          });
-        return this.reply({ type: 'keyMap', overrides: file.overrides });
-      }
-      // The sample's scans were all made with one camera.
-      case 'scanCamera':
-        return this.reply({ type: 'scanCamera', camera: this.open ? SCAN_CAMERA : null });
-      case 'relinkScan': {
-        const others = this.core
-          .relinkCandidates(command.scan, command.path)
-          .filter((c) => this.disk.exists(c.path))
-          .map((c) => ({ scan: c.scan, folder: this.disk.found(c.path) }));
-        const chosen = this.disk.found(command.path);
-        return this.run({ kind: 'fact', input: { type: 'relink', scan: command.scan, chosen, others } });
-      }
-      // "Start over", as the shell does it: the core says whether it
-      // can, the saved state goes aside, and the scan is made anew from its
-      // folder's RAW files.
-      // FR-DATA-08: a scan's earlier settings, and bringing them back.
-      case 'earlierSettings': {
-        const path = this.disk.pathOf(command.scan);
-        if (!path) return this.refuse({ type: 'notFound', what: 'scan', id: command.scan });
-        return this.reply({ type: 'earlierSettings', earlier: this.disk.earlierSettings(path) });
-      }
-      case 'bringBack': {
-        const { scan, name } = command;
-        const path = this.disk.pathOf(scan);
-        const earlier = path ? this.disk.earlierSettings(path).find((e) => e.name === name) : undefined;
-        if (!path || !earlier) return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
-        const own = this.disk.read(path);
-        const check = this.core.bringingBack(scan, earlier.settings, own ? filesOf(own.file).map((f) => f.name) : []);
-        if (check.status === 'error') return this.refuse(check.value);
-        const setAside = this.disk.bringBack(path, name);
-        const folder = this.disk.read(path);
-        if (setAside === undefined || !folder)
-          return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
-        const state = { file: folder.file, variants: [...folder.variants.values()] };
-        return this.run({
-          kind: 'fact',
-          input: { type: 'broughtBack', scan, path, files: filesOf(folder.file), state, setAside },
-        });
-      }
-      case 'startOver': {
-        const path = this.disk.pathOf(command.scan);
-        const folder = path ? this.disk.read(path) : undefined;
-        const files = folder ? filesOf(folder.file) : [];
-        return this.run({ kind: 'fact', input: { type: 'startingOver', scan: command.scan, files } });
-      }
-      default: {
-        // A folder gone since it was last looked for is offline before the command (FR-LIB-11).
-        for (const { scan, folder } of this.core.needs(command).lookFor)
-          if (!this.disk.exists(folder)) this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan } });
-        const needs = this.core.needs(command);
-        for (const { scan, folder } of needs.scans) this.load(scan, folder);
-        // An export's destination: can it be written to (FR-EXP-10)?
-        if (needs.writable)
-          this.run({
-            kind: 'fact',
-            input: { type: 'destinationChecked', folder: needs.writable, writable: this.disk.writable(needs.writable) },
-          });
-        return this.run({ kind: 'command', input: command });
-      }
-    }
+  async send(command: Command): Promise<Response> {
+    // A folder gone since it was last looked for is offline before the command (FR-LIB-11).
+    for (const { scan, folder } of this.core.needs(command).lookFor)
+      if (!this.disk.exists(folder)) this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan } });
+    const needs = this.core.needs(command);
+    for (const { scan, folder } of needs.scans) this.load(scan, folder);
+    // An export's destination: can it be written to (FR-EXP-10)?
+    if (needs.writable)
+      this.run({
+        kind: 'fact',
+        input: { type: 'destinationChecked', folder: needs.writable, writable: this.disk.writable(needs.writable) },
+      });
+    return this.run({ kind: 'command', input: command });
   }
 
   private load(scan: ScanId, path: string): Response {
@@ -340,11 +183,8 @@ class MockShell implements Transport {
 
   private run(input: Input): Response {
     const out = this.core.handle(input);
-    this.seq = out.batch.seq;
     for (const e of out.batch.events) {
-      if (e.type === 'scanOpened') this.open = { scan: e.snapshot.variant.scan, variant: e.snapshot.variant.meta.id };
-      else if (e.type === 'scanClosed') this.open = null;
-      else if (e.type === 'scanStatus') {
+      if (e.type === 'scanStatus') {
         if (e.offline) this.offline.add(e.scan);
         else this.offline.delete(e.scan);
       } else if (e.type === 'folderListed') this.listed = e.listing;
@@ -382,11 +222,192 @@ class MockShell implements Transport {
     findFlats: { phase: 0, run: () => {} },
     readFolder: { phase: 3, run: (e) => this.readFolder(e) },
     stopReadingFolder: { phase: 3, run: () => this.stopReadingFolder() },
+    checkFlat: {
+      phase: 0,
+      run: ({ flat, folder }) => {
+        const f = flatOn(flat, !!folder);
+        const check: FlatReport =
+          f === 'missing'
+            ? { type: 'refused', error: { type: 'unreadable', file: flat, problem: 'notFound' } }
+            : { type: 'checked', warnings: f.warnings, peak: f.peak, camera: folder ? SCAN_CAMERA : null };
+        this.answers.push({ type: 'flatChecked', check });
+      },
+    },
+    writeKeyMap: {
+      phase: 0,
+      run: ({ path, overrides }) => {
+        this.disk.keymapFiles.set(path, overrides);
+        this.answers.push({ type: 'keyMapWritten', path, problem: null });
+      },
+    },
+    readKeyMap: {
+      phase: 0,
+      run: ({ path }) => {
+        const overrides = this.disk.keymapFiles.get(path);
+        this.answers.push(
+          overrides
+            ? { type: 'keyMapRead', overrides, problem: null }
+            : { type: 'keyMapRead', overrides: [], problem: { type: 'unreadable', file: path, problem: 'notFound' } },
+        );
+      },
+    },
+    // The samplers read the frame's pixels in the app; the mock's frames
+    // lean a touch red, and sit in a holder with a band of rebate round them.
+    sampleNeutral: {
+      phase: 0,
+      run: ({ job, apply }) => {
+        const n: [number, number, number] = [0.52, 0.5, 0.48];
+        const { scan, variant, frame } = job;
+        this.answers.push({ type: 'neutralSampled', scan, variant, frame: frame.frame, n, apply });
+      },
+    },
+    sampleBase: {
+      phase: 0,
+      run: ({ job, region: { x, y, w, h }, apply }) => {
+        const { scan, variant, frame } = job;
+        const on: Surface = surfaceAt(this.capture(this.disk.pathOf(scan)), [x + w / 2, y + h / 2]);
+        const base = on === 'holder' ? null : SAMPLE_BASE;
+        this.answers.push({ type: 'baseSampled', scan, variant, frame: frame.frame, on, base, apply });
+      },
+    },
+    // "Locate…": the folder chosen, and those of the other offline scans that are there.
+    readRelink: {
+      phase: 0,
+      run: ({ scan, chosen, others }) =>
+        this.answers.push({
+          type: 'relink',
+          scan,
+          chosen: this.disk.found(chosen),
+          others: others
+            .filter((o) => this.disk.exists(o.folder))
+            .map((o) => ({ scan: o.scan, folder: this.disk.found(o.folder) })),
+        }),
+    },
+    // Which folders are there: the core decides what follows (FR-LIB-11).
+    // The mock's RAW files are never renamed, so they aren't listed again.
+    checkFolders: {
+      phase: 0,
+      run: ({ folders }) =>
+        this.answers.push({
+          type: 'foldersChecked',
+          folders: folders.map(({ scan, folder }) => ({ scan, there: this.disk.exists(folder), files: null })),
+        }),
+    },
+    // The mock writes at once: nothing waits to be saved again.
+    saveAgain: { phase: 0, run: () => {} },
+    // A folder to import: its files, and the state it carries; with Start
+    // over, its settings for the core to set aside first (FR-IMP-09). One the
+    // sample disk hasn't has no RAW files.
+    readImport: {
+      phase: 0,
+      run: ({ path, target, setup, recipe, scanDate, settings: answer }) => {
+        const sample = this.disk.sample(path);
+        const folder = sample ? undefined : this.disk.read(path);
+        // Every file, the setup's flat-field too: the core leaves it out.
+        const files = sample ? rawFiles(sample.files.map((f) => f.name)) : folder ? filesOf(folder.file) : [];
+        const fact = (state: FolderState): FolderImport => ({
+          path,
+          files,
+          target,
+          setup,
+          recipe,
+          scanDate,
+          state,
+          settings: answer,
+          aside: null,
+        });
+        const settings = this.disk.settings(path);
+        if (answer === 'startOver' && settings) {
+          this.answers.push({ type: 'import', ...fact({ type: 'fresh' }), aside: settings });
+          return;
+        }
+        const state: FolderState =
+          settings?.type === 'unreadable'
+            ? settings
+            : settings && folder
+              ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
+              : { type: 'fresh' };
+        this.answers.push({ type: 'import', ...fact(state) });
+      },
+    },
+    // A folder to import, or a scan's, with the settings it has: one the
+    // sample disk hasn't is listed as having no RAW files.
+    listFolder: {
+      phase: 0,
+      run: ({ path }) => {
+        const files = this.disk.glances(path) ?? [];
+        this.answers.push({
+          type: 'folderFound',
+          path,
+          files: files.map((f) => f.name),
+          settings: this.disk.settings(path),
+          beside: this.disk.beside(path),
+        });
+      },
+    },
+    startOver: {
+      phase: 0,
+      run: ({ scan, folder }) => {
+        const read = this.disk.read(folder);
+        this.answers.push({ type: 'startingOver', scan, files: read ? filesOf(read.file) : [] });
+      },
+    },
+    // The sample's scans were all made with one camera.
+    readCamera: { phase: 0, run: () => this.answers.push({ type: 'cameraRead', camera: SCAN_CAMERA }) },
+    // FR-DATA-08: a scan's earlier settings.
+    readEarlier: {
+      phase: 0,
+      run: ({ folder }) => this.answers.push({ type: 'earlierRead', earlier: this.disk.earlierSettings(folder) }),
+    },
     setAside: {
       phase: 0,
       run: (e) => {
         this.disk.setAside(e.folder, e.name);
         this.answers.push({ type: 'setAside', folder: e.folder, problem: null });
+      },
+    },
+    // FR-DATA-08: bringing back a scan's earlier settings.
+    peekEarlier: {
+      phase: 0,
+      run: ({ scan, folder, name }) => {
+        const earlier = this.disk.earlierSettings(folder).find((e) => e.name === name);
+        const own = this.disk.read(folder);
+        this.answers.push({
+          type: 'earlierPeeked',
+          scan,
+          name,
+          settings: earlier?.settings ?? null,
+          files: own ? filesOf(own.file).map((f) => f.name) : [],
+        });
+      },
+    },
+    bringBack: {
+      phase: 0,
+      run: ({ scan, folder: path, name }) => {
+        const setAside = this.disk.bringBack(path, name);
+        const folder = this.disk.read(path);
+        if (setAside === undefined || !folder) {
+          this.answers.push({ type: 'notBroughtBack', folder: path, problem: 'notFound' });
+          return;
+        }
+        this.answers.push({
+          type: 'broughtBack',
+          scan,
+          name,
+          path,
+          files: filesOf(folder.file),
+          state: { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } },
+          setAside,
+          keptAt: null,
+          restored: [],
+        });
+      },
+    },
+    swapBack: {
+      phase: 0,
+      run: ({ folder, own, name }) => {
+        if (own !== null) this.disk.bringBack(folder, own);
+        else this.disk.setAside(folder, name);
       },
     },
     // The mock's previews draw a listed folder's files from its listing.
@@ -510,7 +531,7 @@ class MockShell implements Transport {
   /** The import's flat-field checked against its folder, as the shell checks it: its picture is the mock's own. */
   private checkImportFlat({ flat, rev }: Extract<Effect, { type: 'checkImportFlat' }>) {
     const f = flatOn(flat, true);
-    const check: ImportFlatCheck =
+    const check: FlatReport =
       f === 'missing'
         ? { type: 'refused', error: { type: 'unreadable', file: flat, problem: 'notFound' } }
         : { type: 'checked', warnings: f.warnings, peak: f.peak, camera: SCAN_CAMERA };
@@ -580,19 +601,6 @@ class MockShell implements Transport {
       },
       READ_MS * (e.frames.length + 1),
     );
-  }
-
-  /**
-   * A reply from the shell itself, with no change to the state: it is
-   * caught up with the latest batch. (The UI's first command is `snapshot`,
-   * so it has seen every batch number before its first shell command.)
-   */
-  private reply(value: Reply): Response {
-    return { seq: this.seq, outcome: { status: 'ok', value } };
-  }
-
-  private refuse(value: CommandError): Response {
-    return { seq: this.seq, outcome: { status: 'error', value } };
   }
 
   get previews() {

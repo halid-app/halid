@@ -6,7 +6,7 @@ import type {
   FlatChoice,
   FolderListing,
   FolderReading,
-  ImportFlatCheck,
+  FlatReport,
   Neighbour,
   Span,
 } from '../../backend/contract.gen';
@@ -401,7 +401,7 @@ const FLAT_PICTURE = {
  * comes once the flat's check has, which keeps it for the backend to serve,
  * and it's always the chosen flat's: while another's loads, none shows.
  */
-function FlatFieldPicture({ flat, check }: { flat: string | null; check: ImportFlatCheck | null }) {
+function FlatFieldPicture({ flat, check }: { flat: string | null; check: FlatReport | null }) {
   const [loaded, setLoaded] = useState<{ flat: string; ok: boolean } | null>(null);
   const unreadable = check?.type === 'refused';
   const picture = flat && check && !unreadable ? flat : null;

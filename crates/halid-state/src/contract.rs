@@ -40,32 +40,9 @@ use crate::template::{NamePreview, TokenSpec};
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
-/// What the UI asks for (SPEC §9.3): one of the core's commands, or one of
-/// the shell's. On the wire they're one tagged union; here the compiler
-/// routes them, so no shell command reaches the core.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(TS))]
-#[serde(untagged)]
-pub enum Request {
-    Core(Command),
-    Shell(ShellCommand),
-}
-
-impl From<Command> for Request {
-    fn from(c: Command) -> Self {
-        Request::Core(c)
-    }
-}
-
-impl From<ShellCommand> for Request {
-    fn from(c: ShellCommand) -> Self {
-        Request::Shell(c)
-    }
-}
-
-/// The commands the shell answers, because they need file I/O or a frame's
-/// pixels. It does the I/O, and turns what it finds into facts for the
-/// core, which decides.
+/// What the UI asks for, the core's commands (SPEC §9.3). One that needs
+/// file I/O or a frame's pixels asks the shell for it with an effect, and
+/// replies with its answer to the shell's ([`Reply::Pending`]).
 // One per user action, and boxed on its way to the engine thread; the size
 // of ImportScan doesn't matter.
 #[allow(clippy::large_enum_variant)]
@@ -76,29 +53,40 @@ impl From<ShellCommand> for Request {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-pub enum ShellCommand {
-    /// List a folder before importing it (FR-IMP-01, -02): the shell finds
-    /// its RAW files ([`Fact::FolderFound`]), and the core has them read in
-    /// the background ([`Effect::ReadFolder`]), saying how far it has got
-    /// ([`Event::FolderReading`]), then sums the folder up
-    /// ([`Event::FolderListed`]). One without RAW files is refused at once.
-    ScanFolder { path: PathBuf },
-    /// Look for every scan's folder again (FR-LIB-11): when the window gets
-    /// focus. The shell says which are there, and the RAW files in those
-    /// of the scans the core has read ([`Fact::FoldersChecked`]); the core
-    /// decides which go offline, which come back, which it reads again
-    /// ([`Effect::ReadScan`]), and which RAW files were renamed or have gone
-    /// since (FR-DATA-07).
-    CheckScans,
-    /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. The shell reads
-    /// that folder, and those the other offline scans would be at if they
-    /// moved with it ([`crate::Core::relink_candidates`]), and reports
-    /// [`Fact::Relink`]: the core decides.
-    RelinkScan { scan: ScanId, path: PathBuf },
+pub enum Command {
+    /// The whole state again, as one batch: at start-up, or to resync after
+    /// a missed batch.
+    Snapshot,
+    /// The film formats, the stock catalog, the controls and the file name
+    /// template's tokens (FR-LIB-03, FR-LIB-04, FR-EXP-04).
+    GetCatalog,
+    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
+    /// folder's frames when there is one ([`Effect::CheckFlat`]). The reply
+    /// is [`Reply::FlatChecked`].
+    CheckFlat {
+        flat: PathBuf,
+        folder: Option<PathBuf>,
+    },
+    /// Write the user's key map changes to a file the user chose
+    /// (FR-KEY-06, [`Effect::WriteKeyMap`]).
+    ExportKeyMap {
+        path: PathBuf,
+    },
+    /// Read a key map from a file the user chose ([`Effect::ReadKeyMap`]);
+    /// nothing changes. The reply is [`Reply::KeyMap`]: the UI takes what it
+    /// can (`SetKeyMap`).
+    ReadKeyMap {
+        path: PathBuf,
+    },
+    /// The open scan's camera, as its first frame's metadata names it
+    /// ([`Effect::ReadCamera`]): for Copy diagnostics (FR-HELP-05). The
+    /// reply is [`Reply::ScanCamera`].
+    ScanCamera,
     /// Import a folder as a new roll or a new scan of an existing roll
     /// (FR-IMP-01, FR-VER-01), with its scan setup (FR-IMP-06). The shell
-    /// lists the folder and reads any state it carries, and passes the
-    /// import on as [`Fact::Import`]; the core leaves the setup's
+    /// lists the folder and reads any state it carries
+    /// ([`Effect::ReadImport`]), and passes the import on as
+    /// [`Fact::Import`]; the core leaves the setup's
     /// flat-field out of the frames. `recipe` is the name of the one its
     /// first variant starts with (FR-ADJ-06). `settings` is what to do with
     /// the settings the folder already has, as the person chose
@@ -116,74 +104,70 @@ pub enum ShellCommand {
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
     },
-    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
-    /// folder's frames when there is one. The reply is
-    /// [`Reply::FlatChecked`]. The shell keeps the flat's picture from the
-    /// same read, for the import's setup step: `fc://flat` serves it once
-    /// the reply has come (§9.4, FR-IMP-06).
-    CheckFlat {
-        flat: PathBuf,
-        folder: Option<PathBuf>,
+    /// Bring back the scan's earlier settings of `name` (FR-DATA-08). The
+    /// shell reads them ([`Effect::PeekEarlier`]), and once the core says
+    /// they may come back, what the scan has still to save is saved, its
+    /// settings are set aside in their place, nothing deleted, and the
+    /// shell reads the folder again ([`Effect::BringBack`]). The reply is
+    /// [`Reply::BroughtBack`].
+    BringBack {
+        scan: ScanId,
+        name: String,
+    },
+    /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. The shell reads
+    /// that folder, and those the other offline scans would be at if they
+    /// moved with it ([`Effect::ReadRelink`]): the core decides.
+    RelinkScan {
+        scan: ScanId,
+        path: PathBuf,
+    },
+    /// Look for every scan's folder again (FR-LIB-11): when the window gets
+    /// focus. The shell says which are there, and the RAW files in those
+    /// of the scans the core has read ([`Effect::CheckFolders`]); the core
+    /// decides which go offline, which come back, which it reads again
+    /// ([`Effect::ReadScan`]), and which RAW files were renamed or have gone
+    /// since (FR-DATA-07).
+    CheckScans,
+    /// List a folder before importing it (FR-IMP-01, -02): the shell finds
+    /// its RAW files ([`Effect::ListFolder`]), and the core has them read in
+    /// the background ([`Effect::ReadFolder`]), saying how far it has got
+    /// ([`Event::FolderReading`]), then sums the folder up
+    /// ([`Event::FolderListed`]). One without RAW files is refused at once.
+    ScanFolder {
+        path: PathBuf,
+    },
+    /// Start over a scan whose saved state is damaged with no good copy
+    /// (NFR-REL-02). The shell lists the folder's RAW files
+    /// ([`Effect::StartOver`]); the core says whether the scan can start
+    /// over, has its state set aside, nothing deleted
+    /// ([`Effect::SetAside`]), and makes the scan anew, in its roll.
+    StartOver {
+        scan: ScanId,
+    },
+    /// The earlier settings in a library scan's folder, set aside by start
+    /// over (FR-DATA-08), each read without changing anything
+    /// ([`Effect::ReadEarlier`]). The reply is [`Reply::EarlierSettings`].
+    EarlierSettings {
+        scan: ScanId,
     },
     /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
-    /// final view. The shell samples it and reports [`Fact::NeutralSampled`];
-    /// the reply is the core's to that. Without `apply`, nothing changes:
-    /// the reply says what the steps would be.
+    /// final view. The shell samples it ([`Effect::SampleNeutral`]); the
+    /// reply is the core's to the sample. Without `apply`, nothing
+    /// changes: the reply says what the steps would be.
     PickNeutral {
         frame: FrameId,
         region: Crop,
         apply: bool,
     },
     /// The base eyedropper (FR-CONV-03) on a region of a frame's capture,
-    /// normalised. The shell samples it and reports [`Fact::BaseSampled`];
-    /// the reply is the core's to that. Without `apply`, nothing changes:
-    /// the reply says what the region lies on.
+    /// normalised. The shell samples it ([`Effect::SampleBase`]); the reply
+    /// is the core's to the sample. Without `apply`, nothing changes: the
+    /// reply says what the region lies on.
     SampleBase {
         frame: FrameId,
         region: Crop,
         apply: bool,
     },
-    /// Write the user's key map changes to a file the user chose (FR-KEY-06).
-    ExportKeyMap { path: PathBuf },
-    /// Read a key map from a file the user chose; nothing changes. The reply
-    /// is [`Reply::KeyMap`]: the UI takes what it can (`SetKeyMap`).
-    ReadKeyMap { path: PathBuf },
-    /// The open scan's camera, as its first frame's metadata names it: for
-    /// Copy diagnostics (FR-HELP-05). The reply is [`Reply::ScanCamera`].
-    ScanCamera,
-    /// Start over a scan whose saved state is damaged with no good copy
-    /// (NFR-REL-02). The shell lists the folder's RAW files
-    /// ([`Fact::StartingOver`]); the core says whether the scan can start
-    /// over, has its state set aside, nothing deleted
-    /// ([`Effect::SetAside`]), and makes the scan anew, in its roll.
-    StartOver { scan: ScanId },
-    /// The earlier settings in a library scan's folder, set aside by start
-    /// over (FR-DATA-08), each read without changing anything. The reply is
-    /// [`Reply::EarlierSettings`].
-    EarlierSettings { scan: ScanId },
-    /// Bring back the scan's earlier settings of `name` (FR-DATA-08), once
-    /// the core says they may ([`crate::Core::bringing_back`]): what the scan
-    /// has still to save is saved, its settings are set aside in their
-    /// place, nothing deleted, and the shell reads the folder again
-    /// ([`Fact::BroughtBack`]). The reply is [`Reply::BroughtBack`].
-    BringBack { scan: ScanId, name: String },
-}
-
-/// The core's commands (SPEC §9.3).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(TS))]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum Command {
-    /// The whole state again, as one batch: at start-up, or to resync after
-    /// a missed batch.
-    Snapshot,
-    /// The film formats, the stock catalog, the controls and the file name
-    /// template's tokens (FR-LIB-03, FR-LIB-04, FR-EXP-04).
-    GetCatalog,
     /// Filter, sort and search the library (FR-LIB-09, -10). The result
     /// arrives as [`Event::LibraryView`], and again whenever the library
     /// changes.
@@ -597,6 +581,50 @@ pub enum FlatState {
     Missing,
 }
 
+/// A scan's folder to look for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderToCheck {
+    pub scan: ScanId,
+    pub folder: PathBuf,
+    /// A scan the core has read: its frames, which the RAW files in its
+    /// folder are matched to. None for one it hasn't.
+    pub frames: Option<Vec<ScanFrame>>,
+}
+
+/// A frame of the open scan to sample, with what renders it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SampleJob {
+    pub scan: ScanId,
+    pub variant: VariantId,
+    pub source: Source,
+    pub look: VariantLook,
+    pub lab: LabConfig,
+    pub frame: RenderFrame,
+}
+
+/// Why a sample couldn't be taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SampleProblem {
+    /// The roll's film base or levels aren't known yet: its analysis is
+    /// still running (FR-IMP-04).
+    NotAnalysed,
+    Unreadable {
+        problem: FileProblem,
+    },
+    /// The region holds no pixels to sample.
+    EmptyRegion,
+}
+
 /// A scan's flat-field file as its setup names it, and where it would be
 /// beside the scan's RAW files, by the same name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -729,7 +757,7 @@ pub enum Fact {
     /// A scan's folder is missing (FR-LIB-11).
     ScanUnavailable { scan: ScanId },
     /// Which scans' folders are there, looked for again
-    /// ([`ShellCommand::CheckScans`]): the core decides what follows.
+    /// ([`Effect::CheckFolders`]): the core decides what follows.
     FoldersChecked { folders: Vec<FolderCheck> },
     /// A scan's folder is there, but its saved state can't be read: the
     /// scan doesn't open, and nothing is written there (NFR-REL-02).
@@ -741,7 +769,7 @@ pub enum Fact {
         chosen: Box<FoundFolder>,
         others: Vec<FoundScan>,
     },
-    /// A folder to import, as the shell found it ([`ShellCommand::ScanFolder`]):
+    /// A folder to import, as the shell found it ([`Effect::ListFolder`]):
     /// its RAW files by name, the settings it already has, and `beside`, its
     /// parent's folders, its own among them, each with how many RAW files it
     /// holds (none when it has no parent). The core has the files read next
@@ -766,7 +794,7 @@ pub enum Fact {
         rev: u64,
         files: Vec<RawGlance>,
     },
-    /// A folder to import, listed by the shell.
+    /// A folder to import, read by the shell ([`Effect::ReadImport`]).
     Import(Box<FolderImport>),
     /// A frame was rendered at this revision (§9.4), from a capture of this
     /// full-resolution size.
@@ -795,25 +823,71 @@ pub enum Fact {
     /// Files the shell read were damaged, and came back from their `.bak`
     /// (NFR-REL-02), which now stands in their place.
     Restored { files: Vec<PathBuf> },
-    /// A damaged scan to start over ([`ShellCommand::StartOver`]): its
+    /// A damaged scan to start over ([`Effect::StartOver`]): its
     /// folder's RAW files now, to make it anew from once its state is set
     /// aside.
     StartingOver { scan: ScanId, files: Vec<RawFile> },
+    /// A flat-field frame checked ([`Effect::CheckFlat`]).
+    FlatChecked { check: FlatReport },
+    /// The key map written to a file ([`Effect::WriteKeyMap`]), or why it
+    /// couldn't be.
+    KeyMapWritten {
+        path: PathBuf,
+        problem: Option<FileProblem>,
+    },
+    /// A key map file read ([`Effect::ReadKeyMap`]): what it holds, or why
+    /// it can't be read.
+    KeyMapRead {
+        overrides: Vec<KeyOverride>,
+        problem: Option<StateProblem>,
+    },
+    /// A sample couldn't be taken ([`Effect::SampleNeutral`],
+    /// [`Effect::SampleBase`]): of `scan`'s frame of `file`, and why.
+    SampleFailed {
+        scan: ScanId,
+        file: String,
+        problem: SampleProblem,
+    },
+    /// The camera a RAW file's metadata names ([`Effect::ReadCamera`]).
+    CameraRead { camera: Option<String> },
+    /// A scan's earlier settings, read ([`Effect::ReadEarlier`]): the newest
+    /// saved first.
+    EarlierRead { earlier: Vec<EarlierSettings> },
     /// A folder's state set aside ([`Effect::SetAside`]), or why it
     /// couldn't be: nothing moved then.
     SetAside {
         folder: PathBuf,
         problem: Option<FileProblem>,
     },
-    /// A scan's earlier settings brought back ([`ShellCommand::BringBack`]):
-    /// its folder's RAW files and the state it carries now, the settings it
-    /// had set aside as `set_aside` (if it had any).
+    /// A scan's earlier settings of `name`, read without changing anything,
+    /// and its folder's RAW files ([`Effect::PeekEarlier`]); none when
+    /// there are none of that name.
+    EarlierPeeked {
+        scan: ScanId,
+        name: String,
+        settings: Option<FolderSettings>,
+        files: Vec<String>,
+    },
+    /// A scan's earlier settings of `name` brought back
+    /// ([`Effect::BringBack`]): its folder's RAW files and the state it
+    /// carries now, the settings it had set aside as `set_aside` (if it had
+    /// any), where that state is kept, and the files of it that came back
+    /// from their `.bak`.
     BroughtBack {
         scan: ScanId,
+        name: String,
         path: PathBuf,
         files: Vec<RawFile>,
-        state: Box<ExistingScan>,
+        state: FolderState,
         set_aside: Option<String>,
+        kept_at: Option<PathBuf>,
+        restored: Vec<PathBuf>,
+    },
+    /// A scan's earlier settings couldn't be brought back
+    /// ([`Effect::BringBack`]): nothing moved.
+    NotBroughtBack {
+        folder: PathBuf,
+        problem: FileProblem,
     },
     /// A variant's analysis at revision `rev`: the film base sampled from
     /// its frames (when its base is automatic) and the roll levels
@@ -904,7 +978,7 @@ pub enum Fact {
     ImportFlatChecked {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         rev: u64,
-        check: ImportFlatCheck,
+        check: FlatReport,
     },
     /// Whether an export's destination can be written to: the folder, or
     /// its nearest existing parent when it isn't there yet. The shell
@@ -1801,7 +1875,7 @@ pub struct ImportView {
     pub frames: Vec<String>,
     /// The flat-field it uses, checked against the folder, once the shell
     /// has ([`Command::CheckImportFlat`]).
-    pub check: Option<ImportFlatCheck>,
+    pub check: Option<FlatReport>,
 }
 
 /// An import's flat-field as the shell checked it against the folder's
@@ -1813,7 +1887,7 @@ pub struct ImportView {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-pub enum ImportFlatCheck {
+pub enum FlatReport {
     /// What is wrong with it, if anything; its brightest channel's peak, as
     /// a share of full scale; and the camera of the folder's frames. Its
     /// picture is served from now on (`fc://flat`, §9.4).
@@ -2622,6 +2696,114 @@ pub enum Effect {
     },
     /// Stop reading the folder to import: a new import let it go.
     StopReadingFolder,
+    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
+    /// folder's first frame when there is one, its camera, size and
+    /// orientation. The shell keeps its picture from the same read
+    /// (`fc://flat`, §9.4), and reports [`Fact::FlatChecked`] at once.
+    CheckFlat {
+        flat: PathBuf,
+        folder: Option<PathBuf>,
+    },
+    /// Write the key map changes to a file the user chose (FR-KEY-06); the
+    /// shell reports [`Fact::KeyMapWritten`] at once.
+    WriteKeyMap {
+        path: PathBuf,
+        overrides: Vec<KeyOverride>,
+    },
+    /// Read a key map file the user chose; the shell reports
+    /// [`Fact::KeyMapRead`] at once.
+    ReadKeyMap { path: PathBuf },
+    /// Pick neutral's sample (FR-LAB-18) of a region of a frame, normalised
+    /// in its final view: its mean `N` per channel with the frame's levels
+    /// and no Lab steps. The shell reports [`Fact::NeutralSampled`], or
+    /// [`Fact::SampleFailed`], at once.
+    SampleNeutral {
+        job: Box<SampleJob>,
+        region: Crop,
+        apply: bool,
+    },
+    /// The base eyedropper's sample (FR-CONV-03) of a region of a frame's
+    /// capture, normalised: what it lies on, and its base when there is
+    /// film. The shell reports [`Fact::BaseSampled`], or
+    /// [`Fact::SampleFailed`], at once.
+    SampleBase {
+        job: Box<SampleJob>,
+        region: Crop,
+        apply: bool,
+    },
+    /// Read the folder chosen for `scan` ("Locate…", FR-LIB-11), and those
+    /// the other offline scans would be at if they moved with it, those
+    /// that are there: their RAW files and saved state. The shell reports
+    /// [`Fact::Relink`] at once, then the files of them that came back from
+    /// their `.bak` ([`Fact::Restored`]).
+    ReadRelink {
+        scan: ScanId,
+        chosen: PathBuf,
+        others: Vec<ScanToLoad>,
+    },
+    /// Look for scans' folders (FR-LIB-11): whether each is there, and the
+    /// RAW files now in those of the scans the core has read, matched to
+    /// their frames (FR-DATA-07). The shell reports
+    /// [`Fact::FoldersChecked`] at once.
+    CheckFolders { folders: Vec<FolderToCheck> },
+    /// Scans whose folders are there: what the shell couldn't save of them
+    /// while they were gone is saved now.
+    SaveAgain { scans: Vec<ScanId> },
+    /// List a folder to import (FR-IMP-01): its RAW files by name, the
+    /// settings it has, read without changing anything, and the folders
+    /// beside it. The shell reports [`Fact::FolderFound`] at once: none
+    /// when it can't be listed.
+    ListFolder { path: PathBuf },
+    /// Read a scan's earlier settings of `name` (FR-DATA-08), whole, without
+    /// changing anything, and its folder's RAW files. The shell reports
+    /// [`Fact::EarlierPeeked`] at once.
+    PeekEarlier {
+        scan: ScanId,
+        folder: PathBuf,
+        name: String,
+    },
+    /// Bring back a scan's earlier settings of `name` (FR-DATA-08): what
+    /// the scan has still to save is saved, its own settings are set aside
+    /// in their place, nothing deleted, and the folder is read again. The
+    /// shell reports [`Fact::BroughtBack`], or [`Fact::NotBroughtBack`],
+    /// after the batch that asked.
+    BringBack {
+        scan: ScanId,
+        folder: PathBuf,
+        name: String,
+    },
+    /// Put a scan's settings back as they were before a bring back the
+    /// core couldn't take: its own, set aside as `own`, back in their
+    /// place, and the earlier ones of `name` aside again.
+    SwapBack {
+        folder: PathBuf,
+        own: Option<String>,
+        name: String,
+    },
+    /// Read a folder to import, as [`Command::ImportScan`] asks: its RAW
+    /// files, and the state it carries, an M0 one migrated; or, starting
+    /// over, its settings, read without changing anything. The shell
+    /// reports [`Fact::Import`] at once, then where the state it carries is
+    /// kept ([`Fact::KeptAt`]) and the files of it that came back from
+    /// their `.bak` ([`Fact::Restored`]).
+    ReadImport {
+        path: PathBuf,
+        target: ImportTarget,
+        setup: Option<SetupDraft>,
+        recipe: Option<String>,
+        scan_date: Option<Date>,
+        settings: Option<SettingsChoice>,
+    },
+    /// List a damaged scan's folder's RAW files, to start it over
+    /// (NFR-REL-02). The shell reports [`Fact::StartingOver`] at once.
+    StartOver { scan: ScanId, folder: PathBuf },
+    /// Read the camera a RAW file's metadata names; the shell reports
+    /// [`Fact::CameraRead`] at once.
+    ReadCamera { raw: PathBuf },
+    /// Read the earlier settings set aside in a scan's folder (FR-DATA-08),
+    /// each whole, without changing anything; the shell reports
+    /// [`Fact::EarlierRead`] at once.
+    ReadEarlier { folder: PathBuf },
     /// Set a folder's saved state aside as `<.halid>.<name>` beside its RAW
     /// files, numbered if one is there, in every place it's kept, nothing
     /// deleted: to start it over (FR-IMP-09, NFR-REL-02). If one can't be

@@ -2,7 +2,7 @@
 // WebAssembly): its answer, asked again when the query changes; a refusal.
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { Request } from '../backend/contract.gen';
+import type { Command } from '../backend/contract.gen';
 import { settle } from '../test/edit';
 import { useBackendQuery } from './useBackendQuery';
 
@@ -13,7 +13,7 @@ function Name({ start }: { start: string }) {
   return <span data-testid="name">{a ? `${a.value} · ${a.current ? 'current' : 'earlier'}` : 'none'}</span>;
 }
 
-function Check({ request }: { request: Request | null }) {
+function Check({ request }: { request: Command | null }) {
   const a = useBackendQuery(
     request,
     (r) => (r.type === 'flatChecked' ? `${r.warnings.length} warnings` : undefined),

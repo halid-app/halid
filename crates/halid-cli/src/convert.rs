@@ -43,8 +43,7 @@ use halid_state::export::{ExportBlock, ExportOffer, ExportScope};
 use halid_state::jobs::{ExportFailure, FrameOutcome};
 use halid_state::{
     Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView,
-    ImportTarget, Outcome, Reply, Request, ScanSnapshot, SettingsChoice, SetupDraft, SetupPatch,
-    ShellCommand, Thing,
+    ImportTarget, Outcome, Reply, ScanSnapshot, SettingsChoice, SetupDraft, SetupPatch, Thing,
 };
 
 use crate::steps::StepSpec;
@@ -397,16 +396,16 @@ impl Session {
     }
 
     /// A command, and the core's answer to it.
-    fn ask(&self, request: impl Into<Request>) -> Result<std::result::Result<Reply, CommandError>> {
-        Ok(match self.engine.dispatch(request)?.outcome {
+    fn ask(&self, command: Command) -> Result<std::result::Result<Reply, CommandError>> {
+        Ok(match self.engine.dispatch(command)?.outcome {
             Outcome::Ok(reply) => Ok(reply),
             Outcome::Error(e) => Err(e),
         })
     }
 
     /// A command the core must take.
-    fn send(&self, request: impl Into<Request>) -> Result<Reply> {
-        Ok(self.ask(request)??)
+    fn send(&self, command: Command) -> Result<Reply> {
+        Ok(self.ask(command)??)
     }
 
     /// How many events have come.
@@ -584,7 +583,7 @@ impl Run<'_> {
             mirrored: o.mirrored.then_some(true),
         });
         let from = self.s.mark();
-        let imported = self.s.ask(ShellCommand::ImportScan {
+        let imported = self.s.ask(Command::ImportScan {
             settings: Some(SettingsChoice::Keep),
             path: o.scan_dir.clone(),
             target,
@@ -923,7 +922,7 @@ impl Run<'_> {
             w: r.rect.w as f32 / w,
             h: r.rect.h as f32 / h,
         };
-        match self.s.ask(ShellCommand::SampleBase { frame: f.id.clone(), region, apply: true })? {
+        match self.s.ask(Command::SampleBase { frame: f.id.clone(), region, apply: true })? {
             Ok(_) => Ok(()),
             Err(CommandError::NotOnRebate { on }) => bail!("--base-region: the region lies on {}, not the film's rebate, where the base is sampled", surface(on)),
             Err(e) => Err(anyhow!(e)).context("--base-region"),
@@ -955,7 +954,7 @@ impl Run<'_> {
             .and_then(|s| s.flat_field.clone())
             .map(PathBuf::from);
         match flat {
-            Some(flat) => match self.s.ask(ShellCommand::CheckFlat {
+            Some(flat) => match self.s.ask(Command::CheckFlat {
                 flat: flat.clone(),
                 folder: Some(self.opts.scan_dir.clone()),
             })? {

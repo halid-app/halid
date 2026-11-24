@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use halid_engine::{Dirs, Engine};
-use halid_state::{Batch, Request, Response, StateProblem};
+use halid_state::{Batch, Command, Response, StateProblem};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 
@@ -54,7 +54,7 @@ enum Refused {
 
 /// One command; resolves once the engine has handled it.
 #[tauri::command(async)]
-fn dispatch<R: Runtime>(app: AppHandle<R>, command: Request) -> Result<Response, Refused> {
+fn dispatch<R: Runtime>(app: AppHandle<R>, command: Command) -> Result<Response, Refused> {
     match app.try_state::<Engine>() {
         Some(engine) => engine.dispatch(command).map_err(|_| Refused::Stopped),
         None => Err(app.state::<Refused>().inner().clone()),

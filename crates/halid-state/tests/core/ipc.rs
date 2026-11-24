@@ -1,4 +1,4 @@
-//! How the core takes its inputs (§9.3): the two kinds of request, what a
+//! How the core takes its inputs (§9.3): a command on the wire, what a
 //! command needs loaded first, sequence numbers, the snapshot and the
 //! catalog.
 
@@ -66,26 +66,18 @@ fn commands_say_which_scans_they_need_loaded() {
     );
 }
 
-/// One union on the wire; the compiler routes them: the shell's commands
-/// never reach the core (§9.3).
+/// A command on the wire is its type and fields, camelCase.
 #[test]
-fn a_request_is_the_cores_command_or_the_shells() {
-    let read = |json: &str| serde_json::from_str::<Request>(json).unwrap();
-    assert_eq!(
-        read(r#"{"type":"checkScans"}"#),
-        Request::Shell(ShellCommand::CheckScans)
-    );
-    assert_eq!(
-        read(r#"{"type":"snapshot"}"#),
-        Request::Core(Command::Snapshot)
-    );
+fn a_command_on_the_wire() {
+    let read = |json: &str| serde_json::from_str::<Command>(json).unwrap();
+    assert_eq!(read(r#"{"type":"checkScans"}"#), Command::CheckScans);
     assert_eq!(
         read(r#"{"type":"scanFolder","path":"/x"}"#),
-        Request::Shell(ShellCommand::ScanFolder { path: "/x".into() })
+        Command::ScanFolder { path: "/x".into() }
     );
-    assert!(serde_json::from_str::<Request>(r#"{"type":"noSuchThing"}"#).is_err());
+    assert!(serde_json::from_str::<Command>(r#"{"type":"noSuchThing"}"#).is_err());
     assert_eq!(
-        serde_json::to_string(&Request::from(Command::CloseScan)).unwrap(),
+        serde_json::to_string(&Command::CloseScan).unwrap(),
         r#"{"type":"closeScan"}"#
     );
 }
@@ -160,5 +152,57 @@ fn the_catalog_declares_every_control() {
     assert_eq!(
         controls.iter().map(|c| c.control).collect::<Vec<_>>(),
         Control::ALL
+    );
+}
+
+/// #356: a command that needs the shell's I/O asks for it as an effect,
+/// and its reply is the core's to the shell's answer.
+#[test]
+fn a_command_that_needs_io_asks_the_shell_and_replies_with_its_answer() {
+    let mut core = opened(1);
+    let out = ok(command(
+        &mut core,
+        Command::ExportKeyMap {
+            path: "/keys.json".into(),
+        },
+    ));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Pending));
+    assert_eq!(
+        out.effects,
+        [Effect::WriteKeyMap {
+            path: "/keys.json".into(),
+            overrides: vec![]
+        }]
+    );
+    let answered = core.handle(Input::Fact(Fact::KeyMapWritten {
+        path: "/keys.json".into(),
+        problem: Some(FileProblem::NotFound),
+    }));
+    assert_eq!(
+        err(&answered),
+        &CommandError::NotWritten {
+            file: "/keys.json".into(),
+            problem: FileProblem::NotFound
+        }
+    );
+    // The open scan's camera: its first frame's file is read.
+    let out = ok(command(&mut core, Command::ScanCamera));
+    assert!(
+        matches!(&out.effects[..], [Effect::ReadCamera { raw }] if raw.ends_with("DSC_0001.NEF"))
+    );
+    let answered = ok(core.handle(Input::Fact(Fact::CameraRead {
+        camera: Some("Nikon Z 6II".into()),
+    })));
+    assert_eq!(
+        answered.response.outcome,
+        Outcome::Ok(Reply::ScanCamera {
+            camera: Some("Nikon Z 6II".into())
+        })
+    );
+    // None open: nothing to read.
+    ok(command(&mut core, Command::CloseScan));
+    assert_eq!(
+        ok(command(&mut core, Command::ScanCamera)).response.outcome,
+        Outcome::Ok(Reply::ScanCamera { camera: None })
     );
 }

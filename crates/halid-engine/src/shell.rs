@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use halid_core::model::{Date, FrameId, ScanId};
+use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact,
-    FileProblem, FlatBeside, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget,
-    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SettingsChoice,
-    SetupDraft, ShellCommand, StateProblem, Thing,
+    Action, Batch, Command, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FlatBeside,
+    FlatReport, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget, Input, Outcome,
+    Reply, Response, SampleProblem, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft,
+    StateProblem,
 };
 
 use crate::autosave::Autosave;
@@ -49,6 +49,9 @@ pub struct Shell {
     /// batch, so the UI hears of it in order. An input that waits for it
     /// ([`Reply::Pending`]) is replied to with the core's answer.
     answers: Vec<Fact>,
+    /// Earlier settings to bring back ([`Effect::BringBack`]): after the
+    /// batch that asked, as bringing them back saves first.
+    bring_backs: Vec<(ScanId, PathBuf, String)>,
     /// The data directory, held while the shell runs ([`halid_io::dirs::hold`]).
     _held: Option<std::fs::File>,
 }
@@ -90,6 +93,7 @@ impl Shell {
             read: None,
             finds: Vec::new(),
             answers: Vec::new(),
+            bring_backs: Vec::new(),
             _held: held,
         };
         let scans: Vec<_> = shell
@@ -107,145 +111,16 @@ impl Shell {
         Ok(shell)
     }
 
-    pub fn dispatch(&mut self, request: Request) -> Response {
-        match request {
-            Request::Shell(command) => self.shell_command(command),
-            Request::Core(command) => self.core_command(command),
-        }
+    /// A command from the UI, once the shell has read what it needs.
+    pub fn dispatch(&mut self, command: Command) -> Response {
+        self.core_command(command)
     }
 
-    /// The shell's commands: file I/O and pixels, whose findings it hands
-    /// the core as facts.
-    fn shell_command(&mut self, command: ShellCommand) -> Response {
-        match command {
-            // The shell lists the folder; the core has its files read
-            // ([`Effect::ReadFolder`]), then sums it up.
-            ShellCommand::ScanFolder { path } => match folder::names(&path) {
-                Ok(files) => {
-                    let settings = files::peek_settings(&self.dirs, &path);
-                    let beside = folder::beside(&path);
-                    self.run(Input::Fact(Fact::FolderFound {
-                        path,
-                        files,
-                        settings,
-                        beside,
-                    }))
-                }
-                Err(e) => self.refuse(e),
-            },
-            ShellCommand::CheckFlat { flat, folder } => {
-                match folder::check_flat(&flat, folder.as_deref()) {
-                    Ok(r) => {
-                        // Kept before the reply, so the picture is there once the UI hears.
-                        if let Some(picture) = r.picture {
-                            self.previews.keep_flat(flat, picture);
-                        }
-                        self.reply(Reply::FlatChecked {
-                            warnings: r.warnings,
-                            peak: r.peak,
-                            camera: r.camera,
-                        })
-                    }
-                    Err(e) => self.refuse(e),
-                }
-            }
-            ShellCommand::ImportScan {
-                path,
-                target,
-                setup,
-                recipe,
-                scan_date,
-                settings,
-            } => self.import_scan(path, target, setup, recipe, scan_date, settings),
-            // The samplers read the frame's pixels, then the core decides (§9.3).
-            ShellCommand::PickNeutral {
-                frame,
-                region,
-                apply,
-            } => self.sampled(
-                frame,
-                |p, job| p.sample_neutral(job, region),
-                |job, frame, n| Fact::NeutralSampled {
-                    scan: job.scan,
-                    variant: job.variant,
-                    frame,
-                    n,
-                    apply,
-                },
-            ),
-            ShellCommand::SampleBase {
-                frame,
-                region,
-                apply,
-            } => self.sampled(
-                frame,
-                |p, job| p.sample_base(job, region),
-                |job, frame, (on, base)| Fact::BaseSampled {
-                    scan: job.scan,
-                    variant: job.variant,
-                    frame,
-                    on,
-                    base,
-                    apply,
-                },
-            ),
-            ShellCommand::ExportKeyMap { path } => {
-                match halid_io::library_store::export_keymap(&path, self.core.keymap()) {
-                    Ok(()) => self.reply(Reply::Done),
-                    Err(e) => {
-                        log::warn!("couldn't export the key map: {e}");
-                        self.refuse(CommandError::NotWritten {
-                            file: path,
-                            problem: files::file_problem(&e),
-                        })
-                    }
-                }
-            }
-            ShellCommand::ReadKeyMap { path } => {
-                match halid_io::library_store::read_keymap(&path) {
-                    Ok(Some(read)) => self.reply(Reply::KeyMap {
-                        overrides: read.value,
-                    }),
-                    Ok(None) => self.refuse(CommandError::UnreadableState {
-                        problem: StateProblem::Unreadable {
-                            file: path,
-                            problem: FileProblem::NotFound,
-                        },
-                    }),
-                    Err(e) => {
-                        log::warn!("couldn't read the key map: {e}");
-                        self.refuse(CommandError::UnreadableState {
-                            problem: files::state_problem(e),
-                        })
-                    }
-                }
-            }
-            ShellCommand::ScanCamera => {
-                let scan = self.core.open_scan().cloned();
-                let raw =
-                    scan.and_then(|s| Some(self.core.folder(&s)?.join(self.core.first_file(&s)?)));
-                self.reply(Reply::ScanCamera {
-                    camera: raw.as_deref().and_then(folder::camera),
-                })
-            }
-            ShellCommand::CheckScans => self.check_scans(),
-            ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
-            ShellCommand::StartOver { scan } => self.start_over(scan),
-            ShellCommand::EarlierSettings { scan } => match self.core.folder(&scan) {
-                Some(folder) => self.reply(Reply::EarlierSettings {
-                    earlier: files::earlier_settings(&self.dirs, &folder),
-                }),
-                None => self.refuse(CommandError::NotFound {
-                    what: Thing::Scan,
-                    id: scan.to_string(),
-                }),
-            },
-            ShellCommand::BringBack { scan, name } => self.bring_back(scan, name),
-        }
-    }
-
-    /// Import a folder: its RAW files, and the state it carries.
-    fn import_scan(
+    /// A folder to import, read as the core asks ([`Effect::ReadImport`]):
+    /// its RAW files, and the state it carries, or, starting over, its
+    /// settings read without changing anything.
+    #[allow(clippy::too_many_arguments)]
+    fn read_import(
         &mut self,
         path: PathBuf,
         target: ImportTarget,
@@ -253,41 +128,39 @@ impl Shell {
         recipe: Option<String>,
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
-    ) -> Response {
+    ) {
         // Every RAW file, the setup's flat-field too: the core leaves it
         // out, and puts the rest in frame order.
-        let names = match folder::names(&path) {
-            Ok(names) => names,
-            Err(e) => return self.refuse(e),
-        };
+        let names = folder::names(&path);
         // Start over: its settings, read without changing anything, are the
         // core's to set aside first (FR-IMP-09).
-        if settings == Some(SettingsChoice::StartOver) {
-            if let Some(found) = files::peek_settings(&self.dirs, &path) {
-                let import = FolderImport {
-                    files: files::identify(&path, &names, &[]),
-                    path,
-                    target,
-                    setup,
-                    recipe,
-                    scan_date,
-                    state: FolderState::Fresh,
-                    settings,
-                    aside: Some(found),
-                };
-                let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
-                if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
-                    self.kept(scan.clone(), None);
-                }
-                return response;
-            }
+        let found = (settings == Some(SettingsChoice::StartOver))
+            .then(|| files::peek_settings(&self.dirs, &path))
+            .flatten();
+        if let Some(found) = found {
+            self.answers.push(Fact::Import(Box::new(FolderImport {
+                files: files::identify(&path, &names, &[]),
+                path,
+                target,
+                setup,
+                recipe,
+                scan_date,
+                state: FolderState::Fresh,
+                settings,
+                aside: Some(found),
+            })));
+            return;
         }
         // A folder that carries its state keeps it (FR-LIB-12), an M0
         // one migrated; one whose state can't be read is refused.
         let read = files::read_scan(&self.dirs, &path, &mut self.ids);
         unreadable_logged(&read);
         let files = files::identify(&path, &names, read.frames());
-        let import = FolderImport {
+        let carried = match &read.state {
+            FolderState::Saved { scan } => Some(scan.file.scan.id.clone()),
+            FolderState::Fresh | FolderState::Unreadable { .. } => None,
+        };
+        self.answers.push(Fact::Import(Box::new(FolderImport {
             path,
             files,
             target,
@@ -297,127 +170,22 @@ impl Shell {
             state: read.state,
             settings,
             aside: None,
-        };
-        let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
-        if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
-            self.kept(scan.clone(), read.kept_at);
+        })));
+        if let (Some(scan), Some(at)) = (carried, read.kept_at) {
+            self.answers.push(Fact::KeptAt { scan, at: Some(at) });
         }
-        self.restored(read.restored);
-        response
-    }
-
-    /// A sampler (§9.3): `sample` reads the frame's pixels, and the core
-    /// decides from the `fact` they make.
-    fn sampled<T>(
-        &mut self,
-        frame: FrameId,
-        sample: impl FnOnce(&Previews, &SampleJob) -> Result<T, SampleError>,
-        fact: impl FnOnce(SampleJob, FrameId, T) -> Fact,
-    ) -> Response {
-        let job = match self.core.sample_job(&frame) {
-            Ok(job) => job,
-            Err(e) => return self.refuse(e),
-        };
-        match sample(&self.previews, &job) {
-            Ok(found) => self.run(Input::Fact(fact(job, frame, found))),
-            Err(e) => self.refuse(sample_refused(e, job)),
-        }
-    }
-
-    /// Folders gone and come back (FR-LIB-11): the core decides what
-    /// follows from which are there.
-    fn check_scans(&mut self) -> Response {
-        // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
-        let scans: Vec<_> = self
-            .core
-            .scans()
-            .into_iter()
-            .map(|(scan, folder)| {
-                let frames = self
-                    .core
-                    .is_loaded(&scan)
-                    .then(|| self.core.frames_of(&scan));
-                (scan, folder, frames)
-            })
-            .collect();
-        let folders = files::check_folders(&scans, Path::is_dir);
-        self.run(Input::Fact(Fact::FoldersChecked { folders }));
-        self.save_back_online();
-        // And their flat-field files: one beside a scan's RAWs is
-        // found there; one gone is left out of the renders, and
-        // says so, rather than failing them.
-        self.previews.check_flats(self.core.flats_in_use());
-        self.reply(Reply::Done)
-    }
-
-    /// "Locate…": the chosen folder, and those the other offline scans
-    /// would be at if they moved with it; the core decides.
-    fn relink_scan(&mut self, scan: ScanId, path: PathBuf) -> Response {
-        let mut restored = Vec::new();
-        let others = self
-            .core
-            .relink_candidates(&scan, &path)
-            .into_iter()
-            .filter(|(_, p)| p.is_dir())
-            .map(|(scan, p)| FoundScan {
-                scan,
-                folder: self.found(p, &mut restored),
-            })
-            .collect();
-        let chosen = Box::new(self.found(path, &mut restored));
-        let response = self.run(Input::Fact(Fact::Relink {
-            scan,
-            chosen,
-            others,
-        }));
-        self.save_back_online();
-        self.restored(restored);
-        response
-    }
-
-    /// "Start over": a damaged scan's state set aside, nothing
-    /// deleted, and the scan made anew from its folder's RAW files. The
-    /// core says first whether it can be.
-    fn start_over(&mut self, scan: ScanId) -> Response {
-        let files = self
-            .core
-            .folder(&scan)
-            .map(|folder| files::raw_files(&folder, &[]))
-            .unwrap_or_default();
-        let response = self.run(Input::Fact(Fact::StartingOver {
-            scan: scan.clone(),
-            files,
-        }));
-        self.kept(scan, None);
-        response
-    }
-
-    /// Bring back a scan's earlier settings (FR-DATA-08). They're read whole
-    /// first, and the core says whether they may come back; then what the
-    /// scan has still to save is saved, the two change places, nothing
-    /// deleted, and the core takes the folder's scan as it is now. If it
-    /// can't, they change places again.
-    fn bring_back(&mut self, scan: ScanId, name: String) -> Response {
-        let Some(settings) = self
-            .core
-            .folder(&scan)
-            .and_then(|f| files::peek_earlier(&self.dirs, &f, &name))
-        else {
-            return self.refuse(CommandError::NotFound {
-                what: Thing::EarlierSettings,
-                id: name,
+        if !read.restored.is_empty() {
+            self.answers.push(Fact::Restored {
+                files: read.restored,
             });
-        };
-        // A folder that can't be listed has none.
-        let names = self
-            .core
-            .folder(&scan)
-            .and_then(|f| folder::names(&f).ok())
-            .unwrap_or_default();
-        let folder = match self.core.bringing_back(&scan, &settings, &names) {
-            Ok(folder) => folder,
-            Err(e) => return self.refuse(e),
-        };
+        }
+    }
+
+    /// Bring back a scan's earlier settings of `name` (FR-DATA-08), as the
+    /// core asks ([`Effect::BringBack`]): what the scan has still to save is
+    /// saved, the two change places, nothing deleted, and the folder is
+    /// read again for the core to take.
+    fn bring_back(&mut self, scan: ScanId, folder: PathBuf, name: String) {
         self.save_all();
         let set_aside = match files::bring_back(&self.dirs, &folder, &name) {
             Ok(set_aside) => set_aside,
@@ -426,56 +194,30 @@ impl Shell {
                     "couldn't bring back {}'s settings {name}: {e}",
                     folder.display()
                 );
-                return self.refuse(CommandError::NotWritten {
+                self.answers.push(Fact::NotBroughtBack {
                     problem: files::file_problem(&e),
-                    file: folder,
+                    folder,
                 });
+                return;
             }
         };
         log::info!(
             "brought back {}'s settings {name}; its own are kept as {set_aside:?}",
             folder.display()
         );
+        let names = folder::names(&folder);
         let read = files::read_scan(&self.dirs, &folder, &mut self.ids);
         unreadable_logged(&read);
-        let files = files::identify(&folder, &names, read.frames());
-        let response = match read.state {
-            FolderState::Saved { scan: state } => self.run(Input::Fact(Fact::BroughtBack {
-                scan,
-                path: folder.clone(),
-                files,
-                state,
-                set_aside: set_aside.clone(),
-            })),
-            FolderState::Unreadable { problem } => {
-                self.refuse(CommandError::UnreadableState { problem })
-            }
-            FolderState::Fresh => self.refuse(CommandError::NotFound {
-                what: Thing::EarlierSettings,
-                id: name.clone(),
-            }),
-        };
-        match &response.outcome {
-            Outcome::Ok(Reply::BroughtBack { scan, .. }) => {
-                self.kept(scan.clone(), read.kept_at);
-                self.restored(read.restored);
-            }
-            // The two change places again: the scan's own settings back
-            // where they were, the earlier ones aside as before.
-            _ => {
-                let back = match &set_aside {
-                    Some(own) => files::bring_back(&self.dirs, &folder, own).map(|_| ()),
-                    None => files::set_aside(&self.dirs, &folder, &name).map(|_| ()),
-                };
-                if let Err(e) = back {
-                    log::warn!(
-                        "couldn't put {}'s settings back as they were: {e}",
-                        folder.display()
-                    );
-                }
-            }
-        }
-        response
+        self.answers.push(Fact::BroughtBack {
+            files: files::identify(&folder, &names, read.frames()),
+            scan,
+            name,
+            path: folder,
+            state: read.state,
+            set_aside,
+            kept_at: read.kept_at,
+            restored: read.restored,
+        });
     }
 
     /// The core's commands, once the shell has read what they need.
@@ -629,6 +371,9 @@ impl Shell {
         // it asks for is already on its way.
         self.carry_out(out.effects);
         (self.on_batch)(out.batch);
+        for (scan, folder, name) in std::mem::take(&mut self.bring_backs) {
+            self.bring_back(scan, folder, name);
+        }
         // An input that waits on the shell's answers is replied to with the
         // core's reply to them.
         let mut response = out.response;
@@ -710,6 +455,175 @@ impl Shell {
                 } => self.previews.frame_files(&scan, &folder, &frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
                 Effect::FindFlats { flats } => self.finds.extend(flats),
+                Effect::CheckFlat { flat, folder } => {
+                    let check = match folder::check_flat(&flat, folder.as_deref()) {
+                        Ok(r) => {
+                            // Kept before the core hears, so the picture is there once the UI does.
+                            if let Some(picture) = r.picture {
+                                self.previews.keep_flat(flat, picture);
+                            }
+                            FlatReport::Checked {
+                                warnings: r.warnings,
+                                peak: r.peak,
+                                camera: r.camera,
+                            }
+                        }
+                        Err(error) => FlatReport::Refused { error },
+                    };
+                    self.answers.push(Fact::FlatChecked { check });
+                }
+                Effect::WriteKeyMap { path, overrides } => {
+                    let problem = halid_io::library_store::export_keymap(&path, &overrides)
+                        .err()
+                        .map(|e| {
+                            log::warn!("couldn't export the key map: {e}");
+                            files::file_problem(&e)
+                        });
+                    self.answers.push(Fact::KeyMapWritten { path, problem });
+                }
+                Effect::ReadKeyMap { path } => {
+                    let (overrides, problem) = match halid_io::library_store::read_keymap(&path) {
+                        Ok(Some(read)) => (read.value, None),
+                        Ok(None) => (
+                            Vec::new(),
+                            Some(StateProblem::Unreadable {
+                                file: path,
+                                problem: FileProblem::NotFound,
+                            }),
+                        ),
+                        Err(e) => {
+                            log::warn!("couldn't read the key map: {e}");
+                            (Vec::new(), Some(files::state_problem(e)))
+                        }
+                    };
+                    self.answers.push(Fact::KeyMapRead { overrides, problem });
+                }
+                // The samplers read the frame's pixels, then the core decides (§9.3).
+                Effect::SampleNeutral { job, region, apply } => {
+                    let fact = match self.previews.sample_neutral(&job, region) {
+                        Ok(n) => Fact::NeutralSampled {
+                            scan: job.scan,
+                            variant: job.variant,
+                            frame: job.frame.frame,
+                            n,
+                            apply,
+                        },
+                        Err(e) => Fact::SampleFailed {
+                            scan: job.scan,
+                            file: job.frame.file,
+                            problem: sample_problem(e),
+                        },
+                    };
+                    self.answers.push(fact);
+                }
+                Effect::SampleBase { job, region, apply } => {
+                    let fact = match self.previews.sample_base(&job, region) {
+                        Ok((on, base)) => Fact::BaseSampled {
+                            scan: job.scan,
+                            variant: job.variant,
+                            frame: job.frame.frame,
+                            on,
+                            base,
+                            apply,
+                        },
+                        Err(e) => Fact::SampleFailed {
+                            scan: job.scan,
+                            file: job.frame.file,
+                            problem: sample_problem(e),
+                        },
+                    };
+                    self.answers.push(fact);
+                }
+                Effect::PeekEarlier { scan, folder, name } => {
+                    let settings = files::peek_earlier(&self.dirs, &folder, &name);
+                    let files = folder::names(&folder);
+                    self.answers.push(Fact::EarlierPeeked {
+                        scan,
+                        name,
+                        settings,
+                        files,
+                    });
+                }
+                Effect::BringBack { scan, folder, name } => {
+                    self.bring_backs.push((scan, folder, name));
+                }
+                Effect::SwapBack { folder, own, name } => {
+                    let back = match &own {
+                        Some(own) => files::bring_back(&self.dirs, &folder, own).map(|_| ()),
+                        None => files::set_aside(&self.dirs, &folder, &name).map(|_| ()),
+                    };
+                    if let Err(e) = back {
+                        log::warn!(
+                            "couldn't put {}'s settings back as they were: {e}",
+                            folder.display()
+                        );
+                    }
+                }
+                Effect::ReadImport {
+                    path,
+                    target,
+                    setup,
+                    recipe,
+                    scan_date,
+                    settings,
+                } => self.read_import(path, target, setup, recipe, scan_date, settings),
+                Effect::ReadRelink {
+                    scan,
+                    chosen,
+                    others,
+                } => {
+                    let mut restored = Vec::new();
+                    let others = others
+                        .into_iter()
+                        .filter(|o| o.folder.is_dir())
+                        .map(|ScanToLoad { scan, folder }| FoundScan {
+                            scan,
+                            folder: self.found(folder, &mut restored),
+                        })
+                        .collect();
+                    let chosen = Box::new(self.found(chosen, &mut restored));
+                    self.answers.push(Fact::Relink {
+                        scan,
+                        chosen,
+                        others,
+                    });
+                    if !restored.is_empty() {
+                        self.answers.push(Fact::Restored { files: restored });
+                    }
+                }
+                Effect::CheckFolders { folders } => {
+                    // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
+                    let scans: Vec<_> = folders
+                        .iter()
+                        .map(|f| (f.scan.clone(), f.folder.clone(), f.frames.as_deref()))
+                        .collect();
+                    let folders = files::check_folders(&scans, Path::is_dir);
+                    self.answers.push(Fact::FoldersChecked { folders });
+                }
+                Effect::SaveAgain { scans } => self
+                    .autosave
+                    .retry(now, |doc| scan_of(doc).is_some_and(|s| scans.contains(s))),
+                Effect::ListFolder { path } => {
+                    let files = folder::names(&path);
+                    let settings = files::peek_settings(&self.dirs, &path);
+                    let beside = folder::beside(&path);
+                    self.answers.push(Fact::FolderFound {
+                        path,
+                        files,
+                        settings,
+                        beside,
+                    });
+                }
+                Effect::StartOver { scan, folder } => self.answers.push(Fact::StartingOver {
+                    scan,
+                    files: files::raw_files(&folder, &[]),
+                }),
+                Effect::ReadCamera { raw } => self.answers.push(Fact::CameraRead {
+                    camera: folder::camera(&raw),
+                }),
+                Effect::ReadEarlier { folder } => self.answers.push(Fact::EarlierRead {
+                    earlier: files::earlier_settings(&self.dirs, &folder),
+                }),
                 Effect::SetAside { folder, name } => {
                     let problem = self.set_aside(&folder, &name);
                     self.answers.push(Fact::SetAside { folder, problem });
@@ -816,31 +730,6 @@ impl Shell {
         }
         Ok(written.file)
     }
-
-    /// What scans back online have still to save, saved now: a change from
-    /// just before their folder went, or roll details edited meanwhile.
-    fn save_back_online(&mut self) {
-        let core = &self.core;
-        self.autosave.retry(Instant::now(), |doc| {
-            scan_of(doc).is_some_and(|scan| !core.is_offline(scan))
-        });
-    }
-
-    /// A reply from the shell itself: nothing changed, so it is caught up
-    /// with the last batch.
-    fn reply(&self, value: Reply) -> Response {
-        Response {
-            seq: self.core.seq(),
-            outcome: Outcome::Ok(value),
-        }
-    }
-
-    fn refuse(&self, error: CommandError) -> Response {
-        Response {
-            seq: self.core.seq(),
-            outcome: Outcome::Error(error),
-        }
-    }
 }
 
 /// What went wrong reading a folder's saved state, logged.
@@ -850,15 +739,12 @@ fn unreadable_logged(read: &files::ReadScan) {
     }
 }
 
-/// Why a sampler was refused.
-fn sample_refused(e: SampleError, job: SampleJob) -> CommandError {
+/// Why a sample couldn't be taken, as the core is told.
+fn sample_problem(e: SampleError) -> SampleProblem {
     match e {
-        SampleError::NotAnalysed => CommandError::NotAnalysed { scan: job.scan },
-        SampleError::Unreadable(problem) => CommandError::Unreadable {
-            file: job.frame.file,
-            problem,
-        },
-        SampleError::EmptyRegion => CommandError::EmptyRegion,
+        SampleError::NotAnalysed => SampleProblem::NotAnalysed,
+        SampleError::Unreadable(problem) => SampleProblem::Unreadable { problem },
+        SampleError::EmptyRegion => SampleProblem::EmptyRegion,
     }
 }
 

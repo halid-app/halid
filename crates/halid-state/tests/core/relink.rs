@@ -46,7 +46,14 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
             files: None,
         }],
     })));
-    assert!(again.effects.is_empty() && again.batch.events.is_empty());
+    assert!(again.batch.events.is_empty());
+    assert!(
+        again.effects.iter().all(|e| matches!(
+            e,
+            Effect::CheckFlats { .. } | Effect::SaveAgain { .. } | Effect::FindFlats { .. }
+        )),
+        "nothing read again: only the looks that follow every one"
+    );
 }
 
 /// A folder holding another scan's state isn't this scan's folder any more

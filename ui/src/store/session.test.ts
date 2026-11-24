@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMockBackend } from '../backend/mock';
-import type { Request } from '../backend/contract.gen';
+import type { Command } from '../backend/contract.gen';
 import { startSession } from './session';
 
 describe('the session', () => {
@@ -11,7 +11,7 @@ describe('the session', () => {
       const b = await createMockBackend();
       return {
         ...b,
-        call: (command: Request) =>
+        call: (command: Command) =>
           command.type === 'checkScans'
             ? new Promise<void>((done) => checks.push(done)).then(() => b.call(command))
             : b.call(command),

@@ -1259,10 +1259,15 @@ fn a_scan_brought_back_takes_the_place_of_the_one_in_its_folder() {
     let back = |core: &mut Core, state: ExistingScan| {
         core.handle(Input::Fact(Fact::BroughtBack {
             scan: SCAN.into(),
+            name: "previous".into(),
             path: "/scans/portra".into(),
             files: raws(["A.NEF", "B.NEF"]),
-            state: Box::new(state),
+            state: FolderState::Saved {
+                scan: Box::new(state),
+            },
             set_aside: Some("previous-2".into()),
+            kept_at: None,
+            restored: Vec::new(),
         }))
     };
     let mut theirs = carried();
@@ -1282,7 +1287,15 @@ fn a_scan_brought_back_takes_the_place_of_the_one_in_its_folder() {
             scan: "s-00000000dead".into()
         }
     );
-    assert!(out.effects.is_empty());
+    assert_eq!(
+        out.effects,
+        [Effect::SwapBack {
+            folder: "/scans/portra".into(),
+            own: Some("previous-2".into()),
+            name: "previous".into()
+        }],
+        "the two change places again"
+    );
     assert_eq!(library(&mut core), before, "nothing changed");
     let out = ok(back(&mut core, carried()));
     assert_eq!(
@@ -1928,7 +1941,7 @@ fn an_imports_flat_field_is_checked_once_and_a_stale_answer_dropped() {
         None,
         "once"
     );
-    let checked = ImportFlatCheck::Checked {
+    let checked = FlatReport::Checked {
         warnings: vec![],
         peak: 0.7,
         camera: Some("Nikon Z 6II".into()),

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type {
   BaseSettings,
-  Request,
+  Command,
   FrameEdit,
   ImportTarget,
   LevelsSettings,
@@ -19,7 +19,7 @@ import { slow } from './slow';
 const fixture = () => process.env.FC_E2E_FIXTURE!;
 
 /** Send one command to the engine, as the UI does (SPEC §9.3). */
-export async function dispatch(command: Request): Promise<Reply> {
+export async function dispatch(command: Command): Promise<Reply> {
   const response = await browser.execute((c) => window.__TAURI_INTERNALS__.invoke('dispatch', { command: c }), command);
   const r = response as { outcome: { status: string; value: Reply } };
   if (r.outcome.status !== 'ok') throw new Error(`refused: ${JSON.stringify(r.outcome.value)}`);

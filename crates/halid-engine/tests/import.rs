@@ -109,7 +109,7 @@ impl App {
             flat,
             mirrored: None,
         });
-        match self.ok(ShellCommand::ImportScan {
+        match self.ok(Command::ImportScan {
             settings: None,
             path: folder.to_owned(),
             target,
@@ -124,7 +124,7 @@ impl App {
 }
 
 fn check(app: &App, flat: &Path, folder: &Path) -> Result<Vec<FlatWarning>, CommandError> {
-    app.send(ShellCommand::CheckFlat {
+    app.send(Command::CheckFlat {
         flat: flat.to_owned(),
         folder: Some(folder.to_owned()),
     })
@@ -174,7 +174,7 @@ fn a_folder_is_read_in_the_background_saying_how_far_it_has_got() {
         _ => None,
     };
     let from = app.batches.lock().unwrap().len();
-    app.ok(ShellCommand::ScanFolder { path: lomo.clone() });
+    app.ok(Command::ScanFolder { path: lomo.clone() });
     assert_eq!(
         app.wait_for_after(from, reading),
         FolderReading {
@@ -392,7 +392,7 @@ fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     ));
     // Without a folder (a setup's new flat): its exposure alone.
     let alone = app
-        .send(ShellCommand::CheckFlat {
+        .send(Command::CheckFlat {
             flat: other.join("dark.dng"),
             folder: None,
         })
@@ -400,7 +400,7 @@ fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     assert!(
         matches!(alone, Reply::FlatChecked { warnings, camera: None, peak } if matches!(warnings.as_slice(), [FlatWarning::Underexposed { .. }]) && peak < 0.25)
     );
-    let Reply::FlatChecked { camera, peak, .. } = app.ok(ShellCommand::CheckFlat {
+    let Reply::FlatChecked { camera, peak, .. } = app.ok(Command::CheckFlat {
         flat: good.clone(),
         folder: Some(folder.clone()),
     }) else {
@@ -468,7 +468,7 @@ fn the_imports_flat_field_is_checked_as_the_core_asks() {
         Event::Import { import } => import.check.clone(),
         _ => None,
     });
-    let ImportFlatCheck::Checked { camera, peak, .. } = check else {
+    let FlatReport::Checked { camera, peak, .. } = check else {
         panic!("{check:?}")
     };
     assert_eq!(camera.as_deref(), Some("Halid synthetic"));
@@ -776,7 +776,7 @@ fn a_raw_renamed_or_deleted_while_the_scan_is_open_is_found_at_focus() {
     std::fs::rename(folder.join("DSC_0002.dng"), folder.join("trip_02.dng")).unwrap();
     std::fs::remove_file(folder.join("DSC_0003.dng")).unwrap();
     app.batches.lock().unwrap().clear();
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     let frames = app.wait_for(|e| {
         if let Event::FramesChanged { frames } = e {
             frames.iter().any(|f| f.missing).then(|| frames.clone())

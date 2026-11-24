@@ -236,7 +236,7 @@ struct FlatAsked {
     flat: PathBuf,
     folder: PathBuf,
     rev: u64,
-    check: Option<ImportFlatCheck>,
+    check: Option<FlatReport>,
 }
 
 /// An import whose frames are still being read (FR-IMP-04).
@@ -415,17 +415,6 @@ pub struct Core {
 }
 
 type Result<T> = std::result::Result<T, CommandError>;
-
-/// A frame of the open scan to sample, with what renders it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SampleJob {
-    pub scan: ScanId,
-    pub variant: VariantId,
-    pub source: Source,
-    pub look: VariantLook,
-    pub lab: halid_core::LabConfig,
-    pub frame: RenderFrame,
-}
 
 /// What renders frames of a variant (§9.4): its source and look, what a
 /// Lab step is worth, and each frame at its revision, in frame order.
@@ -719,6 +708,125 @@ impl Core {
                 self.report_gpu(report, tx);
                 Ok(Reply::Done)
             }
+            // What needs the shell's I/O asks for it, and replies with the answer.
+            Command::CheckFlat { flat, folder } => {
+                tx.effects.push(Effect::CheckFlat { flat, folder });
+                Ok(Reply::Pending)
+            }
+            Command::ExportKeyMap { path } => {
+                tx.effects.push(Effect::WriteKeyMap {
+                    path,
+                    overrides: self.keymap.clone(),
+                });
+                Ok(Reply::Pending)
+            }
+            Command::ReadKeyMap { path } => {
+                tx.effects.push(Effect::ReadKeyMap { path });
+                Ok(Reply::Pending)
+            }
+            Command::ScanCamera => {
+                let raw = self
+                    .open
+                    .as_ref()
+                    .and_then(|(scan, _)| Some(self.folder(scan)?.join(self.first_file(scan)?)));
+                Ok(match raw {
+                    Some(raw) => {
+                        tx.effects.push(Effect::ReadCamera { raw });
+                        Reply::Pending
+                    }
+                    None => Reply::ScanCamera { camera: None },
+                })
+            }
+            Command::PickNeutral {
+                frame,
+                region,
+                apply,
+            } => {
+                let job = Box::new(self.sample_job(&frame)?);
+                tx.effects
+                    .push(Effect::SampleNeutral { job, region, apply });
+                Ok(Reply::Pending)
+            }
+            Command::SampleBase {
+                frame,
+                region,
+                apply,
+            } => {
+                let job = Box::new(self.sample_job(&frame)?);
+                tx.effects.push(Effect::SampleBase { job, region, apply });
+                Ok(Reply::Pending)
+            }
+            Command::ImportScan {
+                path,
+                target,
+                setup,
+                recipe,
+                scan_date,
+                settings,
+            } => {
+                tx.effects.push(Effect::ReadImport {
+                    path,
+                    target,
+                    setup,
+                    recipe,
+                    scan_date,
+                    settings,
+                });
+                Ok(Reply::Pending)
+            }
+            Command::BringBack { scan, name } => {
+                let folder = self.folder(&scan).ok_or_else(|| CommandError::NotFound {
+                    what: Thing::EarlierSettings,
+                    id: name.clone(),
+                })?;
+                tx.effects.push(Effect::PeekEarlier { scan, folder, name });
+                Ok(Reply::Pending)
+            }
+            Command::RelinkScan { scan, path } => {
+                let others = self
+                    .relink_candidates(&scan, &path)
+                    .into_iter()
+                    .map(|(scan, folder)| ScanToLoad { scan, folder })
+                    .collect();
+                tx.effects.push(Effect::ReadRelink {
+                    scan,
+                    chosen: path,
+                    others,
+                });
+                Ok(Reply::Pending)
+            }
+            Command::CheckScans => {
+                let folders = self
+                    .scans()
+                    .into_iter()
+                    .map(|(scan, folder)| FolderToCheck {
+                        frames: self.docs.get(&scan).map(|d| d.file.scan.frames.clone()),
+                        scan,
+                        folder,
+                    })
+                    .collect();
+                tx.effects.push(Effect::CheckFolders { folders });
+                Ok(Reply::Pending)
+            }
+            Command::ScanFolder { path } => {
+                tx.effects.push(Effect::ListFolder { path });
+                Ok(Reply::Pending)
+            }
+            // A scan without a folder is refused as one that can't start over.
+            Command::StartOver { scan } => match self.folder(&scan) {
+                Some(folder) => {
+                    tx.effects.push(Effect::StartOver { scan, folder });
+                    Ok(Reply::Pending)
+                }
+                None => self.start_over(scan, Vec::new(), tx),
+            },
+            Command::EarlierSettings { scan } => {
+                let folder = self
+                    .folder(&scan)
+                    .ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                tx.effects.push(Effect::ReadEarlier { folder });
+                Ok(Reply::Pending)
+            }
             Command::GetCatalog => Ok(Reply::Catalog {
                 formats: halid_core::model::Format::NAMED
                     .into_iter()
@@ -890,10 +998,7 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::KeptAt { scan, at } => {
-                if let Some(docs) = self.docs.get_mut(&scan).filter(|d| d.kept_at != at) {
-                    docs.kept_at = at.clone();
-                    tx.events.push(Event::ScanKeptAt { scan, at });
-                }
+                self.kept_in(scan, at, tx);
                 Ok(Reply::Done)
             }
             Fact::DestinationChecked { folder, writable } => {
@@ -928,6 +1033,7 @@ impl Core {
             } => {
                 let relinked = self.relink(&scan, *chosen, others, tx);
                 self.find_flats(tx);
+                self.save_again(tx);
                 relinked
             }
             Fact::ScanUnavailable { scan } => {
@@ -941,6 +1047,12 @@ impl Core {
                     self.folder_checked(&scan, there, files.as_deref(), tx);
                 }
                 self.find_flats(tx);
+                // Their flat-field files too: one gone is left out of the
+                // renders, and says so, rather than failing them.
+                tx.effects.push(Effect::CheckFlats {
+                    flats: self.flats_in_use(),
+                });
+                self.save_again(tx);
                 Ok(Reply::Done)
             }
             Fact::FlatsBeside { flats } => {
@@ -952,6 +1064,40 @@ impl Core {
             }
             Fact::ScanUnreadable { scan, problem } => self.scan_unreadable(scan, problem, tx),
             Fact::StartingOver { scan, files } => self.start_over(scan, files, tx),
+            Fact::FlatChecked { check } => match check {
+                FlatReport::Checked {
+                    warnings,
+                    peak,
+                    camera,
+                } => Ok(Reply::FlatChecked {
+                    warnings,
+                    peak,
+                    camera,
+                }),
+                FlatReport::Refused { error } => Err(error),
+            },
+            Fact::KeyMapWritten { path, problem } => match problem {
+                None => Ok(Reply::Done),
+                Some(problem) => Err(CommandError::NotWritten {
+                    file: path,
+                    problem,
+                }),
+            },
+            Fact::KeyMapRead { overrides, problem } => match problem {
+                None => Ok(Reply::KeyMap { overrides }),
+                Some(problem) => Err(CommandError::UnreadableState { problem }),
+            },
+            Fact::CameraRead { camera } => Ok(Reply::ScanCamera { camera }),
+            Fact::SampleFailed {
+                scan,
+                file,
+                problem,
+            } => Err(match problem {
+                SampleProblem::NotAnalysed => CommandError::NotAnalysed { scan },
+                SampleProblem::Unreadable { problem } => CommandError::Unreadable { file, problem },
+                SampleProblem::EmptyRegion => CommandError::EmptyRegion,
+            }),
+            Fact::EarlierRead { earlier } => Ok(Reply::EarlierSettings { earlier }),
             Fact::SetAside { folder, problem } => {
                 let done = self.set_aside(folder, problem, tx);
                 if matches!(done, Ok(Reply::Imported { .. })) {
@@ -959,13 +1105,78 @@ impl Core {
                 }
                 done
             }
+            Fact::EarlierPeeked {
+                scan,
+                name,
+                settings,
+                files,
+            } => {
+                let settings = settings.ok_or_else(|| CommandError::NotFound {
+                    what: Thing::EarlierSettings,
+                    id: name.clone(),
+                })?;
+                let folder = self.bringing_back(&scan, &settings, &files)?;
+                tx.effects.push(Effect::BringBack { scan, folder, name });
+                Ok(Reply::Pending)
+            }
             Fact::BroughtBack {
                 scan,
+                name,
                 path,
                 files,
                 state,
                 set_aside,
-            } => self.brought_back(scan, path, &files, *state, set_aside, tx),
+                kept_at,
+                restored,
+            } => {
+                let back = match state {
+                    FolderState::Saved { scan: state } => {
+                        let brought = *state;
+                        let id = brought.file.scan.id.clone();
+                        let back = self.brought_back(
+                            scan,
+                            path.clone(),
+                            &files,
+                            brought,
+                            set_aside.clone(),
+                            tx,
+                        );
+                        if back.is_ok() && kept_at.is_some() {
+                            self.kept_in(id, kept_at, tx);
+                        }
+                        back
+                    }
+                    FolderState::Unreadable { problem } => {
+                        Err(CommandError::UnreadableState { problem })
+                    }
+                    FolderState::Fresh => Err(CommandError::NotFound {
+                        what: Thing::EarlierSettings,
+                        id: name.clone(),
+                    }),
+                };
+                match back {
+                    Ok(reply) => {
+                        if !restored.is_empty() {
+                            tx.events.push(Event::Restored { files: restored });
+                        }
+                        Ok(reply)
+                    }
+                    // The two change places again: the scan's own settings
+                    // back where they were, the earlier ones aside as before.
+                    Err(e) => {
+                        tx.effects.push(Effect::SwapBack {
+                            folder: path,
+                            own: set_aside,
+                            name,
+                        });
+                        Err(e)
+                    }
+                }
+            }
+            Fact::NotBroughtBack { folder, problem } => Err(CommandError::NotWritten {
+                file: folder,
+                problem,
+            }),
             Fact::Restored { files } => {
                 tx.events.push(Event::Restored { files });
                 Ok(Reply::Done)
