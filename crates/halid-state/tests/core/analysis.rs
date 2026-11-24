@@ -331,6 +331,7 @@ fn an_analysis_sets_the_base_and_levels_and_renders_every_frame_again() {
             variant: VariantId::first(),
             rev,
             base,
+            exposure: Default::default(),
             roll: Some(levels),
             blanks: Vec::new(),
         })
@@ -350,6 +351,63 @@ fn an_analysis_sets_the_base_and_levels_and_renders_every_frame_again() {
     // The same analysis again changes nothing.
     let out = ok(core.handle(analysed(Some([0.8, 0.5, 0.3]))));
     assert!(out.effects.is_empty() && out.batch.events.is_empty());
+}
+
+/// FR-CONV-02, -03: each frame's scan exposure, read by the analysis, is
+/// kept with the base, a manual one too, and every frame renders with it.
+#[test]
+fn an_analysis_keeps_each_frames_scan_exposure_and_renders_with_it() {
+    let (mut core, rev) = opening(3);
+    let exposure: std::collections::BTreeMap<FrameId, f32> = [(FrameId::for_index(2), -1.0)].into();
+    let analysed = |rev, base, exposure: &std::collections::BTreeMap<FrameId, f32>| {
+        Input::Fact(Fact::Analysed {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            rev,
+            base,
+            exposure: exposure.clone(),
+            roll: Some(halid_core::Levels {
+                lo: [0.1; 3],
+                hi: [1.2; 3],
+            }),
+            blanks: Vec::new(),
+        })
+    };
+    let out = ok(core.handle(analysed(rev, Some([0.8, 0.5, 0.3]), &exposure)));
+    assert_eq!(renders(&out).len(), 3);
+    assert!(out
+        .effects
+        .iter()
+        .any(|e| matches!(e, Effect::Render { look, .. } if look.base.exposure == exposure)));
+    assert_eq!(variant_view(&mut core).base.exposure, exposure);
+    // The eyedropper on the second frame: a manual base, at its exposure.
+    let out = ok(core.handle(Input::Fact(Fact::BaseSampled {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        frame: FrameId::for_index(2),
+        on: Surface::Rebate,
+        base: Some([0.4, 0.25, 0.15]),
+        apply: true,
+    })));
+    let rev = out
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::Analyse { rev, .. } => Some(*rev),
+            _ => None,
+        })
+        .expect("a manual base asks for new levels");
+    let base = variant_view(&mut core).base;
+    assert_eq!((base.mode, base.frame), (BaseMode::Manual, Some(2)));
+    assert_eq!(base.exposure, exposure, "kept");
+    assert_eq!(base.of(&FrameId::for_index(1)), Some([0.8, 0.5, 0.3]));
+    // The scan's exposures read again, the same: nothing changes.
+    let out = ok(core.handle(analysed(rev, None, &exposure)));
+    assert!(renders(&out).is_empty());
+    // Read again as one exposure: every frame renders against one base.
+    let out = ok(core.handle(analysed(rev, None, &Default::default())));
+    assert_eq!(renders(&out).len(), 3);
+    assert!(variant_view(&mut core).base.exposure.is_empty());
 }
 
 #[test]
@@ -379,6 +437,7 @@ fn skipping_asks_for_new_roll_levels_and_keeps_every_frames_steps() {
         variant: VariantId::first(),
         rev: analysis(&out),
         base: None,
+        exposure: Default::default(),
         roll,
         blanks: Vec::new(),
     })));
@@ -475,6 +534,7 @@ fn an_analysis_that_finds_no_base_says_so_until_one_does() {
         variant: VariantId::first(),
         rev,
         base: Some([0.8, 0.45, 0.25]),
+        exposure: Default::default(),
         roll: None,
         blanks: Vec::new(),
     })));
@@ -495,6 +555,7 @@ fn found(core: &mut Core, rev: u64, blanks: &[(u32, Option<Blank>)]) -> Output {
         variant: VariantId::first(),
         rev,
         base: None,
+        exposure: Default::default(),
         roll: None,
         blanks,
     })))
@@ -634,6 +695,7 @@ fn analysed_at(rev: u64, base: [f32; 3], hi: f32) -> Input {
         variant: VariantId::first(),
         rev,
         base: Some(base),
+        exposure: Default::default(),
         roll: roll(hi),
         blanks: Vec::new(),
     })
@@ -712,6 +774,7 @@ fn nothing_a_superseded_analysis_found_is_kept() {
             variant: VariantId::first(),
             rev: old,
             base: None,
+            exposure: Default::default(),
             roll: None,
             blanks: vec![FoundBlank {
                 frame: FrameId::for_index(2),
@@ -923,6 +986,7 @@ fn the_analysis_after_a_frame_teaches_says_how_many_frames_to_check_it_placed_ag
         variant: VariantId::first(),
         rev,
         base: None,
+        exposure: Default::default(),
         roll: None,
         blanks: Vec::new(),
     })));
@@ -939,6 +1003,7 @@ fn the_analysis_after_a_frame_teaches_says_how_many_frames_to_check_it_placed_ag
         variant: VariantId::first(),
         rev,
         base: None,
+        exposure: Default::default(),
         roll: None,
         blanks: Vec::new(),
     })));

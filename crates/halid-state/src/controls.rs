@@ -1564,6 +1564,7 @@ mod tests {
                 mode: halid_core::model::BaseMode::Manual,
                 rgb: Some([0.5; 3]),
                 frame: Some(7),
+                ..Default::default()
             },
             ..Default::default()
         };

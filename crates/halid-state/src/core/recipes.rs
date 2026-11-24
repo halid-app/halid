@@ -140,7 +140,9 @@ impl Core {
         self.change_variant(scan, variant, look, false, tx);
         self.recipe_used(stock.as_ref(), name, tx);
         self.variant_view(scan, variant)
-            .map(|variant| Reply::Variant { variant })
+            .map(|variant| Reply::Variant {
+                variant: Box::new(variant),
+            })
     }
 
     /// The recipe chosen with a stock, or none: what the next import of it

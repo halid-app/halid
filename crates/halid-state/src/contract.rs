@@ -763,6 +763,9 @@ pub enum Fact {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         rev: u64,
         base: Option<[f32; 3]>,
+        /// Each frame's scan exposure, in stops from the roll's, where it
+        /// differs (FR-CONV-02): what its base follows.
+        exposure: BTreeMap<FrameId, f32>,
         roll: Option<Levels>,
         blanks: Vec<FoundBlank>,
     },
@@ -1427,7 +1430,7 @@ pub enum Reply {
         preset: ExportPreset,
     },
     Variant {
-        variant: VariantView,
+        variant: Box<VariantView>,
     },
     /// A frame's name by the template.
     NamePreview {
@@ -1504,9 +1507,9 @@ pub struct FolderListing {
     /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
     pub flat_field: Option<String>,
     /// The exposures the frames span, when the scanning camera exposed them
-    /// differently (FR-IMP-10): each comes out lighter or darker by its own,
-    /// as every frame is measured against one base (§8, stage 4). `None`
-    /// when they share one, or don't record it.
+    /// differently (FR-IMP-10): each frame's base follows its own only as
+    /// well as the camera's nominal settings (§8, stage 4). `None` when they
+    /// share one, or don't record it.
     pub varied_exposure: Option<ExposureRange>,
     /// The settings the folder already has, read without changing anything,
     /// and what importing it asks (FR-IMP-09); none when it has none.
@@ -2040,7 +2043,7 @@ impl VariantView {
         Self {
             scan: scan.clone(),
             meta: v.meta.clone(),
-            base: v.base,
+            base: v.base.clone(),
             levels: v.levels,
             strip: v.strip,
             controls: crate::controls::values(&v.look(), &()),

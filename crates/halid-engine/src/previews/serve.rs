@@ -342,9 +342,12 @@ impl Previews {
         let s = &self.shared;
         let current = || {
             s.job(key).filter(|job| {
-                job.look
-                    .density_digest(&job.frame.edit, job.flat.as_deref(), &job.optics)
-                    == digest
+                job.look.density_digest(
+                    &job.frame.frame,
+                    &job.frame.edit,
+                    job.flat.as_deref(),
+                    &job.optics,
+                ) == digest
             })
         };
         current()?;

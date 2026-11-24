@@ -111,7 +111,10 @@ impl Core {
         let edit = v.frame(frame)?.clone();
         let density = self
             .source(scan)
-            .map(|s| v.look().density_digest(&edit, s.flat.as_deref(), &s.optics))
+            .map(|s| {
+                v.look()
+                    .density_digest(frame, &edit, s.flat.as_deref(), &s.optics)
+            })
             .unwrap_or_default();
         let edit_geometry = edit.geometry.clone();
         let controls = controls::values(&edit, &docs.rules(v, frame));
@@ -649,6 +652,7 @@ impl Core {
                 mode: BaseMode::Manual,
                 rgb: Some(base),
                 frame: Some(index),
+                ..v.base.clone()
             },
             ..v.look()
         };

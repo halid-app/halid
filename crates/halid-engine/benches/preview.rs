@@ -56,6 +56,7 @@ fn look(base: Option<[f32; 3]>) -> VariantLook {
             },
             rgb: base,
             frame: None,
+            ..Default::default()
         },
         levels: LevelsSettings {
             roll: Some(Levels {
@@ -80,12 +81,19 @@ fn preview(c: &mut Criterion, name: &str, (w, h): (usize, usize)) {
         height: h * 2,
         cam_to_2020: halid_core::color::IDENTITY,
         luma: [0.2627, 0.678, 0.0593],
+        exposure: None,
         notes: Vec::new(),
     };
     let mut edit = FrameEdit::default();
     edit.lab.d = 2;
     let settings = look(Some(film.base))
-        .conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default())
+        .conversion_settings(
+            &FrameId::for_index(1),
+            &edit,
+            None,
+            LabConfig::default(),
+            ScanOptics::default(),
+        )
         .unwrap();
     let prepared = frame.prepare(&PrepareParams {
         stage3: Stage3::cropped(&Geometry::default(), ScanOptics::default()),
@@ -284,6 +292,7 @@ fn crop_commit(c: &mut Criterion) {
             mode: BaseMode::Manual,
             rgb: base,
             frame: None,
+            ..Default::default()
         },
         levels: LevelsSettings {
             roll,
@@ -390,6 +399,7 @@ fn rendered() -> (
             mode: BaseMode::Manual,
             rgb: base,
             frame: None,
+            ..Default::default()
         },
         levels: LevelsSettings {
             roll,
@@ -405,7 +415,12 @@ fn rendered() -> (
         edit: FrameEdit::default(),
         look: "look".into(),
     };
-    let digest = look.density_digest(&job.edit, source.flat.as_deref(), &source.optics);
+    let digest = look.density_digest(
+        &job.frame,
+        &job.edit,
+        source.flat.as_deref(),
+        &source.optics,
+    );
     previews.render(
         "s-1".into(),
         "default".into(),

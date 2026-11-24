@@ -151,7 +151,7 @@ struct AnalyseJob {
 }
 
 enum Task {
-    Analyse(AnalyseJob),
+    Analyse(Box<AnalyseJob>),
     Render(FrameKey),
 }
 
@@ -589,14 +589,14 @@ impl Previews {
         queue
             .tasks
             .retain(|t| !matches!(t, Task::Analyse(j) if j.scan == scan && j.variant == variant));
-        queue.tasks.push_front(Task::Analyse(AnalyseJob {
+        queue.tasks.push_front(Task::Analyse(Box::new(AnalyseJob {
             scan,
             variant,
             rev,
             source,
             look,
             frames,
-        }));
+        })));
         queue.settle(&s.activity);
         drop(queue);
         s.wake.notify_all();

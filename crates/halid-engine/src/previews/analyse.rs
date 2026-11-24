@@ -1,10 +1,13 @@
 //! A variant's analysis (§9.4): its frames read and observed, the roll's
-//! setup and each frame placed in it, the base sampled, the blank frames
-//! found (FR-LAB-19), and the roll's base and levels.
+//! setup and each frame placed in it, the base sampled, each frame's scan
+//! exposure read, the blank frames found (FR-LAB-19), and the roll's base
+//! and levels.
+
+use std::collections::BTreeMap;
 
 use halid_core::detect::{Detection, Observation, Setup};
 use halid_core::geometry::{CornerOrigin, Stage3};
-use halid_core::model::BaseMode;
+use halid_core::model::{BaseMode, BaseSettings, FrameId};
 use halid_core::{FrameStats, Geometry, LinearFrame};
 use halid_state::{AnalysisProblem, Fact, FoundBlank};
 
@@ -213,13 +216,34 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             base_sample(s, &p.key, g, d.as_ref()?)
         })
         .collect();
+    // Each frame's scan exposure, from its EXIF: its base follows it
+    // (FR-CONV-02). A roll scanned at one exposure has none.
+    let stops = halid_core::base::exposure_stops(
+        &made
+            .iter()
+            .map(|m| m.as_ref().and_then(|(p, _)| p.meta.exposure))
+            .collect::<Vec<_>>(),
+    );
+    let exposure: BTreeMap<FrameId, f32> = job
+        .frames
+        .iter()
+        .zip(&stops)
+        .filter(|(_, &stops)| stops != 0.0)
+        .map(|(f, &stops)| (f.frame.clone(), stops))
+        .collect();
     let auto = job.look.base.mode == BaseMode::Auto || job.look.base.rgb.is_none();
     let base_of = |skipped: &[bool]| {
         if auto {
-            analysis::roll_base(&samples, skipped)
+            analysis::roll_base(&samples, &stops, skipped)
         } else {
             job.look.base.rgb
         }
+    };
+    // The roll's base, and each frame's from it.
+    let settings_for = |rgb| BaseSettings {
+        rgb: Some(rgb),
+        exposure: exposure.clone(),
+        ..job.look.base.clone()
     };
     let Some(mut base) = base_of(&skipped) else {
         log::warn!(
@@ -241,20 +265,26 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         }
         params
     };
+    // Each frame's statistics, against its own base.
     let stats_for = |params: &StatsParams| -> Vec<Option<FrameStats>> {
+        let bases = settings_for(params.base);
         made.par_iter()
             .zip(&geometries)
-            .map(|(p, g)| {
-                p.as_ref().and_then(|(p, _)| {
-                    frame_stats(
-                        &s.frames,
-                        &p.key,
-                        &p.meta,
-                        Stage3::cropped(g, job.source.optics),
-                        params,
-                    )
-                    .ok()
-                })
+            .zip(&job.frames)
+            .map(|((p, g), f)| {
+                let (p, _) = p.as_ref()?;
+                let params = StatsParams {
+                    base: bases.of(&f.frame)?,
+                    ..*params
+                };
+                frame_stats(
+                    &s.frames,
+                    &p.key,
+                    &p.meta,
+                    Stage3::cropped(g, job.source.optics),
+                    &params,
+                )
+                .ok()
             })
             .collect()
     };
@@ -320,6 +350,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         variant: job.variant.clone(),
         rev: job.rev,
         base: auto.then_some(base),
+        exposure,
         roll,
         blanks,
     })

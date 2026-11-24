@@ -279,7 +279,9 @@ impl Core {
         let look = controls::apply(control, op, &v.look(), &())?;
         self.change_variant(scan, variant, look, false, tx);
         self.variant_view(scan, variant)
-            .map(|variant| Reply::Variant { variant })
+            .map(|variant| Reply::Variant {
+                variant: Box::new(variant),
+            })
     }
 
     /// A variant's own settings changed by hand (its controls, the base
