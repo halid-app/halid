@@ -64,8 +64,8 @@ use renders::{Done, Renders};
 /// JPEG quality of thumbnails, kept on disk (§9.4). Previews go to the
 /// webview as PNGs, every sample as rendered.
 pub const JPEG_QUALITY: u8 = 90;
-/// Stage-5 buffers kept in memory: the current strip and the next, and a
-/// few detail frames (§9.4).
+/// Stage-5 buffers kept in memory, each size's apart: the tiles of the
+/// current strip and the next, and a few detail frames (§9.4).
 const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
 /// Views' densities at their own pixels, made from the decoded RAW: Edit's
@@ -208,7 +208,8 @@ struct Shared {
     /// request for it needn't wait (NFR-REL-03).
     failed: Mutex<HashMap<FrameKey, u64>>,
     finished: Condvar,
-    densities: Mutex<Lru<(String, Size, String), Arc<PreparedFrame>>>,
+    tile_densities: Mutex<Lru<(String, String), Arc<PreparedFrame>>>,
+    detail_densities: Mutex<Lru<(String, String), Arc<PreparedFrame>>>,
     sized_densities: Densities,
     /// Base samples from outside corners placed by hand, by proxy and by
     /// the corners: analysing again doesn't read the detail proxy again.
@@ -380,7 +381,8 @@ impl Previews {
             done_budget: AtomicUsize::new(renders::BUDGET),
             failed: Mutex::default(),
             finished: Condvar::new(),
-            densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
+            tile_densities: Mutex::new(Lru::new(DENSITIES)),
+            detail_densities: Mutex::new(Lru::new(DETAIL_DENSITIES)),
             sized_densities: Mutex::new(Lru::new(SIZED_DENSITIES)),
             bases: Mutex::default(),
             files: Mutex::default(),

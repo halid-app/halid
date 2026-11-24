@@ -313,7 +313,8 @@ fn shown(encoded: RgbImage, bw: bool, seed: u32) -> Rendered {
 }
 
 /// Stage 5 of a frame through `stage3`, with the base, film and B&W source
-/// `settings` have (cached for the current strip and the next).
+/// `settings` have (cached: the current strip's and the next, and a few
+/// details apart from them).
 pub(super) fn density(
     s: &Shared,
     key: &str,
@@ -322,17 +323,20 @@ pub(super) fn density(
     stage3: Stage3,
     settings: &ConversionSettings,
 ) -> Result<Arc<PreparedFrame>, RenderError> {
+    let kept = match size {
+        Size::Tile => &s.tile_densities,
+        Size::Detail => &s.detail_densities,
+    };
     let k = (
         key.to_owned(),
-        size,
         prepare_key(&stage3, settings.base, settings.film, settings.bw_source),
     );
-    if let Some(d) = s.densities.lock().unwrap().get(&k) {
+    if let Some(d) = kept.lock().unwrap().get(&k) {
         return Ok(d);
     }
     let linear = linear(&s.frames, key, size)?;
     let d = Arc::new(linear.prepare(&prepare_params(stage3, settings, meta)));
-    s.densities.lock().unwrap().insert(k, d.clone());
+    kept.lock().unwrap().insert(k, d.clone());
     Ok(d)
 }
 
@@ -358,5 +362,53 @@ impl RgbFrame {
             JPEG_QUALITY,
             &halid_io::Embedded::NONE,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use halid_core::model::ConversionSettings;
+    use halid_core::{BwSource, FilmType, Geometry, LabConfig, LabCorrection, Levels};
+    use halid_io::dng::{Cfa, Synthetic};
+
+    use super::super::{Previews, DETAIL_DENSITIES};
+    use super::*;
+
+    /// Stepping through a roll in Edit keeps only a few detail densities,
+    /// however many frames it shows: the tiles' room isn't theirs (#512).
+    #[test]
+    fn details_keep_to_their_own_few_densities() {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("DSC_0001.dng");
+        let grey = halid_core::RgbImage::from_vec(96, 64, vec![[0.2; 3]; 96 * 64]);
+        let synthetic = Synthetic {
+            cfa: Cfa::Bayer,
+            make: "Halid",
+            model: "synthetic",
+            captured: None,
+            exposure: None,
+        };
+        halid_io::dng::write_linear(&raw, &grey, &synthetic).unwrap();
+        let previews = Previews::start(dir.path().join("cache"), 1, |_| {});
+        let s = &previews.shared;
+        let p = crate::frames::proxies(&s.frames, &raw, None).unwrap();
+        let geometry = Geometry::default();
+        // A base each: a density each, as a frame each would be.
+        for i in 0..19 {
+            let settings = ConversionSettings {
+                film: FilmType::C41,
+                base: [0.5, 0.4, 0.3 + i as f32 / 100.0],
+                levels: Levels::PLAIN,
+                lab: LabCorrection::default(),
+                lab_config: LabConfig::default(),
+                print: Default::default(),
+                geometry: geometry.clone(),
+                optics: ScanOptics::default(),
+                bw_source: BwSource::Luminance,
+            };
+            let stage3 = Stage3::cropped(&geometry, settings.optics);
+            density(s, &p.key, Size::Detail, &p.meta.frame, stage3, &settings).unwrap();
+        }
+        assert_eq!(s.detail_densities.lock().unwrap().len(), DETAIL_DENSITIES);
     }
 }
