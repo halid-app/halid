@@ -14,7 +14,7 @@ use crate::blank::Blank;
 use crate::density::BwSource;
 use crate::geometry::{Geometry, ScanOptics};
 use crate::lab::{LabConfig, LabCorrection};
-use crate::levels::{ClipFractions, Levels};
+use crate::levels::{ClipFractions, Levels, MIN_LEVEL_RANGE};
 use crate::print::PrintCurve;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,11 +193,17 @@ impl FineTune {
     }
 
     /// Levels with the points moved: `Lo` by the black offsets and `Hi` by
-    /// the white, per channel (FR-ADJ-03).
+    /// the white, per channel (FR-ADJ-03), `Hi` held above `Lo` as measured
+    /// levels are ([`MIN_LEVEL_RANGE`]). Each point keeps to its own range,
+    /// and the levels under them move with every analysis, so this is the
+    /// one place the two can be kept apart.
     pub fn apply(&self, levels: Levels) -> Levels {
+        let lo: [f32; 3] = std::array::from_fn(|c| levels.lo[c] + self.black[c]);
         Levels {
-            lo: std::array::from_fn(|c| levels.lo[c] + self.black[c]),
-            hi: std::array::from_fn(|c| levels.hi[c] + self.white[c]),
+            lo,
+            hi: std::array::from_fn(|c| {
+                (levels.hi[c] + self.white[c]).max(lo[c] + MIN_LEVEL_RANGE)
+            }),
         }
     }
 }
@@ -840,6 +846,25 @@ mod tests {
             Some(roll),
             "the levels in use, which a lock takes, are without it"
         );
+    }
+
+    /// Black moved up and white down as far as they go never meet: the
+    /// picture keeps a range, and never turns round (#504).
+    #[test]
+    fn the_fine_tune_keeps_hi_above_lo() {
+        let levels = Levels {
+            lo: [0.4; 3],
+            hi: [0.9; 3],
+        };
+        let fine = FineTune {
+            black: [0.5; 3],
+            white: [-0.5; 3],
+            linked: true,
+        };
+        let moved = fine.apply(levels);
+        for c in 0..3 {
+            assert!(moved.hi[c] - moved.lo[c] >= MIN_LEVEL_RANGE, "{moved:?}");
+        }
     }
 
     #[test]
