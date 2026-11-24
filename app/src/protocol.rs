@@ -3,6 +3,7 @@
 //!
 //! ```text
 //! /preview/{scan}/{variant}/{frame}?size=tile|detail|WxH&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
+//! /ahead/{scan}/{variant}/{frame}?rev=n&size=WxH     the next frame at a view's own size, before it's shown
 //! /region/{scan}/{variant}/{frame}?rev=n&rect=x,y,w,h&size=WxH[&before=…]  from full resolution, zoomed
 //! /clip/{scan}/{variant}/{frame}?rev=n&end=shadows|highlights               a PNG mask
 //! /density/{scan}/{variant}/{frame}?key=k[&size=WxH[&ahead=1]]   stage 5 at detail size, or fit's sharp one, for GPU previews
@@ -94,6 +95,12 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
                 Some("capture") => View::CaptureConverted,
                 _ => View::Final,
             },
+        },
+        // The next frame at a view's own size, made before it's shown.
+        ["ahead", _, _, _] => Ask::Ahead {
+            key: key(),
+            px: pixels()?,
+            rev: query("rev").and_then(|r| r.parse().ok()).unwrap_or(0),
         },
         ["region", _, _, _] => {
             let rect: Vec<f32> = query("rect")?
@@ -211,7 +218,7 @@ pub fn answer(
 fn serve(previews: &Previews, ask: Option<Ask>) -> Response<Vec<u8>> {
     let (kind, cache) = match &ask {
         Some(Ask::Density { .. } | Ask::Look { .. }) => ("application/octet-stream", "no-store"),
-        Some(Ask::Preview { .. } | Ask::Region { .. } | Ask::Clip { .. }) => {
+        Some(Ask::Preview { .. } | Ask::Ahead { .. } | Ask::Region { .. } | Ask::Clip { .. }) => {
             ("image/png", "no-store")
         }
         // Named by its look, a thumbnail never changes.
@@ -303,6 +310,17 @@ mod tests {
                 view: View::Frame
             }),
             "a view's own pixels"
+        );
+        assert_eq!(
+            route(
+                "/ahead/s-0123456789ab/default/f012",
+                Some("rev=5&size=2100x1400")
+            ),
+            Some(Ask::Ahead {
+                key: key(),
+                px: [2100, 1400],
+                rev: 5
+            })
         );
         assert_eq!(
             route(
@@ -459,6 +477,11 @@ mod tests {
         assert_eq!(
             route("/preview/s-1/default/f001", Some("size=12xabc&rev=1")),
             None
+        );
+        assert_eq!(
+            route("/ahead/s-1/default/f001", Some("rev=1&size=detail")),
+            None,
+            "the next frame ahead is at a view's own pixels"
         );
     }
 }

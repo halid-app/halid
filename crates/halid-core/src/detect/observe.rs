@@ -16,6 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::classes::{log_density, Levels};
+use super::sides::{Side, Sides};
 use crate::pipeline::LinearFrame;
 
 /// The capture's short side, in units: one unit is a detail pixel of a
@@ -50,9 +51,14 @@ const LEAST: f32 = 0.1;
 /// pixels.
 const CLEAR_RUN: usize = 2;
 
-/// Whether the outside of a side (top, right, bottom, left) is towards the
-/// start of its strips' profiles.
-pub(super) const OUTSIDE_FIRST: [bool; 4] = [true, false, false, true];
+/// Whether the outside of a side is towards the start of its strips'
+/// profiles.
+pub(super) const OUTSIDE_FIRST: Sides<bool> = Sides {
+    top: true,
+    right: false,
+    bottom: false,
+    left: true,
+};
 
 /// A place on a strip where the density steps as at a frame's edge: where
 /// (units along the strip's profile), and how much it weighs, 0 to 1.
@@ -67,31 +73,31 @@ pub struct Observation {
     /// A strip's width, units. Strip `i` of a side is centred
     /// `(i + 0.5) * strip` along it.
     pub(super) strip: f32,
-    /// Per side (top, right, bottom, left) and strip, the steps with that
-    /// side's outside outside them, in order.
-    pub(super) steps: [Vec<Vec<Step>>; 4],
+    /// Per side and strip, the steps with that side's outside outside
+    /// them, in order.
+    pub(super) steps: Sides<Vec<Vec<Step>>>,
     /// Where the holder ends on each side (the top's and bottom's place
     /// down the capture, the right's and left's across it), on half its
     /// strips: the capture's border with none.
-    pub(super) window: [f32; 4],
+    pub(super) window: Sides<f32>,
     /// Its holder is plainly one (see [`Levels::opaque`]).
     pub(super) opaque: bool,
 }
 
 impl Observation {
     /// How long the profiles of a side's strips are, units.
-    pub(super) fn depth(&self, side: usize) -> f32 {
-        self.extent[1 - side % 2]
+    pub(super) fn depth(&self, side: Side) -> f32 {
+        self.extent[side.normal()]
     }
 
     /// How long a side's direction is, units.
-    pub(super) fn length(&self, side: usize) -> f32 {
-        self.extent[side % 2]
+    pub(super) fn length(&self, side: Side) -> f32 {
+        self.extent[side.along()]
     }
 
     /// The weight of a side's strip at `at`: its heaviest step there,
     /// falling to nothing `reach` units away.
-    pub(super) fn weight(&self, side: usize, strip: usize, at: f32, reach: f32) -> f32 {
+    pub(super) fn weight(&self, side: Side, strip: usize, at: f32, reach: f32) -> f32 {
         self.steps[side][strip]
             .iter()
             .map(|s| s.1 * (1.0 - ((at - s.0) / reach).powi(2)))
@@ -138,12 +144,11 @@ pub(super) fn observe(frame: &LinearFrame, levels: &Levels) -> Option<Observatio
             }
         }
     }
-    let mut window = [0.0; 4];
-    let steps = [0usize, 1, 2, 3].map(|side| {
-        let halves = if side.is_multiple_of(2) {
-            &down
-        } else {
-            &across
+    let mut window = Sides::default();
+    let steps = Sides::from_fn(|side| {
+        let halves = match side {
+            Side::Top | Side::Bottom => &down,
+            Side::Right | Side::Left => &across,
         };
         let rev = !OUTSIDE_FIRST[side];
         let mut ends: Vec<f32> = Vec::new();

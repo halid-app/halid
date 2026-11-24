@@ -122,8 +122,8 @@ export function FlatFieldGuide() {
           <li>Expose so the brightest channel sits just below clipping. Halid checks it when you add the flat.</li>
           <li>
             Scan the roll in manual exposure, every frame at the same settings. Left to choose, the camera exposes each
-            frame differently, and each comes out lighter or darker by its scan, not by the film. Halid tells you when
-            you import a roll scanned that way.
+            frame differently. Halid follows each frame’s exposure, but only to about a tenth of a stop, and a
+            flat-field fits only the aperture it was shot at. Halid tells you when you import a roll scanned that way.
           </li>
           <li>
             Set it so the brightest channel of the film’s unexposed rebate sits just below clipping too. An underexposed

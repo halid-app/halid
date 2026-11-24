@@ -543,6 +543,7 @@ class MockShell implements Transport {
             variant: e.variant,
             rev: e.rev,
             base: SAMPLE_BASE,
+            exposure: {},
             roll: null,
             blanks: [],
           },

@@ -102,6 +102,7 @@ fn look(base: Option<[f32; 3]>, roll: Option<Levels>) -> VariantLook {
             },
             rgb: base,
             frame: None,
+            ..Default::default()
         },
         levels,
         recipe: None,
@@ -180,6 +181,121 @@ fn an_analysis_samples_the_base_and_sets_roll_levels_without_the_skipped_frames(
     // Skipping the brightest frame moves the roll levels (FR-LAB-08).
     let (_, without) = analyse(&lab, &[false, false, true]);
     assert_ne!(Some(all), without);
+}
+
+/// A roll scanned in auto exposure (FR-CONV-02): one negative, the camera
+/// letting a stop less and half a stop more light through, as its EXIF
+/// says. Each frame's base follows its exposure, so all three render alike.
+#[test]
+fn frames_scanned_at_other_exposures_render_as_at_the_rolls() {
+    use halid_core::model::Exposure;
+    let lab = lab(0);
+    let (w, h) = (192, 128);
+    let scene: Vec<[f32; 3]> = (0..w * h).map(|i| [(i % w) as f32 / w as f32; 3]).collect();
+    let negative = SyntheticFilm::c41().expose(&scene, w, h, 0.4, 0.0);
+    let stops = [0.0f32, -1.0, 0.5];
+    for (i, &stops) in stops.iter().enumerate() {
+        let mut img = negative.clone();
+        img.data
+            .iter_mut()
+            .for_each(|p| *p = p.map(|c| c * stops.exp2()));
+        halid_io::dng::write_linear(
+            &lab.folder.join(format!("DSC_{:04}.dng", i + 1)),
+            &img,
+            &Synthetic {
+                cfa: Cfa::Bayer,
+                make: "Halid",
+                model: "synthetic",
+                captured: None,
+                exposure: Some(Exposure {
+                    time: stops.exp2() / 250.0,
+                    aperture: Some(5.6),
+                    iso: Some(200),
+                }),
+            },
+        )
+        .unwrap();
+    }
+    let frames = (1..=3)
+        .map(|i| AnalyseFrame {
+            frame: FrameId::for_index(i),
+            file: format!("DSC_{i:04}.dng"),
+            geometry: Geometry::default(),
+            skipped: false,
+            find_blank: false,
+        })
+        .collect();
+    lab.previews.analyse(
+        "s-1".into(),
+        "default".into(),
+        1,
+        source(&lab),
+        look(None, None),
+        frames,
+    );
+    let facts = collect(&lab, |f| matches!(f, Fact::Analysed { .. }));
+    let Some(Fact::Analysed {
+        base,
+        exposure,
+        roll,
+        ..
+    }) = facts.last()
+    else {
+        panic!("{facts:?}")
+    };
+    assert_eq!(
+        exposure.len(),
+        2,
+        "the first frame is at the roll's: {exposure:?}"
+    );
+    for (i, want) in [(2, -1.0), (3, 0.5)] {
+        let got = exposure[&FrameId::for_index(i)];
+        assert!((got - want).abs() < 0.01, "frame {i}: {got} stops");
+    }
+    let ev = |exposure: &std::collections::BTreeMap<FrameId, f32>, rev: u64| {
+        let mut look = look(*base, *roll);
+        look.base.exposure = exposure.clone();
+        lab.previews.render(
+            "s-1".into(),
+            "default".into(),
+            source(&lab),
+            look,
+            LabConfig::default(),
+            (1..=3).map(|i| job(i, rev, 0)).collect(),
+        );
+        let seen = std::cell::Cell::new(0);
+        let facts = collect(&lab, |f| {
+            if matches!(f, Fact::Rendered { rev: r, .. } if *r == rev) {
+                seen.set(seen.get() + 1);
+            }
+            seen.get() == 3
+        });
+        let mut ev = [f32::NAN; 3];
+        for f in facts {
+            if let Fact::Rendered {
+                frame,
+                stats,
+                rev: r,
+                ..
+            } = f
+            {
+                if r == rev {
+                    ev[frame.as_str()[1..].parse::<usize>().unwrap() - 1] = stats.ev;
+                }
+            }
+        }
+        ev
+    };
+    let even = ev(exposure, 1);
+    assert!(
+        (even[1] - even[0]).abs() < 0.02 && (even[2] - even[0]).abs() < 0.02,
+        "every frame renders alike: {even:?} EV"
+    );
+    let one_base = ev(&Default::default(), 2);
+    assert!(
+        (one_base[1] - one_base[0]).abs() > 0.5,
+        "against one base, the camera's exposure shows: {one_base:?} EV"
+    );
 }
 
 /// `before` for [`lab_with`]: a panic, the first time `this` is reported.
@@ -1539,6 +1655,47 @@ fn a_view_at_its_own_size_is_kept_so_one_fetched_ahead_is_there_at_once() {
     );
 }
 
+/// Edit's next frame on the CPU, fetched at the size it will fit at before
+/// it's shown, is kept for the step, and leaves the frame on show its
+/// decode: zoomed in after, it needn't read its RAW again (#333).
+#[test]
+fn the_next_frame_made_ahead_is_kept_and_leaves_the_frame_on_show_its_decode() {
+    let lab = lab(2);
+    let (base, roll) = analyse(&lab, &[false, false]);
+    lab.previews.render(
+        "s-1".into(),
+        "default".into(),
+        source(&lab),
+        look(base, roll),
+        LabConfig::default(),
+        vec![job(1, 1, 0), job(2, 1, 0)],
+    );
+    rendered(&lab, 1);
+    let key = |i: u32| -> FrameKey { ("s-1".into(), "default".into(), FrameId::for_index(i)) };
+    // Frame 1 on show at its own size, from its decoded RAW; frame 2 ahead.
+    assert!(lab
+        .previews
+        .sized(&key(1), [150, 100], 1, None, View::Final)
+        .is_some());
+    let ahead = lab
+        .previews
+        .ahead(&key(2), [150, 100], 1)
+        .expect("made from the RAW");
+    std::fs::rename(&lab.folder, lab.folder.with_file_name("roll moved")).unwrap();
+    assert_eq!(
+        lab.previews
+            .sized(&key(2), [150, 100], 1, None, View::Final),
+        Some(ahead),
+        "kept for the step"
+    );
+    assert!(
+        lab.previews
+            .sized(&key(1), [151, 101], 1, None, View::Final)
+            .is_some(),
+        "frame 1's decode is still the one kept"
+    );
+}
+
 /// Frames 1 and 2 of a two-frame roll rendered at `rev`, frame 1 corrected by `d`.
 fn two_frames(lab: &Lab, rev: u64, d: i32) -> VariantLook {
     let (base, roll) = analyse(lab, &[false, false]);
@@ -1642,7 +1799,12 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
     rendered(&lab, 1);
     let key = |i: u32| -> FrameKey { ("s-1".into(), "default".into(), FrameId::for_index(i)) };
     let src = source(&lab);
-    let digest = look.density_digest(&FrameEdit::default(), src.flat.as_deref(), &src.optics);
+    let digest = look.density_digest(
+        &FrameId::for_index(1),
+        &FrameEdit::default(),
+        src.flat.as_deref(),
+        &src.optics,
+    );
     let rgb = |bytes: Vec<u8>| match halid_core::gpu::decode_density(&bytes) {
         Some(halid_core::DensityImage::Rgb(d)) => d,
         other => panic!("{other:?}"),
