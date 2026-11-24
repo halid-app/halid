@@ -184,7 +184,7 @@ impl ReadScan {
     pub fn frames(&self) -> &[ScanFrame] {
         match &self.state {
             FolderState::Saved { scan } => &scan.file.scan.frames,
-            _ => &[],
+            FolderState::Fresh | FolderState::Unreadable { .. } => &[],
         }
     }
 }

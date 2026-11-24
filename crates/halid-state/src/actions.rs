@@ -95,11 +95,13 @@ pub fn apply(
         Action::Accept => one(with(FrameState::Accepted, frame.lab)),
         Action::ToggleAccept => match frame.state {
             FrameState::Accepted | FrameState::Skipped => one(with(open(&frame.lab), frame.lab)),
-            _ => one(with(FrameState::Accepted, frame.lab)),
+            FrameState::Auto | FrameState::Corrected => one(with(FrameState::Accepted, frame.lab)),
         },
         Action::ToggleSkip => match frame.state {
             FrameState::Skipped => one(with(open(&frame.lab), frame.lab)),
-            _ => one(with(FrameState::Skipped, frame.lab)),
+            FrameState::Auto | FrameState::Corrected | FrameState::Accepted => {
+                one(with(FrameState::Skipped, frame.lab))
+            }
         },
         Action::CopyPrevious => match at.checked_sub(1) {
             Some(prev) if frames[prev].lab != frame.lab => {
