@@ -534,4 +534,33 @@ mod tests {
         assert_eq!(r.len(), 1);
         assert!(!r[0].passed && r[0].note.as_deref().unwrap().contains("missing"));
     }
+
+    /// A case blessed then checked, through the engine on a copy of its
+    /// roll: the engine saves a scan's state in its folder, and a fixture is
+    /// only read.
+    #[test]
+    fn a_manifest_case_passes_once_blessed_and_its_fixture_is_only_read() {
+        let d = tempfile::tempdir().unwrap();
+        let roll = synthroll::write_roll(&d.path().join("fixtures"), &SynthSpec::c41(2, 600, 396))
+            .unwrap();
+        let m = d.path().join("manifest.toml");
+        std::fs::write(
+            &m,
+            r#"
+            [[case]]
+            name = "synth"
+            roll = "fixtures/roll"
+            flat = "fixtures/flat.dng"
+            film = "c41"
+            steps = ["f002:d=2"]
+            reference = "reference/synth"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(roll.roll_dir, d.path().join("fixtures/roll"));
+        assert_eq!(bless(&m, None).unwrap().len(), 2);
+        let r = check_manifest(&m, &d.path().join("work"), None).unwrap();
+        assert!(r.len() == 2 && r.iter().all(|r| r.passed), "{r:#?}");
+        assert!(!roll.roll_dir.join(".halid").exists());
+    }
 }
