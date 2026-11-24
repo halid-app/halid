@@ -204,8 +204,24 @@ fn a_new_format_renders_every_frame_at_its_aspect_and_changes_no_frames_settings
             },
         ))
     };
+    let aspects = |out: &Output| -> Vec<Option<f32>> {
+        out.effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Render { source, frames, .. } => {
+                    Some(vec![source.optics.aspect; frames.len()])
+                }
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    };
     let out = reformat(&mut core, Format::M66);
-    assert_eq!(renders(&out).len(), 2, "every frame, its crop at 1:1");
+    assert_eq!(
+        aspects(&out),
+        [Some(1.0); 2],
+        "every frame, its crop at 1:1"
+    );
     assert!(
         out.effects
             .iter()
@@ -214,7 +230,8 @@ fn a_new_format_renders_every_frame_at_its_aspect_and_changes_no_frames_settings
     );
     assert_eq!(frames(&mut core), before, "the crop kept as it was set");
     // The old format gives back the crops it had.
-    reformat(&mut core, Format::Mm35);
+    let out = reformat(&mut core, Format::Mm35);
+    assert_eq!(aspects(&out), [Some(1.5); 2], "at 3:2 again");
     assert_eq!(frames(&mut core), before);
     // A frame's undo takes back its own last change, not the roll's.
     ok(command(

@@ -458,6 +458,7 @@ impl VariantLook {
             levels: edit
                 .fine_tune
                 .apply(self.levels_for(edit, auto_frame_levels)?),
+            // The recipe under the frame's own steps: step 0 includes it (FR-ADJ-06).
             lab: self
                 .recipe
                 .as_ref()

@@ -5,6 +5,7 @@ import type { KeyOverride, KeyPreset } from '../backend/contract.gen';
 import { commandTitle, type CommandId } from '../commands';
 import { ARROWS } from '../domain/region';
 import { matchesWords } from '../lib/search';
+import { OVERLAY_IDS, overlayName } from '../store/overlays';
 import {
   chordNotation,
   formatKeys,
@@ -193,29 +194,10 @@ const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   review: 'Review',
   edit: 'Edit',
   mode: 'a mode in Edit',
-  'dialog.export': 'the Export dialog',
-  'dialog.queue': 'the export queue',
-  'dialog.keys': 'the shortcut sheet',
-  'dialog.quit': 'Quit while exporting',
-  'dialog.update': 'An update',
-  'dialog.remove': 'Remove from library',
-  'dialog.delVar': 'Delete variant',
-  'dialog.removeScan': 'Remove scan',
-  'dialog.startOver': 'Start over',
-  'dialog.bringBack': 'Bring back settings',
-  'dialog.importSettings': 'A folder with Halid settings',
-  'dialog.setups': 'the setup library',
-  'dialog.confirmSetup': 'Use this setup',
-  'dialog.newerSetup': 'A setup edited since',
-  'dialog.recipes': 'the recipe library',
-  'dialog.presets': 'the export presets',
-  'dialog.relinkNotice': 'Relinked',
-  'dialog.relinkError': 'Not this scan',
-  'dialog.paste': 'Paste settings',
-  'dialog.help': 'Help',
+  ...Object.fromEntries(OVERLAY_IDS.map((o) => [`dialog.${o}`, overlayName(o)])),
 };
 
-const scopeName = (s: Scope) => SCOPE_NAMES[s] ?? (s.startsWith('dialog.') ? 'a dialog' : s);
+const scopeName = (s: Scope) => SCOPE_NAMES[s] ?? s;
 
 /** A row of the Keys dialog: an action, its keys now, and whether they're the user's. */
 export interface KeyRow {
