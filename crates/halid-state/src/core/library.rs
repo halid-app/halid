@@ -151,17 +151,7 @@ impl Core {
             }
         }
         if renders {
-            let loaded: Vec<(ScanId, Vec<VariantId>)> = self
-                .docs
-                .iter()
-                .map(|(s, d)| {
-                    (
-                        s.clone(),
-                        d.variants.iter().map(|v| v.meta.id.clone()).collect(),
-                    )
-                })
-                .collect();
-            for (scan, variants) in loaded {
+            for (scan, variants) in self.loaded_variants() {
                 for variant in variants {
                     self.render_all(&scan, &variant, tx);
                 }
@@ -173,12 +163,9 @@ impl Core {
         }
     }
 
-    /// Blank frames start skipped, or no longer (FR-LAB-19): turned off,
-    /// the frames the app skipped open again. Every loaded variant is
-    /// analysed again, its base and levels with or without them.
-    fn skip_blanks_changed(&mut self, tx: &mut Tx) {
-        let loaded: Vec<(ScanId, Vec<VariantId>)> = self
-            .docs
+    /// Every loaded scan, with its variants.
+    fn loaded_variants(&self) -> Vec<(ScanId, Vec<VariantId>)> {
+        self.docs
             .iter()
             .map(|(s, d)| {
                 (
@@ -186,8 +173,14 @@ impl Core {
                     d.variants.iter().map(|v| v.meta.id.clone()).collect(),
                 )
             })
-            .collect();
-        for (scan, variants) in loaded {
+            .collect()
+    }
+
+    /// Blank frames start skipped, or no longer (FR-LAB-19): turned off,
+    /// the frames the app skipped open again. Every loaded variant is
+    /// analysed again, its base and levels with or without them.
+    fn skip_blanks_changed(&mut self, tx: &mut Tx) {
+        for (scan, variants) in self.loaded_variants() {
             for variant in variants {
                 if !self.prefs.skip_blanks {
                     let found: Vec<FoundBlank> = self
