@@ -54,10 +54,11 @@ export interface WasmCore {
     settings: FolderSettings,
     input: FolderImport,
   ): { status: 'ok'; value: null } | { status: 'error'; value: CommandError };
-  /** Whether a scan's earlier `settings` can come back (FR-DATA-08): its folder, or why not. */
+  /** Whether a scan's earlier `settings` can come back to its folder of these RAW `files` (FR-DATA-08): its folder, or why not. */
   bringingBack(
     scan: ScanId,
     settings: FolderSettings,
+    files: string[],
   ): { status: 'ok'; value: string } | { status: 'error'; value: CommandError };
 }
 
@@ -99,6 +100,6 @@ export async function loadCore(): Promise<WasmCore> {
     relinkCandidates: (scan, path) => call(x.relink_candidates, { scan, path }),
     startingOver: (scan, files) => call(x.starting_over, { scan, files }),
     importingOver: (settings, input) => call(x.importing_over, { settings, import: input }),
-    bringingBack: (scan, settings) => call(x.bringing_back, { scan, settings }),
+    bringingBack: (scan, settings, files) => call(x.bringing_back, { scan, settings, files }),
   };
 }

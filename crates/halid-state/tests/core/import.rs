@@ -525,11 +525,10 @@ fn a_folder_that_carries_its_roll_brings_it_back() {
     let mut core = opened(1);
     let existing = carried();
     // The target doesn't apply: the folder knows its roll (FR-LIB-12).
-    let out = ok(core.handle(folder(
+    let out = ok(core.handle(carrying(
         "/old/gold",
         ImportTarget::ExistingRoll { roll: ROLL.into() },
-        0,
-        Some(existing.clone()),
+        existing.clone(),
     )));
     assert_eq!(
         out.response.outcome,
@@ -584,11 +583,10 @@ fn a_folder_that_carries_its_roll_brings_it_back() {
         }
     )));
     // Twice is refused.
-    let again = core.handle(folder(
+    let again = core.handle(carrying(
         "/old/gold",
         ImportTarget::ExistingRoll { roll: ROLL.into() },
-        0,
-        Some(existing),
+        existing,
     ));
     assert_eq!(
         err(&again),
@@ -604,13 +602,12 @@ fn a_folder_of_a_roll_in_the_library_joins_it() {
     let mut existing = carried();
     existing.file.roll = meta();
     existing.file.roll.notes = "the folder's older copy".into();
-    let out = ok(core.handle(folder(
+    let out = ok(core.handle(carrying(
         "/old/portra-2",
         ImportTarget::NewRoll {
             meta: RollMeta::new("x".into(), ""),
         },
-        0,
-        Some(existing),
+        existing,
     )));
     let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome.clone() else {
         panic!()
@@ -1131,11 +1128,10 @@ fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
 fn an_import_keeps_a_folders_settings_only_when_told() {
     let mut core = opened(1);
     let before = library(&mut core);
-    let Input::Fact(Fact::Import(mut asked)) = folder(
+    let Input::Fact(Fact::Import(mut asked)) = carrying(
         "/old/gold",
         ImportTarget::ExistingRoll { roll: ROLL.into() },
-        0,
-        Some(carried()),
+        carried(),
     ) else {
         unreachable!()
     };
@@ -1184,6 +1180,7 @@ fn an_import_keeps_a_folders_settings_only_when_told() {
 #[test]
 fn earlier_settings_come_back_only_when_they_can() {
     let mut core = opened(1);
+    let files = ["DSC_0001.NEF".to_owned()];
     let brief = |scan: &str| FolderSettings::Saved {
         scan: Box::new(ScanBrief {
             roll: Some("Gold".into()),
@@ -1194,45 +1191,50 @@ fn earlier_settings_come_back_only_when_they_can() {
         saved: None,
     };
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")),
+        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2"), &files),
         Ok("/scans/portra".into())
     );
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief(SCAN)),
+        core.bringing_back(&SCAN.into(), &brief(SCAN), &files),
         Ok("/scans/portra".into()),
         "its own, set aside by hand"
     );
     assert_eq!(
+        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2"), &[]),
+        Err(CommandError::EmptyFolder),
+        "into a folder without RAW files"
+    );
+    assert_eq!(
         core.bringing_back(
             &SCAN.into(),
-            &FolderSettings::Unreadable { problem: damage() }
+            &FolderSettings::Unreadable { problem: damage() },
+            &files
         ),
         Err(CommandError::UnreadableState { problem: damage() })
     );
     assert!(matches!(
-        core.bringing_back(&"s-00000000dead".into(), &brief("s-00000000ccc2")),
+        core.bringing_back(&"s-00000000dead".into(), &brief("s-00000000ccc2"), &files),
         Err(CommandError::NotFound {
             what: Thing::Scan,
             ..
         })
     ));
-    ok(core.handle(folder(
+    ok(core.handle(carrying(
         "/old/gold",
         ImportTarget::NewRoll {
             meta: RollMeta::new("".into(), ""),
         },
-        0,
-        Some(carried()),
+        carried(),
     )));
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")),
+        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2"), &files),
         Err(CommandError::AlreadyInLibrary {
             scan: "s-00000000ccc2".into()
         })
     );
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
     assert!(matches!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000beef")),
+        core.bringing_back(&SCAN.into(), &brief("s-00000000beef"), &files),
         Err(CommandError::Offline { .. })
     ));
 }
@@ -1255,13 +1257,12 @@ fn a_scan_brought_back_takes_the_place_of_the_one_in_its_folder() {
     };
     let mut theirs = carried();
     theirs.file.scan.id = "s-00000000dead".into();
-    ok(core.handle(folder(
+    ok(core.handle(carrying(
         "/old/dead",
         ImportTarget::NewRoll {
             meta: RollMeta::new("".into(), ""),
         },
-        0,
-        Some(theirs.clone()),
+        theirs.clone(),
     )));
     let before = library(&mut core);
     let out = back(&mut core, theirs);
@@ -1719,4 +1720,32 @@ fn a_folder_without_raw_files_is_refused_at_once() {
     assert_eq!(err(&out), &CommandError::EmptyFolder);
     assert!(out.batch.events.is_empty() && out.effects.is_empty());
     assert_eq!(core.reading_folder(), None);
+}
+
+/// #344: an import of a folder without RAW files is the core's to refuse,
+/// whatever it carries.
+#[test]
+fn a_folder_without_raw_files_isnt_imported() {
+    let mut core = opened(1);
+    let Input::Fact(Fact::Import(mut f)) = carrying(
+        "/old/gold",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        carried(),
+    ) else {
+        unreachable!()
+    };
+    f.files.clear();
+    assert_eq!(
+        err(&core.handle(Input::Fact(Fact::Import(f.clone())))),
+        &CommandError::EmptyFolder
+    );
+    let settings = FolderSettings::Saved {
+        scan: Box::new(ScanBrief::of(&carried().file)),
+        saved: None,
+    };
+    f.state = FolderState::Fresh;
+    assert_eq!(
+        core.importing_over(&settings, &f),
+        Err(CommandError::EmptyFolder)
+    );
 }

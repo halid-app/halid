@@ -66,6 +66,12 @@ pub const RAW_EXTENSIONS: &[&str] = &[
     "cr2", "cr3", "nef", "nrw", "arw", "raf", "orf", "rw2", "pef", "dng",
 ];
 
+/// Where a file or folder comes in its folder's name order (FR-IMP-01):
+/// by its name, whatever its case.
+pub fn name_order(name: &str) -> String {
+    name.to_lowercase()
+}
+
 /// A name as typed, its runs of whitespace made single spaces.
 pub(crate) fn tidy_name(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")

@@ -22,9 +22,10 @@
 //!   `FolderSettings` and the `FolderImport` of the folder without them; the
 //!   result is whether an import may set them aside and import the folder as
 //!   new, as an `Outcome`.
-//! * `bringing_back(ptr, len)`: `{ "scan", "settings" }`, a scan and its
-//!   earlier `FolderSettings`; the result is whether they can come back, as
-//!   an `Outcome`: its folder, or why not.
+//! * `bringing_back(ptr, len)`: `{ "scan", "settings", "files" }`, a scan,
+//!   its earlier `FolderSettings` and the RAW files in its folder; the
+//!   result is whether they can come back, as an `Outcome`: its folder, or
+//!   why not.
 //! * `output_ptr()` and `output_len()`: the last result, valid until the
 //!   next call.
 //!
@@ -151,11 +152,12 @@ pub fn importing_over_json(input: &[u8]) -> Vec<u8> {
 struct BringingBack {
     scan: halid_core::model::ScanId,
     settings: FolderSettings,
+    files: Vec<String>,
 }
 
 pub fn bringing_back_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, s: BringingBack| {
-        outcome(core.bringing_back(&s.scan, &s.settings))
+        outcome(core.bringing_back(&s.scan, &s.settings, &s.files))
     })
 }
 

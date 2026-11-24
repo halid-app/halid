@@ -80,6 +80,20 @@ fn raws<S: AsRef<str>>(names: impl IntoIterator<Item = S>) -> Vec<RawFile> {
         .collect()
 }
 
+/// A folder to import that carries `existing`, its RAW files there and
+/// known to it, as the person keeps it (FR-IMP-09).
+fn carrying(path: &str, target: ImportTarget, mut existing: ExistingScan) -> Input {
+    let files = present(&existing.file);
+    for (frame, file) in existing.file.scan.frames.iter_mut().zip(&files) {
+        frame.identity = Some(file.identity);
+    }
+    let Input::Fact(Fact::Import(mut f)) = folder(path, target, 0, Some(existing)) else {
+        unreachable!()
+    };
+    f.files = files;
+    Input::Fact(Fact::Import(f))
+}
+
 /// A scan's folder with all of its RAW files there.
 fn present(file: &ScanFile) -> Vec<RawFile> {
     raws(file.scan.frames.iter().map(|f| f.file.as_str()))

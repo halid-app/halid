@@ -21,6 +21,9 @@ use crate::names;
 
 impl Core {
     pub(super) fn import(&mut self, mut f: FolderImport, tx: &mut Tx) -> Result<Reply> {
+        if f.files.is_empty() {
+            return Err(CommandError::EmptyFolder);
+        }
         match std::mem::replace(&mut f.state, FolderState::Fresh) {
             FolderState::Saved { scan } if f.settings == Some(SettingsChoice::Keep) => {
                 let files = import_frames(&f);
@@ -314,6 +317,9 @@ impl Core {
     /// them, must go ahead. Asked before anything is moved, so a refused
     /// import leaves the settings where they were (#349).
     pub fn importing_over(&self, settings: &FolderSettings, import: &FolderImport) -> Result<()> {
+        if import.files.is_empty() {
+            return Err(CommandError::EmptyFolder);
+        }
         match self.found_settings(settings.clone()) {
             FoundSettings::Saved { .. } | FoundSettings::Damaged { .. } => {
                 self.new_import(import).map(|_| ())
@@ -357,10 +363,16 @@ impl Core {
     }
 
     /// Whether `scan` can take back earlier settings set aside in its folder
-    /// (FR-DATA-08), `settings` as the shell read them: its folder, or why
-    /// not. The scan must be online; settings that can't be read can't come
-    /// back, nor another library scan's.
-    pub fn bringing_back(&self, scan: &ScanId, settings: &FolderSettings) -> Result<PathBuf> {
+    /// (FR-DATA-08), `settings` as the shell read them, `files` the RAW
+    /// files in it: its folder, or why not. The scan must be online;
+    /// settings that can't be read can't come back, nor another library
+    /// scan's, nor into a folder without RAW files.
+    pub fn bringing_back(
+        &self,
+        scan: &ScanId,
+        settings: &FolderSettings,
+        files: &[String],
+    ) -> Result<PathBuf> {
         let (_, entry) = self
             .scan_entry(scan)
             .ok_or_else(|| not_found(Thing::Scan, scan))?;
@@ -372,6 +384,7 @@ impl Core {
                         scan: other.clone(),
                     })
                 }
+                _ if files.is_empty() => Err(CommandError::EmptyFolder),
                 _ => Ok(entry.path.clone()),
             },
             FolderSettings::Unreadable { problem } => Err(CommandError::UnreadableState {

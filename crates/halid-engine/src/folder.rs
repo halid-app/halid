@@ -143,15 +143,6 @@ pub fn beside(path: &Path) -> Vec<Neighbour> {
         .collect()
 }
 
-/// The names of a folder's RAW files, to import: one with none is refused.
-pub fn raw_names(path: &Path) -> Result<Vec<String>, CommandError> {
-    let names = names(path)?;
-    if names.is_empty() {
-        return Err(CommandError::EmptyFolder);
-    }
-    Ok(names)
-}
-
 /// The camera a RAW file's metadata names.
 pub fn camera(raw: &Path) -> Option<String> {
     halid_raw::glance(raw).ok()?.camera

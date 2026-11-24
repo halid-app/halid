@@ -291,7 +291,8 @@ class MockShell implements Transport {
         const path = this.disk.pathOf(scan);
         const earlier = path ? this.disk.earlierSettings(path).find((e) => e.name === name) : undefined;
         if (!path || !earlier) return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
-        const check = this.core.bringingBack(scan, earlier.settings);
+        const own = this.disk.read(path);
+        const check = this.core.bringingBack(scan, earlier.settings, own ? filesOf(own.file).map((f) => f.name) : []);
         if (check.status === 'error') return this.refuse(check.value);
         const setAside = this.disk.bringBack(path, name);
         const folder = this.disk.read(path);

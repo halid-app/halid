@@ -228,7 +228,7 @@ impl Shell {
     ) -> Response {
         // Every RAW file, the setup's flat-field too: the core leaves it
         // out, and puts the rest in frame order.
-        let names = match folder::raw_names(&path) {
+        let names = match folder::names(&path) {
             Ok(names) => names,
             Err(e) => return self.refuse(e),
         };
@@ -406,12 +406,14 @@ impl Shell {
                 id: name,
             });
         };
-        let folder = match self.core.bringing_back(&scan, &settings) {
+        // A folder that can't be listed has none.
+        let names = self
+            .core
+            .folder(&scan)
+            .and_then(|f| folder::names(&f).ok())
+            .unwrap_or_default();
+        let folder = match self.core.bringing_back(&scan, &settings, &names) {
             Ok(folder) => folder,
-            Err(e) => return self.refuse(e),
-        };
-        let names = match folder::raw_names(&folder) {
-            Ok(names) => names,
             Err(e) => return self.refuse(e),
         };
         self.save_all();
