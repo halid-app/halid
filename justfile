@@ -53,11 +53,11 @@ run:
 run:
     HALID_DIR={{ quote(halid_dir) }} target/release/halid-app
 
-# The UI in a browser, on the mock backend
+# The UI in a browser, on the mock backend, on HALID_UI_PORT or the port given (5173 by default)
 [group('app')]
 [working-directory('ui')]
-web port='5173':
-    npm run dev -- --port {{ port }}
+web port=env('HALID_UI_PORT', '5173'):
+    HALID_UI_PORT={{ port }} npm run dev
 
 # The command line tool, e.g. `just cli convert <roll> --film c41`
 [group('app')]
@@ -114,7 +114,7 @@ format:
     cargo fmt --all
     npm --prefix ui run format
 
-# The UI's keyboard tests in Chrome and WebKit, on the mock backend; they use a Vite server already on 5173, whichever checkout it serves
+# The UI's keyboard tests in Chrome and WebKit, on the mock backend, on a dev server of their own on HALID_UI_PORT (AGENTS.md, "Ports")
 [group('check')]
 [working-directory('ui')]
 e2e *args:
