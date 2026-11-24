@@ -7,12 +7,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use halid_core::model::{Date, FrameId, ScanId};
+use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact,
     FileProblem, FlatBeside, FlatReport, FolderCheck, FolderImport, FolderState, FoundFolder,
-    FoundScan, ImportTarget, Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem,
+    FoundScan, ImportTarget, Input, Outcome, Reply, Request, Response, SampleProblem, SaveProblem,
     ScanToLoad, SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
 };
 
@@ -125,38 +125,6 @@ impl Shell {
                 scan_date,
                 settings,
             } => self.import_scan(path, target, setup, recipe, scan_date, settings),
-            // The samplers read the frame's pixels, then the core decides (§9.3).
-            ShellCommand::PickNeutral {
-                frame,
-                region,
-                apply,
-            } => self.sampled(
-                frame,
-                |p, job| p.sample_neutral(job, region),
-                |job, frame, n| Fact::NeutralSampled {
-                    scan: job.scan,
-                    variant: job.variant,
-                    frame,
-                    n,
-                    apply,
-                },
-            ),
-            ShellCommand::SampleBase {
-                frame,
-                region,
-                apply,
-            } => self.sampled(
-                frame,
-                |p, job| p.sample_base(job, region),
-                |job, frame, (on, base)| Fact::BaseSampled {
-                    scan: job.scan,
-                    variant: job.variant,
-                    frame,
-                    on,
-                    base,
-                    apply,
-                },
-            ),
             ShellCommand::CheckScans => self.check_scans(),
             ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
             ShellCommand::StartOver { scan } => self.start_over(scan),
@@ -224,24 +192,6 @@ impl Shell {
         }
         self.restored(read.restored);
         response
-    }
-
-    /// A sampler (§9.3): `sample` reads the frame's pixels, and the core
-    /// decides from the `fact` they make.
-    fn sampled<T>(
-        &mut self,
-        frame: FrameId,
-        sample: impl FnOnce(&Previews, &SampleJob) -> Result<T, SampleError>,
-        fact: impl FnOnce(SampleJob, FrameId, T) -> Fact,
-    ) -> Response {
-        let job = match self.core.sample_job(&frame) {
-            Ok(job) => job,
-            Err(e) => return self.refuse(e),
-        };
-        match sample(&self.previews, &job) {
-            Ok(found) => self.run(Input::Fact(fact(job, frame, found))),
-            Err(e) => self.refuse(sample_refused(e, job)),
-        }
     }
 
     /// Folders gone and come back (FR-LIB-11): the core decides what
@@ -666,6 +616,42 @@ impl Shell {
                     };
                     self.answers.push(Fact::KeyMapRead { overrides, problem });
                 }
+                // The samplers read the frame's pixels, then the core decides (§9.3).
+                Effect::SampleNeutral { job, region, apply } => {
+                    let fact = match self.previews.sample_neutral(&job, region) {
+                        Ok(n) => Fact::NeutralSampled {
+                            scan: job.scan,
+                            variant: job.variant,
+                            frame: job.frame.frame,
+                            n,
+                            apply,
+                        },
+                        Err(e) => Fact::SampleFailed {
+                            scan: job.scan,
+                            file: job.frame.file,
+                            problem: sample_problem(e),
+                        },
+                    };
+                    self.answers.push(fact);
+                }
+                Effect::SampleBase { job, region, apply } => {
+                    let fact = match self.previews.sample_base(&job, region) {
+                        Ok((on, base)) => Fact::BaseSampled {
+                            scan: job.scan,
+                            variant: job.variant,
+                            frame: job.frame.frame,
+                            on,
+                            base,
+                            apply,
+                        },
+                        Err(e) => Fact::SampleFailed {
+                            scan: job.scan,
+                            file: job.frame.file,
+                            problem: sample_problem(e),
+                        },
+                    };
+                    self.answers.push(fact);
+                }
                 Effect::ReadCamera { raw } => self.answers.push(Fact::CameraRead {
                     camera: folder::camera(&raw),
                 }),
@@ -813,14 +799,12 @@ fn unreadable_logged(read: &files::ReadScan) {
 }
 
 /// Why a sampler was refused.
-fn sample_refused(e: SampleError, job: SampleJob) -> CommandError {
+/// Why a sample couldn't be taken, as the core is told.
+fn sample_problem(e: SampleError) -> SampleProblem {
     match e {
-        SampleError::NotAnalysed => CommandError::NotAnalysed { scan: job.scan },
-        SampleError::Unreadable(problem) => CommandError::Unreadable {
-            file: job.frame.file,
-            problem,
-        },
-        SampleError::EmptyRegion => CommandError::EmptyRegion,
+        SampleError::NotAnalysed => SampleProblem::NotAnalysed,
+        SampleError::Unreadable(problem) => SampleProblem::Unreadable { problem },
+        SampleError::EmptyRegion => SampleProblem::EmptyRegion,
     }
 }
 

@@ -413,17 +413,6 @@ pub struct Core {
 
 type Result<T> = std::result::Result<T, CommandError>;
 
-/// A frame of the open scan to sample, with what renders it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SampleJob {
-    pub scan: ScanId,
-    pub variant: VariantId,
-    pub source: Source,
-    pub look: VariantLook,
-    pub lab: halid_core::LabConfig,
-    pub frame: RenderFrame,
-}
-
 /// What renders frames of a variant (§9.4): its source and look, what a
 /// Lab step is worth, and each frame at its revision, in frame order.
 struct Rendering {
@@ -741,6 +730,25 @@ impl Core {
                     None => Reply::ScanCamera { camera: None },
                 })
             }
+            Command::PickNeutral {
+                frame,
+                region,
+                apply,
+            } => {
+                let job = Box::new(self.sample_job(&frame)?);
+                tx.effects
+                    .push(Effect::SampleNeutral { job, region, apply });
+                Ok(Reply::Pending)
+            }
+            Command::SampleBase {
+                frame,
+                region,
+                apply,
+            } => {
+                let job = Box::new(self.sample_job(&frame)?);
+                tx.effects.push(Effect::SampleBase { job, region, apply });
+                Ok(Reply::Pending)
+            }
             Command::EarlierSettings { scan } => {
                 let folder = self
                     .folder(&scan)
@@ -998,6 +1006,15 @@ impl Core {
                 Some(problem) => Err(CommandError::UnreadableState { problem }),
             },
             Fact::CameraRead { camera } => Ok(Reply::ScanCamera { camera }),
+            Fact::SampleFailed {
+                scan,
+                file,
+                problem,
+            } => Err(match problem {
+                SampleProblem::NotAnalysed => CommandError::NotAnalysed { scan },
+                SampleProblem::Unreadable { problem } => CommandError::Unreadable { file, problem },
+                SampleProblem::EmptyRegion => CommandError::EmptyRegion,
+            }),
             Fact::EarlierRead { earlier } => Ok(Reply::EarlierSettings { earlier }),
             Fact::SetAside { folder, problem } => {
                 let done = self.set_aside(folder, problem, tx);

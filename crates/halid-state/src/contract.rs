@@ -116,24 +116,6 @@ pub enum ShellCommand {
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
     },
-    /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
-    /// final view. The shell samples it and reports [`Fact::NeutralSampled`];
-    /// the reply is the core's to that. Without `apply`, nothing changes:
-    /// the reply says what the steps would be.
-    PickNeutral {
-        frame: FrameId,
-        region: Crop,
-        apply: bool,
-    },
-    /// The base eyedropper (FR-CONV-03) on a region of a frame's capture,
-    /// normalised. The shell samples it and reports [`Fact::BaseSampled`];
-    /// the reply is the core's to that. Without `apply`, nothing changes:
-    /// the reply says what the region lies on.
-    SampleBase {
-        frame: FrameId,
-        region: Crop,
-        apply: bool,
-    },
     /// Start over a scan whose saved state is damaged with no good copy
     /// (NFR-REL-02). The shell lists the folder's RAW files
     /// ([`Fact::StartingOver`]); the core says whether the scan can start
@@ -190,6 +172,24 @@ pub enum Command {
     /// ([`Effect::ReadEarlier`]). The reply is [`Reply::EarlierSettings`].
     EarlierSettings {
         scan: ScanId,
+    },
+    /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
+    /// final view. The shell samples it ([`Effect::SampleNeutral`]); the
+    /// reply is the core's to the sample. Without `apply`, nothing
+    /// changes: the reply says what the steps would be.
+    PickNeutral {
+        frame: FrameId,
+        region: Crop,
+        apply: bool,
+    },
+    /// The base eyedropper (FR-CONV-03) on a region of a frame's capture,
+    /// normalised. The shell samples it ([`Effect::SampleBase`]); the reply
+    /// is the core's to the sample. Without `apply`, nothing changes: the
+    /// reply says what the region lies on.
+    SampleBase {
+        frame: FrameId,
+        region: Crop,
+        apply: bool,
     },
     /// Filter, sort and search the library (FR-LIB-09, -10). The result
     /// arrives as [`Event::LibraryView`], and again whenever the library
@@ -596,6 +596,38 @@ pub enum FlatState {
     Missing,
 }
 
+/// A frame of the open scan to sample, with what renders it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SampleJob {
+    pub scan: ScanId,
+    pub variant: VariantId,
+    pub source: Source,
+    pub look: VariantLook,
+    pub lab: LabConfig,
+    pub frame: RenderFrame,
+}
+
+/// Why a sample couldn't be taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SampleProblem {
+    /// The roll's film base or levels aren't known yet: its analysis is
+    /// still running (FR-IMP-04).
+    NotAnalysed,
+    Unreadable {
+        problem: FileProblem,
+    },
+    /// The region holds no pixels to sample.
+    EmptyRegion,
+}
+
 /// A scan's flat-field file as its setup names it, and where it would be
 /// beside the scan's RAW files, by the same name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -804,6 +836,13 @@ pub enum Fact {
     KeyMapRead {
         overrides: Vec<KeyOverride>,
         problem: Option<StateProblem>,
+    },
+    /// A sample couldn't be taken ([`Effect::SampleNeutral`],
+    /// [`Effect::SampleBase`]): of `scan`'s frame of `file`, and why.
+    SampleFailed {
+        scan: ScanId,
+        file: String,
+        problem: SampleProblem,
     },
     /// The camera a RAW file's metadata names ([`Effect::ReadCamera`]).
     CameraRead { camera: Option<String> },
@@ -2609,6 +2648,24 @@ pub enum Effect {
     /// Read a key map file the user chose; the shell reports
     /// [`Fact::KeyMapRead`] at once.
     ReadKeyMap { path: PathBuf },
+    /// Pick neutral's sample (FR-LAB-18) of a region of a frame, normalised
+    /// in its final view: its mean `N` per channel with the frame's levels
+    /// and no Lab steps. The shell reports [`Fact::NeutralSampled`], or
+    /// [`Fact::SampleFailed`], at once.
+    SampleNeutral {
+        job: Box<SampleJob>,
+        region: Crop,
+        apply: bool,
+    },
+    /// The base eyedropper's sample (FR-CONV-03) of a region of a frame's
+    /// capture, normalised: what it lies on, and its base when there is
+    /// film. The shell reports [`Fact::BaseSampled`], or
+    /// [`Fact::SampleFailed`], at once.
+    SampleBase {
+        job: Box<SampleJob>,
+        region: Crop,
+        apply: bool,
+    },
     /// Read the camera a RAW file's metadata names; the shell reports
     /// [`Fact::CameraRead`] at once.
     ReadCamera { raw: PathBuf },

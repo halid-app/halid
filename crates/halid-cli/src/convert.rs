@@ -911,7 +911,7 @@ impl Run<'_> {
             w: r.rect.w as f32 / w,
             h: r.rect.h as f32 / h,
         };
-        match self.s.ask(ShellCommand::SampleBase { frame: f.id.clone(), region, apply: true })? {
+        match self.s.ask(Command::SampleBase { frame: f.id.clone(), region, apply: true })? {
             Ok(_) => Ok(()),
             Err(CommandError::NotOnRebate { on }) => bail!("--base-region: the region lies on {}, not the film's rebate, where the base is sampled", surface(on)),
             Err(e) => Err(anyhow!(e)).context("--base-region"),

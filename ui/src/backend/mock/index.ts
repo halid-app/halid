@@ -28,7 +28,6 @@ import type {
   Response,
   ScanId,
   Surface,
-  VariantId,
 } from '../contract.gen';
 import { LIBRARY_SCHEMA_VERSION } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
@@ -87,8 +86,6 @@ class MockShell implements Transport {
   private listeners = new Set<(batch: Batch) => void>();
   private seq = 0;
   private formats = new Map<string, FormatInfo>();
-  /** The open scan, as the core's events say: what a sample is of. */
-  private open: { scan: ScanId; variant: VariantId } | null = null;
   /** The offline scans, as the core's events say. */
   private offline = new Set<ScanId>();
   private renderer;
@@ -211,27 +208,6 @@ class MockShell implements Transport {
               : { type: 'fresh' };
         return this.run({ kind: 'fact', input: { type: 'import', ...fact(state) } });
       }
-      // The samplers read the frame's pixels in the app; the mock's
-      // frames lean a touch red, and sit in a holder with a band of rebate
-      // round them.
-      case 'pickNeutral': {
-        if (!this.open) return this.refuse({ type: 'noOpenScan' });
-        const n: [number, number, number] = [0.52, 0.5, 0.48];
-        return this.run({
-          kind: 'fact',
-          input: { type: 'neutralSampled', ...this.open, frame: command.frame, n, apply: command.apply },
-        });
-      }
-      case 'sampleBase': {
-        if (!this.open) return this.refuse({ type: 'noOpenScan' });
-        const { x, y, w, h } = command.region;
-        const on: Surface = surfaceAt(this.capture(this.disk.pathOf(this.open.scan)), [x + w / 2, y + h / 2]);
-        const base = on === 'holder' ? null : SAMPLE_BASE;
-        return this.run({
-          kind: 'fact',
-          input: { type: 'baseSampled', ...this.open, frame: command.frame, on, base, apply: command.apply },
-        });
-      }
       case 'checkScans': {
         // Which folders are there: the core decides what follows (FR-LIB-11).
         // The mock's RAW files are never renamed, so they aren't listed again.
@@ -308,9 +284,7 @@ class MockShell implements Transport {
     const out = this.core.handle(input);
     this.seq = out.batch.seq;
     for (const e of out.batch.events) {
-      if (e.type === 'scanOpened') this.open = { scan: e.snapshot.variant.scan, variant: e.snapshot.variant.meta.id };
-      else if (e.type === 'scanClosed') this.open = null;
-      else if (e.type === 'scanStatus') {
+      if (e.type === 'scanStatus') {
         if (e.offline) this.offline.add(e.scan);
         else this.offline.delete(e.scan);
       } else if (e.type === 'folderListed') this.listed = e.listing;
@@ -375,6 +349,25 @@ class MockShell implements Transport {
             ? { type: 'keyMapRead', overrides, problem: null }
             : { type: 'keyMapRead', overrides: [], problem: { type: 'unreadable', file: path, problem: 'notFound' } },
         );
+      },
+    },
+    // The samplers read the frame's pixels in the app; the mock's frames
+    // lean a touch red, and sit in a holder with a band of rebate round them.
+    sampleNeutral: {
+      phase: 0,
+      run: ({ job, apply }) => {
+        const n: [number, number, number] = [0.52, 0.5, 0.48];
+        const { scan, variant, frame } = job;
+        this.answers.push({ type: 'neutralSampled', scan, variant, frame: frame.frame, n, apply });
+      },
+    },
+    sampleBase: {
+      phase: 0,
+      run: ({ job, region: { x, y, w, h }, apply }) => {
+        const { scan, variant, frame } = job;
+        const on: Surface = surfaceAt(this.capture(this.disk.pathOf(scan)), [x + w / 2, y + h / 2]);
+        const base = on === 'holder' ? null : SAMPLE_BASE;
+        this.answers.push({ type: 'baseSampled', scan, variant, frame: frame.frame, on, base, apply });
       },
     },
     // The sample's scans were all made with one camera.
