@@ -97,17 +97,8 @@ export function inView(origin: readonly number[], p: readonly number[], zoom: nu
 }
 
 /**
- * Where the base eyedropper starts: on the film's edge above the frame, the
- * rebate as detection found it. `quad` is the frame's corners on its
- * capture, normalised.
+ * Where the base eyedropper starts on a frame not rendered yet: the core
+ * places it on the rebate (`FrameLayout.baseProbe`) once it knows the
+ * frame's capture.
  */
-export function onRebate(quad: readonly (readonly [number, number])[] | null): Crop {
-  if (!quad) return inside({ x: 0.46, y: 0.02, w: 0.08, h: 0.03 });
-  const [tl, tr] = quad;
-  const top = Math.min(tl[1], tr[1]);
-  const cx = (tl[0] + tr[0]) / 2;
-  // Just outside the frame's top edge: the rebate, before any sprocket
-  // holes or the holder further out.
-  const h = clamp(top * 0.3, MIN, 0.02);
-  return around([cx, top - Math.min(0.025, top * 0.35)], 0.08, h);
-}
+export const TOP_MIDDLE: Crop = { x: 0.46, y: 0.02, w: 0.08, h: 0.03 };

@@ -18,7 +18,7 @@ import type {
   ViewTurn,
 } from '../backend/contract.gen';
 import * as latency from '../backend/latency';
-import { around, FAR, KEY_STEP, moved, onRebate, resized, zoomed, type Edge, type Quad } from '../domain/region';
+import { around, FAR, KEY_STEP, moved, resized, TOP_MIDDLE, zoomed, type Edge, type Quad } from '../domain/region';
 import { HANDLES, holdOf, movedSide, sideOf, type Handle } from '../domain/corners';
 import { edgeHold, MOVED, pushEdge, REFITTED } from '../domain/crop';
 import { continues, type Run, type RunId } from '../domain/runs';
@@ -415,7 +415,7 @@ export function modeActions(host: ModeHost): ModeActions {
         return setMode({ kind, draft: layout.corners, selected: 0, negative: true, detected: false, zoom: 1 }, also);
       }
       // The base eyedropper starts on the rebate above the frame; Pick neutral mid-frame.
-      const region = kind === 'base' ? onRebate(layout?.corners ?? null) : around([0.5, 0.5], 0.1, 0.12);
+      const region = kind === 'base' ? (layout?.baseProbe ?? TOP_MIDDLE) : around([0.5, 0.5], 0.1, 0.12);
       setMode({ kind, region, negative: true, zoom: 1, probe: null }, also);
       void probe();
     },

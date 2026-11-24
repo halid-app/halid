@@ -671,6 +671,11 @@ captureSize: [number, number],
  */
 corners: [[number, number], [number, number], [number, number], [number, number]], 
 /**
+ * Where the base eyedropper starts (FR-CONV-03), in the capture view:
+ * on the film's edge above the frame.
+ */
+baseProbe: Crop, 
+/**
  * Where detection found the frame, in the capture view: what "Detect
  * frame again" goes back to. None before detection has run, or when it
  * found no film.

@@ -702,7 +702,7 @@ halid/
   - `library_view`: the library query's result
   - `scan_offline { scan_id }` / `scan_online { scan_id }`
   - `scan_opened`: the whole open scan; `scan_closed`
-  - `frame_updated`: the changed frames, each whole, with its revision, its steps as the user reads them (FR-LAB-05), and, once a render has told the core its capture's size, where its overlays sit in the views of §9.4 (the crop box, the frame's corners, the picture's outline), in normalised coordinates: the UI does no geometry maths; and why it shows no picture, if it doesn't: its RAW file can't be read, or its render failed (NFR-REL-03)
+  - `frame_updated`: the changed frames, each whole, with its revision, its steps as the user reads them (FR-LAB-05), and, once a render has told the core its capture's size, where its overlays sit in the views of §9.4 (the crop box, the frame's corners, the picture's outline, and where the base eyedropper starts, just above the frame's top edge), in normalised coordinates: the UI does no geometry maths; and why it shows no picture, if it doesn't: its RAW file can't be read, or its render failed (NFR-REL-03)
   - `preferences`: the user's preferences, at start-up and when they change
   - `preview_mode`: where previews render (the GPU or the CPU), whether that fell back, and what the GPU's self-test found: at start-up and when it changes
   - `variant_updated`: the open variant's own settings
