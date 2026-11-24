@@ -53,6 +53,13 @@ export interface Previews {
    */
   frame(ref: FrameRef, rev: number, size: PreviewSize, before: BeforeShows | null, view?: PreviewView): Picture;
   /**
+   * The next frame's final view at `px`, the device pixels it will be shown
+   * at (Edit at fit on the CPU), fetched before it's shown: the engine keeps
+   * it, so `frame` at that size finds it made, and its decode leaves the
+   * frame on show's.
+   */
+  ahead(ref: FrameRef, rev: number, px: Size): Picture;
+  /**
    * Part of a view of the frame from its full resolution: its final view
    * zoomed in (FR-VIEW-03), or its capture under the corners' loupe
    * (FR-GEO-10). `rect` normalised to the view, `px` the device pixels it's

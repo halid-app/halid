@@ -222,6 +222,21 @@ describe('crop mode', () => {
     expect(frame().controls.straighten).toBeCloseTo(0);
   });
 
+  it('the mode’s undo takes back only its own straightening: never a change made in the sidebar since (#358)', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    await press('Period');
+    await settle();
+    expect(frame().controls.straighten).toBeCloseTo(0.1);
+    // The sidebar's flip, with the mode open: a change the mode didn't make.
+    await s().control('flip', { type: 'nudge', direction: 'increase', coarse: false });
+    expect(frame().edit.geometry.flip).toBe(true);
+    const flipped = frame().edit;
+    await press('Ctrl+KeyZ');
+    expect(frame().edit).toEqual(flipped);
+    expect(s().toastMsg).toBe('The frame has changed outside the mode since: that step can’t be undone here');
+  });
+
   it('`,` `.` straighten; ⌫ goes back to the detected frame; Esc cancels', async () => {
     await openEdit('Frame');
     await press('KeyC');

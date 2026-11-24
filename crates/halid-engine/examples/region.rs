@@ -99,6 +99,7 @@ fn main() {
             mode: BaseMode::Auto,
             rgb: None,
             frame: None,
+            ..Default::default()
         },
         levels: LevelsSettings::default(),
         recipe: None,
@@ -133,6 +134,7 @@ fn main() {
             mode: BaseMode::Manual,
             rgb: base,
             frame: None,
+            ..Default::default()
         },
         levels: LevelsSettings {
             roll,

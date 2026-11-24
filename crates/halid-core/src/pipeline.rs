@@ -197,22 +197,13 @@ pub fn roll_levels_detailed(
     roll_levels_robust(&used, clip, rejection)
 }
 
-/// Per-frame auto levels (FR-LVL-02), their neutral axis found from the
-/// roll's (`roll`, the roll's levels) when there are any.
-pub fn frame_levels(
-    stats: &FrameStats,
-    clip: ClipFractions,
-    roll: Option<&Levels>,
-) -> Option<Levels> {
-    crate::levels::frame_levels(stats, clip, roll)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::color::{self, OutputSpace};
     use crate::geometry::Geometry;
     use crate::lab::{LabConfig, LabControl, LabCorrection};
+    use crate::levels::frame_levels;
     use crate::lut::{self, LutParams};
     use crate::print::PrintCurve;
     use crate::render::{self, OutputTransform};

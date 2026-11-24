@@ -76,6 +76,27 @@ test('Esc goes back through the pages visited; dialogs trap focus', async ({ pag
   await expect(page.locator('[data-screen-label="Library"]')).toBeVisible();
 });
 
+test('an input method keeps the ↵ that confirms a word: a variant renamed in Japanese (FR-KEY-05)', async ({
+  page,
+  browserName,
+}) => {
+  // Only Chromium's DevTools protocol composes text. dispatcher.test.ts covers WebKit's ↵.
+  test.skip(browserName !== 'chromium', 'no input method to drive in WebKit');
+  await page.keyboard.press('j'); // Portra
+  await page.keyboard.press('Enter'); // roll page
+  await page.keyboard.press('r');
+  const field = page.locator('[data-component="InlineRename"]');
+  await expect(field).toBeFocused();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: 'にほん', selectionStart: 3, selectionEnd: 3 });
+  await page.keyboard.press('Enter'); // composing: the input method's
+  await cdp.send('Input.insertText', { text: '日本' });
+  await expect(field).toHaveValue('日本');
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveCount(0);
+  await expect(page.locator('[data-component="Toast"]')).toHaveText('Renamed “neutral” to “日本”');
+});
+
 test('import: the scan setup step shows the flat-field’s picture, and follows the pick (FR-IMP-06)', async ({
   page,
 }) => {

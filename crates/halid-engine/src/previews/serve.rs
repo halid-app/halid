@@ -30,6 +30,13 @@ pub enum Ask {
         before: Option<BeforeShows>,
         view: View,
     },
+    /// The next frame's final view at `px`, the pixels it will be shown at,
+    /// made before it's shown ([`Previews::ahead`]).
+    Ahead {
+        key: FrameKey,
+        px: [u32; 2],
+        rev: u64,
+    },
     /// Part of a view, `px` pixels from the frame's full resolution
     /// ([`Previews::region`]).
     Region {
@@ -94,7 +101,9 @@ impl Ask {
                 ..
             } => true,
             Ask::Density { sharp, .. } => sharp.is_some(),
-            Ask::Region { .. } | Ask::Thumb { .. } | Ask::Embedded { .. } => true,
+            Ask::Ahead { .. } | Ask::Region { .. } | Ask::Thumb { .. } | Ask::Embedded { .. } => {
+                true
+            }
             Ask::Look { .. } | Ask::Clip { .. } | Ask::Listed { .. } | Ask::Flat { .. } => false,
         }
     }
@@ -128,6 +137,7 @@ impl Previews {
                 before,
                 view,
             } => self.sized(&key, px, rev, before, view),
+            Ask::Ahead { key, px, rev } => self.ahead(&key, px, rev),
             Ask::Region {
                 key,
                 rect,
@@ -211,6 +221,27 @@ impl Previews {
         before: Option<BeforeShows>,
         view: View,
     ) -> Option<Vec<u8>> {
+        self.sized_as(key, px, rev, before, view, false)
+    }
+
+    /// The next frame's final view at `px`, the pixels it will be shown at
+    /// (Edit's frame at fit on the CPU), made before it's shown, as
+    /// [`Previews::sized`] makes it and keeps it: stepped to, the frame
+    /// finds it made. Its decode doesn't take the place of the frame on
+    /// show's, as fit's sharp density made ahead doesn't.
+    pub fn ahead(&self, key: &FrameKey, px: [u32; 2], rev: u64) -> Option<Vec<u8>> {
+        self.sized_as(key, px, rev, None, View::Final, true)
+    }
+
+    fn sized_as(
+        &self,
+        key: &FrameKey,
+        px: [u32; 2],
+        rev: u64,
+        before: Option<BeforeShows>,
+        view: View,
+        ahead: bool,
+    ) -> Option<Vec<u8>> {
         let s = &self.shared;
         let kept = (before.is_none() && view == View::Final).then_some(PreviewSize::Pixels(px));
         let made = || {
@@ -258,7 +289,7 @@ impl Previews {
         let flat = flat(&s.frames, job.flat.as_deref()).ok()?;
         s.region_pool
             .install(|| -> Result<Vec<u8>, RenderError> {
-                let levels = decoded(s, &sized.key, &job, flat.as_deref(), sized.scale, false)?;
+                let levels = decoded(s, &sized.key, &job, flat.as_deref(), sized.scale, ahead)?;
                 Ok(sized
                     .render(level_for(&levels, sized.scale), Some(&s.sized_densities))
                     .png()?)
@@ -347,9 +378,12 @@ impl Previews {
         let s = &self.shared;
         let current = || {
             s.job(key).filter(|job| {
-                job.look
-                    .density_digest(&job.frame.edit, job.flat.as_deref(), &job.optics)
-                    == digest
+                job.look.density_digest(
+                    &job.frame.frame,
+                    &job.frame.edit,
+                    job.flat.as_deref(),
+                    &job.optics,
+                ) == digest
             })
         };
         current()?;
