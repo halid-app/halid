@@ -651,11 +651,22 @@ describe('Roll page', () => {
     expect(d().rolls.pt.pick).toEqual({ scan: 'pt-2', variant: 'default' });
   });
 
-  it('a mode with nothing to undo keeps Ctrl Z: it reaches nothing else (#358)', async () => {
+  it('Ctrl Z is the library’s on its pages only: not in the import, a dialog or a mode (§7.4, #358)', async () => {
     openPortra();
     await press('Backspace');
     await press('Enter');
     expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    await press('Ctrl+KeyI');
+    expect(s().screen).toBe('import');
+    await press('Ctrl+KeyZ');
+    expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    await press('Escape');
+    expect(s().screen).toBe('roll');
+    s().openOverlay('prefs');
+    await press('Ctrl+KeyZ');
+    expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    await press('Escape');
+    // A mode with nothing to undo keeps its key: it reaches nothing else.
     await openCineStill('detail');
     await press('Shift+KeyC');
     expect(s().mode?.kind).toBe('corners');

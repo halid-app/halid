@@ -38,6 +38,8 @@ const FOCUS_SCOPES = [
 /**
  * From state: every dialog's, a mode's, the sleeve page's, the pages', and
  * everywhere's. `selection`: Review with several frames selected.
+ * `libraryPages`: the library, the sleeve page and the roll page, where the
+ * library's undo acts (§7.4).
  */
 const STATE_SCOPES = [
   'dialog',
@@ -45,6 +47,7 @@ const STATE_SCOPES = [
   'sleeve',
   'library',
   'roll',
+  'libraryPages',
   'import',
   'selection',
   'scan',
@@ -69,8 +72,8 @@ const isScope = (s: string): s is Scope => SCOPES.has(s);
 
 /** The scopes of a page, most specific first. Review's `selection` is in play with several frames selected. */
 export const SCREEN_SCOPES = {
-  library: ['library', 'global'],
-  roll: ['roll', 'global'],
+  library: ['library', 'libraryPages', 'global'],
+  roll: ['roll', 'libraryPages', 'global'],
   import: ['import', 'global'],
   scan: ['selection', 'review', 'scan', 'global'],
   detail: ['edit', 'scan', 'global'],
@@ -83,7 +86,7 @@ export const overlayScopes = (o: OverlayId): readonly Scope[] => [`dialog.${o}`,
 const MODE_SCOPES = ['mode', 'global'] as const;
 
 /** The sleeve page, open over the library. */
-const SLEEVE_SCOPES = ['sleeve', 'global'] as const;
+const SLEEVE_SCOPES = ['sleeve', 'libraryPages', 'global'] as const;
 
 /** Every chain of scopes app state can look a key up in, a focused element's aside. */
 export const STATE_CHAINS: readonly (readonly Scope[])[] = [

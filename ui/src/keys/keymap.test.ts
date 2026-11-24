@@ -23,11 +23,9 @@ const keysOf = (hints: { k: string }[]) => hints.map((h) => h.k);
 /**
  * The keys an inner place takes from everywhere, on purpose: Esc closes or
  * leaves what's inside before it goes back, Tab and ⇧Tab move inside Edit
- * and its corners, Ctrl I imports a new scan of the roll on show, and Ctrl Z
- * and Ctrl ⇧Z undo and redo Edit's and its modes' own changes, never the
- * library's (Review's say changes are Edit's).
+ * and its corners, and Ctrl I imports a new scan of the roll on show.
  */
-const TAKEN_FROM_EVERYWHERE = ['Esc', 'Tab', '⇧ Tab', 'Ctrl I', 'Ctrl Z', 'Ctrl ⇧Z'];
+const TAKEN_FROM_EVERYWHERE = ['Esc', 'Tab', '⇧ Tab', 'Ctrl I'];
 
 describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
   it('binds each key at most once per scope', () => {
@@ -163,7 +161,7 @@ describe('shortcut sheet', () => {
     // Shown otherwise: the library's own undo is the frame's row's (one pair of keys);
     // Shift+Tab is Tab's way back, as Edit's Tab into the sidebar is.
     const elsewhere = new Set(['library.undo', 'library.redo', 'focus.previous', 'edit.focusControls']);
-    const main = ['global', 'library', 'roll', 'sleeve', 'selection', 'scan', 'review', 'edit', 'mode'];
+    const main = ['global', 'library', 'roll', 'libraryPages', 'sleeve', 'selection', 'scan', 'review', 'edit', 'mode'];
     const missing = LETTERS.filter(
       (b) => b.hint && main.includes(b.scope) && !onSheet.has(b.command) && !elsewhere.has(b.command),
     ).map((b) => `${b.scope}: ${b.command}`);

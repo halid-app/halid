@@ -324,6 +324,9 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('library', 'Space', 'library.openSleeve'),
   bind('library', 'V', 'library.toggleView'),
   bind('library', 'f', 'library.toggleFilters'),
+  // The library's history: a deleted variant comes back (§7.4).
+  bind('libraryPages', 'Ctrl+Z', 'library.undo'),
+  bind('libraryPages', 'Ctrl+Shift+Z', 'library.redo'),
 
   // ---- roll page -----------------------------------------------------------------
   bind('roll', 'Up', 'roll.up'),
@@ -408,7 +411,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   ]),
   bind('mode', 'Backspace', 'mode.reset'),
   quiet(bind('mode', 'Delete', 'mode.reset')),
-  // The mode's own steps: the library's undo, which a mode doesn't shadow otherwise, never runs here.
+  // The mode's own steps (§10.2).
   bind('mode', 'Ctrl+Z', 'mode.undo'),
   bind('mode', 'Ctrl+Shift+Z', 'mode.redo'),
   bind('mode', 'Tab', 'mode.nextCorner'),
@@ -440,8 +443,6 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('global', 'Ctrl+I', 'import.open'),
   bind('global', 'Ctrl+,', 'prefs.open'),
   bind('global', 'F1', 'help.open'),
-  bind('global', 'Ctrl+Z', 'library.undo'),
-  bind('global', 'Ctrl+Shift+Z', 'library.redo'),
   bind('global', 'Tab', 'focus.next'),
   bind('global', 'Shift+Tab', 'focus.previous'),
   bind('global', 'Ctrl+D', 'view.halfPageDown'),

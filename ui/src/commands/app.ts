@@ -37,7 +37,7 @@ export const appCommands = defineCommands({
   'queue.clear': { title: 'Clear finished exports', run: () => void s().clearJobs() },
   'app.quit': { title: 'Quit', whileFailed: true, run: () => s().askQuit() },
   'app.copyDiagnostics': { title: 'Copy diagnostics', whileFailed: true, run: () => void s().copyDiagnostics() },
-  // The library's history: a deleted variant (the roll page's Ctrl Z).
+  // The library's history: a deleted variant (Ctrl Z on the library's pages, §7.4).
   'library.undo': { title: 'Undo', run: () => void s().libraryUndo() },
   'library.redo': { title: 'Redo', run: () => void s().libraryRedo() },
   'palette.open': { title: 'Command palette', run: () => s().openPalette() },
