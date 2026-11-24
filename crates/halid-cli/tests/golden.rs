@@ -10,7 +10,8 @@ use halid_core::OutputSpace;
 fn every_synthetic_golden_case_passes() {
     let work = tempfile::tempdir().unwrap();
     let results =
-        golden::check_synthetic(work.path(), 600, 396, OutputSpace::AdobeRgb, &|_| {}).unwrap();
+        golden::check_synthetic(work.path(), 600, 396, OutputSpace::AdobeRgb, None, &|_| {})
+            .unwrap();
     let failed: Vec<String> = results
         .iter()
         .filter(|r| !r.passed)

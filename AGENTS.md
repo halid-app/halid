@@ -88,17 +88,7 @@ The app's rules are a pure state machine, so they're tested without files, run
 in a browser, and behave the same everywhere. Everything that touches the world
 is a thin shell around them.
 
-| | |
-|---|---|
-| `halid-core` | the pipeline (§8) and the data model (§9.6): pure computation, no I/O, no UI |
-| `halid-raw` | RAW decoding through rawler, whose LGPL-2.1 licence keeps it in this one crate |
-| `halid-io` | files: writers, ICC profiles, the scan and library files, migrations, atomic writes |
-| `halid-state` | the rules: one input (a command from the UI, or a fact from the shell) in; a reply, one batch of events and the side effects out. No I/O, so it builds to WebAssembly |
-| `halid-engine` | the shell: runs `halid-state` on its own thread, carries out its effects, reports what it found as facts |
-| `halid-wasm` | `halid-state` for the UI's mock backend |
-| `halid-cli` | headless conversion and the golden-image harness |
-| `app/` | the Tauri shell: commands in, event batches out, previews over `fc://` |
-| `ui/` | the React UI |
+[SPEC §9.2](SPEC.md#92-workspace-layout) says what each crate holds.
 
 What follows from it:
 
@@ -152,8 +142,9 @@ them:
   `e.code` through the active key map. Elements don't take key handlers of
   their own (a lint rule).
 - A command's `enabled` says whether it can run now, never which page,
-  mode or list is open: that's its scope's job, in the key map. #358 moves
-  the commands that still mix the two.
+  mode or list is open: that's its scope's job, in the key map. A key
+  bound in a scope stays there: when its command can't run, nothing
+  happens, and outer scopes don't get it.
 - Only the design's tokens exist as Tailwind utilities (`bg-app`,
   `text-fg-muted`); Tailwind's default palette is removed. Sizes have tokens
   too (`text-body`, `text-label`, `h-keycap`): where one exists, use it

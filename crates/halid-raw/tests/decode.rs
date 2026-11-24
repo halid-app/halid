@@ -69,7 +69,10 @@ fn write_fixture(
             // CFA and black pattern both start at the active area's corner.
             let (ax, ay) = (x - left, y - top);
             let c = pattern[(ay % pr) * pc + (ax % pc)] as usize;
-            let black = blacks[(ay % br) * bc + (ax % bc)] as f32;
+            let black = match blacks {
+                [] => 0.0,
+                _ => blacks[(ay % br) * bc + (ax % bc)] as f32,
+            };
             let v = scene(x, w)[c];
             (black + v * (WHITE as f32 - black))
                 .round()
@@ -261,7 +264,8 @@ fn xtrans_dng_with_active_area() {
 }
 
 /// The camera and capture time come from the metadata alone (FR-LIB-05,
-/// FR-EXP-07), for every fixture's layout.
+/// FR-EXP-07), for every fixture's layout; the exposure with the decode
+/// too.
 #[test]
 fn every_fixture_glances_its_camera_capture_time_and_exposure() {
     let dir = tempfile::tempdir().unwrap();
@@ -324,6 +328,14 @@ fn every_fixture_glances_its_camera_capture_time_and_exposure() {
             Some(EXPOSED),
             "what an import compares (FR-IMP-10)"
         );
+        assert_eq!(
+            decode_file(&path, &DecodeOptions::proxy())
+                .unwrap()
+                .info
+                .exposure,
+            Some(EXPOSED),
+            "what each frame's base follows (FR-CONV-02)"
+        );
         let exif = scan_exif(&path).unwrap();
         assert_eq!(
             (exif.make.as_str(), exif.model.as_str(), exif.scanned),
@@ -360,6 +372,35 @@ fn a_file_that_cant_be_opened_says_why() {
     std::fs::write(&notes, b"not a RAW file").unwrap();
     let e = decode_file(&notes, &DecodeOptions::proxy()).err();
     assert!(matches!(e, Some(RawError::Decode { .. })), "{e:?}");
+}
+
+/// A DNG whose black level has no values parses, but can't be decoded: it
+/// says why, where it panicked scaling its pixels.
+#[test]
+fn a_dng_with_no_black_level_fails_its_decode() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_fixture(
+        dir.path(),
+        "no-black.dng",
+        &dng::BAYER_RGGB,
+        (2, 2),
+        64,
+        64,
+        &Layout {
+            active: None,
+            black: (&[], (0, 0)),
+        },
+    );
+    for e in [
+        decode_file(&path, &DecodeOptions::proxy()).err(),
+        decode_file(&path, &DecodeOptions::full()).err(),
+        probe_file(&path).err(),
+    ] {
+        assert!(
+            matches!(&e, Some(RawError::Unsupported { what, .. }) if what.contains("black")),
+            "{e:?}"
+        );
+    }
 }
 
 /// Decode real RAW files when `FC_RAW_SAMPLES` points at a folder of them

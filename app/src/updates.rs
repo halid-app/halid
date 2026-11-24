@@ -2,13 +2,14 @@
 //! for a check only when Preferences' Check for updates is on, or when Help
 //! asks now, so off the app makes no requests (NFR-PRIV-01). A check at
 //! start looks at most once a day. An update is installed only when the
-//! user says so, never during an export: the app saves everything, installs
-//! the new version, and starts again.
+//! user says so, never during an export: the app installs the new version,
+//! saves everything, and starts again.
 //!
 //! The update's signature is checked against the public key in
 //! `tauri.conf.json` (`plugins.updater.pubkey`). A build without one, as
 //! from source, never looks.
 
+use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -43,7 +44,13 @@ impl Updates {
     }
 
     fn mark_checked(&self, now: u64) {
-        if let Err(e) = std::fs::write(&self.file, format!("{{\"checked\": {now}}}\n")) {
+        // A new library has no data directory until it saves something.
+        let written = self
+            .file
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&self.file, format!("{{\"checked\": {now}}}\n")));
+        if let Err(e) = written {
             log::warn!(
                 "couldn't note the update check in {}: {e}",
                 self.file.display()
@@ -116,7 +123,19 @@ pub async fn check_update<R: Runtime>(
         return Ok(UpdateCheck::NotDue);
     }
     updates.mark_checked(now);
-    let found = match app.updater() {
+    let handle = app.clone();
+    let updater = app
+        .updater_builder()
+        // On Windows the installer ends the app inside `install`, with no
+        // `RunEvent::Exit`: everything is saved first, here.
+        .on_before_exit(move || {
+            if let Some(engine) = handle.try_state::<Engine>() {
+                engine.shutdown();
+            }
+            handle.cleanup_before_exit();
+        })
+        .build();
+    let found = match updater {
         Ok(updater) => updater.check().await,
         Err(e) => Err(e),
     };
@@ -142,40 +161,127 @@ pub async fn check_update<R: Runtime>(
 }
 
 /// Install the update found, and start again: downloaded and its signature
-/// checked first, then everything saved. Refused while an export runs.
+/// checked first. Refused while an export runs. Everything is saved as the
+/// app ends (`RunEvent::Exit`), before the new version starts.
 #[tauri::command]
 pub async fn install_update<R: Runtime>(
     app: AppHandle<R>,
     updates: State<'_, Updates>,
 ) -> Result<(), String> {
-    if app.state::<Engine>().exporting() {
-        return Err("exporting".into());
+    let exporting = || app.state::<Engine>().exporting();
+    install(
+        &updates.pending,
+        exporting,
+        async |update: &Update| update.download(|_, _| {}, || {}).await,
+        |update, bytes| {
+            log::info!("installing Halid {}", update.version);
+            // On Windows the installer takes over and the app ends here.
+            update.install(bytes)
+        },
+    )
+    .await?;
+    app.restart();
+}
+
+/// The update in `pending`, downloaded and installed. Refused while an
+/// export runs: before the download, and after it, as the dialog can be
+/// closed meanwhile and an export started. The app goes on as it was until
+/// the restart, so an install that fails leaves it working.
+async fn install<U, B, E: Display>(
+    pending: &Mutex<Option<U>>,
+    exporting: impl Fn() -> bool,
+    download: impl AsyncFnOnce(&U) -> Result<B, E>,
+    install: impl FnOnce(&U, B) -> Result<(), E>,
+) -> Result<(), String> {
+    if exporting() {
+        return Err(EXPORTING.into());
     }
-    let Some(update) = updates.pending.lock().expect("not poisoned").take() else {
+    let Some(update) = pending.lock().expect("not poisoned").take() else {
         return Err("no update found".into());
     };
-    let bytes = match update.download(|_, _| {}, || {}).await {
+    let keep = |update| *pending.lock().expect("not poisoned") = Some(update);
+    let bytes = match download(&update).await {
         Ok(bytes) => bytes,
         Err(e) => {
             log::warn!("the update's download failed: {e}");
-            *updates.pending.lock().expect("not poisoned") = Some(update);
+            keep(update);
             return Err(e.to_string());
         }
     };
-    // Everything saved before the new version takes the app's place.
-    app.state::<Engine>().shutdown();
-    log::info!("installing Halid {}", update.version);
-    // On Windows the installer takes over and the app ends here.
-    if let Err(e) = update.install(bytes) {
-        log::error!("the update couldn't be installed: {e}");
-        return Err(e.to_string());
+    if exporting() {
+        keep(update);
+        return Err(EXPORTING.into());
     }
-    app.restart();
+    install(&update, bytes).map_err(|e| {
+        log::error!("the update couldn't be installed: {e}");
+        e.to_string()
+    })
 }
+
+/// Why an install was refused while an export runs: the UI says so in its words.
+const EXPORTING: &str = "exporting";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a fake update's steps saw.
+    #[derive(Debug, Default, PartialEq)]
+    struct Seen {
+        downloads: u32,
+        installed: Option<&'static str>,
+    }
+
+    #[test]
+    fn an_export_started_during_the_download_keeps_the_update_for_later() {
+        let pending = Mutex::new(Some("0.2.0"));
+        let exporting = std::cell::Cell::new(false);
+        let seen = std::cell::RefCell::new(Seen::default());
+        let done = tauri::async_runtime::block_on(install(
+            &pending,
+            || exporting.get(),
+            async |_: &&str| {
+                seen.borrow_mut().downloads += 1;
+                // The dialog closed, and an export started.
+                exporting.set(true);
+                Ok::<_, String>("bytes")
+            },
+            |&update, _| {
+                seen.borrow_mut().installed = Some(update);
+                Ok(())
+            },
+        ));
+        assert_eq!(done, Err(EXPORTING.into()));
+        assert_eq!(
+            *seen.borrow(),
+            Seen {
+                downloads: 1,
+                installed: None
+            }
+        );
+        assert_eq!(*pending.lock().unwrap(), Some("0.2.0"), "kept");
+    }
+
+    #[test]
+    fn an_install_that_fails_or_meets_an_export_says_why() {
+        let pending = Mutex::new(Some("0.2.0"));
+        let done = tauri::async_runtime::block_on(install(
+            &pending,
+            || false,
+            async |_: &&str| Ok("bytes"),
+            |_, _| Err("the app is on a read-only volume"),
+        ));
+        assert_eq!(done, Err("the app is on a read-only volume".into()));
+        // And nothing installs with an export under way.
+        *pending.lock().unwrap() = Some("0.2.0");
+        let done = tauri::async_runtime::block_on(install(
+            &pending,
+            || true,
+            async |_: &&str| -> Result<&str, &str> { unreachable!("no download") },
+            |_, _| unreachable!("no install"),
+        ));
+        assert_eq!(done, Err(EXPORTING.into()));
+    }
 
     #[test]
     fn a_check_at_start_is_due_once_a_day() {
@@ -190,11 +296,13 @@ mod tests {
     #[test]
     fn the_last_check_is_kept_in_the_data_directory() {
         let dir = tempfile::tempdir().unwrap();
-        let updates = Updates::new(dir.path());
+        // A new library's: not made yet.
+        let data = dir.path().join("data");
+        let updates = Updates::new(&data);
         assert_eq!(updates.last_checked(), None);
         updates.mark_checked(1_800_000_000);
         assert_eq!(updates.last_checked(), Some(1_800_000_000));
-        std::fs::write(dir.path().join(FILE), b"{ not json").unwrap();
+        std::fs::write(data.join(FILE), b"{ not json").unwrap();
         assert_eq!(updates.last_checked(), None, "unreadable: due");
     }
 }

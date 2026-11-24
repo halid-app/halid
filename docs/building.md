@@ -92,11 +92,12 @@ A few need more than the code:
   a 24 MP one. Without one, `just bench` uses a synthetic frame.
 - `just e2e` runs the UI's keyboard tests in Chrome and in Playwright's
   WebKit (`just setup` installs it), and `just e2e-app` the real app's
-  (SPEC §12), on a test build it makes first. `just e2e` starts a dev server
-  of its own on `HALID_UI_PORT` (5173 by default), so it stops when another
-  server holds the port: pick another one (`HALID_UI_PORT=5180 just e2e`), or
-  name the port of a `just web` you started in the same checkout to reuse
-  it.
+  (SPEC §12), on a test build it makes first. On macOS, `just e2e-app-update`
+  installs an update end to end ("Releases and updates", below). `just e2e`
+  starts a dev server of its own on `HALID_UI_PORT` (5173 by default), so it
+  stops when another server holds the port: pick another one
+  (`HALID_UI_PORT=5180 just e2e`), or name the port of a `just web` you
+  started in the same checkout to reuse it.
 - `just golden-detect` checks frame detection on the synthetic captures, and
   with `--manifest` on your own rolls, against crops you checked
   ([tests/golden/README.md](../tests/golden/README.md#frame-detection)).
@@ -172,4 +173,14 @@ With the secret set, `npm run app:build` adds `app/tauri.updater.conf.json`, so 
 release gets `latest.json` (`ui/scripts/update-manifest.mjs`). The app reads it from the latest published release.
 Without the secret the bundles aren't signed as updates, and the release has no `latest.json`. A build from source has
 the public key too, so it takes the official releases' updates when its user turns them on.
+
+The app finds `latest.json` only once the repository is public and a release is published: `releases/latest` leaves
+drafts out, and a private repository's files need a signed-in user. `release.yml` publishes the release pull request's
+release once the repository is public; until then a check says it couldn't look.
+
+`just e2e-app-update` checks an update end to end on macOS, as a release makes it, with two throwaway keys made and
+deleted on the way, never the project's. It builds Halid 0.0.1 and this version as test builds; the old one looks for
+updates on a local server. With *Check for updates* off it asks nothing. Help's *Check for updates…* finds the new
+version, refuses its update signed with the other key and its bundle changed after it was signed, and installs it as
+signed, starting again as the new version. It doesn't run on Windows or Linux yet.
 

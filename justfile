@@ -125,6 +125,12 @@ e2e *args:
 e2e-app: build-cli
     cd ui && npm run app:build:e2e && npm run e2e:app
 
+# The updater end to end on macOS (NFR-DIST-02): an older test build updated to this one, with throwaway keys
+[group('check')]
+[macos]
+e2e-app-update:
+    cd ui && npm run app:build:update && npm run e2e:app:update
+
 # The golden images (tests/golden/README.md): the synthetic cases, or e.g. `--manifest tests/golden/manifest.toml`
 [group('check')]
 [no-cd]

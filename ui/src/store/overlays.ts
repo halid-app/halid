@@ -4,6 +4,8 @@
 // lives only while it's open.
 
 interface OverlaySpec {
+  /** Its name for the user: where its keys work, in the Keys dialog. */
+  readonly name: string;
   /** The id of the element its focus starts on: its main button, or its list. */
   readonly primary?: string;
   /**
@@ -19,32 +21,32 @@ interface OverlaySpec {
 }
 
 const OVERLAYS = {
-  keys: { primary: 'dlg-keys', opens: 'over', owns: ['sheet'] },
-  export: { primary: 'dlg-export' },
-  remove: { primary: 'dlg-remove' },
-  removeScan: { primary: 'dlg-rmscan' },
-  startOver: { primary: 'dlg-start-over', owns: ['startingOver'] },
-  bringBack: { primary: 'dlg-bring-back', owns: ['bringingBack'] },
-  delVar: { primary: 'dlg-delvar' },
-  prefs: { primary: 'dlg-prefs' },
-  keymap: { primary: 'dlg-keymap', opens: { over: 'prefs' }, owns: ['remap'] },
-  help: { primary: 'dlg-help' },
-  guide: { primary: 'dlg-guide', opens: 'page' },
-  welcome: { primary: 'dlg-welcome', opens: 'page' },
-  licences: { primary: 'dlg-licences', opens: 'page' },
-  whatsNew: { primary: 'dlg-whats-new', opens: 'page' },
-  setups: { owns: ['setupLib'] },
-  confirmSetup: { primary: 'dlg-setup-ok', owns: ['pendingSetup'] },
-  importSettings: { primary: 'dlg-import-settings' },
-  newerSetup: { primary: 'dlg-newer-setup', owns: ['newerSetup'] },
-  recipes: { owns: ['named'] },
-  presets: { owns: ['named'] },
-  update: { primary: 'dlg-update' },
-  relinkNotice: { primary: 'dlg-relink-ok', owns: ['relink'] },
-  relinkError: { primary: 'dlg-relink-another', owns: ['relink'] },
-  paste: { primary: 'dlg-paste', owns: ['pasteChoice'] },
-  queue: { primary: 'dlg-queue' },
-  quit: { primary: 'dlg-quit' },
+  keys: { name: 'the shortcut sheet', primary: 'dlg-keys', opens: 'over', owns: ['sheet'] },
+  export: { name: 'the Export dialog', primary: 'dlg-export' },
+  remove: { name: 'Remove from library', primary: 'dlg-remove' },
+  removeScan: { name: 'Remove scan', primary: 'dlg-rmscan' },
+  startOver: { name: 'Start over', primary: 'dlg-start-over', owns: ['startingOver'] },
+  bringBack: { name: 'Bring back settings', primary: 'dlg-bring-back', owns: ['bringingBack'] },
+  delVar: { name: 'Delete variant', primary: 'dlg-delvar' },
+  prefs: { name: 'Preferences', primary: 'dlg-prefs' },
+  keymap: { name: 'the Keys dialog', primary: 'dlg-keymap', opens: { over: 'prefs' }, owns: ['remap'] },
+  help: { name: 'Help', primary: 'dlg-help' },
+  guide: { name: 'the flat-field guide', primary: 'dlg-guide', opens: 'page' },
+  welcome: { name: 'Welcome', primary: 'dlg-welcome', opens: 'page' },
+  licences: { name: 'Licences', primary: 'dlg-licences', opens: 'page' },
+  whatsNew: { name: 'What’s new', primary: 'dlg-whats-new', opens: 'page' },
+  setups: { name: 'the setup library', owns: ['setupLib'] },
+  confirmSetup: { name: 'Use this setup', primary: 'dlg-setup-ok', owns: ['pendingSetup'] },
+  importSettings: { name: 'A folder with Halid settings', primary: 'dlg-import-settings' },
+  newerSetup: { name: 'A setup edited since', primary: 'dlg-newer-setup', owns: ['newerSetup'] },
+  recipes: { name: 'the recipe library', owns: ['named'] },
+  presets: { name: 'the export presets', owns: ['named'] },
+  update: { name: 'An update', primary: 'dlg-update' },
+  relinkNotice: { name: 'Relinked', primary: 'dlg-relink-ok', owns: ['relink'] },
+  relinkError: { name: 'Not this scan', primary: 'dlg-relink-another', owns: ['relink'] },
+  paste: { name: 'Paste settings', primary: 'dlg-paste', owns: ['pasteChoice'] },
+  queue: { name: 'the export queue', primary: 'dlg-queue' },
+  quit: { name: 'Quit while exporting', primary: 'dlg-quit' },
 } as const satisfies Record<string, OverlaySpec>;
 
 type Overlays = typeof OVERLAYS;
@@ -52,6 +54,9 @@ export type OverlayId = keyof Overlays;
 export type Overlay = OverlayId | null;
 
 export const OVERLAY_IDS = Object.keys(OVERLAYS) as readonly OverlayId[];
+
+/** Each overlay's name for the user. */
+export const overlayName = (o: OverlayId): string => OVERLAYS[o].name;
 
 /** Help's pages: one is open at a time, over what the first was opened from. */
 export type Page = { [O in OverlayId]: Overlays[O] extends { opens: 'page' } ? O : never }[OverlayId];
