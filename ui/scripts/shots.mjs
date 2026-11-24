@@ -1,7 +1,7 @@
 // Screenshot the 13 design-review states of a target at a fixed viewport, so
 // the React app can be compared against the Claude Design prototype.
 //   node scripts/shots.mjs proto   -> .shots/proto/*.png (prototype on :8765)
-//   node scripts/shots.mjs app     -> .shots/app/*.png   (vite dev on :5173)
+//   node scripts/shots.mjs app     -> .shots/app/*.png   (vite dev on HALID_UI_PORT, or :5173)
 // Optional: --only 06,07
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
