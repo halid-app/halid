@@ -56,8 +56,8 @@ export function FailurePage({
       role="alert"
       className="fixed inset-0 flex items-center justify-center bg-app p-8 font-sans text-body text-fg"
     >
-      <div className="flex w-[520px] max-w-full flex-col gap-3">
-        <span className="text-[16px] font-semibold">{words.title}</span>
+      <div className="flex w-130 max-w-full flex-col gap-3">
+        <span className="text-dialog-title font-semibold">{words.title}</span>
         <span className="leading-[1.55] text-pretty text-fg-secondary">{words.text}</span>
         {words.detail && (
           <CopyableText className="font-mono text-small break-words text-fg-soft">{words.detail}</CopyableText>

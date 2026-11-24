@@ -22,7 +22,7 @@ export function LabelTip({ tip, children, className }: { tip?: string; children:
       onMouseLeave={tip ? hideTip : undefined}
       className={cn(
         'leading-[1.3] break-words whitespace-normal',
-        tip && 'cursor-help underline decoration-tooltip-underline decoration-dotted underline-offset-[3px]',
+        tip && 'cursor-help underline decoration-tooltip-underline decoration-dotted underline-offset-3',
         className,
       )}
     >

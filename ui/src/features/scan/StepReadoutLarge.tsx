@@ -49,13 +49,13 @@ function StepButton({
       title={`${STEP_NAMES[k]} ${up ? '+' : '−'} (${keyText}) · ${effect}`}
       onClick={onClick}
       className={cn(
-        'flex h-step-button w-full max-w-[76px] items-center justify-center gap-1.5 rounded-control border border-b-2 border-line-strong bg-raised hover:border-fg-faint hover:bg-hover active:translate-y-px active:border-b',
+        'flex h-step-button w-full max-w-19 items-center justify-center gap-1.5 rounded-control border border-b-2 border-line-strong bg-raised hover:border-fg-faint hover:bg-hover active:translate-y-px active:border-b',
         off ? 'text-cap-inactive' : 'text-cap',
       )}
     >
       <ColourHint k={k} more={more} hidden={off} />
-      <span className="font-mono text-[13px] leading-none font-semibold">{up ? '+' : '−'}</span>
-      <span className="font-mono text-[10px] leading-none font-medium text-fg-muted">{cap}</span>
+      <span className="font-mono text-body leading-none font-semibold">{up ? '+' : '−'}</span>
+      <span className="font-mono text-micro leading-none font-medium text-fg-muted">{cap}</span>
     </button>
   );
 }
@@ -77,8 +77,8 @@ function StepColumn({
   // With the convention turned round, + does the other thing.
   const flipped = k === 'd' ? invert.density : k === 'c' || k === 'm' || k === 'y' ? invert.color : false;
   return (
-    <div data-component="StepColumn" className="flex min-w-0 flex-col items-center gap-[3px]">
-      <span className={cn('text-[11.5px] whitespace-nowrap', off ? 'text-fg-disabled' : 'text-fg-secondary')}>
+    <div data-component="StepColumn" className="flex min-w-0 flex-col items-center gap-0.75">
+      <span className={cn('text-meta whitespace-nowrap', off ? 'text-fg-disabled' : 'text-fg-secondary')}>
         {STEP_NAMES[k]}
       </span>
       <StepButton
@@ -111,8 +111,8 @@ function StepColumn({
   );
 }
 
-const panel = 'flex min-w-0 flex-col gap-[5px] rounded-control border border-line-card px-2 pt-1.5 pb-2';
-const heading = 'font-mono text-[9.5px] font-semibold tracking-[.12em] text-fg-muted';
+const panel = 'flex min-w-0 flex-col gap-1.25 rounded-control border border-line-card px-2 pt-1.5 pb-2';
+const heading = 'font-mono text-badge font-semibold tracking-[.12em] text-fg-muted';
 const columns = 'grid min-w-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-2';
 
 interface StepReadoutLargeProps extends StepsProps {

@@ -54,18 +54,18 @@ function ClipPips({ h, pip }: { h: HistogramData; pip: number }) {
 export function MiniHistogram({ h, verdict }: { h: HistogramData; verdict: Assessment }) {
   return (
     <div data-component="MiniHistogram" className="flex flex-none items-center gap-3">
-      <div className="flex h-10 w-[150px] gap-[3px]">
+      <div className="flex h-10 w-37.5 gap-0.75">
         {h.channels.map((ch) => (
           <ChannelWell key={ch.label} ch={ch} fillOpacity={0.6}>
             <ClipPips h={h} pip={5} />
           </ChannelWell>
         ))}
       </div>
-      <div className="flex w-[190px] flex-col gap-[3px]">
-        <span className={cn('text-[12.5px]', verdict.warn ? 'font-medium text-fg' : 'text-fg-tertiary')}>
+      <div className="flex w-47.5 flex-col gap-0.75">
+        <span className={cn('text-control', verdict.warn ? 'font-medium text-fg' : 'text-fg-tertiary')}>
           {verdict.text}
         </span>
-        <span className="text-[11.5px] text-fg-muted">{verdict.sub}</span>
+        <span className="text-meta text-fg-muted">{verdict.sub}</span>
       </div>
     </div>
   );
@@ -80,7 +80,7 @@ export function Histogram({ h, bw, className }: { h: HistogramData; bw: boolean;
       data-layout="parade"
       className={cn('flex min-h-0 min-w-0 flex-col gap-2', className)}
     >
-      <div className="flex items-baseline gap-2 font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">
+      <div className="flex items-baseline gap-2 font-mono text-label font-medium tracking-[.08em] text-fg-muted">
         <span>HISTOGRAM</span>
         <span className="text-fg-faint">{bw ? 'LUMINANCE' : 'R · G · B'}</span>
         <div className="flex-1" />
@@ -93,7 +93,7 @@ export function Histogram({ h, bw, className }: { h: HistogramData; bw: boolean;
             <ChannelWell ch={ch} fillOpacity={0.55}>
               <ClipPips h={h} pip={6} />
             </ChannelWell>
-            <div className="text-center font-mono text-[10px] font-medium text-fg-tertiary">{ch.label}</div>
+            <div className="text-center font-mono text-micro font-medium text-fg-tertiary">{ch.label}</div>
           </div>
         ))}
       </div>

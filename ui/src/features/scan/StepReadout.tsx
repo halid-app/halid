@@ -17,7 +17,7 @@ export function StepReadout({ film, steps, className }: StepReadoutProps) {
     <span
       data-component="StepReadout"
       className={cn(
-        'flex flex-wrap gap-x-1.5 gap-y-0.5 font-mono text-[11px] font-medium whitespace-nowrap tabular-nums',
+        'flex flex-wrap gap-x-1.5 gap-y-0.5 font-mono text-caption font-medium whitespace-nowrap tabular-nums',
         className,
       )}
     >

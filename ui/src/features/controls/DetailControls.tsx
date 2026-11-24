@@ -38,7 +38,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
         <div
           data-component="ControlGroup"
           className={cn(
-            'flex flex-none items-center gap-2.5 font-mono text-[9.5px] font-semibold tracking-[.12em]',
+            'flex flex-none items-center gap-2.5 font-mono text-badge font-semibold tracking-[.12em]',
             row.all ? 'text-scope-tag' : 'text-fg-muted',
             !first && 'pt-1.5',
           )}
@@ -51,14 +51,14 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
       return <DeckControl control={row.control} labelWidth={labelWidth} />;
     case 'note':
       return (
-        <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5 gap-y-[5px]">
+        <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5 gap-y-1.25">
           <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
             {row.label}
           </span>
           <span
             className={cn(
               'min-w-0 flex-[1_1_200px] text-pretty',
-              row.wrap ? 'text-small leading-[1.45]' : 'font-mono text-[11.5px] leading-[normal] font-medium',
+              row.wrap ? 'text-small leading-[1.45]' : 'font-mono text-meta leading-[normal] font-medium',
               TONES[row.tone],
             )}
           >
@@ -76,7 +76,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
           <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
             {row.label}
           </span>
-          <span title={row.path} className="min-w-0 flex-[1_1_200px] truncate font-mono text-[11.5px] text-fg-soft">
+          <span title={row.path} className="min-w-0 flex-[1_1_200px] truncate font-mono text-meta text-fg-soft">
             {middleCut(row.path, 30)}
             {row.warning && <span className="text-fg"> · {row.warning}</span>}
           </span>
@@ -102,7 +102,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
                 className="focus:focus-ring"
               >
                 {b.label}
-                <span className="font-mono text-[10.5px] font-medium text-fg-tertiary">{b.keys}</span>
+                <span className="font-mono text-keycap font-medium text-fg-tertiary">{b.keys}</span>
               </Button>
             ))}
           </div>

@@ -40,7 +40,7 @@ export function ConfirmSetupDialog() {
           {variants.map((v) => v.name).join(', ')}. Corrections, accepted states and crops are kept.
         </>
       }
-      width="w-[500px]"
+      width="w-125"
       actions={[
         { label: 'Back to setups', run: back },
         cancel(),

@@ -59,8 +59,8 @@ export function ImportPage() {
           canRevisit={imp.step !== 'progress'}
           onStep={(i) => impSet({ step: IMPORT_STEPS[i].id })}
         />
-        <div className="flex-1 overflow-auto px-10 pt-8 pb-[60px]">
-          <div className="flex max-w-[760px] flex-col gap-5">
+        <div className="flex-1 overflow-auto px-10 pt-8 pb-15">
+          <div className="flex max-w-190 flex-col gap-5">
             <Step imp={imp} />
             <div className="flex gap-2.5 border-t border-line-subtle pt-3">
               {prevStep(imp.step) && (

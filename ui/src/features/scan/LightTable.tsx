@@ -149,7 +149,7 @@ function CropView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef })
     <>
       <div
         data-component="CropReadout"
-        className="absolute top-3 left-1/2 z-[3] h-[22px] -translate-x-1/2 rounded-control border border-line-strong bg-app px-2.5 font-mono text-small leading-5 font-medium whitespace-nowrap text-fg tabular-nums"
+        className="absolute top-3 left-1/2 z-[3] h-5.5 -translate-x-1/2 rounded-control border border-line-strong bg-app px-2.5 font-mono text-small leading-5 font-medium whitespace-nowrap text-fg tabular-nums"
       >
         {cropReadout(mode.draft, size, Number(frame.controls.straighten ?? 0))}
       </div>
@@ -224,7 +224,7 @@ export function LightTable() {
           ref={sidebarButton}
           type="button"
           onClick={() => runCommand('edit.toggleSidebar')}
-          className="absolute top-3 right-4 z-[5] h-[22px] rounded-control border border-line-strong bg-app px-2 font-mono text-[10px] font-semibold tracking-[.12em] text-fg-tertiary hover:text-fg"
+          className="absolute top-3 right-4 z-[5] h-5.5 rounded-control border border-line-strong bg-app px-2 font-mono text-micro font-semibold tracking-[.12em] text-fg-tertiary hover:text-fg"
         >
           SIDEBAR · {keyLabel('edit.toggleSidebar')}
         </button>

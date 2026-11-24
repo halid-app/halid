@@ -22,7 +22,7 @@ export function NewerSetupDialog() {
           {mirror ? ', and frames you flipped by hand stay as they are' : ''}.
         </>
       }
-      width="w-[520px]"
+      width="w-130"
       component="NewerSetupDialog"
       actions={[
         { label: 'Keep as it was', command: 'setup.keepOwn' },
@@ -30,7 +30,7 @@ export function NewerSetupDialog() {
         { label: 'Use it', command: 'setup.takeNewer', primary: true },
       ]}
     >
-      <ul className="flex flex-col gap-1.5 rounded-control border border-line-card px-3 py-2.5 text-[12.5px] leading-normal text-fg">
+      <ul className="flex flex-col gap-1.5 rounded-control border border-line-card px-3 py-2.5 text-control leading-normal text-fg">
         {changes.map((c) => (
           <li key={c.type}>{setupChangeText(c)}</li>
         ))}

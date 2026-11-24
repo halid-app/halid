@@ -114,7 +114,7 @@ export function RollPage() {
       footer={<KeyHintLine buttons mode={formFocus ? 'EDITING' : 'SCANS'} hints={hints} />}
     >
       <div className="flex-1 overflow-auto">
-        <div className="grid max-w-[1500px] grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-10 px-6 pt-7 pb-3">
+        <div className="grid max-w-375 grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-10 px-6 pt-7 pb-3">
           <RollMetadataForm roll={roll} />
           <ScanList roll={roll} scans={scans} />
         </div>

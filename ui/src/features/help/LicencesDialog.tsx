@@ -15,24 +15,24 @@ export function LicencesDialog() {
       aside={<span className="text-small text-fg-tertiary">Halid: MIT or Apache 2.0, at your choice</span>}
       component="LicencesDialog"
       screenLabel="Licences"
-      className="h-[calc(100vh-64px)] max-h-[760px] w-[720px]"
+      className="h-[calc(100vh-64px)] max-h-190 w-180"
     >
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
       <div
         id={IDS.dialogPrimary.licences}
         tabIndex={-1}
-        className="min-h-0 flex-1 overflow-auto px-[22px] py-4 outline-none"
+        className="min-h-0 flex-1 overflow-auto px-5.5 py-4 outline-none"
       >
         {notices === undefined ? (
-          <p className="text-[12.5px] text-fg-tertiary">Reading the notices…</p>
+          <p className="text-control text-fg-tertiary">Reading the notices…</p>
         ) : notices === null ? (
-          <p className="text-[12.5px] leading-normal text-fg-secondary">
+          <p className="text-control leading-normal text-fg-secondary">
             This build carries no third-party notices: the release builds do, in THIRD-PARTY-NOTICES.md beside the app.
           </p>
         ) : (
           <pre
             data-part="notices"
-            className="font-mono text-[11px] leading-normal whitespace-pre-wrap text-fg-secondary"
+            className="font-mono text-caption leading-normal whitespace-pre-wrap text-fg-secondary"
           >
             {notices}
           </pre>

@@ -40,23 +40,23 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
     <div
       data-component="DatePicker"
       onMouseDown={(e) => e.preventDefault()}
-      className="absolute top-[38px] left-0 z-35 flex w-[268px] flex-col gap-2 rounded-control border border-line-popover bg-raised px-2.5 pt-2.5 pb-2 shadow-[0_12px_32px_rgba(0,0,0,.6)]"
+      className="absolute top-9.5 left-0 z-35 flex w-67 flex-col gap-2 rounded-control border border-line-popover bg-raised px-2.5 pt-2.5 pb-2 shadow-popover"
     >
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           aria-label="Previous month"
           onMouseDown={hold(() => dpMove(0, -1))}
-          className="h-6 w-[26px] rounded-control border border-line text-fg-secondary hover:text-fg"
+          className="h-6 w-6.5 rounded-control border border-line text-fg-secondary hover:text-fg"
         >
           ‹
         </button>
-        <span className="flex-1 text-center text-[12.5px] font-medium">{monthTitle(dp.month)}</span>
+        <span className="flex-1 text-center text-control font-medium">{monthTitle(dp.month)}</span>
         <button
           type="button"
           aria-label="Next month"
           onMouseDown={hold(() => dpMove(0, 1))}
-          className="h-6 w-[26px] rounded-control border border-line text-fg-secondary hover:text-fg"
+          className="h-6 w-6.5 rounded-control border border-line text-fg-secondary hover:text-fg"
         >
           ›
         </button>
@@ -66,7 +66,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, i) => (
           <span
             key={i}
-            className="flex h-[18px] items-center justify-center font-mono text-badge font-medium text-fg-faint"
+            className="flex h-4.5 items-center justify-center font-mono text-badge font-medium text-fg-faint"
           >
             {l}
           </span>
@@ -81,7 +81,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
               type="button"
               onMouseDown={hold(() => dpPick(date))}
               className={cn(
-                'h-[30px] rounded-[2px] border-0 font-mono text-small tabular-nums underline-offset-3 outline-1 -outline-offset-1 hover:outline-line-emphasis',
+                'h-7.5 rounded-badge border-0 font-mono text-small tabular-nums underline-offset-3 outline-1 -outline-offset-1 hover:outline-line-emphasis',
                 selected ? 'bg-highlight font-semibold text-app' : inRange ? 'bg-line-page' : 'bg-transparent',
                 !selected && (inMonth ? (date > now ? 'text-fg-faint' : 'text-fg') : 'text-out-of-month'),
                 cursor ? 'outline-accent' : 'outline-transparent',
@@ -97,19 +97,19 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
         <button
           type="button"
           onMouseDown={hold(() => dpPick(now))}
-          className="h-[22px] px-2 text-[11.5px] text-fg-secondary hover:text-fg"
+          className="h-5.5 px-2 text-meta text-fg-secondary hover:text-fg"
         >
           Today
         </button>
         <button
           type="button"
           onMouseDown={hold(() => dpSet(dp.target, dp.field, ''))}
-          className="h-[22px] px-2 text-[11.5px] text-fg-secondary hover:text-fg"
+          className="h-5.5 px-2 text-meta text-fg-secondary hover:text-fg"
         >
           Clear
         </button>
         <div className="flex-1" />
-        <span className="font-mono text-[10px] text-fg-faint">
+        <span className="font-mono text-micro text-fg-faint">
           {keys.day} day · {keys.month} month · {keys.pick}
         </span>
       </div>

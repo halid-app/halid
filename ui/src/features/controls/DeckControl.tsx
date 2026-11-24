@@ -39,7 +39,7 @@ function RangeControl({ c }: { c: ControlModel }) {
         onFocus={(e) => e.currentTarget.select()}
         onBlur={(e) => commitField(e.currentTarget)}
         className={cn(
-          'h-[22px] w-slider-value-field rounded-badge border border-selected bg-field px-1.5 text-right font-mono text-[11.5px] font-medium tabular-nums outline-none focus:border-accent',
+          'h-5.5 w-slider-value-field rounded-badge border border-selected bg-field px-1.5 text-right font-mono text-meta font-medium tabular-nums outline-none focus:border-accent',
           c.changed ? 'text-accent' : 'text-fg-soft',
         )}
       />
@@ -79,7 +79,7 @@ function NumberControl({ c }: { c: ControlModel }) {
         onFocus={(e) => e.currentTarget.select()}
         onBlur={(e) => commitField(e.currentTarget)}
         className={cn(
-          'h-[22px] w-[92px] rounded-badge border border-selected bg-field px-1.5 text-right font-mono text-[11.5px] font-medium tabular-nums outline-none focus:border-accent',
+          'h-5.5 w-23 rounded-badge border border-selected bg-field px-1.5 text-right font-mono text-meta font-medium tabular-nums outline-none focus:border-accent',
           c.changed ? 'text-accent' : 'text-fg-soft',
         )}
       />
@@ -116,7 +116,7 @@ export function DeckControl({ control: c, labelWidth }: { control: ControlModel;
   return (
     <div
       data-component="DeckControl"
-      className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5 gap-y-[5px]"
+      className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5 gap-y-1.25"
       style={{ opacity: c.disabled ? 0.38 : 1 }}
     >
       <span
@@ -128,7 +128,7 @@ export function DeckControl({ control: c, labelWidth }: { control: ControlModel;
       >
         <LabelTip tip={c.tip}>
           {c.label}
-          {c.keys && <span className="ml-1.5 font-mono text-[11px]">{c.keys}</span>}
+          {c.keys && <span className="ml-1.5 font-mono text-caption">{c.keys}</span>}
         </LabelTip>
         {c.all && <ScopeTag />}
       </span>

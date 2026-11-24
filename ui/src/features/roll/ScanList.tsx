@@ -29,8 +29,8 @@ function EarlierSettingsRows({ scan }: { scan: ScanId }) {
   return earlier?.value.map(({ name, settings }) =>
     settings.type === 'saved' ? (
       <div key={name} data-component="EarlierSettings" className="flex basis-full items-center gap-2.5 pt-0.5">
-        <span className="font-mono text-[10px] font-semibold tracking-[.1em] text-fg-tertiary">EARLIER SETTINGS</span>
-        <span className="min-w-0 truncate text-[12px] text-fg-muted">
+        <span className="font-mono text-micro font-semibold tracking-[.1em] text-fg-tertiary">EARLIER SETTINGS</span>
+        <span className="min-w-0 truncate text-small text-fg-muted">
           {[
             settings.scan.roll,
             `${settings.scan.files} frames`,
@@ -57,7 +57,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
     <div data-component="ScanList" className="flex flex-col gap-3.5">
       <div className="flex items-baseline gap-2.5">
         <SectionLabel>SCANS</SectionLabel>
-        <span className="font-mono text-[11px] text-fg-faint">
+        <span className="font-mono text-caption text-fg-faint">
           {keysText(['roll.up', 'roll.down'], { family: 'named', separator: '' })} move · {keyLabel('roll.openVariant')}{' '}
           open · {keyLabel('roll.setPick')} set pick
         </span>
@@ -75,8 +75,8 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
               <span className="font-mono text-small text-fg-secondary">{sc.date}</span>
               {sc.setup && (
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-[12.5px] text-fg-soft">{sc.setup.name}</span>
-                  <span className="text-[11.5px] text-fg-muted">
+                  <span className="text-control text-fg-soft">{sc.setup.name}</span>
+                  <span className="text-meta text-fg-muted">
                     {[sc.setup.lens, magnificationText(sc.setup.magnification), sc.setup.mirrored && 'mirrored']
                       .filter(Boolean)
                       .join(' · ')}
@@ -146,7 +146,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                       onChange={(e) => setRenameText(e.target.value)}
                       onBlur={() => void commitRename()}
                       onClick={(e) => e.stopPropagation()}
-                      className="h-6 w-full min-w-0 rounded-badge border border-accent bg-field px-1.5 text-[13px] outline-none"
+                      className="h-6 w-full min-w-0 rounded-badge border border-accent bg-field px-1.5 text-body outline-none"
                     />
                   ) : (
                     <span className="text-body">{v.name}</span>
