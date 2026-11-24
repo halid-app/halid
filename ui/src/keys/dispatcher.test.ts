@@ -884,6 +884,22 @@ describe('dispatcher', () => {
     input.remove();
   });
 
+  // Chromium marks a key the input method takes `isComposing`; WebKit ends
+  // the composition before the keydown of the ↵ that confirms it, so only
+  // its keyCode, 229, says so.
+  it.each([{ isComposing: true }, { keyCode: 229 }])('an input method keeps its keys (%o)', (composing) => {
+    s().openRoll('pt');
+    s().startRename();
+    const input = document.body.appendChild(document.createElement('input'));
+    input.dataset.keyScope = 'rename';
+    input.focus();
+    expect(pressOn(input, 'Enter', 'Enter', composing)).toBe(false);
+    expect(s().renaming).not.toBe(null);
+    expect(pressOn(input, 'Escape', 'Escape', composing)).toBe(false);
+    expect([s().renaming === null, document.activeElement]).toEqual([false, input]);
+    input.remove();
+  });
+
   it('a focused region adds its scope: ↓ in the palette moves the highlight, not the library', () => {
     s().openPalette();
     const region = document.body.appendChild(document.createElement('div'));

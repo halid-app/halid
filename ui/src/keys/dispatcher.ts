@@ -35,6 +35,8 @@ export function resolve(seq: Chord[], scopes: readonly Scope[]): Resolution {
 }
 
 export function onKeyDown(e: KeyboardEvent) {
+  // An input method's key (FR-KEY-05). WebKit sends the ↵ that confirms a word after the composition ends: only its keyCode says so.
+  if (e.isComposing || e.keyCode === 229) return;
   const chord = chordFromEvent(e);
   if (!chord) return;
   if (handOver(chord)) {
