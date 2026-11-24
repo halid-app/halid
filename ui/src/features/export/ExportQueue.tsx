@@ -16,7 +16,7 @@ import {
   type TagLook,
 } from '../../domain/exportJobs';
 import { keyLabel } from '../../keys/describe';
-import { show, type HintSpec } from '../../keys/hints';
+import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
@@ -195,8 +195,7 @@ export function ExportQueue() {
         </div>
         <HintText
           spaced
-          hints={HINTS}
-          scopes={overlayScopes('queue')}
+          hints={resolveHints(HINTS, overlayScopes('queue'))}
           className="h-8.5 flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-faint"
         />
       </div>

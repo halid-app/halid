@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { keyLabel } from '../../keys/describe';
-import type { HintSpec } from '../../keys/hints';
+import { resolveHints, type HintSpec } from '../../keys/hints';
 import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { Button, ButtonKey, HintText } from '../../ui';
@@ -97,7 +97,7 @@ export function LibraryDialog({
         {detail ?? <div />}
       </div>
       <div className="flex h-13 flex-none items-center gap-2 border-t border-line-subtle px-5.5">
-        <HintText hints={hints} scopes={overlayScopes(overlay)} className="truncate text-fg-faint" />
+        <HintText hints={resolveHints(hints, overlayScopes(overlay))} className="truncate text-fg-faint" />
         <div className="flex-1" />
         <Button variant="ghost" size="30" onClick={closeDialog}>
           Close <ButtonKey>{keyLabel('dialog.close')}</ButtonKey>

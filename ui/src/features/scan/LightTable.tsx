@@ -70,6 +70,16 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
   const picture = usePreview(frameRef, frame.rev, view, box.w, box.h);
   // The corners' zoomed view, kept from one render to the next.
   const [kept, setKept] = useState<{ zoom: number; origin: [number, number] } | null>(null);
+  // From the capture's top left, where the light table starts: measured, as the table lays the capture out.
+  const self = useRef<HTMLDivElement>(null);
+  const [[tx, ty], setTableAt] = useState<[number, number]>([0, 0]);
+  useLayoutEffect(() => {
+    const el = self.current;
+    const at = el?.offsetParent?.getBoundingClientRect();
+    if (!el || !at) return;
+    const own = el.getBoundingClientRect();
+    setTableAt([at.left - own.left, at.top - own.top]);
+  }, [box.w, box.h, table.w, table.h]);
   if (mode?.kind !== 'base' && mode?.kind !== 'corners') return null;
   const zoom = mode.zoom;
   const size = { w: box.w * zoom, h: box.h * zoom };
@@ -82,10 +92,9 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
     if (kept?.zoom !== zoom || kept.origin.some((v, i) => v !== origin[i])) setKept({ zoom, origin });
   }
   const [ox, oy] = origin;
-  // The light table centres the capture: from the capture's top left, the table starts here.
-  const [tx, ty] = [(box.w - table.w) / 2, (box.h - table.h) / 2];
   return (
     <div
+      ref={self}
       data-component="CaptureView"
       // A zoom is clipped; unzoomed, the corners' loupe may sit anywhere on the light table.
       className={cn('relative', zoom > 1 && 'overflow-hidden')}
