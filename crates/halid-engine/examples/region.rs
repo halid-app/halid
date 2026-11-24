@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLook};
 use halid_core::synth::{textured_scene, SyntheticFilm};
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig};
-use halid_engine::previews::{Previews, Proxy, View};
+use halid_engine::previews::{PixelSize, Previews, Proxy, View};
 use halid_engine::Crop;
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, RenderFrame, Source};
@@ -172,7 +172,7 @@ fn main() {
 
     // A 1440 × 900 window at 100%: the region of the frame it shows.
     // Its pixels as the view shows them, 1060 × 780 at 100% of a 24 MP frame.
-    let region = |rect: Crop, px: [u32; 2]| {
+    let region = |rect: Crop, px: PixelSize| {
         let t = Instant::now();
         let png = previews
             .region(&key, rect, px, None, View::Final, None)
@@ -187,7 +187,7 @@ fn main() {
             w,
             h,
         },
-        [1060, 780],
+        PixelSize::new(1060, 780),
     );
     println!(
         "region, cold (full decode)   {cold:>8.0} ms  ({} KB PNG)",
@@ -203,7 +203,7 @@ fn main() {
                     w,
                     h,
                 },
-                [1060, 780],
+                PixelSize::new(1060, 780),
             )
             .0,
         );
@@ -218,7 +218,7 @@ fn main() {
             w,
             h: h / 4.0,
         },
-        [1060, 195],
+        PixelSize::new(1060, 195),
     )
     .0;
     println!("a quarter band, warm         {band:>8.0} ms");

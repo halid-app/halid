@@ -13,7 +13,7 @@ use halid_core::{
 };
 use halid_state::RenderStats;
 
-use super::{Proxy, Shared, View, JPEG_QUALITY};
+use super::{PixelSize, Proxy, Shared, View, JPEG_QUALITY};
 use crate::analysis::FrameMeta;
 use crate::cache::Lru;
 use crate::frames::{
@@ -89,13 +89,18 @@ pub(super) fn region_of(
 pub(super) fn negative(
     stage3: &Stage3,
     source: &LinearFrame,
-    px: [usize; 2],
+    px: PixelSize,
     white: Option<[f32; 3]>,
     meta: &FrameMeta,
     seed: u32,
 ) -> RgbFrame {
-    let (image, clipped) =
-        halid_core::geometry::apply_sized(stage3, &source.image, &source.clipped, source.scale, px);
+    let (image, clipped) = halid_core::geometry::apply_sized(
+        stage3,
+        &source.image,
+        &source.clipped,
+        source.scale,
+        px.into(),
+    );
     let negative = match white {
         Some(white) => negative_preview_on(&image, white, &meta.cam_to_2020),
         None => negative_preview(&image, &clipped, &meta.cam_to_2020),
@@ -159,7 +164,7 @@ pub(super) struct Sized {
     /// The view and the settings it converts with; `None` for the negative.
     converted: Option<(Converted, ConversionSettings)>,
     /// The pixels, never more than the frame's own.
-    pub(super) px: [usize; 2],
+    pub(super) px: PixelSize,
     /// Output pixels per full-resolution pixel: what a source needs.
     pub(super) scale: f32,
     seed: u32,
@@ -167,7 +172,7 @@ pub(super) struct Sized {
 
 /// A view's stage-5 density at its own pixels, by its proxies' key, its
 /// pixels and what stages 3–5 depend on.
-pub(super) type SizedKey = (String, [usize; 2], String);
+pub(super) type SizedKey = (String, PixelSize, String);
 
 /// Views' stage-5 densities at their own pixels, kept so a correction
 /// re-runs stages 6–10 only ([`Sized::render_kept`]).
@@ -176,8 +181,8 @@ pub(super) type Densities = Mutex<Lru<SizedKey, Arc<PreparedFrame>>>;
 /// The pixels a sized view renders to.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Target {
-    /// Exactly these, across and down: a view's box.
-    Exactly([u32; 2]),
+    /// Exactly these: a view's box.
+    Exactly(PixelSize),
     /// The output's shape, this many across its long edge: a thumbnail.
     LongEdge(u32),
 }
@@ -227,7 +232,7 @@ impl Sized {
     pub(super) fn at_most(mut self, scale: f32) -> Self {
         if self.scale > scale {
             let k = scale / self.scale;
-            self.px = self.px.map(|v| ((v as f32 * k).round() as usize).max(1));
+            self.px = self.px.map(|v| ((v as f32 * k).round() as u32).max(1));
             self.scale = scale;
         }
         self
@@ -266,7 +271,7 @@ impl Sized {
             Some((view, settings)) => {
                 let prepared = Arc::new(source.prepare_sized(
                     &prepare_params(stage3_of(*view, settings), settings, &self.meta),
-                    self.px,
+                    self.px.into(),
                 ));
                 if let Some(kept) = kept {
                     kept.lock()
@@ -298,18 +303,21 @@ pub(super) fn shown_size(meta: &FrameMeta, stage3: &Stage3) -> [f64; 2] {
 
 /// A view's pixels for an output `shown` full-resolution pixels across and
 /// down, and their scale: as asked, or the output's own when it has fewer.
-pub(super) fn fitted(target: Target, shown: [f64; 2]) -> ([usize; 2], f32) {
+pub(super) fn fitted(target: Target, shown: [f64; 2]) -> (PixelSize, f32) {
     let px = match target {
         Target::Exactly(px) => px,
         Target::LongEdge(n) => {
-            shown.map(|v| (v * n as f64 / shown[0].max(shown[1])).round() as u32)
+            let [across, down] =
+                shown.map(|v| (v * n as f64 / shown[0].max(shown[1])).round() as u32);
+            PixelSize::new(across, down)
         }
     };
-    let scale = (px[0] as f64 / shown[0]).max(px[1] as f64 / shown[1]);
+    let scale = (px.across as f64 / shown[0]).max(px.down as f64 / shown[1]);
     if scale <= 1.0 {
-        (px.map(|v| v.max(1) as usize), scale as f32)
+        (px.map(|v| v.max(1)), scale as f32)
     } else {
-        (shown.map(|v| (v.round() as usize).max(1)), 1.0)
+        let [across, down] = shown.map(|v| (v.round() as u32).max(1));
+        (PixelSize::new(across, down), 1.0)
     }
 }
 

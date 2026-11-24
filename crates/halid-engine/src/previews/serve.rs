@@ -14,7 +14,7 @@ use super::queue::store;
 use super::render::{
     density, fitted, negative, region_of, render, render_frame, shown_size, Sized, Target,
 };
-use super::{FrameKey, PreviewSize, Previews, Proxy, Shared, View};
+use super::{FrameKey, PixelSize, PreviewSize, Previews, Proxy, Shared, View};
 use crate::analysis::{self, Flat};
 use crate::frames::{flat, linear, prepare_params, resolve, Job, RenderError, Resolved};
 
@@ -34,7 +34,7 @@ pub enum Ask {
     /// made before it's shown ([`Previews::ahead`]).
     Ahead {
         key: FrameKey,
-        px: [u32; 2],
+        px: PixelSize,
         rev: u64,
     },
     /// Part of a view, `px` pixels from the frame's full resolution
@@ -42,7 +42,7 @@ pub enum Ask {
     Region {
         key: FrameKey,
         rect: Crop,
-        px: [u32; 2],
+        px: PixelSize,
         before: Option<BeforeShows>,
         view: View,
         rev: Option<u64>,
@@ -51,7 +51,7 @@ pub enum Ask {
     /// digest and in pixels, and whether it's the next frame's (`ahead`).
     Density {
         key: FrameKey,
-        sharp: Option<(String, [u32; 2], bool)>,
+        sharp: Option<(String, PixelSize, bool)>,
     },
     Look {
         key: FrameKey,
@@ -216,7 +216,7 @@ impl Previews {
     pub fn sized(
         &self,
         key: &FrameKey,
-        px: [u32; 2],
+        px: PixelSize,
         rev: u64,
         before: Option<BeforeShows>,
         view: View,
@@ -229,14 +229,14 @@ impl Previews {
     /// [`Previews::sized`] makes it and keeps it: stepped to, the frame
     /// finds it made. Its decode doesn't take the place of the frame on
     /// show's, as fit's sharp density made ahead doesn't.
-    pub fn ahead(&self, key: &FrameKey, px: [u32; 2], rev: u64) -> Option<Vec<u8>> {
+    pub fn ahead(&self, key: &FrameKey, px: PixelSize, rev: u64) -> Option<Vec<u8>> {
         self.sized_as(key, px, rev, None, View::Final, true)
     }
 
     fn sized_as(
         &self,
         key: &FrameKey,
-        px: [u32; 2],
+        px: PixelSize,
         rev: u64,
         before: Option<BeforeShows>,
         view: View,
@@ -323,7 +323,7 @@ impl Previews {
         &self,
         key: &FrameKey,
         rect: Crop,
-        px: [u32; 2],
+        px: PixelSize,
         before: Option<BeforeShows>,
         view: View,
         asked: Option<u64>,
@@ -372,7 +372,7 @@ impl Previews {
         &self,
         key: &FrameKey,
         digest: &str,
-        px: [u32; 2],
+        px: PixelSize,
         ahead: bool,
     ) -> Option<Vec<u8>> {
         let s = &self.shared;
@@ -452,7 +452,7 @@ pub(super) fn region(
     job: &Job,
     inputs: Inputs,
     rect: Crop,
-    px: [u32; 2],
+    px: PixelSize,
     view: View,
 ) -> Option<Vec<u8>> {
     let Inputs {
@@ -478,7 +478,7 @@ pub(super) fn region(
         let white = negative_white(&whole.image, &whole.clipped);
         negative(&stage3, level, px, Some(white), &meta, job.frame.index)
     } else {
-        let prepared = level.prepare_sized(&prepare_params(stage3, &settings, &meta), px);
+        let prepared = level.prepare_sized(&prepare_params(stage3, &settings, &meta), px.into());
         render_frame(&prepared, &meta, &settings, job.frame.index).rgb
     };
     rgb.png().ok()
@@ -490,7 +490,7 @@ fn sharp_density(
     s: &Shared,
     job: &Job,
     inputs: Inputs,
-    px: [u32; 2],
+    px: PixelSize,
     ahead: bool,
 ) -> Result<Vec<u8>, RenderError> {
     let Inputs {
@@ -506,8 +506,8 @@ fn sharp_density(
     let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
     let (px, scale) = fitted(Target::Exactly(px), shown_size(&meta, &stage3));
     let levels = decoded(s, &key, job, flat.as_deref(), scale, ahead)?;
-    let prepared =
-        level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);
+    let prepared = level_for(&levels, scale)
+        .prepare_sized(&prepare_params(stage3, &settings, &meta), px.into());
     Ok(halid_core::gpu::encode_density(&prepared.density))
 }
 
@@ -658,7 +658,7 @@ mod tests {
                     w: 1.0,
                     h: 1.0
                 },
-                px: [512, 512],
+                px: PixelSize::new(512, 512),
                 before: None,
                 view: View::Final,
                 rev: None
@@ -669,14 +669,14 @@ mod tests {
         assert!(
             Ask::Density {
                 key: key(),
-                sharp: Some(("k".into(), [960, 640], false))
+                sharp: Some(("k".into(), PixelSize::new(960, 640), false))
             }
             .waits(),
             "and so does fit's sharp density"
         );
         let sized = Ask::Preview {
             key: key(),
-            size: PreviewSize::Pixels([888, 592]),
+            size: PreviewSize::Pixels(PixelSize::new(888, 592)),
             rev: 1,
             before: None,
             view: View::Final,
