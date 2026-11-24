@@ -154,6 +154,11 @@ them:
 - A command's `enabled` says whether it can run now, never which page,
   mode or list is open: that's its scope's job, in the key map. #358 moves
   the commands that still mix the two.
+- A command's title is its name in the palette and the menus. A button may
+  say it for its place, shorter or with what's on screen (*Choose another
+  folder…* once one is shown), and the shortcut sheet may add where its
+  keys work (*(import)*). Both name the same action: a button that does
+  something else runs another command.
 - Only the design's tokens exist as Tailwind utilities (`bg-app`,
   `text-fg-muted`, `text-body`); Tailwind's default palette and type sizes
   are removed. Every size comes from a scale: a step of the type scale
