@@ -312,7 +312,7 @@ impl Previews {
 
     /// Part of a frame's view from its full resolution, as a PNG: of its
     /// final view zoomed in (FR-VIEW-03), or of its capture under the
-    /// corners' loupe (FR-GEO-10). `rect` is normalised to the view, `px`
+    /// corners' loupe or zoom (FR-GEO-10). `rect` is normalised to the view, `px`
     /// the pixels the view shows it at, never more than the frame's own. The frame is decoded
     /// with the pixels that needs once, and kept while it's the one asked
     /// for. Regions render one at a time, behind every render a view is

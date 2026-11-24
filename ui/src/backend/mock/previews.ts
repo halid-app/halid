@@ -103,7 +103,8 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
     },
     ahead: (ref, rev, px) => previews.frame(ref, rev, px, null),
     // The detail's photo, drawn so the region fills the picture. The mock
-    // has no full resolution of the capture: the loupe shows its picture.
+    // has no full resolution of the capture: the corners' loupe and zoom
+    // show its picture.
     region: (ref, _rev, rect, _px, before, view = 'final') =>
       view === 'final'
         ? {

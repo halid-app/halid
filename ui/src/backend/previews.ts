@@ -61,8 +61,8 @@ export interface Previews {
   ahead(ref: FrameRef, rev: number, px: Size): Picture;
   /**
    * Part of a view of the frame from its full resolution: its final view
-   * zoomed in (FR-VIEW-03), or its capture under the corners' loupe
-   * (FR-GEO-10). `rect` normalised to the view, `px` the device pixels it's
+   * zoomed in (FR-VIEW-03), or its capture under the corners' loupe or
+   * zoom (FR-GEO-10). `rect` normalised to the view, `px` the device pixels it's
    * shown at.
    */
   region(ref: FrameRef, rev: number, rect: Crop, px: Size, before: BeforeShows | null, view?: PreviewView): Picture;
