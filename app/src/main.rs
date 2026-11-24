@@ -10,6 +10,8 @@ mod menu;
 #[cfg(target_os = "macos")]
 mod nap;
 mod protocol;
+#[cfg(target_os = "macos")]
+mod terminate;
 mod updates;
 
 use std::path::PathBuf;
@@ -257,6 +259,12 @@ fn main() {
         .manage(events)
         .manage(LogFile(log))
         .setup(move |app| {
+            // The Dock's Quit, logging out, AppleScript: they ask first too.
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                terminate::ask_first(move || asks_first(&handle));
+            }
             let dirs = dirs.ok_or("no home directory for the library")?;
             app.manage(updates::Updates::new(&dirs.data));
             let started = Engine::start(dirs, move |batch| {
