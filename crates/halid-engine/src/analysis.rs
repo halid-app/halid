@@ -1,5 +1,6 @@
-//! A roll's analysis (§8, FR-CONV-02, FR-LVL-01), shared by the app and
-//! `halid-cli` so both convert the same way:
+//! A roll's analysis (§8, FR-CONV-02, FR-LVL-01): its steps, which the
+//! previews' analysis runs ([`crate::previews::Previews::analyse`]), and
+//! with which `halid golden detect` finds the frames of a roll:
 //!
 //! ```text
 //! 1. decode each frame at proxy resolution; flat-field it
@@ -262,8 +263,8 @@ pub fn detail(proxy: &LinearFrame) -> LinearFrame {
 }
 
 /// The tile proxy of a frame decoded at proxy resolution, its samples
-/// rounded as the cache stores them: the app's statistics, taken from the
-/// cache, are then the CLI's exactly.
+/// rounded as the cache stores them: a frame's statistics are the same
+/// whether its tile was decoded now or read from the cache.
 pub fn tile(proxy: &LinearFrame) -> LinearFrame {
     let mut t = proxy.downsample(TILE_LONG_EDGE);
     halid_io::proxy::quantize(&mut t);
