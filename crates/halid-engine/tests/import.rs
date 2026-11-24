@@ -551,9 +551,9 @@ fn a_new_roll_and_a_new_scan_of_it_come_back_after_quitting() {
     assert_eq!(
         setups
             .iter()
-            .map(|s| (s.id.as_str(), s.flat_field.is_some()))
+            .map(|s| (s.name.as_str(), s.flat_field.is_some()))
             .collect::<Vec<_>>(),
-        [("copy-stand-led-panel", true)]
+        [("Copy stand · LED panel", true)]
     );
     let other_copy = rolls.iter().find(|r| r.meta.id == other).unwrap().scans[0]
         .summary
@@ -563,8 +563,8 @@ fn a_new_roll_and_a_new_scan_of_it_come_back_after_quitting() {
         .clone()
         .unwrap();
     assert_eq!(
-        (other_copy.id.as_str(), other_copy.flat_field),
-        ("copy-stand-led-panel", None)
+        (&other_copy.id, other_copy.flat_field),
+        (&setups[0].id, None)
     );
     assert_eq!(
         stocks.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),

@@ -191,7 +191,7 @@ impl Core {
     pub(super) fn create_setup(&mut self, name: &str, tx: &mut Tx) -> Result<Reply> {
         let base = names::given(name)?;
         let name = names::numbered(&base, |n| self.setups.iter().any(|s| s.name == n));
-        let setup = ScanSetup::new(&name, None, &self.setups);
+        let setup = ScanSetup::new(&name, None, &mut *self.ids);
         self.setups.push(setup.clone());
         self.setups_changed(tx);
         Ok(Reply::Setup { setup })
@@ -393,7 +393,7 @@ impl Core {
         let found = self.setups.iter().position(|s| s.name == name);
         let mut setup = match found {
             Some(i) => self.setups.remove(i),
-            None => ScanSetup::new(&name, flat.clone(), &self.setups),
+            None => ScanSetup::new(&name, flat.clone(), &mut *self.ids),
         };
         let was = setup.clone();
         if flat.is_some() {

@@ -1482,7 +1482,8 @@ mirrored?: boolean, };
 
 /**
  * A reusable scanning setup, stored in the app config directory; scans
- * reference it by `id` (§9.6).
+ * reference it by `id` (§9.6), which is random, as a scan's is: it travels
+ * with their folders.
  */
 export type ScanSetup = { id: string, name: string, 
 /**
