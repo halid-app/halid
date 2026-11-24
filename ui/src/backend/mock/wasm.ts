@@ -7,13 +7,11 @@ import type {
   CommandError,
   Doc,
   DocRef,
-  FolderImport,
   FolderSettings,
   Init,
   Input,
   Needs,
   Output,
-  RawFile,
   ScanId,
 } from '../contract.gen';
 
@@ -44,16 +42,6 @@ export interface WasmCore {
   document(doc: DocRef): Doc | null;
   /** Where the other offline scans would be if they moved with `scan` to `path` ("Locate…"). */
   relinkCandidates(scan: ScanId, path: string): { scan: ScanId; path: string }[];
-  /** Whether `scan` can start over from `files`, its folder's RAW files: its folder, or why not. */
-  startingOver(
-    scan: ScanId,
-    files: RawFile[],
-  ): { status: 'ok'; value: string } | { status: 'error'; value: CommandError };
-  /** Whether an import may set a folder's `settings` aside and import it as `input`, the folder without them. */
-  importingOver(
-    settings: FolderSettings,
-    input: FolderImport,
-  ): { status: 'ok'; value: null } | { status: 'error'; value: CommandError };
   /** Whether a scan's earlier `settings` can come back to its folder of these RAW `files` (FR-DATA-08): its folder, or why not. */
   bringingBack(
     scan: ScanId,
@@ -98,8 +86,6 @@ export async function loadCore(): Promise<WasmCore> {
     needs: (command) => call(x.needs, command),
     document: (doc) => call(x.document, doc),
     relinkCandidates: (scan, path) => call(x.relink_candidates, { scan, path }),
-    startingOver: (scan, files) => call(x.starting_over, { scan, files }),
-    importingOver: (settings, input) => call(x.importing_over, { settings, import: input }),
     bringingBack: (scan, settings, files) => call(x.bringing_back, { scan, settings, files }),
   };
 }

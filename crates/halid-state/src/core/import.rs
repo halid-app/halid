@@ -15,7 +15,9 @@ use halid_core::model::{
     ScanFile, ScanId, ScanSetup, ScanSummary, Variant, VariantId, VariantMeta,
 };
 
-use super::{not_found, Core, FlatAsked, FolderRead, Importing, Result, ScanDocs, Stage, Tx};
+use super::{
+    not_found, Aside, Core, FlatAsked, FolderRead, Importing, Result, ScanDocs, Stage, Tx,
+};
 use crate::contract::*;
 use crate::names;
 
@@ -23,6 +25,17 @@ impl Core {
     pub(super) fn import(&mut self, mut f: FolderImport, tx: &mut Tx) -> Result<Reply> {
         if f.files.is_empty() {
             return Err(CommandError::EmptyFolder);
+        }
+        // Start over: the folder's settings set aside first, once the import
+        // is known to go ahead without them (#349); imported as new then.
+        if let Some(found) = f.aside.take() {
+            let name = self.importing_over(&found, &f)?;
+            tx.effects.push(Effect::SetAside {
+                folder: f.path.clone(),
+                name: name.to_owned(),
+            });
+            self.aside = Some(Aside::Import(Box::new(f)));
+            return Ok(Reply::Pending);
         }
         match std::mem::replace(&mut f.state, FolderState::Fresh) {
             FolderState::Saved { scan } if f.settings == Some(SettingsChoice::Keep) => {
@@ -443,17 +456,22 @@ impl Core {
     }
 
     /// Whether an import may set aside the settings a folder has and import
-    /// it as new ([`SettingsChoice::StartOver`]), or why not: they must be
-    /// the app's to move, and `import`, the folder as it will be without
-    /// them, must go ahead. Asked before anything is moved, so a refused
-    /// import leaves the settings where they were (#349).
-    pub fn importing_over(&self, settings: &FolderSettings, import: &FolderImport) -> Result<()> {
+    /// it as new ([`SettingsChoice::StartOver`]), and what they're set aside
+    /// as; or why not: they must be the app's to move, and `import`, the
+    /// folder as it will be without them, must go ahead. Asked before
+    /// anything is moved, so a refused import leaves the settings where they
+    /// were (#349).
+    pub fn importing_over(
+        &self,
+        settings: &FolderSettings,
+        import: &FolderImport,
+    ) -> Result<&'static str> {
         if import.files.is_empty() {
             return Err(CommandError::EmptyFolder);
         }
         let found = self.found_settings(settings.clone());
-        if !found.answers().contains(&SettingsAnswer::StartOver) {
-            // Why not, for settings that don't take it.
+        let Some(name) = found.set_aside_as() else {
+            // Why not, for settings that can't be set aside.
             return Err(match found {
                 FoundSettings::InLibrary { scan, .. } => CommandError::AlreadyInLibrary { scan },
                 FoundSettings::Blocked { problem } | FoundSettings::Damaged { problem } => {
@@ -461,8 +479,50 @@ impl Core {
                 }
                 FoundSettings::Saved { .. } => CommandError::SettingsFound,
             });
+        };
+        self.new_import(import)?;
+        Ok(name)
+    }
+
+    /// A damaged scan to start over, with its folder's RAW files: its state
+    /// set aside first ([`Effect::SetAside`]), once the core knows it can
+    /// start over ([`Self::starting_over`]), then made anew.
+    pub(super) fn start_over(
+        &mut self,
+        scan: ScanId,
+        files: Vec<RawFile>,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
+        let folder = self.starting_over(&scan, &files)?;
+        tx.effects.push(Effect::SetAside {
+            folder,
+            name: ASIDE_DAMAGED.to_owned(),
+        });
+        self.aside = Some(Aside::StartOver { scan, files });
+        Ok(Reply::Pending)
+    }
+
+    /// A folder's state set aside, or not ([`Effect::SetAside`]): what
+    /// waited for it goes on, or is refused, nothing moved.
+    pub(super) fn set_aside(
+        &mut self,
+        folder: PathBuf,
+        problem: Option<FileProblem>,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
+        let Some(aside) = self.aside.take() else {
+            return Ok(Reply::Done);
+        };
+        if let Some(problem) = problem {
+            return Err(CommandError::NotWritten {
+                file: folder,
+                problem,
+            });
         }
-        self.new_import(import).map(|_| ())
+        match aside {
+            Aside::Import(f) => self.import(*f, tx),
+            Aside::StartOver { scan, files } => self.started_over(scan, files, tx),
+        }
     }
 
     /// A damaged scan made anew, its saved state set aside: the same

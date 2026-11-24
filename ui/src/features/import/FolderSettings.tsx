@@ -17,8 +17,8 @@ import { Notice } from './Notice';
 type Kind = FoundSettings['type'];
 type Of<K extends Kind> = Extract<FoundSettings, { type: K }>;
 
-/** Where starting over moves a folder's settings, beside its RAW files: as the shell names them. */
-const ASIDE = { saved: '.halid.previous', damaged: '.halid.damaged' } as const;
+/** Where starting over moves a folder's settings, beside its RAW files, by the name the core gives them. */
+const asideAt = (name: string | null | undefined) => `.halid.${name ?? ''}`;
 
 interface Said {
   /** The folder step's notice label, and the dialog's badge. */
@@ -48,8 +48,8 @@ function buttons(answers: readonly SettingsAnswer[]): DialogAction[] {
   ];
 }
 
-const SAID: { [K in Kind]: (s: Of<K>, rollName: string) => Said } = {
-  saved: ({ scan, saved }) => ({
+const SAID: { [K in Kind]: (s: Of<K>, rollName: string, aside: string) => Said } = {
+  saved: ({ scan, saved }, _, aside) => ({
     label: 'HALID SETTINGS',
     notice: (
       <>
@@ -68,7 +68,7 @@ const SAID: { [K in Kind]: (s: Of<K>, rollName: string) => Said } = {
       text: (
         <>
           Keep its settings, and the roll comes back as it was: every frame’s corrections and states, and its variants.
-          Or start over: they’re moved aside to {ASIDE.saved} beside the RAW files, nothing deleted, and the folder is
+          Or start over: they’re moved aside to {aside} beside the RAW files, nothing deleted, and the folder is
           imported as a new roll.
         </>
       ),
@@ -87,15 +87,15 @@ const SAID: { [K in Kind]: (s: Of<K>, rollName: string) => Said } = {
       ),
     },
   }),
-  damaged: ({ problem }) => ({
+  damaged: ({ problem }, _, aside) => ({
     label: 'SETTINGS DAMAGED',
     notice: <>{stateProblemText(problem)}. Continue asks whether to start over.</>,
     ask: {
       heading: 'This folder’s settings can’t be read',
       text: (
         <>
-          {stateProblemText(problem)}. Start over to import it as new: its settings are moved aside to {ASIDE.damaged}{' '}
-          beside the RAW files, nothing deleted.
+          {stateProblemText(problem)}. Start over to import it as new: its settings are moved aside to {aside} beside
+          the RAW files, nothing deleted.
         </>
       ),
     },
@@ -103,9 +103,12 @@ const SAID: { [K in Kind]: (s: Of<K>, rollName: string) => Said } = {
   blocked: ({ problem }) => ({ label: 'CAN’T IMPORT', notice: <>{stateProblemText(problem)}.</> }),
 };
 
-/** What the folder's settings say, by their kind; `rollName` names a library scan's roll. */
-const said = (s: FoundSettings, rollName: string) =>
-  (SAID[s.type] as (s: FoundSettings, r: string) => Said)(s, rollName);
+/**
+ * What the folder's settings say, by their kind; `rollName` names a library
+ * scan's roll, and `aside` what start over moves them aside to.
+ */
+const said = (s: FoundSettings, rollName: string, aside = '') =>
+  (SAID[s.type] as (s: FoundSettings, r: string, a: string) => Said)(s, rollName, aside);
 
 /** The name of the roll a library scan's folder is, as the library has it now. */
 function useRollName(s: FoundSettings | null) {
@@ -124,7 +127,7 @@ export function FolderSettingsDialog() {
   const onImport = useApp((s) => s.screen === 'import');
   const found = foundSettings(listing);
   const rollName = useRollName(found);
-  const ask = found && said(found, rollName);
+  const ask = found && said(found, rollName, asideAt(listing?.setAsideAs));
   const answers = settingsAnswers(listing);
   return (
     <ConfirmDialog
@@ -157,12 +160,12 @@ export function FolderSettingsDialog() {
 
 /** The last step, once starting over was chosen: what the import will do to the settings, before it does. */
 export function StartOverNotice({ imp }: { imp: ImportState }) {
-  const found = foundSettings(useData((d) => d.importFolder.listing));
-  if (imp.settings !== 'startOver' || (found?.type !== 'saved' && found?.type !== 'damaged')) return null;
+  const aside = useData((d) => d.importFolder.listing?.setAsideAs);
+  if (imp.settings !== 'startOver' || !aside) return null;
   return (
     <Notice label="STARTING OVER">
-      When the import starts, this folder’s settings are moved aside to {ASIDE[found.type]} beside its RAW files.
-      Nothing is deleted.
+      When the import starts, this folder’s settings are moved aside to {asideAt(aside)} beside its RAW files. Nothing
+      is deleted.
     </Notice>
   );
 }

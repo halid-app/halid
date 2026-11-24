@@ -102,11 +102,12 @@ pub enum ShellCommand {
     /// flat-field out of the frames. `recipe` is the name of the one its
     /// first variant starts with (FR-ADJ-06). `settings` is what to do with
     /// the settings the folder already has, as the person chose
-    /// (FR-IMP-09). With [`SettingsChoice::StartOver`], they're set aside
-    /// first, nothing deleted, once the core says they may be
-    /// ([`crate::Core::importing_over`]), and the folder is imported as new.
-    /// Without an answer, a folder that has settings is refused
-    /// ([`CommandError::SettingsFound`]), and nothing changes.
+    /// (FR-IMP-09). With [`SettingsChoice::StartOver`], the shell reads
+    /// them without changing anything ([`FolderImport::aside`]), and the
+    /// core decides whether they may be set aside, and as what: they're set
+    /// aside first, nothing deleted ([`Effect::SetAside`]), then the folder
+    /// is imported as new. Without an answer, a folder that has settings is
+    /// refused ([`CommandError::SettingsFound`]), and nothing changes.
     ImportScan {
         path: PathBuf,
         target: ImportTarget,
@@ -151,9 +152,10 @@ pub enum ShellCommand {
     /// Copy diagnostics (FR-HELP-05). The reply is [`Reply::ScanCamera`].
     ScanCamera,
     /// Start over a scan whose saved state is damaged with no good copy
-    /// (NFR-REL-02). The shell moves the state aside, nothing deleted,
-    /// and lists the folder's RAW files again ([`Fact::StartedOver`]): the
-    /// core makes the scan anew, in its roll.
+    /// (NFR-REL-02). The shell lists the folder's RAW files
+    /// ([`Fact::StartingOver`]); the core says whether the scan can start
+    /// over, has its state set aside, nothing deleted
+    /// ([`Effect::SetAside`]), and makes the scan anew, in its roll.
     StartOver { scan: ScanId },
     /// The earlier settings in a library scan's folder, set aside by start
     /// over (FR-DATA-08), each read without changing anything. The reply is
@@ -778,9 +780,16 @@ pub enum Fact {
     /// Files the shell read were damaged, and came back from their `.bak`
     /// (NFR-REL-02), which now stands in their place.
     Restored { files: Vec<PathBuf> },
-    /// A damaged scan's state was moved aside ([`ShellCommand::StartOver`]):
-    /// its folder's RAW files now, to make it anew from.
-    StartedOver { scan: ScanId, files: Vec<RawFile> },
+    /// A damaged scan to start over ([`ShellCommand::StartOver`]): its
+    /// folder's RAW files now, to make it anew from once its state is set
+    /// aside.
+    StartingOver { scan: ScanId, files: Vec<RawFile> },
+    /// A folder's state set aside ([`Effect::SetAside`]), or why it
+    /// couldn't be: nothing moved then.
+    SetAside {
+        folder: PathBuf,
+        problem: Option<FileProblem>,
+    },
     /// A scan's earlier settings brought back ([`ShellCommand::BringBack`]):
     /// its folder's RAW files and the state it carries now, the settings it
     /// had set aside as `set_aside` (if it had any).
@@ -1118,6 +1127,10 @@ pub struct FolderImport {
     /// What to do with it, as the person chose (FR-IMP-09). None: the
     /// folder had none when it was listed.
     pub settings: Option<SettingsChoice>,
+    /// The settings the folder has, read without changing anything, when
+    /// the person chose to start over: they're set aside before the folder
+    /// is imported as new ([`Effect::SetAside`]), and `state` is fresh.
+    pub aside: Option<FolderSettings>,
 }
 
 /// What an import does with the settings a folder already has (FR-IMP-09):
@@ -1408,6 +1421,10 @@ pub enum Reply {
         roll: RollId,
         scan: ScanId,
     },
+    /// The reply comes with the shell's answer to an effect of this input
+    /// ([`Effect::SetAside`]): the shell waits for it, and replies with
+    /// that. The UI never sees this.
+    Pending,
     /// A library scan's earlier settings (FR-DATA-08), the newest saved first.
     EarlierSettings {
         earlier: Vec<EarlierSettings>,
@@ -1587,6 +1604,10 @@ pub struct FolderListing {
     /// one first: none when it has none, or when they can't be imported nor
     /// moved.
     pub answers: Vec<SettingsAnswer>,
+    /// What starting over sets its settings aside as, `<.halid>.<name>`
+    /// beside its RAW files ([`FoundSettings::set_aside_as`]); none when
+    /// they can't be.
+    pub set_aside_as: Option<String>,
     /// The folders beside it, its own among them, to step through
     /// (FR-IMP-01): its parent's folders that hold RAW files, by name.
     pub beside: Vec<Neighbour>,
@@ -1775,7 +1796,22 @@ pub enum FlatFrom {
     Setup,
 }
 
+/// What start over sets settings that read aside as, `<.halid>.previous`.
+pub const ASIDE_PREVIOUS: &str = "previous";
+/// What start over sets damaged settings aside as, `<.halid>.damaged`
+/// (NFR-REL-02).
+pub const ASIDE_DAMAGED: &str = "damaged";
+
 impl FoundSettings {
+    /// What starting over sets settings like these aside as, when it can.
+    pub fn set_aside_as(&self) -> Option<&'static str> {
+        match self {
+            FoundSettings::Saved { .. } => Some(ASIDE_PREVIOUS),
+            FoundSettings::Damaged { .. } => Some(ASIDE_DAMAGED),
+            FoundSettings::InLibrary { .. } | FoundSettings::Blocked { .. } => None,
+        }
+    }
+
     /// What importing a folder asks of settings like these (FR-IMP-09):
     /// the answers they take, the main one first.
     pub fn answers(&self) -> Vec<SettingsAnswer> {
@@ -2530,6 +2566,12 @@ pub enum Effect {
     },
     /// Stop reading the folder to import: a new import let it go.
     StopReadingFolder,
+    /// Set a folder's saved state aside as `<.halid>.<name>` beside its RAW
+    /// files, numbered if one is there, in every place it's kept, nothing
+    /// deleted: to start it over (FR-IMP-09, NFR-REL-02). If one can't be
+    /// moved, those moved go back. The shell reports [`Fact::SetAside`] at
+    /// once, and what asked replies with the core's answer to that.
+    SetAside { folder: PathBuf, name: String },
     /// The folder read at revision `rev` is the one to import now
     /// (FR-IMP-01): the shell serves the thumbnails it read of its files
     /// (`listed`, §9.4) from now on, before the UI hears of the listing.

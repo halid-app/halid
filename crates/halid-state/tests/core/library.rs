@@ -429,6 +429,7 @@ fn a_scan_removed_and_added_back_starts_afresh() {
         scan_date: None,
         state,
         settings: Some(SettingsChoice::Keep),
+        aside: None,
     };
     ok(core.handle(Input::Fact(Fact::Import(Box::new(import)))));
     ok(command(

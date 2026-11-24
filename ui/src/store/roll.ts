@@ -4,6 +4,7 @@
 // which never deletes files, starting a damaged scan over, and bringing back
 // a scan's earlier settings.
 import { backend } from '../backend';
+import { ASIDE_DAMAGED } from '../backend/contract.gen';
 import type {
   Control,
   EarlierSettings,
@@ -277,7 +278,7 @@ export function rollActions(host: RollHost): RollActions {
       if (!scan || !(await host.send({ type: 'startOver', scan }))) return;
       host.close();
       host.toast(
-        `Started ${name ?? 'the scan'} over — its old settings are kept beside the RAW files, in .halid.damaged`,
+        `Started ${name ?? 'the scan'} over — its old settings are kept beside the RAW files, in .halid.${ASIDE_DAMAGED}`,
       );
     },
     async askBringBack(scan, name) {

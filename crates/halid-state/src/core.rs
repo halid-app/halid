@@ -31,9 +31,9 @@ use halid_core::edges::Edges;
 use halid_core::geometry::Corners;
 use halid_core::model::{
     ExportPreset, ExportPresetsFile, FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride,
-    LibraryFile, Pick, Preferences, PreferencesFile, Recipe, RecipesFile, RollEntry, RollId,
-    ScanEntry, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, Stock, StocksFile, Variant,
-    VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION,
+    LibraryFile, Pick, Preferences, PreferencesFile, RawFile, Recipe, RecipesFile, RollEntry,
+    RollId, ScanEntry, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, Stock, StocksFile,
+    Variant, VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION,
     PREFERENCES_SCHEMA_VERSION,
 };
 
@@ -224,6 +224,13 @@ struct FolderRead {
     beside: Vec<Neighbour>,
 }
 
+/// What starts over once a folder's state is set aside: an import, or a
+/// library scan made anew.
+enum Aside {
+    Import(Box<FolderImport>),
+    StartOver { scan: ScanId, files: Vec<RawFile> },
+}
+
 /// The import's flat-field, asked to be checked against its folder.
 struct FlatAsked {
     flat: PathBuf,
@@ -382,6 +389,8 @@ pub struct Core {
     /// The import's flat-field as last asked to be checked against its
     /// folder, at a revision, and the shell's answer once it's in.
     flat_check: Option<FlatAsked>,
+    /// What waits for a folder's state to be set aside ([`Effect::SetAside`]).
+    aside: Option<Aside>,
     /// The GPU, as the UI reported it (FR-VIEW-05).
     gpu: GpuStatus,
     /// The flat-field files the shell has checked, and those it is checking.
@@ -455,6 +464,7 @@ impl Core {
             import: ImportSetup::default(),
             last_import: None,
             flat_check: None,
+            aside: None,
             folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
@@ -927,7 +937,14 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::ScanUnreadable { scan, problem } => self.scan_unreadable(scan, problem, tx),
-            Fact::StartedOver { scan, files } => self.started_over(scan, files, tx),
+            Fact::StartingOver { scan, files } => self.start_over(scan, files, tx),
+            Fact::SetAside { folder, problem } => {
+                let done = self.set_aside(folder, problem, tx);
+                if matches!(done, Ok(Reply::Imported { .. })) {
+                    self.find_flats(tx);
+                }
+                done
+            }
             Fact::BroughtBack {
                 scan,
                 path,

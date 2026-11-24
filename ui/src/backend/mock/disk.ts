@@ -195,16 +195,16 @@ export class MockDisk {
   }
 
   /**
-   * "Start over": the folder's saved state moved aside, nothing deleted, so
-   * it reads as having none: as "previous", or "damaged" when it is,
-   * numbered when the name is taken. Returns the name it got.
+   * "Start over": the folder's saved state moved aside as `as`, nothing
+   * deleted, so it reads as having none, numbered when the name is taken.
+   * Returns the name it got.
    */
-  setAside(path: string): string | null {
+  setAside(path: string, as: string): string | null {
     const f = this.folders.get(path);
     const damaged = this.damaged.delete(path);
     if (!f && !damaged) return null;
     const kept = this.earlier.get(path) ?? new Map();
-    const suffix = damaged ? 'damaged' : 'previous';
+    const suffix = as;
     let name = suffix;
     for (let n = 2; kept.has(name); n++) name = `${suffix}-${n}`;
     kept.set(name, damaged || !f ? 'damaged' : { file: f.file, variants: new Map(f.variants) });
@@ -233,7 +233,8 @@ export class MockDisk {
     const back = this.earlier.get(path)?.get(name);
     const f = this.folders.get(path);
     if (!back || back === 'damaged' || !f) return undefined;
-    const own = this.setAside(path);
+    // As halid-io's bring back does, the scan's own settings are kept as "previous".
+    const own = this.setAside(path, 'previous');
     this.earlier.get(path)?.delete(name);
     f.file = back.file;
     f.variants = back.variants;

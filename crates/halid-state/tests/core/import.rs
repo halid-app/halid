@@ -850,6 +850,27 @@ fn a_new_scans_frames_are_in_frame_order() {
     );
 }
 
+/// The damaged scan started over from `files`: the core has its state set
+/// aside first, and makes it anew once the shell says it is.
+fn started_over(core: &mut Core, files: Vec<RawFile>) -> Output {
+    let asked = ok(core.handle(Input::Fact(Fact::StartingOver {
+        scan: SCAN.into(),
+        files,
+    })));
+    assert_eq!(asked.response.outcome, Outcome::Ok(Reply::Pending));
+    assert_eq!(
+        asked.effects,
+        [Effect::SetAside {
+            folder: "/scans/portra".into(),
+            name: "damaged".into()
+        }]
+    );
+    ok(core.handle(Input::Fact(Fact::SetAside {
+        folder: "/scans/portra".into(),
+        problem: None,
+    })))
+}
+
 /// A scan started over keeps its import's frame order, its camera's
 /// counter wrapped or not: the shell lists the folder by name.
 #[test]
@@ -861,10 +882,7 @@ fn a_scan_started_over_keeps_its_frame_order() {
         ("DSC_9998.NEF", 1),
         ("DSC_9999.NEF", 2),
     ]);
-    let out = ok(core.handle(Input::Fact(Fact::StartedOver {
-        scan: SCAN.into(),
-        files,
-    })));
+    let out = started_over(&mut core, files);
     let [file] = &scan_files(&core, &out)[..] else {
         panic!("one scan.json written")
     };
@@ -894,10 +912,7 @@ fn a_damaged_scan_starts_over_in_its_roll() {
         core.starting_over(&SCAN.into(), &files),
         Ok("/scans/portra".into())
     );
-    let out = ok(core.handle(Input::Fact(Fact::StartedOver {
-        scan: SCAN.into(),
-        files,
-    })));
+    let out = started_over(&mut core, files);
     assert!(out.batch.events.contains(&Event::ScanUnreadable {
         scan: SCAN.into(),
         problem: None
@@ -1058,11 +1073,11 @@ fn a_folders_settings_say_what_importing_it_asks() {
     );
     assert_eq!(
         core.importing_over(&saved("s-00000000beef"), &import),
-        Ok(())
+        Ok("previous")
     );
     assert_eq!(
         core.importing_over(&FolderSettings::Unreadable { problem: damage() }, &import),
-        Ok(())
+        Ok("damaged")
     );
     assert_eq!(
         core.importing_over(&FolderSettings::Unreadable { problem: newer() }, &import),
@@ -1312,7 +1327,7 @@ fn only_a_damaged_scan_starts_over() {
     let scan = ScanId::from(SCAN);
     let files = raws(["DSC_0001.NEF"]);
     let refused = |core: &mut Core, files: Vec<RawFile>| {
-        let out = core.handle(Input::Fact(Fact::StartedOver {
+        let out = core.handle(Input::Fact(Fact::StartingOver {
             scan: SCAN.into(),
             files,
         }));
@@ -2056,6 +2071,61 @@ fn a_folder_without_raw_files_isnt_imported() {
         core.importing_over(&settings, &f),
         Err(CommandError::EmptyFolder)
     );
+}
+
+/// #356: start over at import has the folder's settings set aside by the
+/// shell, as the core names them, and imports once it says they are; a
+/// set-aside that fails imports nothing.
+#[test]
+fn start_over_at_import_waits_for_the_settings_to_be_set_aside() {
+    let mut core = opened(1);
+    let ask = |core: &mut Core| {
+        let Input::Fact(Fact::Import(mut f)) = folder(
+            "/scans/old",
+            ImportTarget::ExistingRoll { roll: ROLL.into() },
+            2,
+            None,
+        ) else {
+            unreachable!()
+        };
+        f.settings = Some(SettingsChoice::StartOver);
+        f.aside = Some(FolderSettings::Unreadable { problem: damage() });
+        ok(core.handle(Input::Fact(Fact::Import(f))))
+    };
+    let asked = ask(&mut core);
+    assert_eq!(asked.response.outcome, Outcome::Ok(Reply::Pending));
+    assert_eq!(
+        asked.effects,
+        [Effect::SetAside {
+            folder: "/scans/old".into(),
+            name: "damaged".into()
+        }]
+    );
+    assert_eq!(library(&mut core)[0].scans.len(), 1, "nothing imported yet");
+    // The shell couldn't: refused, nothing imported.
+    let refused = core.handle(Input::Fact(Fact::SetAside {
+        folder: "/scans/old".into(),
+        problem: Some(FileProblem::Other),
+    }));
+    assert_eq!(
+        err(&refused),
+        &CommandError::NotWritten {
+            file: "/scans/old".into(),
+            problem: FileProblem::Other
+        }
+    );
+    assert_eq!(library(&mut core)[0].scans.len(), 1);
+    // Asked again, and set aside: imported as new.
+    ask(&mut core);
+    let out = ok(core.handle(Input::Fact(Fact::SetAside {
+        folder: "/scans/old".into(),
+        problem: None,
+    })));
+    assert!(matches!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Imported { .. })
+    ));
+    assert_eq!(library(&mut core)[0].scans.len(), 2);
 }
 
 /// #356: a folder read's thumbnails are shown only when it's the read the

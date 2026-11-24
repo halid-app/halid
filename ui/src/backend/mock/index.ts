@@ -13,6 +13,7 @@ import type {
   DocRef,
   Effect,
   ExportJob,
+  Fact,
   FlatCheck,
   FlatWarning,
   FolderImport,
@@ -94,6 +95,8 @@ class MockShell implements Transport {
   private renderer;
   /** The folder listed for import, as the core's events say: the previews draw its files. */
   private listed: FolderListing | null = null;
+  /** The answers to effects the input that asked waits for: told the core after its batch. */
+  private answers: Fact[] = [];
 
   constructor(
     private core: WasmCore,
@@ -194,17 +197,13 @@ class MockShell implements Transport {
           scanDate,
           state,
           settings: answer,
+          aside: null,
         });
-        // A scan's folder carries its state; with Start over it's set aside
-        // first, once the core says the import may go ahead without it
-        // (FR-IMP-09).
+        // A scan's folder carries its state; with Start over, the core has
+        // it set aside first (FR-IMP-09).
         const settings = this.disk.settings(path);
-        if (answer === 'startOver' && settings) {
-          const check = this.core.importingOver(settings, fact({ type: 'fresh' }));
-          if (check.status === 'error') return this.refuse(check.value);
-          this.disk.setAside(path);
-          return this.run({ kind: 'fact', input: { type: 'import', ...fact({ type: 'fresh' }) } });
-        }
+        if (answer === 'startOver' && settings)
+          return this.run({ kind: 'fact', input: { type: 'import', ...fact({ type: 'fresh' }), aside: settings } });
         const state: FolderState =
           settings?.type === 'unreadable'
             ? settings
@@ -309,10 +308,7 @@ class MockShell implements Transport {
         const path = this.disk.pathOf(command.scan);
         const folder = path ? this.disk.read(path) : undefined;
         const files = folder ? filesOf(folder.file) : [];
-        const check = this.core.startingOver(command.scan, files);
-        if (check.status === 'error') return this.refuse(check.value);
-        this.disk.setAside(check.value);
-        return this.run({ kind: 'fact', input: { type: 'startedOver', scan: command.scan, files } });
+        return this.run({ kind: 'fact', input: { type: 'startingOver', scan: command.scan, files } });
       }
       default: {
         // A folder gone since it was last looked for is offline before the command (FR-LIB-11).
@@ -355,7 +351,13 @@ class MockShell implements Transport {
     }
     for (const listener of this.listeners) listener(out.batch);
     this.carryOut(out.effects);
-    return out.response;
+    // An input that waits on the shell's answers is replied to with the core's reply to them.
+    let response = out.response;
+    for (const answer of this.answers.splice(0)) {
+      const answered = this.run({ kind: 'fact', input: answer });
+      if (response.outcome.status === 'ok' && response.outcome.value.type === 'pending') response = answered;
+    }
+    return response;
   }
 
   /**
@@ -380,6 +382,13 @@ class MockShell implements Transport {
     findFlats: { phase: 0, run: () => {} },
     readFolder: { phase: 3, run: (e) => this.readFolder(e) },
     stopReadingFolder: { phase: 3, run: () => this.stopReadingFolder() },
+    setAside: {
+      phase: 0,
+      run: (e) => {
+        this.disk.setAside(e.folder, e.name);
+        this.answers.push({ type: 'setAside', folder: e.folder, problem: null });
+      },
+    },
     // The mock's previews draw a listed folder's files from its listing.
     showFolder: { phase: 0, run: () => {} },
     export: { phase: 4, run: (e) => this.exportJob(e.job) },
