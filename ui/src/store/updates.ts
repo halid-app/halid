@@ -36,6 +36,8 @@ export interface UpdatesHost
   exporting(): boolean;
 }
 
+const AFTER_EXPORT = 'After the export: Halid installs an update only when nothing is being written';
+
 /** What Help says when a check it asked for finds no update. */
 function checkedText(c: UpdateCheck): string | null {
   switch (c.type) {
@@ -67,12 +69,12 @@ export function updatesActions(host: UpdatesHost): UpdatesActions {
       if (text) host.toast(text);
     },
     async installUpdate() {
-      if (host.exporting())
-        return host.toast('After the export: Halid installs an update only when nothing is being written');
+      if (host.exporting()) return host.toast(AFTER_EXPORT);
       try {
         await backend().platform.installUpdate();
       } catch (e) {
-        host.toast(`Couldn’t install the update: ${String(e)}`);
+        // An export started while it downloaded: the app keeps it for later.
+        host.toast(e === 'exporting' ? AFTER_EXPORT : `Couldn’t install the update: ${String(e)}`);
       }
     },
   };
