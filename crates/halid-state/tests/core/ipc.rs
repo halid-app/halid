@@ -81,7 +81,7 @@ fn a_request_is_the_cores_command_or_the_shells() {
     );
     assert_eq!(
         read(r#"{"type":"scanFolder","path":"/x"}"#),
-        Request::Shell(ShellCommand::ScanFolder { path: "/x".into() })
+        Request::Core(Command::ScanFolder { path: "/x".into() })
     );
     assert!(serde_json::from_str::<Request>(r#"{"type":"noSuchThing"}"#).is_err());
     assert_eq!(

@@ -174,7 +174,7 @@ fn a_folder_is_read_in_the_background_saying_how_far_it_has_got() {
         _ => None,
     };
     let from = app.batches.lock().unwrap().len();
-    app.ok(ShellCommand::ScanFolder { path: lomo.clone() });
+    app.ok(Command::ScanFolder { path: lomo.clone() });
     assert_eq!(
         app.wait_for_after(from, reading),
         FolderReading {

@@ -82,7 +82,7 @@ fn main() {
 
     // Its files are read in the background: timed to its listing.
     let t = Instant::now();
-    shell(ShellCommand::ScanFolder {
+    send(Command::ScanFolder {
         path: folder.clone(),
     });
     let listed = |seen: &Seen| {

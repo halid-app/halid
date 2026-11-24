@@ -1561,7 +1561,7 @@ fn a_damaged_scan_starts_over_and_keeps_what_was_damaged() {
         }) => {}
         other => panic!("{other:?}"),
     }
-    app.ok(ShellCommand::StartOver { scan: scan.clone() });
+    app.ok(Command::StartOver { scan: scan.clone() });
     let aside = folder.join(".halid.damaged");
     assert_eq!(
         std::fs::read(aside.join("scan.json")).unwrap(),
@@ -1592,7 +1592,7 @@ fn a_damaged_scan_starts_over_and_keeps_what_was_damaged() {
     let app = lab.start();
     app.open(&scan, "default");
     assert!(matches!(
-        app.send(ShellCommand::StartOver { scan: scan.clone() }),
+        app.send(Command::StartOver { scan: scan.clone() }),
         Err(CommandError::NotDamaged { .. })
     ));
 }

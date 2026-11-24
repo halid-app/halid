@@ -8,9 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use halid_engine::{Dirs, Engine, Options};
-use halid_state::{
-    Batch, CommandError, Event, FolderListing, Outcome, Reply, Request, ShellCommand,
-};
+use halid_state::{Batch, Command, CommandError, Event, FolderListing, Outcome, Reply, Request};
 
 /// The engine, and every batch it sent.
 pub struct App {
@@ -75,7 +73,7 @@ impl App {
     /// the background: or why it was refused at once.
     pub fn listing(&self, path: &Path) -> Result<FolderListing, CommandError> {
         let from = self.batches.lock().unwrap().len();
-        self.send(ShellCommand::ScanFolder {
+        self.send(Command::ScanFolder {
             path: path.to_owned(),
         })?;
         Ok(self.wait_for_after(from, |e| match e {

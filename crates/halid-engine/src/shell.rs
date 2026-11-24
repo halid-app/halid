@@ -102,21 +102,6 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            // The shell lists the folder; the core has its files read
-            // ([`Effect::ReadFolder`]), then sums it up.
-            ShellCommand::ScanFolder { path } => match folder::names(&path) {
-                Ok(files) => {
-                    let settings = files::peek_settings(&self.dirs, &path);
-                    let beside = folder::beside(&path);
-                    self.run(Input::Fact(Fact::FolderFound {
-                        path,
-                        files,
-                        settings,
-                        beside,
-                    }))
-                }
-                Err(e) => self.refuse(e),
-            },
             ShellCommand::ImportScan {
                 path,
                 target,
@@ -127,7 +112,6 @@ impl Shell {
             } => self.import_scan(path, target, setup, recipe, scan_date, settings),
             ShellCommand::CheckScans => self.check_scans(),
             ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
-            ShellCommand::StartOver { scan } => self.start_over(scan),
             ShellCommand::BringBack { scan, name } => self.bring_back(scan, name),
         }
     }
@@ -240,23 +224,6 @@ impl Shell {
         }));
         self.save_back_online();
         self.restored(restored);
-        response
-    }
-
-    /// "Start over": a damaged scan's state set aside, nothing
-    /// deleted, and the scan made anew from its folder's RAW files. The
-    /// core says first whether it can be.
-    fn start_over(&mut self, scan: ScanId) -> Response {
-        let files = self
-            .core
-            .folder(&scan)
-            .map(|folder| files::raw_files(&folder, &[]))
-            .unwrap_or_default();
-        let response = self.run(Input::Fact(Fact::StartingOver {
-            scan: scan.clone(),
-            files,
-        }));
-        self.kept(scan, None);
         response
     }
 
@@ -652,6 +619,22 @@ impl Shell {
                     };
                     self.answers.push(fact);
                 }
+                Effect::ListFolder { path } => {
+                    // One that can't be listed has none: the core refuses it.
+                    let files = folder::names(&path).unwrap_or_default();
+                    let settings = files::peek_settings(&self.dirs, &path);
+                    let beside = folder::beside(&path);
+                    self.answers.push(Fact::FolderFound {
+                        path,
+                        files,
+                        settings,
+                        beside,
+                    });
+                }
+                Effect::StartOver { scan, folder } => self.answers.push(Fact::StartingOver {
+                    scan,
+                    files: files::raw_files(&folder, &[]),
+                }),
                 Effect::ReadCamera { raw } => self.answers.push(Fact::CameraRead {
                     camera: folder::camera(&raw),
                 }),

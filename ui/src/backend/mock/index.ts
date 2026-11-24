@@ -159,24 +159,6 @@ class MockShell implements Transport {
 
   async send(command: Request): Promise<Response> {
     switch (command.type) {
-      case 'scanFolder': {
-        // A folder to import, or a scan's, with the settings it has: the
-        // shell lists it, and the core has its files read (`readFolder`)
-        // and sums it up.
-        const { path } = command;
-        const files = this.disk.glances(path);
-        if (!files) return this.refuse({ type: 'emptyFolder' });
-        return this.run({
-          kind: 'fact',
-          input: {
-            type: 'folderFound',
-            path,
-            files: files.map((f) => f.name),
-            settings: this.disk.settings(path),
-            beside: this.disk.beside(path),
-          },
-        });
-      }
       case 'importScan': {
         const { path, target, setup, recipe, scanDate, settings: answer } = command;
         const sample = this.disk.sample(path);
@@ -245,12 +227,6 @@ class MockShell implements Transport {
           kind: 'fact',
           input: { type: 'broughtBack', scan, path, files: filesOf(folder.file), state, setAside },
         });
-      }
-      case 'startOver': {
-        const path = this.disk.pathOf(command.scan);
-        const folder = path ? this.disk.read(path) : undefined;
-        const files = folder ? filesOf(folder.file) : [];
-        return this.run({ kind: 'fact', input: { type: 'startingOver', scan: command.scan, files } });
       }
       default: {
         // A folder gone since it was last looked for is offline before the command (FR-LIB-11).
@@ -368,6 +344,28 @@ class MockShell implements Transport {
         const on: Surface = surfaceAt(this.capture(this.disk.pathOf(scan)), [x + w / 2, y + h / 2]);
         const base = on === 'holder' ? null : SAMPLE_BASE;
         this.answers.push({ type: 'baseSampled', scan, variant, frame: frame.frame, on, base, apply });
+      },
+    },
+    // A folder to import, or a scan's, with the settings it has: one the
+    // sample disk hasn't is listed as having no RAW files.
+    listFolder: {
+      phase: 0,
+      run: ({ path }) => {
+        const files = this.disk.glances(path) ?? [];
+        this.answers.push({
+          type: 'folderFound',
+          path,
+          files: files.map((f) => f.name),
+          settings: this.disk.settings(path),
+          beside: this.disk.beside(path),
+        });
+      },
+    },
+    startOver: {
+      phase: 0,
+      run: ({ scan, folder }) => {
+        const read = this.disk.read(folder);
+        this.answers.push({ type: 'startingOver', scan, files: read ? filesOf(read.file) : [] });
       },
     },
     // The sample's scans were all made with one camera.

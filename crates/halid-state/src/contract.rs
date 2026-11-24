@@ -77,12 +77,6 @@ impl From<ShellCommand> for Request {
     rename_all_fields = "camelCase"
 )]
 pub enum ShellCommand {
-    /// List a folder before importing it (FR-IMP-01, -02): the shell finds
-    /// its RAW files ([`Fact::FolderFound`]), and the core has them read in
-    /// the background ([`Effect::ReadFolder`]), saying how far it has got
-    /// ([`Event::FolderReading`]), then sums the folder up
-    /// ([`Event::FolderListed`]). One without RAW files is refused at once.
-    ScanFolder { path: PathBuf },
     /// Look for every scan's folder again (FR-LIB-11): when the window gets
     /// focus. The shell says which are there, and the RAW files in those
     /// of the scans the core has read ([`Fact::FoldersChecked`]); the core
@@ -116,12 +110,6 @@ pub enum ShellCommand {
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
     },
-    /// Start over a scan whose saved state is damaged with no good copy
-    /// (NFR-REL-02). The shell lists the folder's RAW files
-    /// ([`Fact::StartingOver`]); the core says whether the scan can start
-    /// over, has its state set aside, nothing deleted
-    /// ([`Effect::SetAside`]), and makes the scan anew, in its roll.
-    StartOver { scan: ScanId },
     /// Bring back the scan's earlier settings of `name` (FR-DATA-08), once
     /// the core says they may ([`crate::Core::bringing_back`]): what the scan
     /// has still to save is saved, its settings are set aside in their
@@ -167,6 +155,22 @@ pub enum Command {
     /// ([`Effect::ReadCamera`]): for Copy diagnostics (FR-HELP-05). The
     /// reply is [`Reply::ScanCamera`].
     ScanCamera,
+    /// List a folder before importing it (FR-IMP-01, -02): the shell finds
+    /// its RAW files ([`Effect::ListFolder`]), and the core has them read in
+    /// the background ([`Effect::ReadFolder`]), saying how far it has got
+    /// ([`Event::FolderReading`]), then sums the folder up
+    /// ([`Event::FolderListed`]). One without RAW files is refused at once.
+    ScanFolder {
+        path: PathBuf,
+    },
+    /// Start over a scan whose saved state is damaged with no good copy
+    /// (NFR-REL-02). The shell lists the folder's RAW files
+    /// ([`Effect::StartOver`]); the core says whether the scan can start
+    /// over, has its state set aside, nothing deleted
+    /// ([`Effect::SetAside`]), and makes the scan anew, in its roll.
+    StartOver {
+        scan: ScanId,
+    },
     /// The earlier settings in a library scan's folder, set aside by start
     /// over (FR-DATA-08), each read without changing anything
     /// ([`Effect::ReadEarlier`]). The reply is [`Reply::EarlierSettings`].
@@ -772,7 +776,7 @@ pub enum Fact {
         chosen: Box<FoundFolder>,
         others: Vec<FoundScan>,
     },
-    /// A folder to import, as the shell found it ([`ShellCommand::ScanFolder`]):
+    /// A folder to import, as the shell found it ([`Effect::ListFolder`]):
     /// its RAW files by name, the settings it already has, and `beside`, its
     /// parent's folders, its own among them, each with how many RAW files it
     /// holds (none when it has no parent). The core has the files read next
@@ -819,7 +823,7 @@ pub enum Fact {
     /// Files the shell read were damaged, and came back from their `.bak`
     /// (NFR-REL-02), which now stands in their place.
     Restored { files: Vec<PathBuf> },
-    /// A damaged scan to start over ([`ShellCommand::StartOver`]): its
+    /// A damaged scan to start over ([`Effect::StartOver`]): its
     /// folder's RAW files now, to make it anew from once its state is set
     /// aside.
     StartingOver { scan: ScanId, files: Vec<RawFile> },
@@ -2666,6 +2670,14 @@ pub enum Effect {
         region: Crop,
         apply: bool,
     },
+    /// List a folder to import (FR-IMP-01): its RAW files by name, the
+    /// settings it has, read without changing anything, and the folders
+    /// beside it. The shell reports [`Fact::FolderFound`] at once: none
+    /// when it can't be listed.
+    ListFolder { path: PathBuf },
+    /// List a damaged scan's folder's RAW files, to start it over
+    /// (NFR-REL-02). The shell reports [`Fact::StartingOver`] at once.
+    StartOver { scan: ScanId, folder: PathBuf },
     /// Read the camera a RAW file's metadata names; the shell reports
     /// [`Fact::CameraRead`] at once.
     ReadCamera { raw: PathBuf },

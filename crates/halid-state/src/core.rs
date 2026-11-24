@@ -749,6 +749,18 @@ impl Core {
                 tx.effects.push(Effect::SampleBase { job, region, apply });
                 Ok(Reply::Pending)
             }
+            Command::ScanFolder { path } => {
+                tx.effects.push(Effect::ListFolder { path });
+                Ok(Reply::Pending)
+            }
+            // A scan without a folder is refused as one that can't start over.
+            Command::StartOver { scan } => match self.folder(&scan) {
+                Some(folder) => {
+                    tx.effects.push(Effect::StartOver { scan, folder });
+                    Ok(Reply::Pending)
+                }
+                None => self.start_over(scan, Vec::new(), tx),
+            },
             Command::EarlierSettings { scan } => {
                 let folder = self
                     .folder(&scan)
