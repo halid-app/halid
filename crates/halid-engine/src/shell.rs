@@ -3,7 +3,7 @@
 //! carries out the effects the core returns. Everything runs on the
 //! engine's thread, one input at a time.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -11,9 +11,9 @@ use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact,
-    FileProblem, FlatBeside, FolderCheck, FolderImport, FolderState, FoundFolder, FoundScan,
-    ImportTarget, Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad,
-    SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
+    FileProblem, FlatBeside, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget,
+    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SettingsChoice,
+    SetupDraft, ShellCommand, StateProblem, Thing,
 };
 
 use crate::autosave::Autosave;
@@ -45,8 +45,9 @@ pub struct Shell {
     /// Flat-field files to look for beside their scans' RAW files
     /// ([`Effect::FindFlats`]): after the batch that asked.
     finds: Vec<FlatBeside>,
-    /// The answers to effects the input that asked waits for
-    /// ([`Reply::Pending`]): told the core after its batch.
+    /// What carrying out a batch's effects found, told the core after the
+    /// batch, so the UI hears of it in order. An input that waits for it
+    /// ([`Reply::Pending`]) is replied to with the core's answer.
     answers: Vec<Fact>,
 }
 
@@ -82,9 +83,15 @@ impl Shell {
             finds: Vec::new(),
             answers: Vec::new(),
         };
-        for (scan, folder) in shell.core.scans() {
-            if !folder.is_dir() {
-                shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
+        let scans: Vec<_> = shell
+            .core
+            .scans()
+            .into_iter()
+            .map(|(scan, folder)| (scan, folder, None))
+            .collect();
+        for check in files::check_folders(&scans, Path::is_dir) {
+            if !check.there {
+                shell.run(Input::Fact(Fact::ScanUnavailable { scan: check.scan }));
             }
         }
         shell.restored(restored);
@@ -311,18 +318,20 @@ impl Shell {
     /// Folders gone and come back (FR-LIB-11): the core decides what
     /// follows from which are there.
     fn check_scans(&mut self) -> Response {
-        let folders = self
+        // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
+        let scans: Vec<_> = self
             .core
             .scans()
             .into_iter()
             .map(|(scan, folder)| {
-                let there = folder.is_dir();
-                // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
-                let files = (there && self.core.is_loaded(&scan))
-                    .then(|| files::raw_files(&folder, self.core.frames_of(&scan)));
-                FolderCheck { scan, there, files }
+                let frames = self
+                    .core
+                    .is_loaded(&scan)
+                    .then(|| self.core.frames_of(&scan));
+                (scan, folder, frames)
             })
             .collect();
+        let folders = files::check_folders(&scans, Path::is_dir);
         self.run(Input::Fact(Fact::FoldersChecked { folders }));
         self.save_back_online();
         // And their flat-field files: one beside a scan's RAWs is
@@ -650,7 +659,7 @@ impl Shell {
                     variant,
                 } => {
                     self.autosave.cancel(&DocRef::Variant {
-                        scan,
+                        scan: scan.clone(),
                         variant: variant.clone(),
                     });
                     if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {
@@ -658,6 +667,11 @@ impl Shell {
                             "couldn't delete variant {variant} in {}: {e}",
                             folder.display()
                         );
+                        self.answers.push(Fact::VariantNotDeleted {
+                            scan,
+                            variant,
+                            problem: save_problem(&e),
+                        });
                     }
                 }
                 Effect::Analyse {

@@ -109,10 +109,9 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
     let mut core = opened(1);
     let led = || Some(draft("Copy stand · LED panel", Some("/flats/a.NEF")));
     let out = import_with(&mut core, led());
-    assert_eq!(
-        setup_of(&core, &out).as_deref(),
-        Some("copy-stand-led-panel")
-    );
+    let id = setup_of(&core, &out);
+    assert!(id.is_some());
+    assert_eq!(setups(&mut core), ["Copy stand · LED panel"]);
     assert!(
         writes(&out).contains(&DocRef::Setups),
         "saved for reuse (FR-LENS-02)"
@@ -136,10 +135,7 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
     );
     // The same name and flat: the same setup, nothing new to save.
     let out = import_with(&mut core, led());
-    assert_eq!(
-        setup_of(&core, &out).as_deref(),
-        Some("copy-stand-led-panel")
-    );
+    assert_eq!(setup_of(&core, &out), id);
     assert!(!writes(&out).contains(&DocRef::Setups));
     // A new flat for the same stand: the newest of its rig, the setup's
     // flat from now on. The scans made before keep theirs.
@@ -147,11 +143,8 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
         &mut core,
         Some(draft("Copy stand · LED panel", Some("/flats/b.NEF"))),
     );
-    assert_eq!(
-        setup_of(&core, &out).as_deref(),
-        Some("copy-stand-led-panel")
-    );
-    assert_eq!(setups(&mut core), ["copy-stand-led-panel"]);
+    assert_eq!(setup_of(&core, &out), id);
+    assert_eq!(setups(&mut core), ["Copy stand · LED panel"]);
     let flat = |core: &mut Core| {
         let out = command(core, Command::Snapshot);
         event_of(&out, |e| {
@@ -165,16 +158,17 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
     assert_eq!(flat(&mut core).as_deref(), Some("/flats/b.NEF"));
     // Another setup is first once it is used, and the stand again after it.
     import_with(&mut core, Some(draft("Valoi", None)));
-    assert_eq!(setups(&mut core), ["valoi", "copy-stand-led-panel"]);
+    assert_eq!(setups(&mut core), ["Valoi", "Copy stand · LED panel"]);
     import_with(&mut core, led());
-    assert_eq!(setups(&mut core), ["copy-stand-led-panel", "valoi"]);
+    assert_eq!(setups(&mut core), ["Copy stand · LED panel", "Valoi"]);
     // No name and no flat is no setup; a flat alone is named for it.
     let out = import_with(&mut core, Some(draft(" ", None)));
     assert_eq!(setup_of(&core, &out), None);
     let out = import_with(&mut core, None);
     assert_eq!(setup_of(&core, &out), None);
     let out = import_with(&mut core, Some(draft("", Some("/flats/c.NEF"))));
-    assert_eq!(setup_of(&core, &out).as_deref(), Some("scan-setup"));
+    assert!(setup_of(&core, &out).is_some());
+    assert_eq!(setups(&mut core)[0], "Scan setup");
 }
 
 #[test]
@@ -223,7 +217,8 @@ fn an_import_says_which_side_of_the_film_faced_the_camera() {
             ..draft("", None)
         }),
     );
-    assert_eq!(setup_of(&core, &out).as_deref(), Some("scan-setup"));
+    assert!(setup_of(&core, &out).is_some());
+    assert_eq!(setups(&mut core)[0], "Scan setup");
     assert_eq!(mirrored(&core, &out), Some(true));
     let out = import_with(
         &mut core,
@@ -247,8 +242,8 @@ fn a_scan_keeps_a_copy_of_its_setup() {
         .find_map(|f| f.scan.setup)
         .expect("the scan's copy of its setup, saved with it (FR-LENS-02)");
     assert_eq!(
-        (copy.id.as_str(), copy.flat_field.as_deref()),
-        ("copy-stand-led-panel", Some("/flats/a.NEF"))
+        (copy.name.as_str(), copy.flat_field.as_deref()),
+        ("Copy stand · LED panel", Some("/flats/a.NEF"))
     );
 }
 
@@ -257,7 +252,7 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
     let setup = halid_core::model::ScanSetup {
         flat_field: Some("/flats/m1.NEF".into()),
         k1: 0.002,
-        ..halid_core::model::ScanSetup::new("M1 stand", None, &[])
+        ..halid_core::model::ScanSetup::new("M1 stand", None, &mut CountingIds::default())
     };
     let mut core = Core::new(
         Init {

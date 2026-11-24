@@ -1,12 +1,14 @@
 //! A minimal DNG writer for **synthetic** CFA fixtures (golden tests,
 //! decoder tests and benchmarks). It writes one uncompressed 16-bit CFA
-//! image with just the tags a DNG reader needs. It is not an export format.
+//! image with just the tags a DNG reader needs, and, as a camera does, an
+//! 8-bit preview beside it. It is not an export format.
 
 use std::io::{self, Write};
 use std::path::Path;
 
+use halid_core::color::OutputSpace;
 use halid_core::model::Exposure;
-use halid_core::RgbImage;
+use halid_core::{LinearFrame, RgbImage};
 
 use crate::atomic::{write_atomic, Overwrite};
 
@@ -38,6 +40,17 @@ pub struct CfaDng<'a> {
     pub captured: Option<&'a str>,
     /// EXIF `ExposureTime`, `FNumber` and `ISOSpeedRatings` (in IFD 0 too).
     pub exposure: Option<Exposure>,
+    /// The camera's preview, in a SubIFD marked as one (`NewSubFileType`
+    /// 1), where DNG readers look for it.
+    pub preview: Option<Preview<'a>>,
+}
+
+/// An 8-bit RGB picture, row-major: the preview a camera embeds.
+#[derive(Clone, Copy, Debug)]
+pub struct Preview<'a> {
+    pub width: u32,
+    pub height: u32,
+    pub rgb: &'a [u8],
 }
 
 pub const BAYER_RGGB: [u8; 4] = [0, 1, 1, 2];
@@ -83,6 +96,10 @@ pub struct Synthetic<'a> {
 /// The levels [`write_linear`] writes: a 14-bit RAW.
 const BLACK: u16 = 512;
 const WHITE: u16 = 16383;
+
+/// The long edge of the preview [`write_linear`] embeds, at most: a
+/// camera's smallest.
+const PREVIEW_LONG_EDGE: usize = 256;
 
 enum Val {
     Byte(Vec<u8>),
@@ -142,7 +159,7 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
         d.black_levels.len(),
         d.black_repeat.0 as usize * d.black_repeat.1 as usize
     );
-    let strip_bytes = (d.data.len() * 2) as u32;
+    let raw: Vec<u8> = d.data.iter().flat_map(|v| v.to_le_bytes()).collect();
     let srational = |v: f64| ((v * 1_000_000.0).round() as i32, 1_000_000);
     let cm: Vec<(i32, i32)> = d
         .color_matrix
@@ -164,7 +181,7 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
         (274, Val::Short(vec![1])),
         (277, Val::Short(vec![1])),
         (278, Val::Long(vec![d.height])),
-        (279, Val::Long(vec![strip_bytes])),
+        (279, Val::Long(vec![raw.len() as u32])),
         (284, Val::Short(vec![1])),
         (305, Val::Ascii("Halid synthetic fixture".into())),
         (33421, Val::Short(vec![d.pattern_dim.0, d.pattern_dim.1])),
@@ -199,60 +216,95 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
                 .map(|iso| (34855, Val::Short(vec![iso.min(u16::MAX as u32) as u16]))),
         );
     }
+    let mut preview = d.preview.map(|p| {
+        assert_eq!(p.rgb.len(), p.width as usize * p.height as usize * 3);
+        let ifd = vec![
+            (254, Val::Long(vec![1])),
+            (256, Val::Long(vec![p.width])),
+            (257, Val::Long(vec![p.height])),
+            (258, Val::Short(vec![8, 8, 8])),
+            (259, Val::Short(vec![1])),
+            (262, Val::Short(vec![2])),
+            (273, Val::Long(vec![0])),
+            (277, Val::Short(vec![3])),
+            (278, Val::Long(vec![p.height])),
+            (279, Val::Long(vec![p.rgb.len() as u32])),
+            (284, Val::Short(vec![1])),
+        ];
+        (ifd, p.rgb)
+    });
+    if preview.is_some() {
+        entries.push((330, Val::Long(vec![0])));
+    }
     entries.sort_by_key(|(t, _)| *t);
 
-    let ifd_offset = 8u32;
-    let ifd_size = 2 + entries.len() as u32 * 12 + 4;
-    let mut extra: Vec<u8> = Vec::new();
-    let extra_start = ifd_offset + ifd_size;
-    // Lay out out-of-line values first so we know where the strip goes.
-    let mut inline: Vec<[u8; 4]> = Vec::new();
-    let mut offsets: Vec<Option<u32>> = Vec::new();
-    for (_, v) in &entries {
-        let b = v.bytes();
-        if b.len() <= 4 {
-            let mut a = [0u8; 4];
-            a[..b.len()].copy_from_slice(&b);
-            inline.push(a);
-            offsets.push(None);
-        } else {
-            if extra.len() % 2 == 1 {
-                extra.push(0);
-            }
-            offsets.push(Some(extra_start + extra.len() as u32));
-            inline.push([0; 4]);
-            extra.extend_from_slice(&b);
-        }
+    // IFD 0, the RAW image, then the preview's IFD and its image: each
+    // image right after its IFD's values.
+    let raw_at = 8 + ifd_len(&entries);
+    let sub_at = raw_at + raw.len() as u32;
+    set(&mut entries, 273, raw_at);
+    set(&mut entries, 330, sub_at);
+    if let Some((ifd, _)) = &mut preview {
+        let rgb_at = sub_at + ifd_len(ifd);
+        set(ifd, 273, rgb_at);
     }
-    if extra.len() % 2 == 1 {
-        extra.push(0);
-    }
-    let strip_offset = extra_start + extra.len() as u32;
-
-    let mut out = Vec::with_capacity(strip_offset as usize + strip_bytes as usize);
+    let mut out = Vec::new();
     out.extend_from_slice(b"II");
     out.extend_from_slice(&42u16.to_le_bytes());
-    out.extend_from_slice(&ifd_offset.to_le_bytes());
+    out.extend_from_slice(&8u32.to_le_bytes());
+    write_ifd(&mut out, &entries);
+    out.extend_from_slice(&raw);
+    if let Some((ifd, rgb)) = preview {
+        write_ifd(&mut out, &ifd);
+        out.extend_from_slice(rgb);
+    }
+    out
+}
+
+/// A one-value LONG entry's value, if it has the entry: an offset, known
+/// once the layout is.
+fn set(entries: &mut [(u16, Val)], tag: u16, value: u32) {
+    if let Some((_, v)) = entries.iter_mut().find(|(t, _)| *t == tag) {
+        *v = Val::Long(vec![value]);
+    }
+}
+
+/// The bytes an IFD takes, with the values that don't fit in its entries.
+fn ifd_len(entries: &[(u16, Val)]) -> u32 {
+    let mut out = Vec::new();
+    write_ifd(&mut out, entries);
+    out.len() as u32
+}
+
+/// An IFD at the end of `out`, the last in its chain, then the values that
+/// don't fit in its entries, each at an even offset.
+fn write_ifd(out: &mut Vec<u8>, entries: &[(u16, Val)]) {
+    let values_at = out.len() as u32 + 2 + entries.len() as u32 * 12 + 4;
+    let mut values: Vec<u8> = Vec::new();
     out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    for (i, (tag, v)) in entries.iter().enumerate() {
+    for (tag, v) in entries {
         let (ty, count) = v.type_and_count();
         out.extend_from_slice(&tag.to_le_bytes());
         out.extend_from_slice(&ty.to_le_bytes());
         out.extend_from_slice(&count.to_le_bytes());
-        if *tag == 273 {
-            out.extend_from_slice(&strip_offset.to_le_bytes());
-        } else if let Some(off) = offsets[i] {
-            out.extend_from_slice(&off.to_le_bytes());
+        let b = v.bytes();
+        if b.len() <= 4 {
+            let mut inline = [0u8; 4];
+            inline[..b.len()].copy_from_slice(&b);
+            out.extend_from_slice(&inline);
         } else {
-            out.extend_from_slice(&inline[i]);
+            if values.len() % 2 == 1 {
+                values.push(0);
+            }
+            out.extend_from_slice(&(values_at + values.len() as u32).to_le_bytes());
+            values.extend_from_slice(&b);
         }
     }
     out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&extra);
-    for v in d.data {
-        out.extend_from_slice(&v.to_le_bytes());
+    if values.len() % 2 == 1 {
+        values.push(0);
     }
-    out
+    out.extend_from_slice(&values);
 }
 
 pub fn write(path: &Path, d: &CfaDng, overwrite: Overwrite) -> io::Result<()> {
@@ -262,9 +314,10 @@ pub fn write(path: &Path, d: &CfaDng, overwrite: Overwrite) -> io::Result<()> {
 
 /// Mosaic a linear image onto its CFA and write it, atomically, as a 14-bit
 /// DNG whose camera primaries are Rec.2020: stage 9's matrix is then the
-/// identity.
+/// identity. Its preview is the negative as a camera shows it.
 pub fn write_linear(path: &Path, img: &RgbImage, synthetic: &Synthetic) -> io::Result<()> {
     let (pattern, pattern_dim) = synthetic.cfa.pattern();
+    let (width, height, rgb) = preview(img);
     let dng = CfaDng {
         width: img.width as u32,
         height: img.height as u32,
@@ -280,8 +333,28 @@ pub fn write_linear(path: &Path, img: &RgbImage, synthetic: &Synthetic) -> io::R
         color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
         captured: synthetic.captured,
         exposure: synthetic.exposure,
+        preview: Some(Preview {
+            width,
+            height,
+            rgb: &rgb,
+        }),
     };
     write(path, &dng, Overwrite::Replace)
+}
+
+/// A linear image as a camera's preview shows it: small, its values
+/// sRGB-encoded to 8 bits.
+fn preview(img: &RgbImage) -> (u32, u32, Vec<u8>) {
+    let small = LinearFrame::new(img.clone(), None, 1.0)
+        .downsample(PREVIEW_LONG_EDGE)
+        .image;
+    let rgb = small
+        .data
+        .iter()
+        .flatten()
+        .map(|&v| (OutputSpace::Srgb.encode(v) * 255.0).round() as u8)
+        .collect();
+    (small.width as u32, small.height as u32, rgb)
 }
 
 /// Each pixel's channel under the CFA, as a 14-bit value: 1 is the white
@@ -324,6 +397,7 @@ mod tests {
             color_matrix: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             captured: None,
             exposure: None,
+            preview: None,
         };
         let b = encode(&d);
         assert_eq!(&b[..4], b"II*\0");

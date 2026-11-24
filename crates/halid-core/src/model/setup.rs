@@ -2,8 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::IdSource;
+
 /// A reusable scanning setup, stored in the app config directory; scans
-/// reference it by `id` (§9.6).
+/// reference it by `id` (§9.6), which is random, as a scan's is: it travels
+/// with their folders.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -30,26 +33,11 @@ pub struct ScanSetup {
 }
 
 impl ScanSetup {
-    /// A new setup, its ID made from its name and unlike any in `existing`.
-    pub fn new(name: &str, flat_field: Option<String>, existing: &[ScanSetup]) -> Self {
-        let name = super::tidy_name(name);
-        let base = match super::slug(&name) {
-            s if s.is_empty() => "setup".to_owned(),
-            s => s,
-        };
-        let id = (1..)
-            .map(|n| {
-                if n == 1 {
-                    base.clone()
-                } else {
-                    format!("{base}-{n}")
-                }
-            })
-            .find(|id| !existing.iter().any(|s| &s.id == id))
-            .expect("unbounded");
+    /// A new setup, with a new ID: `setup-` and 12 hex digits.
+    pub fn new(name: &str, flat_field: Option<String>, ids: &mut dyn IdSource) -> Self {
         Self {
-            id,
-            name,
+            id: format!("setup-{}", ids.hex(12)),
+            name: super::tidy_name(name),
             flat_field,
             lens: None,
             magnification: None,
@@ -65,18 +53,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_new_setup_is_named_and_given_a_free_id() {
-        let a = ScanSetup::new(
-            "  Copy stand ·  LED panel ",
-            Some("/flats/a.NEF".into()),
-            &[],
-        );
+    fn a_new_setup_is_named_and_given_a_new_id() {
+        let ids = &mut crate::model::CountingIds::default();
+        let a = ScanSetup::new("  Copy stand ·  LED panel ", None, ids);
         assert_eq!(
             (a.id.as_str(), a.name.as_str()),
-            ("copy-stand-led-panel", "Copy stand · LED panel")
+            ("setup-000000000001", "Copy stand · LED panel")
         );
-        let b = ScanSetup::new("Copy stand · LED panel", None, std::slice::from_ref(&a));
-        assert_eq!(b.id, "copy-stand-led-panel-2");
-        assert_eq!(ScanSetup::new("··", None, &[]).id, "setup");
+        assert_ne!(ScanSetup::new("Copy stand · LED panel", None, ids).id, a.id);
     }
 }

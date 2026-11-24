@@ -2,7 +2,7 @@
 // in the order they were made (the order the keys were pressed), and a
 // command's promise settles once the store has applied the batch of events
 // it produced. State reaches the UI only through those batches.
-import type { Batch, CommandError, Reply, Request, Response } from './contract.gen';
+import type { Batch, CommandError, Reply, Request, Response, StateProblem } from './contract.gen';
 import type { Previews } from './previews';
 
 /** How a backend reaches the core: the Tauri app, or the in-browser mock. */
@@ -26,6 +26,17 @@ export class EngineStopped extends Error {
   constructor() {
     super('the engine has stopped');
     this.name = 'EngineStopped';
+  }
+}
+
+/** Why the engine couldn't start (NFR-REL-03): one of the app's own files it can't read. */
+export type NotStarted = { type: 'notStarted'; problem: StateProblem };
+
+/** The engine never started (NFR-REL-03): `why` says what stopped it. Nothing was changed. */
+export class EngineNotStarted extends Error {
+  constructor(readonly why: NotStarted) {
+    super(`the engine couldn’t start: ${why.type}`);
+    this.name = 'EngineNotStarted';
   }
 }
 

@@ -49,8 +49,8 @@ export const JUMPS = [
 export const URLS = {
   // PROTO_URL serves the handoff from elsewhere (a worktree's copy, say).
   proto: process.env.PROTO_URL ?? 'http://127.0.0.1:8765/' + encodeURIComponent('Film Converter v6.dc.html'),
-  // APP_URL points the scripts at another dev server (another worktree, say).
-  app: process.env.APP_URL ?? 'http://127.0.0.1:5173/',
+  // APP_URL points the scripts at another dev server; by default they follow HALID_UI_PORT (vite.config.ts).
+  app: process.env.APP_URL ?? `http://127.0.0.1:${process.env.HALID_UI_PORT || 5173}/`,
 };
 
 export const fileName = (n, label) =>
