@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use halid_core::model::IfExists;
+use tempfile::{NamedTempFile, PersistError};
 
 /// What to do when the destination already exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,7 +33,7 @@ fn folder_of(path: &Path) -> &Path {
 fn written(
     path: &Path,
     write: impl FnOnce(&mut Writer) -> io::Result<()>,
-) -> io::Result<tempfile::NamedTempFile> {
+) -> io::Result<NamedTempFile> {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -74,7 +75,7 @@ pub fn write_atomic(
         }
         Overwrite::Refuse => {
             // Atomic check-and-create: fails if something appeared meanwhile.
-            tmp.persist_noclobber(path).map_err(|e| e.error)?;
+            persist_new(tmp, path).map_err(|e| e.error)?;
         }
     }
     sync_dir(dir);
@@ -131,7 +132,7 @@ pub fn write_new(
                 Placed::Written(path.to_owned())
             }
         }
-        IfExists::Skip => match tmp.persist_noclobber(path) {
+        IfExists::Skip => match persist_new(tmp, path) {
             Ok(_) => Placed::Written(path.to_owned()),
             Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
                 Placed::Skipped(path.to_owned())
@@ -142,7 +143,7 @@ pub fn write_new(
             let mut target = path.to_owned();
             let mut n = 1;
             loop {
-                match tmp.persist_noclobber(&target) {
+                match persist_new(tmp, &target) {
                     Ok(_) if n == 1 => break Placed::Written(target),
                     Ok(_) => break Placed::KeptBoth(target),
                     Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
@@ -157,6 +158,37 @@ pub fn write_new(
     };
     sync_dir(folder_of(path));
     Ok(placed)
+}
+
+/// `tmp` placed at `target` unless a file is there, which fails with
+/// `AlreadyExists`: decided by the file system, so nothing that appears
+/// meanwhile is written over.
+///
+/// exFAT drives on macOS have neither the exclusive rename nor the hard
+/// link tempfile does this with ("Operation not supported"), and SMB
+/// shares likely haven't either.
+/// There the name is claimed by creating it, which fails if a file is
+/// there, and the rename puts the file over that empty one. A crash
+/// between the two leaves the empty file.
+fn persist_new(tmp: NamedTempFile, target: &Path) -> Result<(), PersistError> {
+    let e = match tmp.persist_noclobber(target) {
+        Ok(_) => return Ok(()),
+        Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => return Err(e),
+        Err(e) => e,
+    };
+    if let Err(error) = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)
+    {
+        return Err(PersistError {
+            error,
+            file: e.file,
+        });
+    }
+    e.file.persist(target).map(drop).inspect_err(|_| {
+        let _ = std::fs::remove_file(target);
+    })
 }
 
 #[cfg(unix)]
@@ -240,6 +272,72 @@ mod tests {
             .collect();
         assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
         assert_eq!(numbered(Path::new("a/b.tif"), 4), Path::new("a/b_4.tif"));
+    }
+
+    /// exFAT, the usual format of a drive shared with a PC, has neither the
+    /// exclusive rename nor hard links on macOS: a new file is still placed,
+    /// and still never over another. Skipped where a disk image can't be
+    /// made and mounted.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_new_file_never_goes_over_another_on_exfat() {
+        use std::process::Command;
+        let dir = tempfile::tempdir().unwrap();
+        let (image, mount) = (dir.path().join("exfat.dmg"), dir.path().join("mnt"));
+        std::fs::create_dir(&mount).unwrap();
+        let ran = |c: &mut Command| c.output().is_ok_and(|o| o.status.success());
+        let hdiutil = || Command::new("hdiutil");
+        if !(ran(hdiutil()
+            .args(["create", "-quiet", "-size", "8m", "-fs", "ExFAT"])
+            .arg(&image))
+            && ran(hdiutil()
+                .args(["attach", "-quiet", "-nobrowse", "-mountpoint"])
+                .arg(&mount)
+                .arg(&image)))
+        {
+            eprintln!("skipped: no exFAT disk image here");
+            return;
+        }
+        struct Detach(PathBuf);
+        impl Drop for Detach {
+            fn drop(&mut self) {
+                let _ = Command::new("hdiutil")
+                    .args(["detach", "-quiet", "-force"])
+                    .arg(&self.0)
+                    .output();
+            }
+        }
+        let _detach = Detach(mount.clone());
+
+        let p = mount.join("dsc_0001.tif");
+        let w = |text: &'static [u8]| move |out: &mut Writer| out.write_all(text);
+        assert_eq!(
+            write_new(&p, IfExists::KeepBoth, w(b"one")).unwrap(),
+            Placed::Written(p.clone())
+        );
+        let second = mount.join("dsc_0001_2.tif");
+        assert_eq!(
+            write_new(&p, IfExists::KeepBoth, w(b"two")).unwrap(),
+            Placed::KeptBoth(second.clone())
+        );
+        assert_eq!(
+            write_new(&p, IfExists::Skip, w(b"three")).unwrap(),
+            Placed::Skipped(p.clone())
+        );
+        let refused = write_atomic(&p, Overwrite::Refuse, |w| w.write_all(b"four"));
+        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            (std::fs::read(&p).unwrap(), std::fs::read(&second).unwrap()),
+            (b"one".to_vec(), b"two".to_vec())
+        );
+        let new = mount.join("new.tif");
+        write_atomic(&new, Overwrite::Refuse, |w| w.write_all(b"five")).unwrap();
+        assert_eq!(std::fs::read(&new).unwrap(), b"five");
+        let names: Vec<_> = std::fs::read_dir(&mount)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
     }
 
     /// Written atomically, a file gets the permissions a file created in

@@ -8,7 +8,7 @@ export interface Size {
 }
 
 /** Within 2% of each other's width over height: the same shape, as drawn. */
-const sameShape = (a: Size, b: Size) => Math.abs(a.w / a.h / (b.w / b.h) - 1) < 0.02;
+export const sameShape = (a: Size, b: Size) => Math.abs(a.w / a.h / (b.w / b.h) - 1) < 0.02;
 
 /**
  * The output as the picture on show (`drawn`, its pixels) has it. A new

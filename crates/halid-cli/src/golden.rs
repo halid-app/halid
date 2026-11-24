@@ -142,18 +142,22 @@ impl std::fmt::Display for CaseResult {
 pub const SYNTHETIC_STEPS: &str = "f002:c=3,y=-2;f003:k=4,d=-3;f012:d=2,m=-1";
 
 /// Generate synthetic rolls in `work`, convert them with the real CLI code
-/// path, and compare every frame against its analytic expectation. Every
-/// case is compared: one that can't be is a failed result with what went
-/// wrong, and the others go on.
+/// path, and compare every frame against its analytic expectation: every
+/// case, or the one named `only`. Every case is compared: one that can't
+/// be is a failed result with what went wrong, and the others go on.
 pub fn check_synthetic(
     work: &Path,
     width: usize,
     height: usize,
     space: OutputSpace,
+    only: Option<&str>,
     log: &(dyn Fn(&str) + Sync),
 ) -> Result<Vec<CaseResult>> {
     let mut results = Vec::new();
-    for (name, spec) in synthroll::fixture_specs(width, height, 12) {
+    for (name, spec) in synthroll::fixture_specs(width, height, 12)
+        .into_iter()
+        .filter(|(name, _)| only.is_none_or(|n| n == *name))
+    {
         match check_case(work, name, &spec, space, log) {
             Ok(r) => results.extend(r),
             Err(e) => results.push(CaseResult::failed(name, "", format!("{e:#}"))),
@@ -349,17 +353,23 @@ fn case_options(case: &Case, base: &Path, out: &Path) -> Result<ConvertOptions> 
     Ok(opts)
 }
 
-/// Run every case of a manifest. Cases whose fixtures are missing or are
-/// un-pulled LFS pointers are reported as such (not silently passed).
+/// Run every case of a manifest, or the one named `only`. Cases whose
+/// fixtures are missing or are un-pulled LFS pointers are reported as such
+/// (not silently passed).
 pub fn check_manifest(
     manifest_path: &Path,
     work: &Path,
+    only: Option<&str>,
     log: &(dyn Fn(&str) + Sync),
 ) -> Result<Vec<CaseResult>> {
     let manifest = load_manifest(manifest_path)?;
     let base = manifest_path.parent().unwrap_or(Path::new("."));
     let mut results = Vec::new();
-    for case in &manifest.cases {
+    for case in manifest
+        .cases
+        .iter()
+        .filter(|c| only.is_none_or(|n| n == c.name))
+    {
         let roll_dir = base.join(&case.roll);
         let fail = |note: String| CaseResult::failed(&case.name, "-", note);
         if !roll_dir.is_dir() {
@@ -528,7 +538,7 @@ mod tests {
         .unwrap();
         let parsed = load_manifest(&m).unwrap();
         assert_eq!(parsed.cases.len(), 1);
-        let r = check_manifest(&m, d.path(), &|_| {}).unwrap();
+        let r = check_manifest(&m, d.path(), None, &|_| {}).unwrap();
         assert_eq!(r.len(), 1);
         assert!(!r[0].passed && r[0].note.as_deref().unwrap().contains("missing"));
     }
