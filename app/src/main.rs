@@ -10,13 +10,15 @@ mod menu;
 #[cfg(target_os = "macos")]
 mod nap;
 mod protocol;
+#[cfg(target_os = "macos")]
+mod terminate;
 mod updates;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use halid_engine::{Dirs, Engine};
-use halid_state::{Batch, Command, Response};
+use halid_state::{Batch, Command, Response, StateProblem};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 
@@ -31,11 +33,29 @@ fn subscribe(events: tauri::State<'_, Events>, on_batch: Channel<Batch>) {
     *events.0.lock().expect("not poisoned") = Some(on_batch);
 }
 
-/// One command; resolves once the engine has handled it. It fails with
-/// `"stopped"` once the engine has stopped (after a panic, NFR-REL-03).
+/// Why the engine didn't handle a command (NFR-REL-03), for the UI to word.
+#[derive(Clone, serde::Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum Refused {
+    /// It stopped, after a panic.
+    Stopped,
+    /// It never started: one of the app's own files can't be read, and
+    /// nothing was written. Every command gets this, so the window says why
+    /// instead of the app closing at once.
+    NotStarted { problem: StateProblem },
+}
+
+/// One command; resolves once the engine has handled it.
 #[tauri::command(async)]
-fn dispatch(engine: tauri::State<'_, Engine>, command: Command) -> Result<Response, &'static str> {
-    engine.dispatch(command).map_err(|_| "stopped")
+fn dispatch<R: Runtime>(app: AppHandle<R>, command: Command) -> Result<Response, Refused> {
+    match app.try_state::<Engine>() {
+        Some(engine) => engine.dispatch(command).map_err(|_| Refused::Stopped),
+        None => Err(app.state::<Refused>().inner().clone()),
+    }
 }
 
 /// Where the log is (FR-HELP-04): none when it couldn't be started.
@@ -95,7 +115,7 @@ const QUIT_REQUESTED: &str = "quit-requested";
 /// Whether quitting asks the UI first: while an export runs, it's told
 /// so, and the app quits once the UI says (`quit`).
 fn asks_first<R: Runtime>(app: &AppHandle<R>) -> bool {
-    let exporting = app.state::<Engine>().exporting();
+    let exporting = app.try_state::<Engine>().is_some_and(|e| e.exporting());
     if exporting {
         let _ = app.emit(QUIT_REQUESTED, ());
     }
@@ -223,7 +243,14 @@ fn main() {
             }
         })
         .register_asynchronous_uri_scheme_protocol("fc", |ctx, request, responder| {
-            let previews = ctx.app_handle().state::<Engine>().previews();
+            let Some(engine) = ctx.app_handle().try_state::<Engine>() else {
+                // None started: the window says why, and asks for no pictures.
+                let none = tauri::http::Response::builder()
+                    .status(503)
+                    .body(Vec::new());
+                return responder.respond(none.expect("a valid response"));
+            };
+            let previews = engine.previews();
             // Off the protocol's thread: a tile waits for its render.
             protocol::answer(previews, request, move |response| {
                 responder.respond(response)
@@ -232,14 +259,30 @@ fn main() {
         .manage(events)
         .manage(LogFile(log))
         .setup(move |app| {
+            // The Dock's Quit, logging out, AppleScript: they ask first too.
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                terminate::ask_first(move || asks_first(&handle));
+            }
             let dirs = dirs.ok_or("no home directory for the library")?;
             app.manage(updates::Updates::new(&dirs.data));
-            let engine = Engine::start(dirs, move |batch| {
+            let started = Engine::start(dirs, move |batch| {
                 if let Some(channel) = sink.0.lock().expect("not poisoned").as_ref() {
                     // A closed window can't receive it; the next snapshot will.
                     let _ = channel.send(batch);
                 }
-            })?;
+            });
+            let engine = match started {
+                Ok(engine) => engine,
+                Err(e) => {
+                    log::error!("Halid couldn't start: {e}");
+                    app.manage(Refused::NotStarted {
+                        problem: halid_engine::state_problem(e),
+                    });
+                    return Ok(());
+                }
+            };
             // Not napped while the engine works.
             #[cfg(target_os = "macos")]
             {
@@ -261,8 +304,8 @@ fn main() {
     let app = app.build(context).expect("Halid failed to start");
     app.run(|handle, event| {
         // Everything is saved on quit (FR-DATA-03).
-        if let RunEvent::Exit = event {
-            handle.state::<Engine>().shutdown();
+        if let (RunEvent::Exit, Some(engine)) = (event, handle.try_state::<Engine>()) {
+            engine.shutdown();
         }
     });
 }

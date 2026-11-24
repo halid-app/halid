@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LOUPE_SPOTS,
   LOUPE_ZOOM,
+  loupeRegion,
   placeLoupe,
   type LoupeLayout,
   type LoupePlace,
@@ -230,5 +231,24 @@ describe('placeLoupe', () => {
     }
     // Most layouts have a free spot.
     expect(placed).toBeGreaterThan(2700);
+  });
+});
+
+describe('what the loupe shows of the capture', () => {
+  it('the part in sight round the corner, at the device pixels it covers 5× up (#321)', () => {
+    // 200 px across at 5×: 40 of the capture's 1012 CSS pixels, either side of the middle.
+    const { rect, px } = loupeRegion([0.5, 0.5], CAPTURE, 200, 2);
+    expect(rect.x).toBeCloseTo(0.5 - 20 / 1012, 6);
+    expect(rect.w).toBeCloseTo(40 / 1012, 6);
+    expect(rect.h).toBeCloseTo(40 / 675, 6);
+    expect(px).toEqual({ w: 400, h: 400 });
+  });
+
+  it('never past the capture’s edges: at a corner, the quarter in sight', () => {
+    const { rect, px } = loupeRegion([0, 1], CAPTURE, 200, 2);
+    expect(rect.x).toBe(0);
+    expect(rect.y + rect.h).toBe(1);
+    expect(rect.w).toBeCloseTo(20 / 1012, 6);
+    expect(px).toEqual({ w: 200, h: 200 });
   });
 });

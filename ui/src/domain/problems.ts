@@ -2,6 +2,8 @@
 // problem it was, as a type, and what the system said goes in its log
 // (FR-HELP-04). The words are the UI's.
 import type { AnalysisProblem, FileProblem, FrameProblem, SaveProblem } from '../backend/contract.gen';
+import type { NotStarted } from '../backend/client';
+import { baseName } from '../lib/paths';
 
 export function fileProblemText(p: FileProblem): string {
   switch (p) {
@@ -17,6 +19,19 @@ export function fileProblemText(p: FileProblem): string {
       return 'it isn’t a RAW file Halid reads, or it’s damaged';
     case 'other':
       return 'something went wrong — the log says what';
+  }
+}
+
+/** Why Halid couldn't start, and what to do: nothing was changed. */
+export function notStartedText({ problem: p }: NotStarted): string {
+  const name = baseName(p.file);
+  switch (p.type) {
+    case 'newer':
+      return `${name} was saved by a newer version of Halid, and this one can’t read it. Nothing was changed: install the latest version to go on.`;
+    case 'damaged':
+      return `${name} is damaged, and has no good copy to come back from. Nothing was changed. To start without it, move it out of its folder.`;
+    case 'unreadable':
+      return `Halid can’t read ${name}: ${fileProblemText(p.problem)}. Nothing was changed.`;
   }
 }
 

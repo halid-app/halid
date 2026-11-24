@@ -420,9 +420,15 @@ impl ScanStore {
     }
 
     /// Delete a variant's file, and its `.bak`. Fails with
-    /// [`StoreError::ReadOnly`] when the folder is read-only, rather than
-    /// leaving a copy that comes back.
+    /// [`StoreError::ReadOnly`] when the folder is read-only, and with
+    /// [`StoreError::Missing`] when it's gone, rather than leaving a copy
+    /// that comes back.
     pub fn delete_variant(&self, id: &VariantId) -> Result<(), StoreError> {
+        if !self.folder.is_dir() {
+            return Err(StoreError::Missing {
+                path: self.folder.clone(),
+            });
+        }
         let rel = variant_path(id)?;
         let primary = self.state_dir().join(&rel);
         remove_with_bak(&primary).map_err(|e| {

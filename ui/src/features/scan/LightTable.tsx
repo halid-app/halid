@@ -66,7 +66,8 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
   const negative = mode?.kind === 'base' || mode?.kind === 'corners' ? mode.negative : true;
   // At the box's pixels unzoomed: the base eyedropper's zoom (up to 8×) enlarges it, where the whole capture at
   // its zoom would be the RAW's full resolution at every step.
-  const picture = usePreview(frameRef, frame.rev, negative ? 'negative' : 'capture', box.w, box.h);
+  const view = negative ? 'negative' : 'capture';
+  const picture = usePreview(frameRef, frame.rev, view, box.w, box.h);
   // The corners' zoomed view, kept from one render to the next.
   const [kept, setKept] = useState<{ zoom: number; origin: [number, number] } | null>(null);
   if (mode?.kind !== 'base' && mode?.kind !== 'corners') return null;
@@ -119,6 +120,7 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
             edges={layout?.edges ?? [[], [], [], []]}
             capture={[cw, ch]}
             picture={picture}
+            region={(rect, px) => backend().previews.region(frameRef, frame.rev, rect, px, null, view)}
             size={size}
             // Zoomed, the zoom is the loupe.
             room={zoom > 1 ? null : { x: tx, y: ty, w: table.w, h: table.h }}

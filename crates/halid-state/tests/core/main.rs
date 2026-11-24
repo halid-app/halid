@@ -396,12 +396,12 @@ fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {
     core.handle(folder("/scans/new", target, files, None))
 }
 
-/// The scan setups' IDs, the last used first.
+/// The scan setups' names, the last used first.
 fn setups(core: &mut Core) -> Vec<String> {
     let out = command(core, Command::Snapshot);
     event_of(&out, |e| {
         if let Event::Library { setups, .. } = e {
-            Some(setups.iter().map(|s| s.setup.id.clone()).collect())
+            Some(setups.iter().map(|s| s.setup.name.clone()).collect())
         } else {
             None
         }

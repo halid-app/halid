@@ -3,7 +3,7 @@
 //! carries out the effects the core returns. Everything runs on the
 //! engine's thread, one input at a time.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -11,9 +11,9 @@ use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FlatBeside,
-    FlatReport, FolderCheck, FolderImport, FolderState, FolderToCheck, FoundFolder, FoundScan,
-    ImportTarget, Input, Outcome, Reply, Response, SampleProblem, SaveProblem, ScanToLoad,
-    SettingsChoice, SetupDraft, StateProblem,
+    FlatReport, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget, Input, Outcome,
+    Reply, Response, SampleProblem, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft,
+    StateProblem,
 };
 
 use crate::autosave::Autosave;
@@ -45,8 +45,9 @@ pub struct Shell {
     /// Flat-field files to look for beside their scans' RAW files
     /// ([`Effect::FindFlats`]): after the batch that asked.
     finds: Vec<FlatBeside>,
-    /// The answers to effects the input that asked waits for
-    /// ([`Reply::Pending`]): told the core after its batch.
+    /// What carrying out a batch's effects found, told the core after the
+    /// batch, so the UI hears of it in order. An input that waits for it
+    /// ([`Reply::Pending`]) is replied to with the core's answer.
     answers: Vec<Fact>,
     /// Earlier settings to bring back ([`Effect::BringBack`]): after the
     /// batch that asked, as bringing them back saves first.
@@ -86,9 +87,15 @@ impl Shell {
             answers: Vec::new(),
             bring_backs: Vec::new(),
         };
-        for (scan, folder) in shell.core.scans() {
-            if !folder.is_dir() {
-                shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
+        let scans: Vec<_> = shell
+            .core
+            .scans()
+            .into_iter()
+            .map(|(scan, folder)| (scan, folder, None))
+            .collect();
+        for check in files::check_folders(&scans, Path::is_dir) {
+            if !check.there {
+                shell.run(Input::Fact(Fact::ScanUnavailable { scan: check.scan }));
             }
         }
         shell.restored(restored);
@@ -397,7 +404,7 @@ impl Shell {
                     variant,
                 } => {
                     self.autosave.cancel(&DocRef::Variant {
-                        scan,
+                        scan: scan.clone(),
                         variant: variant.clone(),
                     });
                     if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {
@@ -405,6 +412,11 @@ impl Shell {
                             "couldn't delete variant {variant} in {}: {e}",
                             folder.display()
                         );
+                        self.answers.push(Fact::VariantNotDeleted {
+                            scan,
+                            variant,
+                            problem: save_problem(&e),
+                        });
                     }
                 }
                 Effect::Analyse {
@@ -571,23 +583,12 @@ impl Shell {
                     }
                 }
                 Effect::CheckFolders { folders } => {
-                    let folders = folders
-                        .into_iter()
-                        .map(
-                            |FolderToCheck {
-                                 scan,
-                                 folder,
-                                 frames,
-                             }| {
-                                let there = folder.is_dir();
-                                // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
-                                let files = frames
-                                    .filter(|_| there)
-                                    .map(|frames| files::raw_files(&folder, &frames));
-                                FolderCheck { scan, there, files }
-                            },
-                        )
+                    // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
+                    let scans: Vec<_> = folders
+                        .iter()
+                        .map(|f| (f.scan.clone(), f.folder.clone(), f.frames.as_deref()))
                         .collect();
+                    let folders = files::check_folders(&scans, Path::is_dir);
                     self.answers.push(Fact::FoldersChecked { folders });
                 }
                 Effect::SaveAgain { scans } => self

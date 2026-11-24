@@ -46,7 +46,7 @@ use std::time::{Duration, Instant};
 pub use autosave::DELAY as AUTOSAVE_DELAY;
 /// Where previews and thumbnails are kept: a large library's are made ahead (`halid golden library`).
 pub use cache::Cache;
-pub use files::{Dirs, DIR_VAR};
+pub use files::{state_problem, Dirs, DIR_VAR};
 use halid_core::model::ScanId;
 /// What the previews' requests name: a before, a region, a clipping mask's end.
 pub use halid_core::{geometry::Crop, gpu::Parity, model::BeforeShows, render::ClipEnd};

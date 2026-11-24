@@ -21,7 +21,7 @@ script does:
 | Command | What it does |
 |---|---|
 | `npm run wasm` | Build the mock backend's core (`halid-wasm`) to `src/backend/mock/halid_wasm.wasm`. `dev`, `build`, `test` and `e2e` run it first; it needs Rust with the `wasm32-unknown-unknown` target |
-| `npm run dev` | Dev server on http://127.0.0.1:5173 |
+| `npm run dev` | Dev server on http://127.0.0.1:5173, or the port in `HALID_UI_PORT` |
 | `npm run build` | Typecheck and production build to `dist/` |
 | `npm test` | Unit and keyboard-behaviour tests (Vitest) |
 | `npm run e2e` | Keyboard end-to-end tests in Chrome and WebKit, on the mock (Playwright, SPEC §12) |
@@ -99,7 +99,7 @@ with the same keys and clicks a user would use. At the time of writing all 13 sc
 0.00%. The remainder is the notes line, which uses IBM Plex Sans's real italic where the prototype's browser
 synthesises one, and single glyphs whose hinting differs between Google Fonts' and fontsource's Plex builds.
 
-Each script takes `APP_URL` to point at another dev server than 5173 (another worktree, say).
+Each script follows `HALID_UI_PORT`, as the dev server does, or takes `APP_URL` to point at another dev server.
 
 ## Deliberate differences from the prototype
 
