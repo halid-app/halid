@@ -69,8 +69,8 @@ pub const JPEG_QUALITY: u8 = 90;
 const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
 /// Views' densities at their own pixels, made from the decoded RAW: Edit's
-/// frame and its before.
-const SIZED_DENSITIES: usize = 2;
+/// frame, its before, and the next frame's, made ahead.
+const SIZED_DENSITIES: usize = 3;
 /// Embedded previews kept in memory: a roll or two's.
 const EMBEDDED: usize = 80;
 /// Flat-field pictures kept: the import's choices of flat, a few at most.
