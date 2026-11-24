@@ -550,6 +550,22 @@ M3 left this open: on 8 threads, in the app, keys during an export gave p95s fro
 
 The keys are quicker on 8 threads, likely because the export then leaves the machine's other seven cores free. In the engine (`examples/export.rs --keys`, 8 threads, two runs), a key's tile JPEG came at p95 9.3–9.4 ms and its detail at p95 24.9–25.8 ms (M3: 8.1 and 21.4 ms).
 
+## Behind another window (#201)
+
+**Question.** Does an export or an import left running behind another app take as long as one in front? Since #220 the app holds an activity (`NSProcessInfo`, `app/src/nap.rs`) while the engine works, and ends it with the work.
+
+**Answer.** Yes, and an idle app still naps. Without the activity, macOS napped the app, and the same export took 4–38 times as long.
+
+Measured on 2026-11-24, M5 Pro, the e2e build as a bundle opened through Launch Services (`open -n -g -a Halid.app`), as users run it. A roll of 36 copies of a 20 MP RW2 (Fotos 2), imported, then the window minimized with another app in front, and left idle until macOS napped the app (its threads at priority 4 in `ps -M`, after about 30 s). Then the whole roll exported at full resolution (TIFF, the defaults), timed from the command to the 36th file; or, in a fresh app napped the same way, the import, timed to the roll analysed. "No activity" is a scratch build that skips the hold. Other builds ran on the machine meanwhile (load average 6–63).
+
+| | Export, 36 frames | Import, to analysed | Napped |
+|---|---|---|---|
+| As if in front (`-NSAppSleepDisabled YES`) | 8.67 s; 22.34 s at load 16 | 4.17 s | never |
+| Behind, with the activity (the app) | 8.79 s, 10.99 s | 2.15 s, 2.33 s | while idle; not while it worked; again 8 s after |
+| Behind, no activity | 43.64 s; 336 s as the load rose to 63 | 11.53 s, 12.23 s | throughout |
+
+**The real-app tests can't show it.** They start the app as a bare binary (`target/e2e/release/halid-app`), and macOS didn't nap that one: minimized, behind another app and idle for 150 s, its threads stayed at priority 31, and an export took 9.05 s without the activity. Only the bundle opened through Launch Services napped, as the installed app does.
+
 ## Reproducing
 
 ```sh
@@ -559,6 +575,8 @@ cd ui && cargo build --release -p halid-cli && npm run app:build:e2e
 FC_PERF_RAW=path/to/raw npm run e2e:app:edit
 RAYON_NUM_THREADS=8 FC_PERF_RAW=path/to/raw npm run e2e:app:export
 ```
+
+Behind another window: build the e2e app as a bundle (`tauri build --bundles app --features e2e --config app/tauri.e2e.conf.json`, `CARGO_TARGET_DIR=target/e2e`), open it with `open -n -g -a target/e2e/release/bundle/macos/Halid.app --env HALID_DIR=… --env TAURI_WEBDRIVER_PORT=…`, and drive it with `webdriverio`'s `remote()` on that port: the `dispatch` commands of `e2e-app/app.ts`, `minimizeWindow()`, then wait until `ps -M -p <pid>` shows its threads at priority 4 before the export.
 
 # M4 sharp previews (#315)
 
