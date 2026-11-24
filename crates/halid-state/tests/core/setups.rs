@@ -340,6 +340,7 @@ fn opened_with_flat(core: &mut Core, flat: &str) -> Output {
     });
     let v = variant("default", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),
@@ -453,6 +454,19 @@ fn an_imports_frame_files_go_to_the_shell_before_its_flat_field_is_found() {
     let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else {
         panic!()
     };
+    let folder = out
+        .batch
+        .events
+        .iter()
+        .find_map(|e| match e {
+            Event::RollsChanged { rolls } => rolls
+                .iter()
+                .flat_map(|r| &r.scans)
+                .find(|s| s.id == scan)
+                .map(|s| s.path.clone()),
+            _ => None,
+        })
+        .expect("its roll, changed");
     assert!(
         sources(&out, &scan).is_empty() && renders(&out).is_empty(),
         "its analysis and renders wait"
@@ -468,13 +482,7 @@ fn an_imports_frame_files_go_to_the_shell_before_its_flat_field_is_found() {
         )),
         _ => None,
     });
-    assert_eq!(
-        told,
-        Some((
-            core.folder(&scan).unwrap(),
-            vec!["IMG_0001.CR3", "IMG_0002.CR3"]
-        ))
-    );
+    assert_eq!(told, Some((folder, vec!["IMG_0001.CR3", "IMG_0002.CR3"])));
     // Found there: the analysis says where they are itself.
     let out = flats_found(&mut core, &["/flats/a.NEF"]);
     assert!(!sources(&out, &scan).is_empty());
@@ -967,6 +975,7 @@ fn a_located_flat_field_is_where_the_scans_read_later_find_it() {
         });
         let v = variant("default", &file);
         ok(core.handle(Input::Fact(Fact::ScanLoaded {
+            kept_at: None,
             scan: id.into(),
             files: present(&file),
             file: Box::new(file),

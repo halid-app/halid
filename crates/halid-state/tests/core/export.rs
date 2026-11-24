@@ -7,18 +7,17 @@ use super::*;
 #[test]
 fn a_frame_is_named_by_the_template() {
     let mut core = opened(12);
-    let preview = |core: &mut Core| match ok(command(
-        core,
-        Command::NamePreview {
+    // The shell checks where it would go before the preview: `writable`.
+    let preview_checked = |core: &mut Core, writable| {
+        let out = core.handle(Input::Command(Command::NamePreview {
             frame: FrameId::for_index(7),
-        },
-    ))
-    .response
-    .outcome
-    {
-        Outcome::Ok(Reply::NamePreview { preview }) => preview,
-        other => panic!("{other:?}"),
+        }));
+        match ok(answer_first(core, out, writable)).response.outcome {
+            Outcome::Ok(Reply::NamePreview { preview }) => preview,
+            other => panic!("{other:?}"),
+        }
     };
+    let preview = |core: &mut Core| preview_checked(core, true);
     let first = preview(&mut core);
     assert_eq!(
         first.name.as_deref(),
@@ -27,22 +26,12 @@ fn a_frame_is_named_by_the_template() {
     );
     assert_eq!(
         (first.destination.as_deref(), first.writable),
-        (Some(std::path::Path::new("/scans/portra/export")), None)
+        (
+            Some(std::path::Path::new("/scans/portra/export")),
+            Some(true)
+        )
     );
-    // The shell checks where it would go before the preview.
-    assert_eq!(
-        core.needs(&Command::NamePreview {
-            frame: FrameId::for_index(7)
-        })
-        .writable
-        .as_deref(),
-        Some(std::path::Path::new("/scans/portra/export"))
-    );
-    ok(core.handle(Input::Fact(Fact::DestinationChecked {
-        folder: "/scans/portra/export".into(),
-        writable: false,
-    })));
-    assert_eq!(preview(&mut core).writable, Some(false));
+    assert_eq!(preview_checked(&mut core, false).writable, Some(false));
     let set = |core: &mut Core, control, value: ControlValue| {
         ok(command(
             core,
@@ -245,29 +234,32 @@ fn the_plan_says_what_stops_an_export() {
     );
     set(&mut core, Control::ExportFolder, "/Volumes/Prints");
     // The shell checks the destination before the plan; a read-only one stops it.
-    let needs = core.needs(&Command::PlanExport {
+    let roll = Command::PlanExport {
         scan: SCAN.into(),
         variant: VariantId::first(),
         scope: ExportScope::Roll,
-    });
+    };
+    let out = core.handle(Input::Command(roll.clone()));
+    let out = core.handle(Input::Fact(match &out.effects[..] {
+        [Effect::LookFor { .. }] => Fact::LookedFor { gone: Vec::new() },
+        other => panic!("{other:?}"),
+    }));
     assert_eq!(
-        needs.writable.as_deref(),
-        Some(std::path::Path::new("/Volumes/Prints"))
+        out.effects,
+        [Effect::CheckDestination {
+            folder: "/Volumes/Prints".into()
+        }]
     );
-    ok(core.handle(Input::Fact(Fact::DestinationChecked {
-        folder: "/Volumes/Prints".into(),
-        writable: false,
-    })));
+    let out = ok(answer_first(&mut core, out, false));
+    let Outcome::Ok(Reply::ExportPlan { plan: read_only }) = out.response.outcome else {
+        panic!("{:?}", out.response.outcome)
+    };
     assert_eq!(
-        plan(&mut core, ExportScope::Roll).blocked,
+        read_only.blocked,
         Some(ExportBlock::NotWritable {
             folder: "/Volumes/Prints".into()
         })
     );
-    ok(core.handle(Input::Fact(Fact::DestinationChecked {
-        folder: "/Volumes/Prints".into(),
-        writable: true,
-    })));
     assert_eq!(plan(&mut core, ExportScope::Roll).blocked, None);
     // An offline scan comes first, and its folder isn't checked.
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
@@ -276,15 +268,8 @@ fn the_plan_says_what_stops_an_export() {
         Some(ExportBlock::Offline)
     );
     set(&mut core, Control::ExportDestination, "beside");
-    assert_eq!(
-        core.needs(&Command::PlanExport {
-            scan: SCAN.into(),
-            variant: VariantId::first(),
-            scope: ExportScope::Roll
-        })
-        .writable,
-        None
-    );
+    let out = ok(core.handle(Input::Command(roll)));
+    assert!(out.effects.is_empty(), "{:?}", out.effects);
 }
 
 #[test]
@@ -336,28 +321,33 @@ fn an_unloaded_scan_is_read_before_its_plan() {
         variant: VariantId::first(),
         scope: ExportScope::Roll,
     };
-    let needs = core.needs(&cmd);
+    let out = core.handle(Input::Command(cmd.clone()));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Pending));
     assert_eq!(
-        needs.scans,
-        [ScanToLoad {
-            scan: SCAN.into(),
-            folder: "/scans/portra".into()
-        }]
+        out.effects,
+        [
+            Effect::ReadScan {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+                unreadable: None,
+            },
+            Effect::CheckDestination {
+                folder: "/scans/portra/export".into()
+            }
+        ]
     );
+    let out = core.handle(Input::Fact(Fact::DestinationChecked {
+        folder: "/scans/portra/export".into(),
+        writable: true,
+    }));
     assert_eq!(
-        needs.writable.as_deref(),
-        Some(std::path::Path::new("/scans/portra/export"))
+        out.response.outcome,
+        Outcome::Ok(Reply::Pending),
+        "the read is still to come"
     );
-    assert!(matches!(
-        err(&command(&mut core, cmd.clone())),
-        CommandError::NotLoaded { .. }
-    ));
     // Its folder gone: offline, not "not loaded".
-    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    assert!(matches!(
-        err(&command(&mut core, cmd.clone())),
-        CommandError::Offline { .. }
-    ));
+    let out = core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() }));
+    assert!(matches!(err(&out), CommandError::Offline { .. }));
     ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
@@ -368,6 +358,7 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     let file = scan_file(4);
     let v = variant("default", &file);
     ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),
@@ -444,7 +435,6 @@ fn an_export_is_a_snapshot_that_waits_its_turn() {
         std::path::PathBuf::from("/scans/portra/export")
     );
     assert_eq!(jobs_event(&out)[0].state, JobState::Running);
-    assert!(core.exporting());
 
     // A second waits; a change made meanwhile doesn't alter it.
     let out = export(&mut core, ExportOffer::All);
@@ -531,14 +521,17 @@ fn cancelling_an_export_stops_it_and_clearing_forgets_it() {
     })));
     let out = ok(command(&mut core, Command::CancelJob { job }));
     assert!(out.effects.contains(&Effect::CancelExport { job }));
-    assert!(core.exporting(), "until the frame being written ends");
+    assert_eq!(
+        jobs_event(&out)[0].state,
+        JobState::Running,
+        "until the frame being written ends"
+    );
     let out = ok(core.handle(Input::Fact(Fact::ExportFrameEnded {
         job,
         frame: FrameId::for_index(1),
         outcome: halid_state::jobs::FrameOutcome::Cancelled,
     })));
     assert_eq!(jobs_event(&out)[0].state, JobState::Cancelled);
-    assert!(!core.exporting());
     let out = ok(command(&mut core, Command::ClearJobs));
     assert!(jobs_event(&out).is_empty());
     assert!(matches!(
@@ -589,5 +582,5 @@ fn an_export_that_cant_start_is_refused() {
             block: ExportBlock::Template { .. }
         }
     ));
-    assert!(out.effects.is_empty() && !core.exporting());
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
 }

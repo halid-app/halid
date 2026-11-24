@@ -277,6 +277,7 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
     file.scan.scan_setup_id = Some(setup.id.clone());
     let v = variant("default", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),
@@ -667,7 +668,24 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
         "its folder is there"
     );
     assert!(out.effects.is_empty());
-    let open = command(
+    // A command that needs it reads it again, saying what the core knows,
+    // and the shell finds it as it was.
+    let read_again = |core: &mut Core, c: Command| {
+        let out = command(core, c);
+        assert_eq!(
+            out.effects,
+            [Effect::ReadScan {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+                unreadable: Some(newer()),
+            }]
+        );
+        core.handle(Input::Fact(Fact::ScanUnreadable {
+            scan: SCAN.into(),
+            problem: newer(),
+        }))
+    };
+    let open = read_again(
         &mut core,
         Command::OpenScan {
             scan: SCAN.into(),
@@ -678,7 +696,7 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
         err(&open),
         &CommandError::UnreadableState { problem: newer() }
     );
-    let get = command(
+    let get = read_again(
         &mut core,
         Command::GetVariant {
             scan: SCAN.into(),
@@ -724,6 +742,7 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
     );
     let file = scan_file(2);
     let read = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         variants: vec![variant("default", &file)],
@@ -766,6 +785,7 @@ fn damaged() -> Core {
     file.scan.scan_setup_id = Some(setup.id.clone());
     file.scan.setup = Some(setup);
     ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         variants: vec![variant("warm", &file)],
@@ -866,6 +886,46 @@ fn started_over(core: &mut Core, files: Vec<RawFile>) -> Output {
     })))
 }
 
+/// What an import that starts a folder with `settings` over would set them
+/// aside as (FR-IMP-09), or why it's refused. Nothing moves: the set-aside
+/// it asks for isn't answered.
+fn set_aside_as(
+    core: &mut Core,
+    settings: &FolderSettings,
+    import: &FolderImport,
+) -> Result<String, CommandError> {
+    let mut f = import.clone();
+    f.aside = Some(settings.clone());
+    let out = core.handle(Input::Fact(Fact::Import(Box::new(f))));
+    match (out.response.outcome, &out.effects[..]) {
+        (Outcome::Error(e), _) => Err(e),
+        (Outcome::Ok(Reply::Pending), [Effect::SetAside { name, .. }]) => Ok(name.clone()),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The folder a scan's earlier `settings` would come back to, with these
+/// RAW files in it (FR-DATA-08), or why they can't. Nothing moves: the
+/// bring back it asks for isn't answered.
+fn brought_back_to(
+    core: &mut Core,
+    scan: &str,
+    settings: &FolderSettings,
+    files: &[String],
+) -> Result<std::path::PathBuf, CommandError> {
+    let out = core.handle(Input::Fact(Fact::EarlierPeeked {
+        scan: scan.into(),
+        name: "previous".into(),
+        settings: Some(settings.clone()),
+        files: files.to_vec(),
+    }));
+    match (out.response.outcome, &out.effects[..]) {
+        (Outcome::Error(e), _) => Err(e),
+        (Outcome::Ok(Reply::Pending), [Effect::BringBack { folder, .. }]) => Ok(folder.clone()),
+        other => panic!("{other:?}"),
+    }
+}
+
 /// A scan started over keeps its import's frame order, its camera's
 /// counter wrapped or not: the shell lists the folder by name.
 #[test]
@@ -903,10 +963,6 @@ fn a_scan_started_over_keeps_its_frame_order() {
 fn a_damaged_scan_starts_over_in_its_roll() {
     let mut core = damaged();
     let files = raws(["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF", "FLAT.NEF"]);
-    assert_eq!(
-        core.starting_over(&SCAN.into(), &files),
-        Ok("/scans/portra".into())
-    );
     let out = started_over(&mut core, files);
     assert!(out.batch.events.contains(&Event::ScanUnreadable {
         scan: SCAN.into(),
@@ -1063,19 +1119,27 @@ fn a_folders_settings_say_what_importing_it_asks() {
         unreachable!()
     };
     assert_eq!(
-        core.importing_over(&saved(SCAN), &import),
+        set_aside_as(&mut core, &saved(SCAN), &import),
         Err(CommandError::AlreadyInLibrary { scan: SCAN.into() })
     );
     assert_eq!(
-        core.importing_over(&saved("s-00000000beef"), &import),
-        Ok("previous")
+        set_aside_as(&mut core, &saved("s-00000000beef"), &import),
+        Ok("previous".into())
     );
     assert_eq!(
-        core.importing_over(&FolderSettings::Unreadable { problem: damage() }, &import),
-        Ok("damaged")
+        set_aside_as(
+            &mut core,
+            &FolderSettings::Unreadable { problem: damage() },
+            &import
+        ),
+        Ok("damaged".into())
     );
     assert_eq!(
-        core.importing_over(&FolderSettings::Unreadable { problem: newer() }, &import),
+        set_aside_as(
+            &mut core,
+            &FolderSettings::Unreadable { problem: newer() },
+            &import
+        ),
         Err(CommandError::UnreadableState { problem: newer() })
     );
 }
@@ -1085,7 +1149,7 @@ fn a_folders_settings_say_what_importing_it_asks() {
 /// frames once the flat-field is out, a roll that's gone, a recipe that is.
 #[test]
 fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
-    let core = opened(1);
+    let mut core = opened(1);
     let saved = FolderSettings::Saved {
         scan: Box::new(ScanBrief {
             roll: Some("Gold".into()),
@@ -1103,10 +1167,10 @@ fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
     ) else {
         unreachable!()
     };
-    let refused = |change: &dyn Fn(&mut FolderImport)| {
+    let mut refused = |change: &dyn Fn(&mut FolderImport)| {
         let mut import = (*base).clone();
         change(&mut import);
-        core.importing_over(&saved, &import).unwrap_err()
+        set_aside_as(&mut core, &saved, &import).unwrap_err()
     };
     assert_eq!(
         refused(&|i| i.setup = Some(draft("Copy stand", Some("/scans/old/IMG_0001.CR3")))),
@@ -1201,29 +1265,35 @@ fn earlier_settings_come_back_only_when_they_can() {
         saved: None,
     };
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2"), &files),
+        brought_back_to(&mut core, SCAN, &brief("s-00000000ccc2"), &files),
         Ok("/scans/portra".into())
     );
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief(SCAN), &files),
+        brought_back_to(&mut core, SCAN, &brief(SCAN), &files),
         Ok("/scans/portra".into()),
         "its own, set aside by hand"
     );
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2"), &[]),
+        brought_back_to(&mut core, SCAN, &brief("s-00000000ccc2"), &[]),
         Err(CommandError::EmptyFolder),
         "into a folder without RAW files"
     );
     assert_eq!(
-        core.bringing_back(
-            &SCAN.into(),
+        brought_back_to(
+            &mut core,
+            SCAN,
             &FolderSettings::Unreadable { problem: damage() },
             &files
         ),
         Err(CommandError::UnreadableState { problem: damage() })
     );
     assert!(matches!(
-        core.bringing_back(&"s-00000000dead".into(), &brief("s-00000000ccc2"), &files),
+        brought_back_to(
+            &mut core,
+            "s-00000000dead",
+            &brief("s-00000000ccc2"),
+            &files
+        ),
         Err(CommandError::NotFound {
             what: Thing::Scan,
             ..
@@ -1237,14 +1307,14 @@ fn earlier_settings_come_back_only_when_they_can() {
         carried(),
     )));
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2"), &files),
+        brought_back_to(&mut core, SCAN, &brief("s-00000000ccc2"), &files),
         Err(CommandError::AlreadyInLibrary {
             scan: "s-00000000ccc2".into()
         })
     );
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
     assert!(matches!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000beef"), &files),
+        brought_back_to(&mut core, SCAN, &brief("s-00000000beef"), &files),
         Err(CommandError::Offline { .. })
     ));
 }
@@ -1348,10 +1418,6 @@ fn only_a_damaged_scan_starts_over() {
     };
     let mut core = opened(1);
     assert_eq!(
-        core.starting_over(&scan, &files),
-        Err(CommandError::NotDamaged { scan: scan.clone() })
-    );
-    assert_eq!(
         refused(&mut core, files.clone()),
         CommandError::NotDamaged { scan: scan.clone() }
     );
@@ -1376,10 +1442,11 @@ fn only_a_damaged_scan_starts_over() {
         CommandError::EmptyFolder,
         "only its flat-field"
     );
-    assert!(matches!(
-        core.starting_over(&"s-00000000dead".into(), &files),
-        Err(CommandError::NotFound { .. })
-    ));
+    let out = core.handle(Input::Fact(Fact::StartingOver {
+        scan: "s-00000000dead".into(),
+        files,
+    }));
+    assert!(matches!(err(&out), CommandError::NotFound { .. }));
 }
 
 #[test]
@@ -1420,6 +1487,7 @@ fn a_renamed_raw_is_found_again_and_a_gone_one_shows_as_missing() {
     now[1].name = "renamed in Finder.NEF".into();
     now.remove(2);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: now,
         variants: vec![variant("default", &file)],
@@ -1478,6 +1546,7 @@ fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
         })
         .collect();
     ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: now.clone(),
         variants: vec![variant("default", &file)],
@@ -1541,12 +1610,20 @@ fn a_scan_kept_in_the_data_directory_says_so() {
         scan: SCAN.into(),
         at: Some(at.clone())
     }));
-    assert_eq!(core.kept_at(&SCAN.into()), Some(at.as_path()));
     let again = ok(core.handle(Input::Fact(Fact::KeptAt {
         scan: SCAN.into(),
         at: Some(at),
     })));
     assert!(again.batch.events.is_empty(), "told once");
+}
+
+/// The folder being read to import, if one is, as a snapshot says.
+fn reading(core: &mut Core) -> Option<std::path::PathBuf> {
+    let out = command(core, Command::Snapshot);
+    out.batch.events.iter().find_map(|e| match e {
+        Event::FolderReading { reading } => Some(reading.as_ref()?.path.clone()),
+        _ => None,
+    })
 }
 
 /// A folder to import, as the shell finds it: its RAW files by name.
@@ -1670,7 +1747,10 @@ fn a_folder_chosen_while_another_is_read_supersedes_it() {
     let first = read_rev(&ok(found(&mut core, "/scans/a", &["a1.NEF", "a2.NEF"])));
     let second = read_rev(&ok(found(&mut core, "/scans/b", &["b1.NEF"])));
     assert!(second > first);
-    assert_eq!(core.reading_folder(), Some(second));
+    assert_eq!(
+        reading(&mut core).as_deref(),
+        Some(std::path::Path::new("/scans/b"))
+    );
     assert!(
         folder_events(&ok(core.handle(Input::Fact(Fact::FolderProgress {
             rev: first,
@@ -1693,7 +1773,7 @@ fn a_folder_chosen_while_another_is_read_supersedes_it() {
     assert!(
         matches!(folder_events(&out)[0], Event::FolderListed { listing: Some(l) } if l.path == std::path::Path::new("/scans/b"))
     );
-    assert_eq!(core.reading_folder(), None);
+    assert_eq!(reading(&mut core), None);
     // Read again, the next listing replaces this one only once it's read.
     let third = read_rev(&ok(found(&mut core, "/scans/a", &["a1.NEF", "a2.NEF"])));
     let out = command(&mut core, Command::Snapshot);
@@ -1742,7 +1822,6 @@ fn a_folder_without_raw_files_is_refused_at_once() {
     let out = found(&mut core, "/scans/empty", &[]);
     assert_eq!(err(&out), &CommandError::EmptyFolder);
     assert!(out.batch.events.is_empty() && out.effects.is_empty());
-    assert_eq!(core.reading_folder(), None);
 }
 
 /// The import being set up, as its steps are last told of it.
@@ -2076,7 +2155,7 @@ fn a_folder_without_raw_files_isnt_imported() {
     };
     f.state = FolderState::Fresh;
     assert_eq!(
-        core.importing_over(&settings, &f),
+        set_aside_as(&mut core, &settings, &f),
         Err(CommandError::EmptyFolder)
     );
 }

@@ -266,7 +266,14 @@ fn a_variant_that_couldnt_be_deleted_comes_back() {
         variant: VariantId::first(),
         problem: SaveProblem::FolderGone,
     })));
-    assert!(core.is_offline(&SCAN.into()), "{:?}", gone.batch.events);
+    assert!(
+        gone.batch.events.contains(&Event::ScanStatus {
+            scan: SCAN.into(),
+            offline: true
+        }),
+        "{:?}",
+        gone.batch.events
+    );
 }
 
 #[test]

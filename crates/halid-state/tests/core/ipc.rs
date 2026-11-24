@@ -1,11 +1,11 @@
 //! How the core takes its inputs (§9.3): a command on the wire, what a
-//! command needs loaded first, sequence numbers, the snapshot and the
+//! command waits for first, sequence numbers, the snapshot and the
 //! catalog.
 
 use super::*;
 
 #[test]
-fn commands_say_which_scans_they_need_loaded() {
+fn a_command_waits_for_its_folder_looked_for_and_its_scan_read() {
     let mut core = Core::new(
         Init {
             library: LibraryFile::new(vec![RollEntry {
@@ -29,41 +29,97 @@ fn commands_say_which_scans_they_need_loaded() {
         scan: SCAN.into(),
         folder: "/scans/portra".into(),
     };
+    let opened = |out: &Output| {
+        out.batch.events.iter().any(|e| {
+            matches!(e, Event::ScanOpened { snapshot } if snapshot.frames.len() == 2 && snapshot.frames_per_strip == 6)
+        })
+    };
+    // Its folder is looked for first, then the scan it needs is read.
+    let out = core.handle(Input::Command(open.clone()));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Pending));
     assert_eq!(
-        core.needs(&open),
-        Needs {
-            look_for: vec![portra()],
-            scans: vec![portra()],
-            writable: None
-        }
+        out.effects,
+        [Effect::LookFor {
+            folders: vec![portra()]
+        }]
     );
+    let out = core.handle(Input::Fact(Fact::LookedFor { gone: Vec::new() }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Pending));
     assert_eq!(
-        err(&command(&mut core, open.clone())),
-        &CommandError::NotLoaded { scan: SCAN.into() }
+        out.effects,
+        [Effect::ReadScan {
+            scan: SCAN.into(),
+            folder: "/scans/portra".into(),
+            unreadable: None,
+        }]
     );
+    // The read's answer runs it, and its reply is the command's.
     let file = scan_file(2);
     let v = variant("default", &file);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded {
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),
         variants: vec![v],
     })));
+    assert!(opened(&out));
+    // Read, its folder is still looked for: gone, the scan is offline
+    // before the command.
+    ok(command(&mut core, Command::CloseScan));
+    let out = core.handle(Input::Command(open.clone()));
     assert_eq!(
-        core.needs(&open),
-        Needs {
-            look_for: vec![portra()],
-            ..Needs::default()
-        },
-        "read: its folder is still looked for"
+        out.effects,
+        [Effect::LookFor {
+            folders: vec![portra()]
+        }]
     );
-    // Offline, it isn't: nothing to find out.
-    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    assert!(core.needs(&open).look_for.is_empty());
-    let out = ok(command(&mut core, open));
-    assert!(
-        matches!(&out.batch.events[0], Event::ScanOpened { snapshot } if snapshot.frames.len() == 2 && snapshot.frames_per_strip == 6)
+    let out = ok(core.handle(Input::Fact(Fact::LookedFor {
+        gone: vec![SCAN.into()],
+    })));
+    assert!(out
+        .batch
+        .events
+        .iter()
+        .any(|e| matches!(e, Event::ScanStatus { offline: true, .. })));
+    assert!(opened(&out));
+    // Offline, it isn't: nothing to find out, and the command runs at once.
+    let out = ok(core.handle(Input::Command(open)));
+    assert!(!out
+        .effects
+        .iter()
+        .any(|e| matches!(e, Effect::LookFor { .. } | Effect::ReadScan { .. })));
+    assert!(opened(&out));
+}
+
+/// At start, the core has every scan's folder looked for, and the
+/// thumbnails of the library's scans kept (FR-LIB-11, §9.4): a scan whose
+/// folder is gone is offline.
+#[test]
+fn start_up_looks_for_every_scans_folder() {
+    let mut core = unloaded();
+    let out = ok(core.handle(Input::Fact(Fact::Started)));
+    assert_eq!(
+        out.effects,
+        [
+            Effect::KeepThumbs {
+                scans: vec![SCAN.into()]
+            },
+            Effect::LookFor {
+                folders: vec![ScanToLoad {
+                    scan: SCAN.into(),
+                    folder: "/scans/portra".into(),
+                }]
+            }
+        ]
     );
+    let out = ok(core.handle(Input::Fact(Fact::LookedFor {
+        gone: vec![SCAN.into()],
+    })));
+    assert!(out.batch.events.contains(&Event::ScanStatus {
+        scan: SCAN.into(),
+        offline: true
+    }));
 }
 
 /// A command on the wire is its type and fields, camelCase.
@@ -140,7 +196,8 @@ fn sequence_numbers_count_inputs() {
     )
     .response
     .seq;
-    assert_eq!((b, c), (a + 1, a + 2), "refused commands count too");
+    // Each command, and the look for the open scan's folder before it.
+    assert_eq!((b, c), (a + 2, a + 4), "refused commands count too");
 }
 
 #[test]

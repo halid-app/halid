@@ -27,13 +27,15 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     assert!(
         back.effects.contains(&Effect::ReadScan {
             scan: SCAN.into(),
-            folder: "/scans/portra".into()
+            folder: "/scans/portra".into(),
+            unreadable: None,
         }),
         "its files aren't the core's: read again"
     );
     // Read, it is online: another look changes nothing.
     let file = scan_file(2);
     ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         variants: vec![variant("default", &file)],
@@ -67,18 +69,32 @@ fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
     other.scan.id = "s-000000000eee".into();
     other.roll = RollMeta::new("r-000000000fff".into(), "Gold 200");
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&other),
         variants: vec![variant("default", &other)],
         file: Box::new(other),
     })));
-    assert!(!core.is_loaded(&SCAN.into()), "none of it taken");
-    assert!(core.is_offline(&SCAN.into()));
     assert!(out.batch.events.contains(&Event::ScanStatus {
         scan: SCAN.into(),
         offline: true
     }));
     assert_eq!(writes(&out), [], "nothing written over the other scan's");
+    let back = ok(core.handle(Input::Fact(Fact::FoldersChecked {
+        folders: vec![FolderCheck {
+            scan: SCAN.into(),
+            there: true,
+            files: None,
+        }],
+    })));
+    assert!(
+        back.effects.contains(&Effect::ReadScan {
+            scan: SCAN.into(),
+            folder: "/scans/portra".into(),
+            unreadable: None,
+        }),
+        "none of it taken: read again"
+    );
 }
 
 /// A second scan of the roll at `path`, loaded.
@@ -111,11 +127,23 @@ fn the_other_offline_scans_are_looked_for_where_they_would_have_moved() {
     for s in [SCAN, "s-000000000ccc", "s-000000000ddd"] {
         ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: s.into() })));
     }
+    // "Locate…" has the folders read where they would be, as the shell
+    // finds them: none read here.
+    let looked = |core: &mut Core, path: &str| -> Vec<(ScanId, std::path::PathBuf)> {
+        let out = core.handle(Input::Command(Command::RelinkScan {
+            scan: SCAN.into(),
+            path: path.into(),
+        }));
+        match &out.effects[..] {
+            [Effect::ReadRelink { others, .. }] => others
+                .iter()
+                .map(|o| (o.scan.clone(), o.folder.clone()))
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    };
     // /scans/portra → /Volumes/A2/scans/portra: what was under / is under /Volumes/A2.
-    let found = core.relink_candidates(
-        &SCAN.into(),
-        std::path::Path::new("/Volumes/A2/scans/portra"),
-    );
+    let found = looked(&mut core, "/Volumes/A2/scans/portra");
     assert_eq!(
         found,
         [
@@ -136,7 +164,7 @@ fn the_other_offline_scans_are_looked_for_where_they_would_have_moved() {
         scan: "s-000000000ccc".into(),
     })));
     ok(core2.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    let found = core2.relink_candidates(&SCAN.into(), std::path::Path::new("/Volumes/X/portra"));
+    let found = looked(&mut core2, "/Volumes/X/portra");
     assert_eq!(
         found,
         [("s-000000000ccc".into(), "/Volumes/X/gold".into())],

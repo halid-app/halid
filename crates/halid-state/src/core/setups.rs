@@ -78,7 +78,7 @@ impl Core {
     /// Every flat-field file in use: the shell looks at them again when it
     /// looks for the scans' folders (FR-LIB-11, FR-LENS-03), as they can
     /// move or go too.
-    pub fn flats_in_use(&self) -> Vec<PathBuf> {
+    pub(crate) fn flats_in_use(&self) -> Vec<PathBuf> {
         self.flat_files().into_iter().collect()
     }
 

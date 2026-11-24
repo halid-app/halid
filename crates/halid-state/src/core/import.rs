@@ -173,7 +173,7 @@ impl Core {
     /// now: its folder, or why not. Only a scan whose saved state is
     /// damaged with no good copy can; one saved by a newer version needs
     /// that version, and one that can't be read needs its permissions.
-    pub fn starting_over(&self, scan: &ScanId, files: &[RawFile]) -> Result<PathBuf> {
+    pub(crate) fn starting_over(&self, scan: &ScanId, files: &[RawFile]) -> Result<PathBuf> {
         let (_, entry) = self
             .scan_entry(scan)
             .ok_or_else(|| not_found(Thing::Scan, scan))?;
@@ -427,17 +427,11 @@ impl Core {
         ]
     }
 
-    /// The revision of the folder being read to import, if one is: what
-    /// the shell's read must have to count.
-    pub fn reading_folder(&self) -> Option<u64> {
-        self.folder.reading.as_ref().map(|r| r.rev)
-    }
-
     /// What a folder's settings are to an import, and so what it asks
     /// (FR-IMP-09): a library scan's are the one to work on, and damaged ones
     /// can only be set aside; ones saved by a newer version or that can't be
     /// read aren't the app's to import or move (NFR-REL-02).
-    pub fn found_settings(&self, settings: FolderSettings) -> FoundSettings {
+    pub(crate) fn found_settings(&self, settings: FolderSettings) -> FoundSettings {
         match settings {
             FolderSettings::Saved { scan, saved } => {
                 match scan.scan.as_ref().and_then(|id| self.scan_entry(id)) {
@@ -461,7 +455,7 @@ impl Core {
     /// folder as it will be without them, must go ahead. Asked before
     /// anything is moved, so a refused import leaves the settings where they
     /// were (#349).
-    pub fn importing_over(
+    pub(crate) fn importing_over(
         &self,
         settings: &FolderSettings,
         import: &FolderImport,
@@ -563,7 +557,7 @@ impl Core {
     /// files in it: its folder, or why not. The scan must be online;
     /// settings that can't be read can't come back, nor another library
     /// scan's, nor into a folder without RAW files.
-    pub fn bringing_back(
+    pub(crate) fn bringing_back(
         &self,
         scan: &ScanId,
         settings: &FolderSettings,
