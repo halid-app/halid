@@ -29,8 +29,11 @@ export class EngineStopped extends Error {
   }
 }
 
-/** Why the engine couldn't start (NFR-REL-03): one of the app's own files it can't read. */
-export type NotStarted = { type: 'notStarted'; problem: StateProblem };
+/**
+ * Why the engine couldn't start (NFR-REL-03): one of the app's own files it
+ * can't read, or another copy of Halid has the library open.
+ */
+export type NotStarted = { type: 'notStarted'; problem: StateProblem } | { type: 'alreadyOpen' };
 
 /** The engine never started (NFR-REL-03): `why` says what stopped it. Nothing was changed. */
 export class EngineNotStarted extends Error {

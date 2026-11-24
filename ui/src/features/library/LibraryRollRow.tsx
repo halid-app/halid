@@ -85,7 +85,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
               openRoll(roll.id);
             }}
             className={cn(
-              'flex-none p-0 text-[14px] font-semibold whitespace-nowrap hover:underline',
+              'flex-none p-0 text-subheading font-semibold whitespace-nowrap hover:underline',
               selected ? 'text-fg' : 'text-fg-soft',
             )}
           >
@@ -93,7 +93,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           </button>
           <span className="min-w-0 flex-[0_1_auto] truncate text-small text-fg-tertiary tabular-nums">{info.meta}</span>
           {roll.notes.trim() && (
-            <span data-component="NoteLine" className="max-w-[360px] min-w-0 truncate text-small text-fg-muted italic">
+            <span data-component="NoteLine" className="max-w-90 min-w-0 truncate text-small text-fg-muted italic">
               {note}
             </span>
           )}

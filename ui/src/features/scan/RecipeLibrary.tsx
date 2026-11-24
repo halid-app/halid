@@ -58,8 +58,8 @@ export function RecipeLibrary() {
       detail={
         selected && (
           <>
-            <span className="text-[12.5px] text-fg-tertiary">Steps</span>
-            <StepReadout film="c41" steps={readSteps(d.convention, selected.steps)} className="text-[12.5px]" />
+            <span className="text-control text-fg-tertiary">Steps</span>
+            <StepReadout film="c41" steps={readSteps(d.convention, selected.steps)} className="text-control" />
             {frame && (
               <div className="col-start-2">
                 <Button size="26" onClick={() => runCommand('recipes.take')}>

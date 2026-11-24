@@ -17,6 +17,7 @@ const twMerge = extendTailwindMerge({
     theme: {
       text: Object.keys(tokens.type).map(kebab),
       radius: Object.keys(tokens.radius).map(kebab),
+      shadow: Object.keys(tokens.shadow).map(kebab),
       spacing: sizes,
     },
   },

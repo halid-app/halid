@@ -28,12 +28,12 @@ export function LibraryRow({ id, selected, component, onClick, onDoubleClick, cl
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-1 py-2.5 pr-[18px] pl-2.5 hover:bg-row-hover',
+        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-1 py-2.5 pr-4.5 pl-2.5 hover:bg-row-hover',
         className,
         selected && 'bg-press hover:bg-press',
       )}
     >
-      <SelectionMarker on={selected} className="row-span-3 text-[11px]" />
+      <SelectionMarker on={selected} className="row-span-3 text-caption" />
       {children}
     </div>
   );

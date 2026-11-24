@@ -32,7 +32,7 @@ export const RollNavigator = memo(function RollNavigator({ states, per, active, 
     states.slice(st * per, st * per + per),
   );
   return (
-    <div data-component="RollNavigator" className="flex min-w-0 gap-[3px]" style={{ height }}>
+    <div data-component="RollNavigator" className="flex min-w-0 gap-0.75" style={{ height }}>
       {strips.map((group, st) => (
         <div
           key={st}

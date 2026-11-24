@@ -31,8 +31,8 @@ export function PresetLibrary() {
         selected &&
         presetSummary(selected.settings).map(([label, value]) => (
           <Fragment key={label}>
-            <span className="text-[12.5px] text-fg-tertiary">{label}</span>
-            <span className="truncate font-mono text-[12px] text-fg-soft" title={value}>
+            <span className="text-control text-fg-tertiary">{label}</span>
+            <span className="truncate font-mono text-small text-fg-soft" title={value}>
               {value}
             </span>
           </Fragment>

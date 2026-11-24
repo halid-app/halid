@@ -32,7 +32,7 @@ import { activeFilterCount } from '../domain/library';
 import { libraryMonths, wantsRail, type Month } from '../domain/months';
 import { isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf, type LibraryRoll } from '../domain/rolls';
 import type { LibView } from '../domain/types';
-import { resolveHints, show, type HintSpec } from '../keys/hints';
+import { helpHint, resolveHints, show, type HintSpec } from '../keys/hints';
 import { SCREEN_SCOPES } from '../keys/scopes';
 import { cn } from '../lib/cn';
 import { useInnerSize } from '../lib/size';
@@ -172,7 +172,7 @@ export function LibraryPage() {
           {!isEmpty && filtersShown && <FilterBar />}
         </>
       }
-      footer={<KeyHintLine hints={resolveHints(hints, SCREEN_SCOPES.library)} />}
+      footer={<KeyHintLine help={helpHint()} hints={resolveHints(hints, SCREEN_SCOPES.library)} />}
     >
       {isEmpty ? (
         <EmptyLibrary />
@@ -198,7 +198,7 @@ export function LibraryPage() {
                 return (
                   <MonthHeading
                     month={months![month]}
-                    className={libView === 'strips' ? 'pt-[13px] pr-6 pl-9' : 'px-6'}
+                    className={libView === 'strips' ? 'pt-3.25 pr-6 pl-9' : 'px-6'}
                   />
                 );
               return libView === 'strips' ? (

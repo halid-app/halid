@@ -38,7 +38,10 @@ export default tseslint.config(
       ],
     },
   },
-  // Keyboard first: the dispatcher in src/keys owns the keys, through the key map.
+  // Keyboard first: the dispatcher in src/keys owns the keys, through the key map. And sizes come from the
+  // design's scales (src/styles/design-tokens.json, and Tailwind's spacing): a size in px written into a class
+  // always compiles, where a colour outside the palette doesn't. One block, as a file keeps only the last
+  // `no-restricted-syntax` it matches.
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/keys/**', 'src/**/*.test.{ts,tsx}'],
@@ -53,6 +56,20 @@ export default tseslint.config(
           selector: "CallExpression[callee.property.name='addEventListener'][arguments.0.value=/^key(down|up|press)$/]",
           message: 'Key events are the dispatcher’s (src/keys): bind a command in src/keys/keymap.ts.',
         },
+        ...[
+          ['Literal', 'value'],
+          ['TemplateElement', 'value.raw'],
+        ].flatMap(([node, field]) => [
+          {
+            selector: `${node}[${field}=/-\\[\\d+(\\.\\d+)?px\\]/]`,
+            message:
+              'A size in px: use the design’s type scale or a size token (design-tokens.json), or the spacing scale.',
+          },
+          {
+            selector: `${node}[${field}=/shadow-\\[[^\\]]*rgba/]`,
+            message: 'A shadow written out: use one of the design’s (design-tokens.json `shadow`).',
+          },
+        ]),
       ],
     },
   },
@@ -66,7 +83,16 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['../store', '../store/*', '../commands', '../commands/*', '../backend', '../backend/*'],
+              group: [
+                '../store',
+                '../store/*',
+                '../commands',
+                '../commands/*',
+                '../backend',
+                '../backend/*',
+                '../keys',
+                '../keys/*',
+              ],
               allowTypeImports: true,
               message: 'src/ui is plain: it takes state and actions as props (types are fine).',
             },

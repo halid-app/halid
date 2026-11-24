@@ -87,12 +87,19 @@ export function clipMaskUrl(seed: number, fraction: number, end: 'shadows' | 'hi
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
+/**
+ * A flat-field frame's light, `w` × `h`: `middle` out to `from` of the way to
+ * the corners, then falling off to `corner`. `attrs` go on the `<svg>`.
+ */
+const flatLight = (w: number, h: number, [from, middle]: [number, string], corner: string, attrs: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" ${attrs} viewBox="0 0 ${w} ${h}">` +
+      `<radialGradient id="f" r="0.75"><stop offset="${from}" stop-color="${middle}"/><stop offset="1" stop-color="${corner}"/></radialGradient>` +
+      `<rect width="${w}" height="${h}" fill="url(#f)"/></svg>`,
+  )}`;
+
 /** A flat-field frame as the camera saw it: the bare light, falling off a little to the corners. */
-export const FLAT_FIELD_URL = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 100" preserveAspectRatio="none">' +
-    '<radialGradient id="f" r="0.75"><stop offset="0.4" stop-color="#ebe8e3"/><stop offset="1" stop-color="#c4c0ba"/></radialGradient>' +
-    '<rect width="150" height="100" fill="url(#f)"/></svg>',
-)}`;
+export const FLAT_FIELD_URL = flatLight(150, 100, [0.4, '#ebe8e3'], '#c4c0ba', 'preserveAspectRatio="none"');
 
 /**
  * A flat-field file's picture, as the app's check makes it (SPEC §9.4's
@@ -102,11 +109,7 @@ export const FLAT_FIELD_URL = `data:image/svg+xml,${encodeURIComponent(
 export function flatPictureUrl(path: string, portrait: boolean): string {
   const edge = Math.round(180 + rng(hash(path))() * 36);
   const [w, h] = portrait ? [400, 600] : [600, 400];
-  return `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
-      `<radialGradient id="f" r="0.75"><stop offset="0.3" stop-color="#fff"/><stop offset="1" stop-color="rgb(${edge},${edge},${edge})"/></radialGradient>` +
-      `<rect width="${w}" height="${h}" fill="url(#f)"/></svg>`,
-  )}`;
+  return flatLight(w, h, [0.3, '#fff'], `rgb(${edge},${edge},${edge})`, `width="${w}" height="${h}"`);
 }
 
 export function photoUrl(photo: string, index: number, aspect: number, big = false): string {

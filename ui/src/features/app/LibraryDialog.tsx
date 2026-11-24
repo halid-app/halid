@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { keyLabel } from '../../keys/describe';
-import type { HintSpec } from '../../keys/hints';
+import { resolveHints, type HintSpec } from '../../keys/hints';
 import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { Button, ButtonKey, HintText } from '../../ui';
@@ -8,8 +8,8 @@ import { closeDialog, DialogShell } from './Dialog';
 
 /** The scan-setup library's is the larger; the named libraries' (recipes, presets) the smaller. */
 const SIZES = {
-  lg: { panel: 'h-[620px] w-[1000px]', columns: 'grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]' },
-  md: { panel: 'h-[520px] w-[860px]', columns: 'grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]' },
+  lg: { panel: 'h-155 w-250', columns: 'grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]' },
+  md: { panel: 'h-130 w-215', columns: 'grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]' },
 } as const;
 
 interface LibraryDialogProps {
@@ -74,8 +74,8 @@ export function LibraryDialog({
         SIZES[size].panel,
       )}
     >
-      <div className="flex h-[52px] flex-none items-center gap-3.5 border-b border-line-subtle px-[22px]">
-        <span className="text-[16px] font-semibold">{title}</span>
+      <div className="flex h-13 flex-none items-center gap-3.5 border-b border-line-subtle px-5.5">
+        <span className="text-dialog-title font-semibold">{title}</span>
         <span className="truncate text-small text-fg-muted">{sub}</span>
         <div className="flex-1" />
         {action}
@@ -91,15 +91,13 @@ export function LibraryDialog({
         >
           {rows}
           {!rows.length && empty && (
-            <div className="flex flex-col gap-2 px-[22px] py-3 text-[12.5px] leading-[1.55] text-fg-secondary">
-              {empty}
-            </div>
+            <div className="flex flex-col gap-2 px-5.5 py-3 text-control leading-[1.55] text-fg-secondary">{empty}</div>
           )}
         </div>
         {detail ?? <div />}
       </div>
-      <div className="flex h-[52px] flex-none items-center gap-2 border-t border-line-subtle px-[22px]">
-        <HintText hints={hints} scopes={overlayScopes(overlay)} className="truncate text-fg-faint" />
+      <div className="flex h-13 flex-none items-center gap-2 border-t border-line-subtle px-5.5">
+        <HintText hints={resolveHints(hints, overlayScopes(overlay))} className="truncate text-fg-faint" />
         <div className="flex-1" />
         <Button variant="ghost" size="30" onClick={closeDialog}>
           Close <ButtonKey>{keyLabel('dialog.close')}</ButtonKey>
@@ -122,7 +120,7 @@ interface LibraryDetailProps {
 /** The chosen item's pane: its fields, what else it shows, and Delete at the bottom. */
 export function LibraryDetail({ fields, children, deletion }: LibraryDetailProps) {
   return (
-    <div className="flex flex-col gap-3.5 overflow-auto px-[22px] py-[18px]">
+    <div className="flex flex-col gap-3.5 overflow-auto px-5.5 py-4.5">
       <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2.5">{fields}</div>
       {children}
       <div className="mt-auto flex gap-2">
