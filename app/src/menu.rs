@@ -17,15 +17,26 @@ use tauri::{AppHandle, Runtime};
 
 const MENU_JSON: &str = include_str!("../menu.json");
 
+/// An item of `app/menu.json`, by its name there: the app's Quit, one of
+/// macOS's own, or one of the UI's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Item {
+    Quit,
+    #[serde(untagged)]
+    Native(Native),
+    #[serde(untagged)]
+    Ui(UiItem),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Native {
     About,
     Separator,
     Hide,
     HideOthers,
     ShowAll,
-    Quit,
     Cut,
     Copy,
     Paste,
@@ -35,10 +46,15 @@ enum Item {
     Zoom,
     Fullscreen,
     CloseWindow,
-    /// The UI's Check for updates… (NFR-DIST-02).
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum UiItem {
+    /// Check for updates… (NFR-DIST-02).
     CheckUpdates,
-    /// The UI's Help, the flat-field guide, the shortcut sheet, the welcome,
-    /// what's new and Report a problem.
+    /// Help, the flat-field guide, the shortcut sheet, the welcome, what's
+    /// new and Report a problem.
     Help,
     Guide,
     Shortcuts,
@@ -55,53 +71,26 @@ pub const UI: &str = "menu";
 
 impl Item {
     fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
-        let native = |item: tauri::Result<PredefinedMenuItem<R>>| {
-            item.map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
-        };
-        if let Some(label) = self.ui_label(&app.package_info().name) {
-            return MenuItem::with_id(app, self.name(), label, true, None::<&str>)
-                .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>);
-        }
+        let name = &app.package_info().name;
         match self {
-            Item::About => native(PredefinedMenuItem::about(app, None, None)),
-            Item::Separator => native(PredefinedMenuItem::separator(app)),
-            Item::Hide => native(PredefinedMenuItem::hide(app, None)),
-            Item::HideOthers => native(PredefinedMenuItem::hide_others(app, None)),
-            Item::ShowAll => native(PredefinedMenuItem::show_all(app, None)),
             Item::Quit => {
-                let label = format!("Quit {}", app.package_info().name);
-                MenuItem::with_id(app, QUIT, label, true, Some("CmdOrCtrl+Q"))
+                MenuItem::with_id(app, QUIT, format!("Quit {name}"), true, Some("CmdOrCtrl+Q"))
                     .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
             }
-            Item::Cut => native(PredefinedMenuItem::cut(app, None)),
-            Item::Copy => native(PredefinedMenuItem::copy(app, None)),
-            Item::Paste => native(PredefinedMenuItem::paste(app, None)),
-            Item::SelectAll => native(PredefinedMenuItem::select_all(app, None)),
-            Item::Minimize => native(PredefinedMenuItem::minimize(app, None)),
-            Item::Zoom => native(PredefinedMenuItem::maximize(app, Some("Zoom"))),
-            Item::Fullscreen => native(PredefinedMenuItem::fullscreen(app, None)),
-            Item::CloseWindow => native(PredefinedMenuItem::close_window(app, None)),
-            _ => unreachable!("the UI's items are built above"),
+            Item::Native(native) => native
+                .build(app)
+                .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>),
+            Item::Ui(ui) => MenuItem::with_id(app, self.name(), ui.label(name), true, None::<&str>)
+                .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>),
         }
     }
 
-    /// Its label, when it's one of the UI's items: the UI runs it, not
-    /// macOS or the app.
-    fn ui_label(self, app_name: &str) -> Option<String> {
-        Some(match self {
-            Item::CheckUpdates => "Check for Updates…".into(),
-            Item::Help => format!("{app_name} Help"),
-            Item::Guide => "Flat-Field Guide".into(),
-            Item::Shortcuts => "Keyboard Shortcuts".into(),
-            Item::Welcome => "Welcome".into(),
-            Item::WhatsNew => format!("What’s New in {app_name}"),
-            Item::Report => "Report a Problem…".into(),
-            _ => return None,
-        })
-    }
-
+    /// The UI runs it, not macOS or the app.
     fn is_ui(self) -> bool {
-        self.ui_label("").is_some()
+        match self {
+            Item::Ui(_) => true,
+            Item::Quit | Item::Native(_) => false,
+        }
     }
 
     /// Its name in `app/menu.json`, and its menu event's id.
@@ -110,6 +99,40 @@ impl Item {
             .ok()
             .and_then(|v| v.as_str().map(str::to_owned))
             .unwrap_or_default()
+    }
+}
+
+impl Native {
+    fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<PredefinedMenuItem<R>> {
+        match self {
+            Native::About => PredefinedMenuItem::about(app, None, None),
+            Native::Separator => PredefinedMenuItem::separator(app),
+            Native::Hide => PredefinedMenuItem::hide(app, None),
+            Native::HideOthers => PredefinedMenuItem::hide_others(app, None),
+            Native::ShowAll => PredefinedMenuItem::show_all(app, None),
+            Native::Cut => PredefinedMenuItem::cut(app, None),
+            Native::Copy => PredefinedMenuItem::copy(app, None),
+            Native::Paste => PredefinedMenuItem::paste(app, None),
+            Native::SelectAll => PredefinedMenuItem::select_all(app, None),
+            Native::Minimize => PredefinedMenuItem::minimize(app, None),
+            Native::Zoom => PredefinedMenuItem::maximize(app, Some("Zoom")),
+            Native::Fullscreen => PredefinedMenuItem::fullscreen(app, None),
+            Native::CloseWindow => PredefinedMenuItem::close_window(app, None),
+        }
+    }
+}
+
+impl UiItem {
+    fn label(self, app_name: &str) -> String {
+        match self {
+            UiItem::CheckUpdates => "Check for Updates…".into(),
+            UiItem::Help => format!("{app_name} Help"),
+            UiItem::Guide => "Flat-Field Guide".into(),
+            UiItem::Shortcuts => "Keyboard Shortcuts".into(),
+            UiItem::Welcome => "Welcome".into(),
+            UiItem::WhatsNew => format!("What’s New in {app_name}"),
+            UiItem::Report => "Report a Problem…".into(),
+        }
     }
 }
 
@@ -176,24 +199,24 @@ mod tests {
     /// the key map's notation, where Ctrl means Cmd.
     fn macos_shortcut(item: Item) -> Option<&'static str> {
         match item {
-            Item::Hide => Some("Ctrl+H"),
-            Item::HideOthers => Some("Alt+Ctrl+H"),
             Item::Quit => Some("Ctrl+Q"),
-            Item::Cut => Some("Ctrl+X"),
-            Item::Copy => Some("Ctrl+C"),
-            Item::Paste => Some("Ctrl+V"),
-            Item::SelectAll => Some("Ctrl+A"),
-            Item::Minimize => Some("Ctrl+M"),
-            Item::CloseWindow => Some("Ctrl+W"),
-            // Full screen is ⌃⌘F, which the notation can't write: its Ctrl is ⌘.
-            Item::About | Item::Separator | Item::ShowAll | Item::Zoom | Item::Fullscreen => None,
-            Item::CheckUpdates
-            | Item::Help
-            | Item::Guide
-            | Item::Shortcuts
-            | Item::Welcome
-            | Item::WhatsNew
-            | Item::Report => None,
+            Item::Native(native) => match native {
+                Native::Hide => Some("Ctrl+H"),
+                Native::HideOthers => Some("Alt+Ctrl+H"),
+                Native::Cut => Some("Ctrl+X"),
+                Native::Copy => Some("Ctrl+C"),
+                Native::Paste => Some("Ctrl+V"),
+                Native::SelectAll => Some("Ctrl+A"),
+                Native::Minimize => Some("Ctrl+M"),
+                Native::CloseWindow => Some("Ctrl+W"),
+                // Full screen is ⌃⌘F, which the notation can't write: its Ctrl is ⌘.
+                Native::About
+                | Native::Separator
+                | Native::ShowAll
+                | Native::Zoom
+                | Native::Fullscreen => None,
+            },
+            Item::Ui(_) => None,
         }
     }
 
@@ -203,9 +226,17 @@ mod tests {
         assert!(spec.app.contains(&Item::Quit));
         assert_eq!(
             spec.edit,
-            [Item::Cut, Item::Copy, Item::Paste, Item::SelectAll]
+            [Native::Cut, Native::Copy, Native::Paste, Native::SelectAll].map(Item::Native)
         );
-        assert!(spec.window.contains(&Item::CloseWindow) && spec.window.contains(&Item::Minimize));
+        assert!(
+            spec.window.contains(&Item::Native(Native::CloseWindow))
+                && spec.window.contains(&Item::Native(Native::Minimize))
+        );
+        assert_eq!(
+            spec.help.first(),
+            Some(&Item::Ui(UiItem::Help)),
+            "a UI item by its name"
+        );
         assert!(
             is_ui("help")
                 && is_ui("report")

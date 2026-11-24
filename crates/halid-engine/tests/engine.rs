@@ -14,7 +14,7 @@ use halid_core::model::{
     VariantId,
 };
 use halid_core::{LabControl, RgbImage};
-use halid_engine::{Dirs, AUTOSAVE_DELAY};
+use halid_engine::{state_problem, Dirs, Engine, AUTOSAVE_DELAY};
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::*;
 
@@ -141,7 +141,7 @@ const STEP_D: Action = Action::Step {
     control: LabControl::D,
     direction: Direction::Increase,
     coarse: false,
-    run: false,
+    run: None,
 };
 
 fn states(s: &ScanSnapshot) -> Vec<FrameState> {
@@ -1670,6 +1670,45 @@ fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
         );
     }
     assert_eq!(contents(&folder), before);
+}
+
+/// One of the app's own files it can't read stops the start and says which,
+/// for the window to say why (NFR-REL-03), and nothing is written: one from
+/// a newer version, as after going back to an older build, or one damaged
+/// with no `.bak`, as after editing it by hand.
+#[test]
+fn an_app_file_it_cant_read_stops_the_start_and_says_which() {
+    let lab = Lab::new();
+    let config = lab.dirs().config;
+    let file = config.join("preferences.json");
+    let cases: [(&[u8], StateProblem); 2] = [
+        (
+            br#"{ "schemaVersion": 99, "preferences": {} }"#,
+            StateProblem::Newer {
+                file: file.clone(),
+                found: 99,
+                supported: halid_core::model::PREFERENCES_SCHEMA_VERSION,
+            },
+        ),
+        (
+            b"{ \"schemaVersion\": 2, \"pref",
+            StateProblem::Damaged { file: file.clone() },
+        ),
+    ];
+    std::fs::create_dir_all(&config).unwrap();
+    for (bytes, expected) in cases {
+        std::fs::write(&file, bytes).unwrap();
+        let Err(e) = Engine::start(lab.dirs(), |_| {}) else {
+            panic!("started on {}", String::from_utf8_lossy(bytes));
+        };
+        assert_eq!(state_problem(e), expected);
+        assert_eq!(std::fs::read(&file).unwrap(), bytes, "left as it was");
+        assert_eq!(
+            std::fs::read_dir(&config).unwrap().count(),
+            1,
+            "nothing beside it"
+        );
+    }
 }
 
 /// A folder whose settings are damaged with no good copy is refused as it

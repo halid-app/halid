@@ -2,12 +2,16 @@
 // stopped, the UI hit an error it can't draw past, or the start failed. It
 // says what happened, that saved work is safe, and what to do; and offers
 // what a bug report needs.
+import type { NotStarted } from '../backend/client';
+import { notStartedText } from '../domain/problems';
 import { Button, CopyableText } from '../ui';
 import type { Failure } from '../store/failure';
 
-export type Fatal = Failure | { kind: 'start'; message: string };
+export type Fatal = Failure | { kind: 'start'; message: string } | { kind: 'notStarted'; why: NotStarted };
 
-const WORDS: { [K in Fatal['kind']]: { title: string; text: string } } = {
+type Words = { title: string; text: string };
+
+const WORDS: { [K in Exclude<Fatal['kind'], 'notStarted'>]: Words } = {
   stopped: {
     title: 'Halid stopped after a problem',
     text: 'What was saved is safe: everything up to a moment before. Quit and open Halid again to go on.',
@@ -22,6 +26,12 @@ const WORDS: { [K in Fatal['kind']]: { title: string; text: string } } = {
   },
 };
 
+/** What the page says, and the detail to copy: the error, or the file the start couldn't read. */
+const shown = (f: Fatal): Words & { detail?: string } =>
+  f.kind === 'notStarted'
+    ? { title: 'Halid couldn’t start', text: notStartedText(f.why), detail: f.why.problem.file }
+    : { ...WORDS[f.kind], detail: 'message' in f ? f.message : undefined };
+
 /**
  * The window, taken by a failure. `copyDiagnostics` and `quit` are there
  * once the backend is: a start that failed may have none.
@@ -35,7 +45,7 @@ export function FailurePage({
   copyDiagnostics?: () => void;
   quit?: () => void;
 }) {
-  const words = WORDS[failure.kind];
+  const words = shown(failure);
   return (
     <div
       data-component="FailurePage"
@@ -45,8 +55,8 @@ export function FailurePage({
       <div className="flex w-130 max-w-full flex-col gap-3">
         <span className="text-dialog-title font-semibold">{words.title}</span>
         <span className="leading-[1.55] text-pretty text-fg-secondary">{words.text}</span>
-        {'message' in failure && (
-          <CopyableText className="font-mono text-small break-words text-fg-soft">{failure.message}</CopyableText>
+        {words.detail && (
+          <CopyableText className="font-mono text-small break-words text-fg-soft">{words.detail}</CopyableText>
         )}
         <div className="flex gap-2 pt-1.5">
           {failure.kind === 'crashed' ? (

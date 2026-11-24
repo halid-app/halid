@@ -23,6 +23,8 @@
     "e2e:app:library": "wdio run e2e-app/wdio.library.conf.ts",
     "e2e:app:edit": "wdio run e2e-app/wdio.edit.conf.ts",
     "e2e:app:export": "wdio run e2e-app/wdio.export.conf.ts",
+    "app:build:update": "node scripts/build-update-e2e.mjs",
+    "e2e:app:update": "wdio run e2e-app/wdio.update.conf.ts",
     "typecheck": "tsc -p . && tsc -p e2e-app",
     "pretest": "npm run wasm",
     "test": "vitest run",

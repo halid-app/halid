@@ -64,17 +64,26 @@ use renders::{Done, Renders};
 /// JPEG quality of thumbnails, kept on disk (§9.4). Previews go to the
 /// webview as PNGs, every sample as rendered.
 pub const JPEG_QUALITY: u8 = 90;
-/// Stage-5 buffers kept in memory: the current strip and the next, and a
-/// few detail frames (§9.4).
+/// Stage-5 buffers kept in memory, each size's apart: the tiles of the
+/// current strip and the next, and a few detail frames (§9.4).
 const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
 /// Views' densities at their own pixels, made from the decoded RAW: Edit's
-/// frame and its before.
-const SIZED_DENSITIES: usize = 2;
+/// frame, its before, and the next frame's, made ahead.
+const SIZED_DENSITIES: usize = 3;
 /// Embedded previews kept in memory: a roll or two's.
 const EMBEDDED: usize = 80;
 /// Flat-field pictures kept: the import's choices of flat, a few at most.
 const FLAT_PICTURES: usize = 4;
+
+/// How long a variant goes without another analysis asked for before one
+/// asked for again runs: a held key or a drag analyses its roll, and
+/// renders it again, once it stops, not at every step (§9.4).
+const SETTLE: Duration = Duration::from_millis(150);
+
+/// The longest an analysis waits for its variant to settle: changes that
+/// never stop for [`SETTLE`] still get one this often.
+const SETTLE_AT_MOST: Duration = Duration::from_secs(1);
 
 /// What a preview shows (§9.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -151,7 +160,7 @@ struct AnalyseJob {
 }
 
 enum Task {
-    Analyse(AnalyseJob),
+    Analyse(Box<AnalyseJob>),
     Render(FrameKey),
 }
 
@@ -166,13 +175,70 @@ struct Queue {
     working: usize,
     /// Whether the engine's activity has been told there's work.
     told: ActivitySource,
+    /// When each variant's analysis was last asked for.
+    asked: HashMap<(ScanId, VariantId), Instant>,
+    /// Analyses asked for again within [`SETTLE`] of the last, by variant:
+    /// each joins `tasks` once its variant has gone that long without
+    /// another, or has waited [`SETTLE_AT_MOST`]. Out of `tasks` meanwhile,
+    /// so no view waits for it.
+    settling: HashMap<(ScanId, VariantId), Settling>,
+}
+
+/// An analysis waiting for its variant to settle.
+struct Settling {
+    /// When it joins the queue.
+    due: Instant,
+    /// When the first it took the place of was asked for.
+    since: Instant,
+    job: Box<AnalyseJob>,
 }
 
 impl Queue {
     /// Tell the engine's activity whether there's work now.
     fn settle(&mut self, activity: &Activity) {
-        let busy = !self.tasks.is_empty() || self.working > 0;
-        self.told.set(busy, activity);
+        self.told.set(!self.idle(), activity);
+    }
+
+    /// Nothing queued, settling or under way.
+    fn idle(&self) -> bool {
+        self.tasks.is_empty() && self.settling.is_empty() && self.working == 0
+    }
+
+    /// An analysis asked for at `now`, in place of one of its variant still
+    /// waiting: to the front, or, asked for again within [`SETTLE`] of the
+    /// last, settling until its variant has gone that long without another,
+    /// for at most [`SETTLE_AT_MOST`].
+    fn ask(&mut self, job: Box<AnalyseJob>, now: Instant) {
+        let key = (job.scan.clone(), job.variant.clone());
+        self.tasks
+            .retain(|t| !matches!(t, Task::Analyse(j) if j.scan == key.0 && j.variant == key.1));
+        match self.asked.insert(key.clone(), now) {
+            Some(last) if now.saturating_duration_since(last) < SETTLE => {
+                let since = self.settling.get(&key).map_or(now, |s| s.since);
+                let due = (now + SETTLE).min(since + SETTLE_AT_MOST);
+                self.settling.insert(key, Settling { due, since, job });
+            }
+            _ => {
+                self.settling.remove(&key);
+                self.tasks.push_front(Task::Analyse(job));
+            }
+        }
+    }
+
+    /// The analyses that have settled to the front of `tasks`, as any
+    /// analysis goes ahead of the renders; when the next one will.
+    fn settled(&mut self, now: Instant) -> Option<Instant> {
+        let due: Vec<_> = self
+            .settling
+            .iter()
+            .filter(|(_, s)| s.due <= now)
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in due {
+            let s = self.settling.remove(&key).expect("just found");
+            self.tasks.push_front(Task::Analyse(s.job));
+        }
+        self.settling.values().map(|s| s.due).min()
     }
 }
 
@@ -208,7 +274,8 @@ struct Shared {
     /// request for it needn't wait (NFR-REL-03).
     failed: Mutex<HashMap<FrameKey, u64>>,
     finished: Condvar,
-    densities: Mutex<Lru<(String, Size, String), Arc<PreparedFrame>>>,
+    tile_densities: Mutex<Lru<(String, String), Arc<PreparedFrame>>>,
+    detail_densities: Mutex<Lru<(String, String), Arc<PreparedFrame>>>,
     sized_densities: Densities,
     /// Base samples from outside corners placed by hand, by proxy and by
     /// the corners: analysing again doesn't read the detail proxy again.
@@ -312,7 +379,7 @@ impl Drop for Working<'_> {
         let mut queue = self.0.queue.lock().unwrap();
         queue.working -= 1;
         queue.settle(&self.0.activity);
-        if queue.working == 0 && queue.tasks.is_empty() {
+        if queue.idle() {
             self.0.rested.notify_all();
         }
     }
@@ -326,13 +393,16 @@ impl Shared {
 
     /// Whether a newer analysis of `job`'s variant has been asked for since
     /// it was: a change made while it ran. The core drops what it finds,
-    /// so it reads and reports no more; the newer one does it all.
+    /// so it reads and reports no more; the newer one does it all. Or the
+    /// previews are stopping, and nothing will take what it finds.
     fn superseded(&self, job: &AnalyseJob) -> bool {
-        self.analyses
-            .lock()
-            .unwrap()
-            .get(&(job.scan.clone(), job.variant.clone()))
-            .is_some_and(|&latest| latest > job.rev)
+        self.stop.load(Ordering::SeqCst)
+            || self
+                .analyses
+                .lock()
+                .unwrap()
+                .get(&(job.scan.clone(), job.variant.clone()))
+                .is_some_and(|&latest| latest > job.rev)
     }
 
     /// Let what a view is waiting to have worked out go first, for up to
@@ -380,7 +450,8 @@ impl Previews {
             done_budget: AtomicUsize::new(renders::BUDGET),
             failed: Mutex::default(),
             finished: Condvar::new(),
-            densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
+            tile_densities: Mutex::new(Lru::new(DENSITIES)),
+            detail_densities: Mutex::new(Lru::new(DETAIL_DENSITIES)),
             sized_densities: Mutex::new(Lru::new(SIZED_DENSITIES)),
             bases: Mutex::default(),
             files: Mutex::default(),
@@ -481,8 +552,7 @@ impl Previews {
 
     /// Whether no analysis or render is queued or under way.
     pub fn idle(&self) -> bool {
-        let queue = self.shared.queue.lock().unwrap();
-        queue.tasks.is_empty() && queue.working == 0
+        self.shared.queue.lock().unwrap().idle()
     }
 
     /// Wait, at most `at_most`, until [`Previews::idle`]; false if it never
@@ -491,7 +561,7 @@ impl Previews {
         let s = &self.shared;
         let until = Instant::now() + at_most;
         let mut queue = s.queue.lock().unwrap();
-        while !(queue.tasks.is_empty() && queue.working == 0) {
+        while !queue.idle() {
             if s.stop.load(Ordering::SeqCst) {
                 return false;
             }
@@ -563,7 +633,10 @@ impl Previews {
     }
 
     /// Analyse a variant (an `Effect::Analyse`) at revision `rev`. It goes
-    /// ahead of renders: they need its base and levels.
+    /// ahead of renders: they need its base and levels. One asked for again
+    /// within [`SETTLE`] of the last waits until its variant has gone that
+    /// long without another: the frames it changed render meanwhile, at the
+    /// base and levels the variant has.
     pub fn analyse(
         &self,
         scan: ScanId,
@@ -585,18 +658,17 @@ impl Previews {
             .unwrap()
             .insert((scan.clone(), variant.clone()), rev);
         let mut queue = s.queue.lock().unwrap();
-        // A newer analysis of the same variant replaces one still waiting.
-        queue
-            .tasks
-            .retain(|t| !matches!(t, Task::Analyse(j) if j.scan == scan && j.variant == variant));
-        queue.tasks.push_front(Task::Analyse(AnalyseJob {
-            scan,
-            variant,
-            rev,
-            source,
-            look,
-            frames,
-        }));
+        queue.ask(
+            Box::new(AnalyseJob {
+                scan,
+                variant,
+                rev,
+                source,
+                look,
+                frames,
+            }),
+            Instant::now(),
+        );
         queue.settle(&s.activity);
         drop(queue);
         s.wake.notify_all();
@@ -612,7 +684,8 @@ impl Previews {
     /// each is there first, from a look at it, as soon as that's known, as
     /// the renders of a scan whose file it is wait for it; the looks are
     /// taken side by side, so a file on a share that doesn't answer holds up
-    /// no other. Then how those there are exposed, read one at a time. Under
+    /// no other. Then how those there are exposed: kept in the cache for a
+    /// file unchanged since it was read, else read, one at a time. Under
     /// way as a task is until it has, so [`Previews::wait_idle`] waits for
     /// it.
     pub fn check_flats(&self, flats: Vec<PathBuf>) {
@@ -672,5 +745,80 @@ impl Previews {
 impl Drop for Previews {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(rev: u64) -> Box<AnalyseJob> {
+        Box::new(AnalyseJob {
+            scan: "s-1".into(),
+            variant: "default".into(),
+            rev,
+            source: Source {
+                folder: PathBuf::new(),
+                flat: None,
+                optics: Default::default(),
+            },
+            look: VariantLook::default(),
+            frames: Vec::new(),
+        })
+    }
+
+    fn queued(queue: &Queue) -> Vec<u64> {
+        queue
+            .tasks
+            .iter()
+            .filter_map(|t| match t {
+                Task::Analyse(job) => Some(job.rev),
+                Task::Render(_) => None,
+            })
+            .collect()
+    }
+
+    /// A geometry change re-analyses the roll, and a new base or levels
+    /// render every frame again: a held key or a drag, a step every few
+    /// milliseconds, did that at every step (#202).
+    #[test]
+    fn a_variant_asked_for_again_while_it_changes_is_analysed_once_it_stops() {
+        let mut queue = Queue::default();
+        let t = Instant::now();
+        let ms = |n| t + Duration::from_millis(n);
+        // After a quiet spell, at once.
+        queue.ask(job(1), t);
+        assert_eq!(queued(&queue), [1]);
+        queue.tasks.clear();
+        // A key held, a step every 33 ms: each waits for the next.
+        for (rev, at) in [(2, 33), (3, 66), (4, 99)] {
+            queue.ask(job(rev), ms(at));
+            assert_eq!(queue.settled(ms(at)), Some(ms(at + 150)));
+            assert!(queued(&queue).is_empty());
+            assert!(!queue.idle(), "work to wait for");
+        }
+        // The last, once they've stopped.
+        assert_eq!(queue.settled(ms(248)), Some(ms(249)));
+        assert_eq!(queue.settled(ms(249)), None);
+        assert_eq!(queued(&queue), [4]);
+        // Quiet again: at once.
+        queue.tasks.clear();
+        queue.ask(job(5), ms(500));
+        assert_eq!(queued(&queue), [5]);
+        queue.tasks.clear();
+        // Changes that never stop for 150 ms, each one due taken at once, as
+        // a worker would: one a second.
+        let mut taken = Vec::new();
+        for (rev, at) in (6..).zip((600..2_000).step_by(100)) {
+            queue.ask(job(rev), ms(at));
+            queue.settled(ms(at));
+            taken.extend(queued(&queue));
+            queue.tasks.clear();
+        }
+        assert_eq!(
+            taken,
+            [16],
+            "the one asked for at 1,600 ms, a second after the first"
+        );
     }
 }

@@ -21,6 +21,7 @@ import { tableSize } from '../../store/zoom';
 import { BeforeBadge, Frame } from '../../ui';
 import { CornersOverlay } from './CornersOverlay';
 import { CropOverlay } from './CropOverlay';
+import { ownAhead } from './ownAhead';
 import { RegionTool } from './RegionTool';
 import { ZoomedFrame } from './ZoomedFrame';
 
@@ -65,7 +66,8 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
   const negative = mode?.kind === 'base' || mode?.kind === 'corners' ? mode.negative : true;
   // At the box's pixels unzoomed: the base eyedropper's zoom (up to 8×) enlarges it, where the whole capture at
   // its zoom would be the RAW's full resolution at every step.
-  const picture = usePreview(frameRef, frame.rev, negative ? 'negative' : 'capture', box.w, box.h);
+  const view = negative ? 'negative' : 'capture';
+  const picture = usePreview(frameRef, frame.rev, view, box.w, box.h);
   // The corners' zoomed view, kept from one render to the next.
   const [kept, setKept] = useState<{ zoom: number; origin: [number, number] } | null>(null);
   if (mode?.kind !== 'base' && mode?.kind !== 'corners') return null;
@@ -118,6 +120,7 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
             edges={layout?.edges ?? [[], [], [], []]}
             capture={[cw, ch]}
             picture={picture}
+            region={(rect, px) => backend().previews.region(frameRef, frame.rev, rect, px, null, view)}
             size={size}
             // Zoomed, the zoom is the loupe.
             room={zoom > 1 ? null : { x: tx, y: ty, w: table.w, h: table.h }}
@@ -184,7 +187,8 @@ export function LightTable() {
     [scan, variant, frame],
   );
   // The next frame's detail, or on the GPU its density, ahead of time; at
-  // fit, its sharp density too (§9.4), at the zoom it will fit at.
+  // fit, its sharp density too (§9.4), at the zoom it will fit at, or on the
+  // CPU the frame at its own size there.
   const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
   const atFit = useApp((s) => s.zoom === 'fit');
   const nextOutput = next?.layout?.outputSize;
@@ -203,6 +207,7 @@ export function LightTable() {
     if (onGpu) return gpuFrame().prefetch(nextRef, next.density, nextFit);
     const src = backend().previews.frame(nextRef, next.rev, 'detail', null).src;
     if (src) new Image().src = src;
+    ownAhead.prefetch(nextFit && { ref: nextRef, rev: next.rev, px: nextFit.px });
   });
   useEffect(() => fetchNext(), [scan, variant, next, onGpu, nextFitKey]);
   if (!roll || !frame || !ref) return null;

@@ -70,7 +70,7 @@ fn shift_uses_the_preferred_multiplier() {
             control: LabControl::Y,
             direction: Direction::Increase,
             coarse: true,
-            run: false,
+            run: None,
         },
     ));
     assert_eq!(frames(&mut core)[0].lab.y, 4);
@@ -125,6 +125,7 @@ fn undo_and_redo_per_frame() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     let f = frames(&mut core);
@@ -133,6 +134,7 @@ fn undo_and_redo_per_frame() {
         &mut core,
         Command::Redo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(
@@ -144,6 +146,7 @@ fn undo_and_redo_per_frame() {
         &mut core,
         Command::Redo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(out.response.outcome, Outcome::Ok(Reply::Nothing));
@@ -166,6 +169,7 @@ fn a_strip_accept_undoes_as_one() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(4),
+            run: None,
         },
     ));
     assert_eq!(states(&frames(&mut core)), [O, S, O, O, O, O, O]);
@@ -225,6 +229,7 @@ fn random_sessions_undo_to_where_they_started() {
                 &mut core,
                 Command::Undo {
                     frame: FrameId::for_index(frame),
+                    run: None,
                 },
             );
             assert!(
@@ -242,6 +247,7 @@ fn random_sessions_undo_to_where_they_started() {
                 &mut core,
                 Command::Redo {
                     frame: FrameId::for_index(frame),
+                    run: None,
                 },
             );
             assert!(
@@ -270,6 +276,7 @@ fn apply_to_remaining_undoes_from_the_frame_it_was_run_from() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(
@@ -319,7 +326,8 @@ fn offline_scans_refuse_edits() {
         err(&command(
             &mut core,
             Command::Undo {
-                frame: FrameId::for_index(1)
+                frame: FrameId::for_index(1),
+                run: None,
             }
         )),
         &CommandError::Offline { scan: SCAN.into() }
@@ -367,11 +375,10 @@ fn a_drag_is_one_step_to_undo() {
     let drag = |control: Control, op: Op| Action::Control {
         control,
         op,
-        drag: true,
+        run: Some(RunId(1)),
     };
     // A frame's black point dragged: its first step, then the rest.
-    ok(act(&mut core, 1, control(Control::BlackR, set(0.02))));
-    for x in [0.04, 0.06, 0.08] {
+    for x in [0.02, 0.04, 0.06, 0.08] {
         ok(act(&mut core, 1, drag(Control::BlackR, set(x))));
     }
     assert!((frames(&mut core)[0].fine_tune.black[0] - 0.08).abs() < 1e-6);
@@ -379,6 +386,7 @@ fn a_drag_is_one_step_to_undo() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(
@@ -387,12 +395,13 @@ fn a_drag_is_one_step_to_undo() {
         "the whole drag undone"
     );
     // The variant's clip point dragged.
-    ok(act(&mut core, 1, control(Control::ClipLow, set(0.5))));
+    ok(act(&mut core, 1, drag(Control::ClipLow, set(0.5))));
     ok(act(&mut core, 2, drag(Control::ClipLow, set(1.0))));
     ok(command(
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert!((variant_view(&mut core).levels.clip_low - 0.001).abs() < 1e-7);
@@ -409,11 +418,10 @@ fn a_run_of_steps_is_one_step_to_undo() {
             Direction::Decrease
         },
         coarse: false,
-        run: true,
+        run: Some(RunId(1)),
     };
     // W held: its first step, then the rest of the run, S among them.
-    ok(act(&mut core, 1, step(LabControl::D, true)));
-    for up in [true, true, false, true] {
+    for up in [true, true, true, false, true] {
         ok(act(&mut core, 1, run(up)));
     }
     assert_eq!(frames(&mut core)[0].lab.d, 3);
@@ -422,6 +430,7 @@ fn a_run_of_steps_is_one_step_to_undo() {
             core,
             Command::Undo {
                 frame: FrameId::for_index(1),
+                run: None,
             },
         ))
     };
@@ -431,17 +440,94 @@ fn a_run_of_steps_is_one_step_to_undo() {
         &mut core,
         Command::Redo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(frames(&mut core)[0].lab.d, 3, "and redone");
     // A run after another change is its own: undoing it leaves that change.
     ok(act(&mut core, 1, step(LabControl::C, true)));
-    ok(act(&mut core, 1, step(LabControl::D, true)));
+    ok(act(&mut core, 1, run(true)));
     ok(act(&mut core, 1, run(true)));
     undo(&mut core);
     assert_eq!(
         (frames(&mut core)[0].lab.d, frames(&mut core)[0].lab.c),
         (3, 1)
+    );
+}
+
+/// #358: a run's first step that changes nothing (a value already set, a
+/// key at the end of its range) leaves it no change to amend: the run's next
+/// step is a change of its own, never one more step of the change before.
+#[test]
+fn a_run_amends_only_the_change_it_made() {
+    let mut core = opened(1);
+    let set = |x: f32| Op::Set {
+        value: ControlValue::Number(x),
+    };
+    let drag = |x: f32| Action::Control {
+        control: Control::BlackR,
+        op: set(x),
+        run: Some(RunId(7)),
+    };
+    ok(act(&mut core, 1, step(LabControl::C, true)));
+    ok(act(&mut core, 1, drag(0.0)));
+    ok(act(&mut core, 1, drag(0.02)));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: FrameId::for_index(1),
+            run: None,
+        },
+    ));
+    let f = &frames(&mut core)[0];
+    assert_eq!((f.fine_tune.black[0], f.lab.c), (0.0, 1));
+}
+
+/// #358: one of Edit's modes undoes its own step by its run, and never a
+/// change made outside it since (the sidebar's): that one stays.
+#[test]
+fn an_undo_by_run_takes_only_that_runs_change() {
+    let mut core = opened(1);
+    let run = Some(RunId(3));
+    ok(act(
+        &mut core,
+        1,
+        Action::Step {
+            control: LabControl::D,
+            direction: Direction::Increase,
+            coarse: false,
+            run,
+        },
+    ));
+    ok(act(&mut core, 1, step(LabControl::C, true)));
+    let undo = |core: &mut Core| {
+        ok(command(
+            core,
+            Command::Undo {
+                frame: FrameId::for_index(1),
+                run,
+            },
+        ))
+    };
+    assert_eq!(
+        undo(&mut core).response.outcome,
+        Outcome::Ok(Reply::Nothing)
+    );
+    assert_eq!(
+        (frames(&mut core)[0].lab.d, frames(&mut core)[0].lab.c),
+        (1, 1)
+    );
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: FrameId::for_index(1),
+            run: None,
+        },
+    ));
+    undo(&mut core);
+    assert_eq!(
+        (frames(&mut core)[0].lab.d, frames(&mut core)[0].lab.c),
+        (0, 0)
     );
 }
 
@@ -504,6 +590,7 @@ fn colour_and_the_fine_tune_reset_on_their_own() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(
@@ -981,6 +1068,7 @@ fn copy_and_paste_by_group() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(3),
+            run: None,
         },
     ));
     assert!(frames(&mut core)[1..].iter().all(|f| f.lab.y == 0));
@@ -1038,6 +1126,7 @@ fn sync_takes_a_frames_settings_to_others_as_one_change_and_leaves_the_clipboard
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(4),
+            run: None,
         },
     ));
     assert!(
@@ -1095,6 +1184,7 @@ fn crop_and_rotation_go_to_the_frames_asked_and_land_on_each_ones_picture() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert!(
@@ -1131,6 +1221,7 @@ fn pick_neutral_sets_whole_colour_steps_and_keeps_the_density() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(
@@ -1232,6 +1323,7 @@ fn the_base_eyedropper_takes_the_rebate_only() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(variant_view(&mut core).base.mode, BaseMode::Auto);
@@ -1382,12 +1474,36 @@ fn flipping_the_whole_scan_keeps_the_frames_flipped_by_hand_and_undoes_as_one() 
         "no frame's state changes"
     );
     // One undo takes it back, from the frame it was made on; redo brings it again.
-    ok(command(&mut core, Command::Undo { frame: f(3) }));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: f(3),
+            run: None,
+        },
+    ));
     assert_eq!(shown_flipped(&mut core), [true, true, false, false]);
-    ok(command(&mut core, Command::Redo { frame: f(3) }));
+    ok(command(
+        &mut core,
+        Command::Redo {
+            frame: f(3),
+            run: None,
+        },
+    ));
     assert_eq!(shown_flipped(&mut core), [true; 4]);
     // The flips by hand before it still undo, in the new terms.
-    ok(command(&mut core, Command::Undo { frame: f(3) }));
-    ok(command(&mut core, Command::Undo { frame: f(2) }));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: f(3),
+            run: None,
+        },
+    ));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: f(2),
+            run: None,
+        },
+    ));
     assert_eq!(shown_flipped(&mut core), [true, false, false, false]);
 }
