@@ -88,11 +88,23 @@ fn the_other_offline_scans_are_looked_for_where_they_would_have_moved() {
     for s in [SCAN, "s-000000000ccc", "s-000000000ddd"] {
         ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: s.into() })));
     }
+    // "Locate…" has the folders read where they would be, as the shell
+    // finds them: none read here.
+    let looked = |core: &mut Core, path: &str| -> Vec<(ScanId, std::path::PathBuf)> {
+        let out = core.handle(Input::Command(Command::RelinkScan {
+            scan: SCAN.into(),
+            path: path.into(),
+        }));
+        match &out.effects[..] {
+            [Effect::ReadRelink { others, .. }] => others
+                .iter()
+                .map(|o| (o.scan.clone(), o.folder.clone()))
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    };
     // /scans/portra → /Volumes/A2/scans/portra: what was under / is under /Volumes/A2.
-    let found = core.relink_candidates(
-        &SCAN.into(),
-        std::path::Path::new("/Volumes/A2/scans/portra"),
-    );
+    let found = looked(&mut core, "/Volumes/A2/scans/portra");
     assert_eq!(
         found,
         [
@@ -113,7 +125,7 @@ fn the_other_offline_scans_are_looked_for_where_they_would_have_moved() {
         scan: "s-000000000ccc".into(),
     })));
     ok(core2.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    let found = core2.relink_candidates(&SCAN.into(), std::path::Path::new("/Volumes/X/portra"));
+    let found = looked(&mut core2, "/Volumes/X/portra");
     assert_eq!(
         found,
         [("s-000000000ccc".into(), "/Volumes/X/gold".into())],

@@ -53,7 +53,7 @@ impl Core {
     /// `path`: those whose last path starts where `scan`'s did, at the same
     /// place under the new one. The shell reads those folders for
     /// [`Fact::Relink`].
-    pub fn relink_candidates(&self, scan: &ScanId, path: &Path) -> Vec<(ScanId, PathBuf)> {
+    pub(crate) fn relink_candidates(&self, scan: &ScanId, path: &Path) -> Vec<(ScanId, PathBuf)> {
         let Some(old) = self.folder(scan) else {
             return Vec::new();
         };

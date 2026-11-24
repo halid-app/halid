@@ -4,6 +4,8 @@
 //! The tests are in modules by area, as the core's rules are; the fixtures
 //! here are theirs to share.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use halid_core::edges::{CornersFit, CornersHold, Edges};
 use halid_core::geometry::{CornerOrigin, Corners, Crop, CropHold};
 use halid_core::model::BaseMode;
@@ -452,7 +454,8 @@ fn import_with(core: &mut Core, setup: Option<SetupDraft>) -> Output {
         unreachable!()
     };
     f.setup = setup;
-    f.path = format!("/scans/{}", core.seq()).into();
+    static IMPORTS: AtomicU32 = AtomicU32::new(0);
+    f.path = format!("/scans/{}", IMPORTS.fetch_add(1, Ordering::Relaxed)).into();
     ok(core.handle(Input::Fact(Fact::Import(f))))
 }
 

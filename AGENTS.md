@@ -115,9 +115,11 @@ What follows from it:
   frame's history goes through the core.
 - **An effect carries everything the shell needs,** so the shell keeps no copy
   of the state. An `Effect` nobody handles fails to compile, in the engine and
-  in the mock. New work adds no `ShellCommand` and no core accessor: what
-  needs I/O first is a command whose effect asks for it and whose fact
-  answers. #356 moves the rest.
+  in the mock. The shell reaches the core through `handle` alone, and reads a
+  document by the handle a write effect gave (`document`); the rest of `Core`
+  is the crate's, so the compiler holds the line. What needs I/O first is a
+  command whose effect asks for it and whose fact answers, and one that needs
+  a scan read or a folder looked for is held until the shell has answered.
 - **One ordered stream.** Each input gives one numbered batch of events, which
   the UI applies as one change; a command's `await` resolves once its batch is
   applied.

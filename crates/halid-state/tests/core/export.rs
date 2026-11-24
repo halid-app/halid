@@ -435,7 +435,6 @@ fn an_export_is_a_snapshot_that_waits_its_turn() {
         std::path::PathBuf::from("/scans/portra/export")
     );
     assert_eq!(jobs_event(&out)[0].state, JobState::Running);
-    assert!(core.exporting());
 
     // A second waits; a change made meanwhile doesn't alter it.
     let out = export(&mut core, ExportOffer::All);
@@ -522,14 +521,17 @@ fn cancelling_an_export_stops_it_and_clearing_forgets_it() {
     })));
     let out = ok(command(&mut core, Command::CancelJob { job }));
     assert!(out.effects.contains(&Effect::CancelExport { job }));
-    assert!(core.exporting(), "until the frame being written ends");
+    assert_eq!(
+        jobs_event(&out)[0].state,
+        JobState::Running,
+        "until the frame being written ends"
+    );
     let out = ok(core.handle(Input::Fact(Fact::ExportFrameEnded {
         job,
         frame: FrameId::for_index(1),
         outcome: halid_state::jobs::FrameOutcome::Cancelled,
     })));
     assert_eq!(jobs_event(&out)[0].state, JobState::Cancelled);
-    assert!(!core.exporting());
     let out = ok(command(&mut core, Command::ClearJobs));
     assert!(jobs_event(&out).is_empty());
     assert!(matches!(
@@ -580,5 +582,5 @@ fn an_export_that_cant_start_is_refused() {
             block: ExportBlock::Template { .. }
         }
     ));
-    assert!(out.effects.is_empty() && !core.exporting());
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
 }
