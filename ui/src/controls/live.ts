@@ -54,17 +54,19 @@ const PREFERENCE_ACTIONS: PreferenceActions = {
   set: (control, op) => void app().setPreference(control, op),
   selfTest: () => void app().selfTest(true),
   changeKeys: () => app().openRemap(),
+  openSetups: () => app().openSetups(),
 };
 
 /** Preferences' input: the keys changed are the preset's in use. */
 const preferenceInput = (
   controls: readonly ControlSpec[],
-  d: Pick<DataState, 'preferenceValues' | 'preview' | 'keymap'> & { preferences: Preferences },
+  d: Pick<DataState, 'preferenceValues' | 'preview' | 'keymap' | 'setups'> & { preferences: Preferences },
 ): PreferenceInput => ({
   specs: specsOf(controls),
   values: d.preferenceValues,
   preview: d.preview,
   keysChanged: d.keymap.filter((o) => o.preset === d.preferences.keys).length,
+  setups: d.setups.length,
 });
 
 /** The export presets' input (FR-EXP-08): the list, the chosen one, and whether the settings moved since. */
@@ -145,15 +147,16 @@ export function usePreferenceRows(): Row[] {
   const preferences = useData((d) => d.preferences);
   const preview = useData((d) => d.preview);
   const keymap = useData((d) => d.keymap);
+  const setups = useData((d) => d.setups);
   return useMemo(
     () =>
       preferences
         ? preferenceRows(
-            preferenceInput(controls, { preferenceValues: values, preview, keymap, preferences }),
+            preferenceInput(controls, { preferenceValues: values, preview, keymap, setups, preferences }),
             PREFERENCE_ACTIONS,
           )
         : [],
-    [controls, values, preferences, preview, keymap],
+    [controls, values, preferences, preview, keymap, setups],
   );
 }
 
