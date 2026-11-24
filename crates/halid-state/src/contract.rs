@@ -757,6 +757,13 @@ pub enum Fact {
     },
     /// Saving a document failed (a full disk, a folder that went away).
     SaveFailed { doc: DocRef, problem: SaveProblem },
+    /// A deleted variant's file couldn't be deleted (a read-only folder, a
+    /// folder that went away): it's still there, and would come back.
+    VariantNotDeleted {
+        scan: ScanId,
+        variant: VariantId,
+        problem: SaveProblem,
+    },
     /// Where a scan's state is kept when its folder can't take it
     /// (FR-DATA-02): the data directory's fallback, or `None` once it is in
     /// the folder again. The shell says so when it reads or saves it there.
@@ -2005,6 +2012,13 @@ pub enum Event {
     /// memory, and the shell tries again with the next change.
     SaveFailed {
         doc: DocRef,
+        problem: SaveProblem,
+    },
+    /// A deleted variant's file couldn't be deleted: the variant is back,
+    /// as it still is in its folder.
+    VariantNotDeleted {
+        scan: ScanId,
+        variant: VariantId,
         problem: SaveProblem,
     },
     /// Where a scan's state is kept when its folder can't take it, or

@@ -3,8 +3,9 @@
 // disk (their names, the offers' counts, 16-bit TIFFs with their profile, no
 // skipped frame), a second export keeping both, a cancel partway leaving
 // whole files and no temporary ones, the question when quitting while it
-// exports, and the folder offered once it's done.
+// exports (from macOS's Dock too), and the folder offered once it's done.
 import { browser, expect } from '@wdio/globals';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, importRoll, press, text, tiffInfo, toLibrary } from './app';
@@ -135,6 +136,27 @@ describe('export, end to end', function () {
     const quit = browser.$('[data-component="QuitWhileExporting"]');
     await expect(quit).toHaveText(expect.stringContaining('Quit while exporting?'));
     await expect(quit).toHaveText(expect.stringMatching(/stops at \d+ of 36/));
+    await press('Escape');
+    await expect(quit).not.toBeExisting();
+    await dispatch({ type: 'cancelAll' });
+  });
+
+  // The Dock's Quit, logging out and AppleScript's `quit` don't go through the
+  // app's menu: they reach it as a quit Apple Event, which AppKit turns into
+  // `terminate:`. Sent here as they send it.
+  (process.platform === 'darwin' ? it : it.skip)('asks too when quit from outside, as from the Dock', async () => {
+    for (let i = 0; i < 3; i++) {
+      await openExport();
+      await press('KeyA');
+    }
+    await expect(browser.$('[data-component="ExportIndicator"]')).toHaveText(expect.stringContaining('EXPORTING'));
+    const app = execFileSync('pgrep', ['-f', `^${process.env.FC_E2E_APP}`])
+      .toString()
+      .split('\n')[0];
+    const terminate = `ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${app}).terminate`;
+    execFileSync('osascript', ['-l', 'JavaScript', '-e', terminate]);
+    const quit = browser.$('[data-component="QuitWhileExporting"]');
+    await expect(quit).toHaveText(expect.stringContaining('Quit while exporting?'));
     await press('Escape');
     await expect(quit).not.toBeExisting();
     await dispatch({ type: 'cancelAll' });

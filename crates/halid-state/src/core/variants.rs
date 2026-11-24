@@ -132,6 +132,8 @@ impl Core {
         if docs.variants.len() == 1 {
             return Err(CommandError::LastVariant);
         }
+        // Its file is out of reach, and would come back (FR-LIB-11).
+        self.ensure_online(scan)?;
         let roll = self.roll_of(scan)?;
         let pick = self.pick_without(&roll, scan, position);
         if apply {
@@ -206,9 +208,23 @@ impl Core {
         let Some(mut d) = self.deleted.undo.pop() else {
             return Ok(Reply::Nothing);
         };
-        let (Ok(roll), true) = (self.roll_of(&d.scan), self.docs.contains_key(&d.scan)) else {
-            // The scan has left the library or isn't loaded: nothing to restore into.
+        if !self.put_back(&mut d, tx) {
             return Ok(Reply::Nothing);
+        }
+        let reply = Reply::VariantRestored {
+            scan: d.scan.clone(),
+            variant: d.variant.meta.id.clone(),
+        };
+        self.deleted.redo.push(d);
+        Ok(reply)
+    }
+
+    /// A deleted variant back where it was, with its session and the roll's
+    /// pick as they were, to be saved again. Whether it could be: not when
+    /// its scan has left the library or isn't loaded.
+    fn put_back(&mut self, d: &mut Deleted, tx: &mut Tx) -> bool {
+        let (Ok(roll), true) = (self.roll_of(&d.scan), self.docs.contains_key(&d.scan)) else {
+            return false;
         };
         let docs = self.docs.get_mut(&d.scan).expect("loaded");
         let id = d.variant.meta.id.clone();
@@ -220,19 +236,48 @@ impl Core {
         self.rolls[i].pick = d.pick.clone();
         tx.dirty.insert(DocRef::Variant {
             scan: d.scan.clone(),
-            variant: id.clone(),
+            variant: id,
         });
         tx.roll(&roll);
         self.refresh_summary(&d.scan, tx);
-        let reply = Reply::VariantRestored {
-            scan: d.scan.clone(),
-            variant: id,
-        };
-        self.deleted.redo.push(d);
-        Ok(reply)
+        true
+    }
+
+    /// A variant whose file the shell couldn't delete is still in its
+    /// folder, and would come back when the scan is read again: it's put
+    /// back now, no longer a delete to undo, and the user is told. One
+    /// whose folder has gone is offline too (FR-LIB-11).
+    pub(super) fn variant_not_deleted(
+        &mut self,
+        scan: ScanId,
+        variant: VariantId,
+        problem: SaveProblem,
+        tx: &mut Tx,
+    ) -> Reply {
+        let undone = self
+            .deleted
+            .undo
+            .iter()
+            .rposition(|d| d.scan == scan && d.variant.meta.id == variant);
+        if let Some(i) = undone {
+            let mut d = self.deleted.undo.remove(i);
+            self.put_back(&mut d, tx);
+        }
+        if problem == SaveProblem::FolderGone {
+            self.set_offline(&scan, true, tx);
+        }
+        tx.events.push(Event::VariantNotDeleted {
+            scan,
+            variant,
+            problem,
+        });
+        Reply::Done
     }
 
     pub(super) fn library_redo(&mut self, tx: &mut Tx) -> Result<Reply> {
+        if let Some(d) = self.deleted.redo.last() {
+            self.ensure_online(&d.scan)?;
+        }
         let Some(d) = self.deleted.redo.pop() else {
             return Ok(Reply::Nothing);
         };
