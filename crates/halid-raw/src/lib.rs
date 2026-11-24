@@ -39,8 +39,9 @@ use rawler::rawimage::{CFAConfig, RawImage, RawImageData, RawPhotometricInterpre
 
 #[derive(Debug, thiserror::Error)]
 pub enum RawError {
-    /// The file couldn't be opened: it isn't there, say, or may not be read.
-    #[error("could not open {path}: {error}")]
+    /// The file couldn't be read: it isn't there, say, may not be read, or
+    /// its share dropped part-way.
+    #[error("could not read {path}: {error}")]
     Io { path: String, error: std::io::Error },
     #[error("rawler could not decode {path}: {message}")]
     Decode { path: String, message: String },
@@ -384,13 +385,19 @@ fn load(path: &Path) -> Result<RawImage> {
     })
 }
 
-/// A RAW file, opened for rawler: one that can't be opened says why, where
-/// rawler would say only that it couldn't decode it.
+/// A RAW file, read whole for rawler: one that can't be read says why, where
+/// rawler would say only that it couldn't decode it. Not memory-mapped, as
+/// rawler would: a read that fails under a map (a share that drops, a file
+/// cut short) raises SIGBUS and ends the process, where it should fail one
+/// frame (NFR-REL-03). rawler asks the kernel to read the whole of a map
+/// ahead, so this reads no more.
 fn open(path: &Path) -> Result<rawler::rawsource::RawSource> {
-    rawler::rawsource::RawSource::new(path).map_err(|error| RawError::Io {
+    let bytes = std::fs::read(path).map_err(|error| RawError::Io {
         path: path.display().to_string(),
         error,
-    })
+    })?;
+    let source = rawler::rawsource::RawSource::new_from_shared_vec(std::sync::Arc::new(bytes));
+    Ok(source.with_path(path))
 }
 
 fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
@@ -846,6 +853,25 @@ mod tests {
     use super::*;
 
     const XTRANS: &str = "GGRGGBGGBGGRBRGRBGGGBGGRGGRGGBRBGBRG";
+
+    /// A file cut short once it's open doesn't change what rawler reads.
+    /// Under a memory map, reading what was gone raised SIGBUS and ended
+    /// the process, as a share that fails a read part-way does (#425).
+    #[test]
+    fn a_file_cut_short_after_opening_is_read_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("_1122942.RW2");
+        let bytes: Vec<u8> = (0..1 << 20).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&path, &bytes).unwrap();
+        let source = open(&path).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(0)
+            .unwrap();
+        assert!(source.buf() == bytes);
+    }
 
     #[test]
     fn xtrans_phase_of_the_standard_pattern() {
