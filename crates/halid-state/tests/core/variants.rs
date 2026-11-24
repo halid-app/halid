@@ -336,6 +336,7 @@ fn a_deleted_variant_comes_back_with_its_frames_undo() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
+            run: None,
         },
     ));
     assert_eq!(
@@ -401,6 +402,7 @@ fn a_variants_setting_renders_every_frame_and_keeps_their_states() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(3),
+            run: None,
         },
     ));
     assert!((variant_view(&mut core).levels.clip_high - 0.001).abs() < 1e-7);

@@ -79,6 +79,11 @@ pub struct LibraryFile {
     pub schema_version: u32,
     #[serde(default)]
     pub rolls: Vec<RollEntry>,
+    /// Flat-field files "Locate…" found elsewhere on this computer: the
+    /// path a setup names, and where the file is. A scan read later that
+    /// names one takes its new place (FR-LIB-11).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub located_flats: BTreeMap<String, String>,
 }
 
 impl LibraryFile {
@@ -86,6 +91,7 @@ impl LibraryFile {
         Self {
             schema_version: LIBRARY_SCHEMA_VERSION,
             rolls,
+            located_flats: BTreeMap::new(),
         }
     }
 

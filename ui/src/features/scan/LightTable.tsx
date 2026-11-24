@@ -21,6 +21,7 @@ import { tableSize } from '../../store/zoom';
 import { BeforeBadge, Frame } from '../../ui';
 import { CornersOverlay } from './CornersOverlay';
 import { CropOverlay } from './CropOverlay';
+import { ownAhead } from './ownAhead';
 import { RegionTool } from './RegionTool';
 import { ZoomedFrame } from './ZoomedFrame';
 
@@ -184,7 +185,8 @@ export function LightTable() {
     [scan, variant, frame],
   );
   // The next frame's detail, or on the GPU its density, ahead of time; at
-  // fit, its sharp density too (§9.4), at the zoom it will fit at.
+  // fit, its sharp density too (§9.4), at the zoom it will fit at, or on the
+  // CPU the frame at its own size there.
   const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
   const atFit = useApp((s) => s.zoom === 'fit');
   const nextOutput = next?.layout?.outputSize;
@@ -203,6 +205,7 @@ export function LightTable() {
     if (onGpu) return gpuFrame().prefetch(nextRef, next.density, nextFit);
     const src = backend().previews.frame(nextRef, next.rev, 'detail', null).src;
     if (src) new Image().src = src;
+    ownAhead.prefetch(nextFit && { ref: nextRef, rev: next.rev, px: nextFit.px });
   });
   useEffect(() => fetchNext(), [scan, variant, next, onGpu, nextFitKey]);
   if (!roll || !frame || !ref) return null;

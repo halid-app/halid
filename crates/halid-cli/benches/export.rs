@@ -20,7 +20,8 @@ use std::path::PathBuf;
 use criterion::{criterion_group, criterion_main, Criterion};
 use halid_cli::synthroll::{self, SynthSpec};
 use halid_core::geometry::{ScanOptics, Stage3};
-use halid_core::pipeline::{frame_levels, PrepareParams};
+use halid_core::levels::frame_levels;
+use halid_core::pipeline::PrepareParams;
 use halid_core::{
     render, BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, Geometry, LabConfig,
     LabCorrection, OutputSpace,
