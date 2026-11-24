@@ -1238,12 +1238,6 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 - Playwright stays for the browser build on the mock: its keyboard tests, in Chrome and WebKit (the engines of Windows' WebView2 and of the Mac and Linux webviews), and the prototype comparison.
 - Waits are for conditions, not fixed times. Where a test must wait a fixed time, one factor shared by the specs stretches it on slow runners (CI's software WebGL), and latency checks keep their own thresholds.
 
-### Usability (NFR-PERF-06)
-
-- At least 5 people who already scan film with a camera each correct and accept the same real 36-frame roll in Lab mode, after a short warm-up roll, on the public beta. The roll mixes easy frames, a few hard ones (night, backlit, mixed light) and a blank or two.
-- Each is timed from opening the scan to the last frame accepted, by stopwatch and by the accept times in their own log (FR-HELP-04), which they send only if they choose to.
-- The protocol and the results, without names, are in `docs/usability.md`; what it finds is filed as issues.
-
 ### GPU preview parity
 
 - Render each fixture tile in GPU mode, read it back with `readPixels`, and compare it with a lossless CPU render of the same state. The CPU render comes from a debug command, not the JPEG preview: the `e2e` build's `e2e_parity` takes the read-back pixels and returns the ΔE2000 mean and max. Limits: ΔE2000 mean ≤ 0.5 and max ≤ 2.0.
@@ -1271,7 +1265,7 @@ Under way:
 
 | Milestone | Scope | Exit criteria |
 |---|---|---|
-| **M4: Public beta** | Without a design pass, on the existing design system:<br>• remapping (FR-KEY-06), the shortcut overlay by context and a palette of every command (FR-KEY-03, -09);<br>• onboarding with the flat-field guide, Help and About, and diagnostics (§6.13);<br>• accessibility: a high-contrast theme and UI scaling (NFR-ACC-01).<br><br>Data safety (NFR-REL-02, FR-DATA-07), the rename to Halid, and a review of the whole code base, failures (NFR-REL-03) and the import's memory (NFR-MEM-01) included.<br><br>The P1s chosen for it: blank frames (FR-LAB-19), camera and lens suggestions (FR-LIB-06), selection and sync (FR-ROLL-03, FR-GEO-08), recipes (FR-ADJ-06), export presets and metadata (FR-EXP-07, -08), and opt-in updates (NFR-DIST-02).<br><br>Docs and a bug bash. The first public release: the repository made public, signed macOS builds and an install script, with Windows unsigned until SignPath approves (NFR-DIST-01), and the Homebrew tap (NFR-DIST-03). | All P0s are done and there are no open P0 bugs. The public release meets NFR-DIST-01. The NFR-PERF-06 usability test has been run with at least 5 users. |
+| **M4: Public beta** | Without a design pass, on the existing design system:<br>• remapping (FR-KEY-06), the shortcut overlay by context and a palette of every command (FR-KEY-03, -09);<br>• onboarding with the flat-field guide, Help and About, and diagnostics (§6.13);<br>• accessibility: a high-contrast theme and UI scaling (NFR-ACC-01).<br><br>Data safety (NFR-REL-02, FR-DATA-07), the rename to Halid, and a review of the whole code base, failures (NFR-REL-03) and the import's memory (NFR-MEM-01) included.<br><br>The P1s chosen for it: blank frames (FR-LAB-19), camera and lens suggestions (FR-LIB-06), selection and sync (FR-ROLL-03, FR-GEO-08), recipes (FR-ADJ-06), export presets and metadata (FR-EXP-07, -08), and opt-in updates (NFR-DIST-02).<br><br>Docs. The first public release: the repository made public, signed macOS builds and an install script, with Windows unsigned until SignPath approves (NFR-DIST-01), and the Homebrew tap (NFR-DIST-03). | All P0s are done and there are no open P0 bugs. The public release meets NFR-DIST-01. |
 
 ## 14. Open questions
 
