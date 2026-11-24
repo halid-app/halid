@@ -47,7 +47,7 @@ impl LabControl {
     pub fn limit(self) -> i32 {
         match self {
             LabControl::K => 10,
-            _ => 40,
+            LabControl::D | LabControl::C | LabControl::M | LabControl::Y | LabControl::S => 40,
         }
     }
 

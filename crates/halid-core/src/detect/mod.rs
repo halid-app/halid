@@ -52,7 +52,7 @@ mod sides;
 
 pub use base::{base_outside, sample_region, Surface};
 pub use crop::{inset, INSET};
-pub use gate::Setup;
+pub use gate::{Setup, Size};
 pub use observe::{Observation, UNITS};
 
 use serde::{Deserialize, Serialize};
@@ -386,7 +386,7 @@ mod tests {
         let (setup, placed) = detect_roll(&roll(8), &SyntheticFilm::c41(), 1.5);
         let ppm = CaptureSpec::mm35(1260, 900).px_per_mm;
         let units = UNITS_PER_PX_900;
-        let [across, down] = setup[0].size().expect("a size");
+        let Size { across, down } = setup[0].size().expect("a size");
         assert!(
             (across / (36.0 * ppm * units) - 1.0).abs() < 0.01
                 && (down / (24.0 * ppm * units) - 1.0).abs() < 0.01,
@@ -403,7 +403,7 @@ mod tests {
             );
             let size = crop_size(d);
             assert!(
-                (size[0] - first[0]).abs() < 0.5 && (size[1] - first[1]).abs() < 0.5,
+                (size.across - first.across).abs() < 0.5 && (size.down - first.down).abs() < 0.5,
                 "{size:?} vs {first:?}"
             );
         }
@@ -422,7 +422,7 @@ mod tests {
             })
             .collect();
         let (setups, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
-        let width = |i: usize| setups[i].size().expect("a gate")[0];
+        let width = |i: usize| setups[i].size().expect("a gate").across;
         assert!(setups[..5].iter().all(|s| *s == setups[0]));
         assert!(setups[5..].iter().all(|s| *s == setups[5]));
         assert!(
@@ -665,14 +665,14 @@ mod tests {
         }
     }
 
-    /// The crop's size across and down, in detail pixels.
-    fn crop_size(d: &Detection) -> [f32; 2] {
+    /// The crop's size, in detail pixels.
+    fn crop_size(d: &Detection) -> Size {
         let c = d.corners.expect("corners").points;
         let len = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) * 0.5;
-        [
-            (len(c[0], c[1]) + len(c[3], c[2])) / 2.0,
-            (len(c[0], c[3]) + len(c[1], c[2])) / 2.0,
-        ]
+        Size {
+            across: (len(c[0], c[1]) + len(c[3], c[2])) / 2.0,
+            down: (len(c[0], c[3]) + len(c[1], c[2])) / 2.0,
+        }
     }
 
     #[test]

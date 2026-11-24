@@ -33,7 +33,9 @@ repository yet, so `manifest.toml` has no cases. To add one:
    `just cli golden bless --manifest tests/golden/manifest.toml --case <name>`.
    References land in `tests/golden/reference/<name>/<frame>.tif`.
 5. From then on, `just golden --manifest tests/golden/manifest.toml`
-   converts the roll again and compares pixel by pixel.
+   converts the roll again and compares pixel by pixel; `--case <name>`
+   checks that case alone, as it does a synthetic roll's
+   (`just golden --case c41-xtrans`).
 
 If the fixtures are un-pulled LFS pointer files, `golden check` reports that
 instead of passing. Missing references are reported as failures, never
