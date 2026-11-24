@@ -327,19 +327,24 @@ pub enum Command {
         variant: VariantId,
         name: String,
     },
-    /// Delete a variant (not a scan's last one). Undone by [`Command::LibraryUndo`].
+    /// Delete a variant (not a scan's last one). Undone by
+    /// [`Command::LibraryUndo`]. The reply is [`Reply::Removal`]; without
+    /// `apply`, nothing changes and it says what deleting would do.
     DeleteVariant {
         scan: ScanId,
         variant: VariantId,
+        apply: bool,
     },
     SetPick {
         roll: RollId,
         pick: Pick,
     },
     /// Remove a roll or a scan from the library. Files are never deleted
-    /// (FR-LIB-02).
+    /// (FR-LIB-02). The reply is [`Reply::Removal`]; without `apply`,
+    /// nothing changes and it says what removing would do.
     RemoveFromLibrary {
         target: RemoveTarget,
+        apply: bool,
     },
     /// Undo or redo the last deleted variant (the roll page's Ctrl Z).
     LibraryUndo,
@@ -1402,6 +1407,12 @@ pub enum Reply {
     VariantDeleted {
         scan: ScanId,
         variant: VariantId,
+    },
+    /// What a variant deleted, or a roll or scan removed, does to its roll,
+    /// or would do: where the roll's pick moves (FR-VER-03), when what goes
+    /// is the pick's and the roll stays.
+    Removal {
+        pick: Option<Pick>,
     },
     /// An undo or redo with nothing to undo or redo.
     Nothing,

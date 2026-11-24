@@ -80,6 +80,7 @@ fn variants_are_created_renamed_and_deleted() {
         Command::DeleteVariant {
             scan: SCAN.into(),
             variant: dup.clone(),
+            apply: true,
         },
     ));
     assert!(out
@@ -147,6 +148,7 @@ fn a_scan_keeps_its_last_variant() {
         Command::DeleteVariant {
             scan: SCAN.into(),
             variant: VariantId::first(),
+            apply: true,
         },
     );
     assert_eq!(err(&out), &CommandError::LastVariant);
@@ -176,6 +178,7 @@ fn deleting_the_open_variant_closes_it() {
         Command::DeleteVariant {
             scan: SCAN.into(),
             variant: other,
+            apply: true,
         },
     ));
     assert!(out.batch.events.contains(&Event::ScanClosed));
@@ -209,6 +212,7 @@ fn a_deleted_variant_comes_back_with_its_frames_undo() {
         Command::DeleteVariant {
             scan: SCAN.into(),
             variant: other.clone(),
+            apply: true,
         },
     ));
     ok(command(&mut core, Command::LibraryUndo));
@@ -417,4 +421,72 @@ fn a_duplicate_is_named_after_its_source() {
     };
     assert_eq!(dup(&mut core), "default copy");
     assert_eq!(dup(&mut core), "default copy 2");
+}
+
+#[test]
+fn deleting_says_where_the_pick_moves_and_asking_changes_nothing() {
+    let mut core = opened(2);
+    let warm = created(&ok(command(
+        &mut core,
+        Command::CreateVariant {
+            scan: SCAN.into(),
+            from: VariantSource::Auto,
+            name: Some("warm".into()),
+        },
+    )));
+    let pick = |variant: &VariantId| Pick {
+        scan: SCAN.into(),
+        variant: variant.clone(),
+    };
+    let delete = |core: &mut Core, variant: &VariantId, apply| {
+        ok(command(
+            core,
+            Command::DeleteVariant {
+                scan: SCAN.into(),
+                variant: variant.clone(),
+                apply,
+            },
+        ))
+    };
+    let set_pick = |core: &mut Core, variant: &VariantId| {
+        ok(command(
+            core,
+            Command::SetPick {
+                roll: ROLL.into(),
+                pick: pick(variant),
+            },
+        ))
+    };
+    let first = VariantId::first();
+    // The pick moves to the one before it, else the one after.
+    set_pick(&mut core, &warm);
+    let out = delete(&mut core, &warm, false);
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Removal {
+            pick: Some(pick(&first))
+        })
+    );
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
+    set_pick(&mut core, &first);
+    assert_eq!(
+        delete(&mut core, &first, false).response.outcome,
+        Outcome::Ok(Reply::Removal {
+            pick: Some(pick(&warm))
+        })
+    );
+    // Not the pick: it stays.
+    assert_eq!(
+        delete(&mut core, &warm, false).response.outcome,
+        Outcome::Ok(Reply::Removal { pick: None })
+    );
+    // Deleting does what asking said.
+    let out = delete(&mut core, &first, true);
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Removal {
+            pick: Some(pick(&warm))
+        })
+    );
+    assert_eq!(library(&mut core)[0].pick, Some(pick(&warm)));
 }

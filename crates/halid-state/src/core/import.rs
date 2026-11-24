@@ -399,7 +399,7 @@ impl Core {
             return Err(CommandError::AlreadyInLibrary { scan: back.clone() });
         }
         self.roll_of(&scan)?;
-        self.remove(RemoveTarget::Scan { scan }, tx)?;
+        self.remove(RemoveTarget::Scan { scan }, true, tx)?;
         let (roll, scan) = self.adopt(path, state, files, tx)?;
         Ok(Reply::BroughtBack {
             roll,

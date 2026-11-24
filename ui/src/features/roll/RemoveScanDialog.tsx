@@ -1,4 +1,4 @@
-import { pickAfterRemoveScan } from '../../domain/rolls';
+import { variantOf } from '../../domain/rolls';
 import { useApp } from '../../store/app';
 import { useCurRoll, useScans } from '../../store/hooks';
 import { cancel, ConfirmDialog, ConfirmNote } from '../app/ConfirmDialog';
@@ -9,7 +9,8 @@ export function RemoveScanDialog() {
   const scans = useScans(roll);
   const sel = useApp((s) => s.rowSel);
   const scan = scans.find((sc) => sc.id === sel?.scan);
-  const next = pickAfterRemoveScan(roll, scans, scan);
+  const pickAfter = useApp((s) => s.pickAfter);
+  const next = pickAfter && variantOf(scans, pickAfter);
   return (
     <ConfirmDialog
       overlay="removeScan"

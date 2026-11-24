@@ -2,17 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { libraryRolls, useData } from '../store/data';
 import { shotText } from './dates';
 import { fmt } from './formats';
-import {
-  driveOf,
-  findScan,
-  isOffline,
-  libraryRowInfo,
-  pickAfterDelete,
-  pickAfterRemoveScan,
-  scansOf,
-  summaryFrames,
-  variantOf,
-} from './rolls';
+import { driveOf, findScan, isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf } from './rolls';
 
 const d = () => useData.getState();
 
@@ -65,23 +55,6 @@ describe('scans and variants', () => {
   it('each variant keeps its own frames (FR-VER-02)', () => {
     const warm = variantOf(scans(), { scan: 'pt-2', variant: 'v-warm' });
     expect(summaryFrames(warm.scan, warm.variant).filter((f) => f.state === 'accepted')).toHaveLength(12);
-  });
-
-  it('deleting the pick moves it to the variant before, or the second (FR-VER-03)', () => {
-    const { scan, variant } = variantOf(scans(), d().rolls.pt.pick);
-    const [neutral, warm] = scan!.variants;
-    expect([variant, neutral.name, warm.name]).toEqual([neutral, 'neutral', 'warm']);
-    expect(pickAfterDelete(d().rolls.pt, scan, neutral)).toBe(warm);
-    expect(pickAfterDelete(d().rolls.pt, scan, warm)).toBeUndefined();
-    const second = { ...d().rolls.pt, pick: { scan: 'pt-2', variant: warm.id } };
-    expect(pickAfterDelete(second, scan, warm)).toBe(neutral);
-  });
-
-  it('removing the scan that holds the pick moves it to another scan’s first variant', () => {
-    const [two, one] = scans();
-    const next = pickAfterRemoveScan(d().rolls.pt, scans(), two);
-    expect([next?.scan.name, next?.variant.name]).toEqual(['Scan 1', 'default']);
-    expect(pickAfterRemoveScan(d().rolls.pt, scans(), one)).toBeUndefined();
   });
 
   it('finds the roll that holds a scan, in the library as a map or a list', () => {

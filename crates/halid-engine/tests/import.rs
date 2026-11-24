@@ -790,6 +790,7 @@ fn a_scan_removed_from_the_library_leaves_nothing_in_the_preview_cache() {
     );
     app.ok(Command::RemoveFromLibrary {
         target: RemoveTarget::Roll { roll },
+        apply: true,
     });
     assert_eq!(
         (count("proxies"), count("keys"), count("thumbs")),

@@ -1,4 +1,4 @@
-import { pickAfterDelete, variantOf } from '../../domain/rolls';
+import { variantOf } from '../../domain/rolls';
 import { useApp } from '../../store/app';
 import { useCurRoll, useScans } from '../../store/hooks';
 import { cancel, ConfirmDialog, ConfirmNote } from '../app/ConfirmDialog';
@@ -9,7 +9,8 @@ export function DeleteVariantDialog() {
   const scans = useScans(roll);
   const sel = useApp((s) => s.rowSel);
   const { scan, variant } = variantOf(scans, sel);
-  const next = pickAfterDelete(roll, scan, variant);
+  const pickAfter = useApp((s) => s.pickAfter);
+  const next = pickAfter && variantOf(scans, pickAfter).variant;
   return (
     <ConfirmDialog
       overlay="delVar"

@@ -24,7 +24,7 @@ describe('Edit by keyboard (M2)', function () {
     // The persistence test picks the first roll: take this one out, from the library, as a user would.
     await toLibrary();
     const roll = savedRoll(NAME);
-    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: roll.id } });
+    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: roll.id }, apply: true });
   });
 
   it('steps every Lab control with v6’s keys, S included', async () => {

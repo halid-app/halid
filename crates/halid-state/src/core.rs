@@ -738,9 +738,13 @@ impl Core {
                 variant,
                 name,
             } => self.rename_variant(&scan, &variant, &name, tx),
-            Command::DeleteVariant { scan, variant } => self.delete_variant(&scan, &variant, tx),
+            Command::DeleteVariant {
+                scan,
+                variant,
+                apply,
+            } => self.delete_variant(&scan, &variant, apply, tx),
             Command::SetPick { roll, pick } => self.set_pick(&roll, pick, tx),
-            Command::RemoveFromLibrary { target } => self.remove(target, tx),
+            Command::RemoveFromLibrary { target, apply } => self.remove(target, apply, tx),
             Command::LibraryUndo => self.library_undo(tx),
             Command::LibraryRedo => self.library_redo(tx),
             Command::CloseFolder => {
