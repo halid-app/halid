@@ -1,7 +1,7 @@
 // The key dispatcher: turns key events into commands. Everything it knows
 // about specific keys comes from the key map; it only implements the
 // mechanisms: scope lookup, key sequences (`g g`), hold keys (`\`), and
-// letting the browser keep keys a command passes on.
+// letting the browser keep keys a command passes on, or can't use now.
 import { isEnabled, releaseOf, runFromKey, type CommandId } from '../commands';
 import { useApp } from '../store/app';
 import { handOver } from './capture';
@@ -21,18 +21,34 @@ const matches = (b: Binding, seq: Chord[]) =>
 const extends_ = (b: Binding, seq: Chord[]) =>
   b.keys.length > seq.length && seq.every((c, i) => sameChord(c, b.keys[i]));
 
-type Resolution = { kind: 'run'; binding: Binding } | { kind: 'prefix' } | null;
+type Resolution = { kind: 'bound'; binding: Binding } | { kind: 'prefix' } | null;
 
-/** The first scope that binds these keys decides: an enabled binding runs, a longer binding waits. */
+/**
+ * The first scope that binds these keys decides: its binding is theirs, a
+ * longer binding waits. Whether its command can run now doesn't change
+ * which binding it is: one that can't keeps the keys from outer scopes.
+ */
 export function resolve(seq: Chord[], scopes: readonly Scope[]): Resolution {
   for (const scope of scopes) {
     const inScope = activeKeymap().filter((b) => b.scope === scope);
-    const hit = inScope.find((b) => matches(b, seq) && isEnabled(b.command, b.args));
-    if (hit) return { kind: 'run', binding: hit };
+    const hit = inScope.find((b) => matches(b, seq));
+    if (hit) return { kind: 'bound', binding: hit };
     if (inScope.some((b) => extends_(b, seq))) return { kind: 'prefix' };
   }
   return null;
 }
+
+/**
+ * The bindings that run their command from a key in `scopes` now, each
+ * shown on the shortcut sheet: the one its keys reach there, its command
+ * able to run. What the command palette offers of the key map (FR-KEY-09).
+ */
+export const runnable = (scopes: readonly Scope[]): Binding[] =>
+  activeKeymap().filter((b) => {
+    if (!b.hint) return false;
+    const found = resolve([...b.keys], scopes);
+    return found?.kind === 'bound' && found.binding === b && isEnabled(b.command, b.args);
+  });
 
 export function onKeyDown(e: KeyboardEvent) {
   const chord = chordFromEvent(e);
@@ -58,7 +74,8 @@ export function onKeyDown(e: KeyboardEvent) {
   }
   pending = null;
   const { command, args } = res.binding;
-  if (!runFromKey(command, args, e.repeat)) return; // passed on: the browser handles the key
+  // Passed on, or it can't run now: the browser handles the key, never an outer scope.
+  if (!runFromKey(command, args, e.repeat)) return;
   e.preventDefault();
   if (releaseOf(command)) held.set(e.code, command);
 }

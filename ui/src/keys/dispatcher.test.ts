@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backend, CommandFailure } from '../backend';
 import { EXPORT_MS, READ_MS } from '../backend/mock';
 import { runCommand } from '../commands';
-import { visiblePalette } from '../commands/palette';
+import { paletteContext, paletteItems, visiblePalette } from '../commands/palette';
 import { curRoll, useApp } from '../store/app';
 import { importProgress, suggestedFlat } from '../store/import';
 import { useData } from '../store/data';
+import { listenForClipboard } from './clipboard';
 import { onBlur, onKeyDown, onKeyUp } from './dispatcher';
 
 const KEYS: Record<string, string> = {
@@ -171,20 +172,20 @@ describe('Review', () => {
     expect(frame().edit.lab.d).toBe(2);
   });
 
-  it('runs none of the frame’s changes from elsewhere either: the palette, a hint, the clipboard', async () => {
+  it('offers none of the frame’s changes from elsewhere either: the palette, Paste', async () => {
     await openCineStill('detail');
     await press('KeyW');
     useApp.setState({ screen: 'scan' });
-    for (const id of [
-      'frame.undo',
-      'frame.reset',
-      'frame.copyPrevious',
-      'frame.applyToRemaining',
-      'frame.paste',
-    ] as const)
-      expect(runCommand(id), id).toBe(false);
-    expect(runCommand('geometry.toRoll')).toBe(false);
+    const edits = new Set(['frame.undo', 'frame.reset', 'frame.copyPrevious', 'frame.applyToRemaining', 'frame.paste']);
+    expect(
+      paletteItems(paletteContext(s(), d())).filter((i) => edits.has(i.command) || i.command === 'geometry.toRoll'),
+    ).toEqual([]);
+    const stop = listenForClipboard();
+    useApp.setState({ toastMsg: null });
+    window.dispatchEvent(new Event('paste', { cancelable: true }));
+    stop();
     await settle();
+    expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
     expect(frame().edit.lab.d).toBe(3);
   });
 
@@ -648,6 +649,22 @@ describe('Roll page', () => {
     await press('Ctrl+KeyZ');
     expect(variants('pt', 'pt-2')).toEqual(['neutral', 'warm']);
     expect(d().rolls.pt.pick).toEqual({ scan: 'pt-2', variant: 'default' });
+  });
+
+  it('a mode with nothing to undo keeps Ctrl Z: it reaches nothing else (#358)', async () => {
+    openPortra();
+    await press('Backspace');
+    await press('Enter');
+    expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    await openCineStill('detail');
+    await press('Shift+KeyC');
+    expect(s().mode?.kind).toBe('corners');
+    await press('Ctrl+KeyZ');
+    expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    await press('Escape');
+    s().goLibrary();
+    await press('Ctrl+KeyZ');
+    expect(variants('pt', 'pt-2')).toEqual(['neutral', 'warm']);
   });
 
   it("a scan's last variant can't be deleted", async () => {

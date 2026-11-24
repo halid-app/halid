@@ -1,7 +1,7 @@
 // App-wide commands: navigation, overlays, dialogs, undo, focus.
 import type { RollId } from '../backend/contract.gen';
 import { REVEAL } from '../domain/exportJobs';
-import { activeScopes } from '../keys/scopes';
+import { placeScopes } from '../keys/scopes';
 import { curRoll, useApp } from '../store/app';
 import { blurActive, focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
@@ -43,8 +43,8 @@ export const appCommands = defineCommands({
   'palette.open': { title: 'Command palette', run: () => s().openPalette() },
   'shortcuts.toggle': {
     title: 'Keyboard shortcuts',
-    // For where it's opened: the scopes a key pressed there would look in (FR-KEY-03).
-    run: () => (s().overlay === 'keys' ? s().closeOverlay() : s().openSheet(activeScopes(document.activeElement, s()))),
+    // For where it's opened: the scopes of the keys there, Review's with a selection among them (FR-KEY-03).
+    run: () => (s().overlay === 'keys' ? s().closeOverlay() : s().openSheet(placeScopes(document.activeElement, s()))),
   },
   'shortcuts.search': { title: 'Search the shortcuts', run: () => void focusById(IDS.sheetSearch) },
 

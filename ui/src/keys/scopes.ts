@@ -1,7 +1,9 @@
-// Key scopes: which bindings are live. Focus scopes come first (innermost
-// first), then the scopes of what's on screen, then `global`. A key runs the
-// first enabled binding found. Inner scopes shadow outer ones, which is how
-// "Esc closes the dialog, otherwise goes back" works without special cases.
+// Key scopes: which bindings are live, so where a key means a command.
+// Focus scopes come first (innermost first), then the scopes of what's on
+// screen, then `global`. A key belongs to the first scope that binds it: its
+// command runs if it can run now, and otherwise nothing does (commands/
+// define.ts). Inner scopes shadow outer ones, which is how "Esc closes the
+// dialog, otherwise goes back" works without special cases.
 import type { Screen } from '../domain/types';
 import type { AppState } from '../store/app';
 import { OVERLAY_IDS, type OverlayId } from '../store/overlays';
@@ -12,11 +14,15 @@ const FOCUS_SCOPES = [
   // The roll page's inline rename: its own ↵ and Esc, inside the text field's.
   'rename',
   'textInput',
+  // A focused control's: `controls` brings the other two (BROUGHT).
   'controls',
+  'controlOptions',
+  'controlLeave',
   'button',
   'librarySearch',
   'keymapSearch',
   'customStock',
+  // The stock list, while no custom stock is being entered.
   'stockPicker',
   // The file name field, its token list open (TokenCompletion).
   'tokenList',
@@ -24,11 +30,15 @@ const FOCUS_SCOPES = [
   'suggestions',
   // A named library's name field (recipes, presets): its own ↵ and Esc, inside the text field's.
   'nameField',
+  // A date field, its calendar open.
   'dateField',
   'palette',
 ] as const;
 
-/** From state: every dialog's, a mode's, the sleeve page's, the pages', and everywhere's. */
+/**
+ * From state: every dialog's, a mode's, the sleeve page's, the pages', and
+ * everywhere's. `selection`: Review with several frames selected.
+ */
 const STATE_SCOPES = [
   'dialog',
   'mode',
@@ -36,6 +46,7 @@ const STATE_SCOPES = [
   'library',
   'roll',
   'import',
+  'selection',
   'scan',
   'review',
   'edit',
@@ -56,12 +67,12 @@ const TERMINAL: ReadonlySet<Scope> = new Set(['textInput']);
 
 const isScope = (s: string): s is Scope => SCOPES.has(s);
 
-/** The scopes of a page, most specific first. */
+/** The scopes of a page, most specific first. Review's `selection` is in play with several frames selected. */
 export const SCREEN_SCOPES = {
   library: ['library', 'global'],
   roll: ['roll', 'global'],
   import: ['import', 'global'],
-  scan: ['review', 'scan', 'global'],
+  scan: ['selection', 'review', 'scan', 'global'],
   detail: ['edit', 'scan', 'global'],
 } as const satisfies Record<Screen, readonly Scope[]>;
 
@@ -82,30 +93,57 @@ export const STATE_CHAINS: readonly (readonly Scope[])[] = [
   ...OVERLAY_IDS.map(overlayScopes),
 ];
 
-type StateFor = Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen' | 'mode'>;
+type StateFor = Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen' | 'mode' | 'selection'>;
+
+const modeOpen = (st: StateFor) => !!st.mode && st.screen === 'detail';
 
 /**
- * Scopes from app state: an open dialog or sleeve page shadows the page
- * underneath, and so does a mode open in Edit.
+ * The scopes of what's on screen: an open dialog or sleeve page shadows the
+ * page underneath, and so does a mode open in Edit.
  */
-export function stateScopes(st: StateFor): readonly Scope[] {
+function onScreen(st: StateFor): readonly Scope[] {
   if (st.overlay) return overlayScopes(st.overlay);
   if (st.sleeveOpen && st.screen === 'library') return SLEEVE_SCOPES;
-  if (st.mode && st.screen === 'detail') return MODE_SCOPES;
+  if (modeOpen(st)) return MODE_SCOPES;
   return SCREEN_SCOPES[st.screen];
 }
+
+/**
+ * A focused control's keys, in three scopes, as `controls` brings them: its
+ * own (↑ ↓, ⌫, Tab); ↵, Space and ⇧↵, which an open mode takes, as ↵
+ * applies it; and Esc, which a mode or a dialog takes (SPEC §7.4).
+ */
+const BROUGHT: Partial<Record<Scope, readonly Scope[]>> = { controls: ['controlOptions', 'controlLeave'] };
+
+/** The scopes in play only in some states. */
+const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
+  selection: (st) => !!st.selection,
+  controlOptions: (st) => !modeOpen(st),
+  controlLeave: (st) => !modeOpen(st) && !st.overlay,
+};
+
+const inPlay = (st: StateFor) => (s: Scope) => IN_PLAY[s]?.(st) ?? true;
+
+/** Scopes from app state, those in play now. */
+export const stateScopes = (st: StateFor): readonly Scope[] => onScreen(st).filter(inPlay(st));
 
 const isTextEntry = (el: Element) =>
   el instanceof HTMLElement &&
   (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 
-/** Scopes from the focused element and its ancestors' data-key-scope attributes. */
+/**
+ * Scopes from the focused element and its ancestors' data-key-scope
+ * attributes, with what they bring. A field declares the scope of its list
+ * only while the list is open.
+ */
 function focusScopes(target: EventTarget | null): Scope[] {
   if (!(target instanceof Element)) return [];
   const out: Scope[] = [];
   for (let el: Element | null = target; el; el = el.parentElement) {
     const declared = el.getAttribute('data-key-scope');
-    if (declared) for (const s of declared.split(/\s+/)) if (isScope(s) && !out.includes(s)) out.push(s);
+    if (declared)
+      for (const s of declared.split(/\s+/))
+        if (isScope(s)) for (const t of [s, ...(BROUGHT[s] ?? [])]) if (!out.includes(t)) out.push(t);
   }
   if (isTextEntry(target)) out.push('textInput');
   // A button reached with Tab keeps its own Enter and Space.
@@ -113,9 +151,13 @@ function focusScopes(target: EventTarget | null): Scope[] {
   return out;
 }
 
-/** Every scope in play for a key event, in lookup order, cut at the first terminal scope. */
-export function activeScopes(target: EventTarget | null, st: StateFor): Scope[] {
-  const all = [...focusScopes(target), ...stateScopes(st)];
+/** The scopes of where you are, in lookup order, cut at the first terminal scope, in play now or not. */
+export function placeScopes(target: EventTarget | null, st: StateFor): Scope[] {
+  const all = [...focusScopes(target), ...onScreen(st)];
   const stop = all.findIndex((s) => TERMINAL.has(s));
   return stop < 0 ? all : all.slice(0, stop + 1);
 }
+
+/** Every scope in play for a key event, in lookup order. */
+export const activeScopes = (target: EventTarget | null, st: StateFor): Scope[] =>
+  placeScopes(target, st).filter(inPlay(st));

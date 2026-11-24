@@ -151,7 +151,7 @@ const REVIEW: readonly Binding[] = [
   bind('review', 'Shift+Down', 'select.nextStrip'),
   bind('review', 'Shift+Home', 'select.first'),
   bind('review', 'Shift+End', 'select.last'),
-  bind('review', 'Esc', 'select.clear'),
+  bind('selection', 'Esc', 'select.clear'),
   bind('review', 'V', 'review.cycleLayout'),
 ];
 
@@ -172,14 +172,14 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   // Edit's sidebar and the Preferences sheet (FR-KEY-05, -07).
   ...withCoarse(bind('controls', 'Up', 'control.increase')),
   ...withCoarse(bind('controls', 'Down', 'control.decrease')),
-  bind('controls', 'Enter', 'control.enter'),
-  bind('controls', 'Space', 'control.next'),
-  bind('controls', 'Shift+Enter', 'control.previous'),
+  bind('controlOptions', 'Enter', 'control.enter'),
+  bind('controlOptions', 'Space', 'control.next'),
+  bind('controlOptions', 'Shift+Enter', 'control.previous'),
   bind('controls', 'Backspace', 'control.reset'),
   quiet(bind('controls', 'Delete', 'control.reset')),
   bind('controls', 'Tab', 'control.focusNext'),
   bind('controls', 'Shift+Tab', 'control.focusPrevious'),
-  bind('controls', 'Esc', 'control.leave'),
+  bind('controlLeave', 'Esc', 'control.leave'),
 
   // Esc is the text field's own; ↵ and ↓ also leave the search for the results.
   bind('librarySearch', 'Enter', 'focus.blur'),

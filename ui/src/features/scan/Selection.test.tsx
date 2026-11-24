@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
 import { runCommand } from '../../commands';
+import { paletteContext, paletteItems } from '../../commands/palette';
 import { selectedFrames } from '../../store/selection';
 import { d, press, s, settle } from '../../test/edit';
 
@@ -83,9 +84,11 @@ describe('several frames', () => {
     await act(async () => s().go(17));
     await press('Shift+ArrowLeft');
     await press('Shift+ArrowLeft');
-    // Edit's, from the palette: in Review it doesn't run.
-    expect(runCommand('select.sync')).toBe(false);
+    // Edit's, from the palette: Review's doesn't offer it.
+    const offered = () => paletteItems(paletteContext(s(), d())).some((i) => i.command === 'select.sync');
+    expect(offered()).toBe(false);
     await press('KeyZ');
+    expect(offered()).toBe(true);
     await act(async () => void runCommand('select.sync'));
     await settle();
     expect(steps(15, 17)).toEqual([

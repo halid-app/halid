@@ -1,49 +1,36 @@
 // Keyboard control of the stock picker, the date picker and a field's
 // suggestions. Focus stays in their text fields, so these run from the
-// fields' key scopes.
+// fields' key scopes, which a field declares only while its list is open:
+// otherwise its keys are the text field's.
 import { pickerStocks } from '../domain/stocks';
-import { completion } from '../domain/template';
 import { useApp } from '../store/app';
-import { useData } from '../store/data';
 import { blurActive } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 const stocks = () => pickerStocks(s().stock.q);
-const dateOpen = () => !!s().dp;
-/** The list's keys are its own while a custom stock is being entered. */
-const listing = () => !s().stock.custom;
-
-/** The file name field's token list is open (TokenCompletion). */
-const tokenList = () => {
-  const e = s().templateEdit;
-  return !e.closed && !!completion(e.text, e.caret, useData.getState().catalog.tokens);
-};
-
-const suggesting = () => !!s().suggest;
 
 export const pickerCommands = defineCommands({
   // A camera or lens field's earlier values (FR-LIB-06).
-  'suggest.next': { title: 'Next suggestion', enabled: suggesting, run: () => s().moveSuggestion(1) },
-  'suggest.previous': { title: 'Previous suggestion', enabled: suggesting, run: () => s().moveSuggestion(-1) },
-  // None chosen yet: ↵ is the field's, as if there were no list.
+  'suggest.next': { title: 'Next suggestion', run: () => s().moveSuggestion(1) },
+  'suggest.previous': { title: 'Previous suggestion', run: () => s().moveSuggestion(-1) },
+  // None chosen yet: nothing to take, and ↵ does what it does in the field.
   'suggest.take': {
     title: 'Use the suggestion',
     enabled: () => (s().suggest?.hi ?? -1) >= 0,
     run: () => s().takeSuggestion(),
   },
-  'suggest.close': { title: 'Close the suggestions', enabled: suggesting, run: () => s().hideSuggestions() },
+  'suggest.close': { title: 'Close the suggestions', run: () => s().hideSuggestions() },
 
-  'template.nextToken': { title: 'Next token', enabled: tokenList, run: () => s().tokenMove(1) },
-  'template.previousToken': { title: 'Previous token', enabled: tokenList, run: () => s().tokenMove(-1) },
-  'template.insertToken': { title: 'Insert the token', enabled: tokenList, run: () => s().insertTemplateToken() },
-  'template.closeTokens': { title: 'Close the token list', enabled: tokenList, run: () => s().closeTokenList() },
+  'template.nextToken': { title: 'Next token', run: () => s().tokenMove(1) },
+  'template.previousToken': { title: 'Previous token', run: () => s().tokenMove(-1) },
+  'template.insertToken': { title: 'Insert the token', run: () => s().insertTemplateToken() },
+  'template.closeTokens': { title: 'Close the token list', run: () => s().closeTokenList() },
 
-  'stock.next': { title: 'Next stock', enabled: listing, run: () => s().stockMove(1, stocks().length) },
-  'stock.previous': { title: 'Previous stock', enabled: listing, run: () => s().stockMove(-1, stocks().length) },
+  'stock.next': { title: 'Next stock', run: () => s().stockMove(1, stocks().length) },
+  'stock.previous': { title: 'Previous stock', run: () => s().stockMove(-1, stocks().length) },
   'stock.pick': {
     title: 'Choose stock',
-    enabled: listing,
     run: () => {
       const st = stocks()[s().stock.hi];
       if (st) s().stockPick(st);
@@ -62,13 +49,17 @@ export const pickerCommands = defineCommands({
   // With the calendar closed, arrows and Enter keep their normal meaning in the field.
   'date.move': {
     title: 'Move the date cursor',
-    enabled: dateOpen,
     run: (a: { days?: number; months?: number }) => s().dpMove(a.days ?? 0, a.months ?? 0),
   },
-  'date.pick': { title: 'Pick date', enabled: dateOpen, run: () => s().dpPick(s().dp!.hi) },
+  'date.pick': {
+    title: 'Pick date',
+    run: () => {
+      const dp = s().dp;
+      if (dp) s().dpPick(dp.hi);
+    },
+  },
   'date.close': {
     title: 'Close the calendar',
-    enabled: dateOpen,
     run: () => {
       s().dpClose();
       blurActive();
@@ -76,7 +67,6 @@ export const pickerCommands = defineCommands({
   },
   'date.leave': {
     title: 'Close the calendar and move on',
-    enabled: dateOpen,
     run: () => {
       s().dpClose();
       return 'pass';
