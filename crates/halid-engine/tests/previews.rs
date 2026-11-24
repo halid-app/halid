@@ -384,6 +384,37 @@ fn a_panic_rendering_fails_that_render_not_the_worker() {
     }
 }
 
+/// Stopping the previews, as quitting does, reads no more of the roll
+/// being analysed: only the frames under way finish (#509).
+#[test]
+fn stopping_the_previews_does_not_wait_for_the_analysis_under_way() {
+    const FRAMES: u32 = 200;
+    let lab = lab(FRAMES as usize);
+    let frames = (1..=FRAMES)
+        .map(|i| AnalyseFrame {
+            frame: FrameId::for_index(i),
+            file: format!("DSC_{i:04}.dng"),
+            geometry: Geometry::default(),
+            skipped: false,
+            find_blank: false,
+        })
+        .collect();
+    lab.previews.analyse(
+        "s-1".into(),
+        "default".into(),
+        1,
+        source(&lab),
+        look(None, None),
+        frames,
+    );
+    collect(&lab, |f| matches!(f, Fact::FrameRead { .. }));
+    lab.previews.stop();
+    let reads = 1 + std::iter::from_fn(|| lab.facts.try_recv().ok())
+        .filter(|f| matches!(f, Fact::FrameRead { .. }))
+        .count();
+    assert!(reads < FRAMES as usize / 2, "{reads} of {FRAMES} read");
+}
+
 #[test]
 fn a_burst_of_revisions_renders_only_the_latest() {
     let lab = lab(1);

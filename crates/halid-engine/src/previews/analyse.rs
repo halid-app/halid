@@ -130,6 +130,10 @@ fn read(s: &Shared, job: &AnalyseJob, f: &AnalyseFrame) -> Option<(Read, Option<
     } else {
         decode_bytes(&raw)
     });
+    // Superseded while it waited, or stopped: it reads nothing.
+    if s.superseded(job) {
+        return None;
+    }
     let made = proxies(&s.frames, &raw, flat_path);
     if let Err(e) = &made {
         log::warn!("couldn't analyse {}: {e}", f.file);
