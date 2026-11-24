@@ -14,7 +14,8 @@ use halid_state::{
     Doc, EarlierSettings, ExistingScan, FileProblem, FolderSettings, FolderState, Init, ScanBrief,
     StateProblem,
 };
-use rayon::prelude::*;
+
+use crate::budget::{on_threads, DECODES};
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
 #[derive(Clone, Debug)]
@@ -184,7 +185,7 @@ impl ReadScan {
     pub fn frames(&self) -> &[ScanFrame] {
         match &self.state {
             FolderState::Saved { scan } => &scan.file.scan.frames,
-            _ => &[],
+            FolderState::Fresh | FolderState::Unreadable { .. } => &[],
         }
     }
 }
@@ -324,27 +325,30 @@ pub fn raw_files(folder: &Path, known: &[ScanFrame]) -> Vec<RawFile> {
 /// `names` in `folder`, each with its size and capture time (FR-DATA-07).
 /// A file's capture time is read only when the frame that names it doesn't
 /// vouch for it: it recorded the same size. A file that has gone is left
-/// out.
+/// out. On a plain thread: a read waits for the budget the whole file takes.
 pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<RawFile> {
-    names
-        .par_iter()
-        .filter_map(|name| {
-            let path = folder.join(name);
-            let size = std::fs::metadata(&path).ok()?.len();
-            let captured = match known
-                .iter()
-                .find(|f| &f.file == name)
-                .and_then(|f| f.identity)
-            {
-                Some(id) if id.size == size => id.captured,
-                _ => halid_raw::captured(&path).ok().flatten(),
-            };
-            Some(RawFile {
-                name: name.clone(),
-                identity: RawIdentity { size, captured },
-            })
+    on_threads(names, |name| {
+        let path = folder.join(name);
+        let size = std::fs::metadata(&path).ok()?.len();
+        let captured = match known
+            .iter()
+            .find(|f| &f.file == name)
+            .and_then(|f| f.identity)
+        {
+            Some(id) if id.size == size => id.captured,
+            _ => {
+                let _held = DECODES.take(size as usize);
+                halid_raw::captured(&path).ok().flatten()
+            }
+        };
+        Some(RawFile {
+            name: name.clone(),
+            identity: RawIdentity { size, captured },
         })
-        .collect()
+    })
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// What went wrong with a file, as the UI words it.

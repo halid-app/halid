@@ -217,7 +217,7 @@ fn main() {
                     control: LabControl::D,
                     direction,
                     coarse: false,
-                    run: false,
+                    run: None,
                 },
             });
             let rev = events

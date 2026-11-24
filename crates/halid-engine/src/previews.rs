@@ -64,13 +64,13 @@ use renders::{Done, Renders};
 /// JPEG quality of thumbnails, kept on disk (§9.4). Previews go to the
 /// webview as PNGs, every sample as rendered.
 pub const JPEG_QUALITY: u8 = 90;
-/// Stage-5 buffers kept in memory: the current strip and the next, and a
-/// few detail frames (§9.4).
+/// Stage-5 buffers kept in memory, each size's apart: the tiles of the
+/// current strip and the next, and a few detail frames (§9.4).
 const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
 /// Views' densities at their own pixels, made from the decoded RAW: Edit's
-/// frame and its before.
-const SIZED_DENSITIES: usize = 2;
+/// frame, its before, and the next frame's, made ahead.
+const SIZED_DENSITIES: usize = 3;
 /// Embedded previews kept in memory: a roll or two's.
 const EMBEDDED: usize = 80;
 /// Flat-field pictures kept: the import's choices of flat, a few at most.
@@ -160,7 +160,7 @@ struct AnalyseJob {
 }
 
 enum Task {
-    Analyse(AnalyseJob),
+    Analyse(Box<AnalyseJob>),
     Render(FrameKey),
 }
 
@@ -190,7 +190,7 @@ struct Settling {
     due: Instant,
     /// When the first it took the place of was asked for.
     since: Instant,
-    job: AnalyseJob,
+    job: Box<AnalyseJob>,
 }
 
 impl Queue {
@@ -208,7 +208,7 @@ impl Queue {
     /// waiting: to the front, or, asked for again within [`SETTLE`] of the
     /// last, settling until its variant has gone that long without another,
     /// for at most [`SETTLE_AT_MOST`].
-    fn ask(&mut self, job: AnalyseJob, now: Instant) {
+    fn ask(&mut self, job: Box<AnalyseJob>, now: Instant) {
         let key = (job.scan.clone(), job.variant.clone());
         self.tasks
             .retain(|t| !matches!(t, Task::Analyse(j) if j.scan == key.0 && j.variant == key.1));
@@ -274,7 +274,8 @@ struct Shared {
     /// request for it needn't wait (NFR-REL-03).
     failed: Mutex<HashMap<FrameKey, u64>>,
     finished: Condvar,
-    densities: Mutex<Lru<(String, Size, String), Arc<PreparedFrame>>>,
+    tile_densities: Mutex<Lru<(String, String), Arc<PreparedFrame>>>,
+    detail_densities: Mutex<Lru<(String, String), Arc<PreparedFrame>>>,
     sized_densities: Densities,
     /// Base samples from outside corners placed by hand, by proxy and by
     /// the corners: analysing again doesn't read the detail proxy again.
@@ -446,7 +447,8 @@ impl Previews {
             done_budget: AtomicUsize::new(renders::BUDGET),
             failed: Mutex::default(),
             finished: Condvar::new(),
-            densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
+            tile_densities: Mutex::new(Lru::new(DENSITIES)),
+            detail_densities: Mutex::new(Lru::new(DETAIL_DENSITIES)),
             sized_densities: Mutex::new(Lru::new(SIZED_DENSITIES)),
             bases: Mutex::default(),
             files: Mutex::default(),
@@ -654,14 +656,14 @@ impl Previews {
             .insert((scan.clone(), variant.clone()), rev);
         let mut queue = s.queue.lock().unwrap();
         queue.ask(
-            AnalyseJob {
+            Box::new(AnalyseJob {
                 scan,
                 variant,
                 rev,
                 source,
                 look,
                 frames,
-            },
+            }),
             Instant::now(),
         );
         queue.settle(&s.activity);
@@ -746,8 +748,8 @@ impl Drop for Previews {
 mod tests {
     use super::*;
 
-    fn job(rev: u64) -> AnalyseJob {
-        AnalyseJob {
+    fn job(rev: u64) -> Box<AnalyseJob> {
+        Box::new(AnalyseJob {
             scan: "s-1".into(),
             variant: "default".into(),
             rev,
@@ -758,7 +760,7 @@ mod tests {
             },
             look: VariantLook::default(),
             frames: Vec::new(),
-        }
+        })
     }
 
     fn queued(queue: &Queue) -> Vec<u64> {

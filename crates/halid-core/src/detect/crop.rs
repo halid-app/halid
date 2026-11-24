@@ -16,15 +16,9 @@ pub const INSET: f32 = 0.001;
 pub fn inset(quad: [[f32; 2]; 4], border: [bool; 4]) -> [[f32; 2]; 4] {
     let lines = lines_of(quad);
     let by = INSET * short_side(&lines);
-    let [top, right, bottom, left] = border;
     corners_of(
         &lines
-            .zip(Sides {
-                top,
-                right,
-                bottom,
-                left,
-            })
+            .zip(Sides::from(border))
             .map(|(line, border)| if border { line } else { line.moved(by) }),
     )
 }

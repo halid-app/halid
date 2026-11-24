@@ -125,7 +125,7 @@ test('a roll scanned at different exposures says so on the folder step, and impo
   await page.keyboard.press('KeyF');
   await expect(page.getByText('/Users/eva/Scans/2026-10-04 portra')).toBeVisible();
   await expect(notice).toContainText('This roll was scanned at different exposures, 1/500–1/200 s at f/5.6');
-  await expect(notice).toContainText('scan it in manual exposure, every frame at the same settings.');
+  await expect(notice).toContainText('scan in manual exposure, every frame at the same settings.');
   // A warning, not a block: on through the steps, and imported.
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
