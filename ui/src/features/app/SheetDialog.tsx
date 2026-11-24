@@ -69,7 +69,7 @@ export function SheetDialog({
         className,
       )}
     >
-      <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-[22px] pt-5 pb-3.5">
+      <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-5.5 pt-5 pb-3.5">
         <span className="text-[17px] font-semibold">{heading}</span>
         {aside}
         <div className="flex-1" />
@@ -80,7 +80,7 @@ export function SheetDialog({
       </div>
       {children}
       {hints && (
-        <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-[22px] py-2.5">
+        <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-5.5 py-2.5">
           <HintText hints={hints} scopes={hintScopes} className="min-w-0 flex-1 truncate text-fg-muted" />
           {actions}
         </div>

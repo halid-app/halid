@@ -49,7 +49,7 @@ export function CompletionList<T>({
           // The field keeps its focus.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onTake(item)}
-          className={cn('flex h-[26px] items-center gap-2 px-2 text-left', i === hi ? 'bg-selected' : 'hover:bg-hover')}
+          className={cn('flex h-6.5 items-center gap-2 px-2 text-left', i === hi ? 'bg-selected' : 'hover:bg-hover')}
         >
           <span className="w-2 font-mono text-[10px] text-accent">{i === hi ? '▸' : ''}</span>
           {children(item)}

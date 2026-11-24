@@ -42,7 +42,7 @@ export function FailurePage({
       role="alert"
       className="fixed inset-0 flex items-center justify-center bg-app p-8 font-sans text-body text-fg"
     >
-      <div className="flex w-[520px] max-w-full flex-col gap-3">
+      <div className="flex w-130 max-w-full flex-col gap-3">
         <span className="text-[16px] font-semibold">{words.title}</span>
         <span className="leading-[1.55] text-pretty text-fg-secondary">{words.text}</span>
         {'message' in failure && (

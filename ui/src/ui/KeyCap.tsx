@@ -8,11 +8,11 @@ const keyCap = cva(
     variants: {
       size: {
         /** Key-hint lines. */
-        sm: 'h-keycap min-w-[18px] bg-raised px-1 text-cap',
+        sm: 'h-keycap min-w-4.5 bg-raised px-1 text-cap',
         /** Shortcut sheet. */
-        md: 'h-5 min-w-5 bg-toast px-[5px] text-fg',
+        md: 'h-5 min-w-5 bg-toast px-1.25 text-fg',
         /** Clickable caps under the large readout. */
-        deck: 'h-5 min-w-[26px] bg-raised px-1 hover:bg-hover',
+        deck: 'h-5 min-w-6.5 bg-raised px-1 hover:bg-hover',
       },
     },
     defaultVariants: { size: 'sm' },

@@ -22,7 +22,7 @@ export function DeleteVariantDialog() {
           exports stay.
         </>
       }
-      width="w-[460px]"
+      width="w-115"
       actions={[
         cancel(),
         { label: 'Delete variant', command: 'variant.deleteConfirm', variant: 'confirm', primary: true },

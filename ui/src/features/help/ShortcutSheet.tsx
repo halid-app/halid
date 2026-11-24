@@ -16,13 +16,13 @@ export function ShortcutSheet() {
       title="Keyboard"
       component="ShortcutSheet"
       screenLabel="Shortcut sheet"
-      className="max-h-[calc(100vh-64px)] w-[1040px] max-w-[calc(100vw-64px)]"
+      className="max-h-[calc(100vh-64px)] w-260 max-w-[calc(100vw-64px)]"
     >
       <div
         id={IDS.dialogPrimary.keys}
         tabIndex={-1}
         // As tall while searched as it opened, so the field stays put under the typing.
-        className="max-h-[calc(100vh-64px)] min-h-[min(560px,calc(100vh-64px))] overflow-auto rounded-dialog border border-line bg-panel px-[30px] pt-[26px] pb-[30px] outline-none"
+        className="max-h-[calc(100vh-64px)] min-h-[min(560px,calc(100vh-64px))] overflow-auto rounded-dialog border border-line bg-panel px-7.5 pt-6.5 pb-7.5 outline-none"
       >
         <div className="flex items-baseline gap-3.5 pb-5">
           <span className="text-[17px] font-semibold">Keyboard</span>
@@ -30,7 +30,7 @@ export function ShortcutSheet() {
             Keys match by position — the same keys work on AZERTY, QWERTZ and other layouts.
           </span>
           <div className="flex-1" />
-          <label className="flex h-[26px] w-[220px] items-center gap-2 self-center rounded-control border border-line-card px-2 focus-within:border-accent">
+          <label className="flex h-6.5 w-55 items-center gap-2 self-center rounded-control border border-line-card px-2 focus-within:border-accent">
             <KeyCap size="sm">{keyLabel('shortcuts.search')}</KeyCap>
             <input
               id={IDS.sheetSearch}

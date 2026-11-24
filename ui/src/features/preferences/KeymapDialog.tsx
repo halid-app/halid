@@ -53,7 +53,7 @@ export function KeymapDialog() {
       title="Keys"
       aside={<span className="text-small text-fg-tertiary">{PRESET_NAMES[preset]} preset</span>}
       tools={
-        <label className="flex h-[26px] w-[220px] items-center gap-2 self-center rounded-control border border-line-card px-2 focus-within:border-accent">
+        <label className="flex h-6.5 w-55 items-center gap-2 self-center rounded-control border border-line-card px-2 focus-within:border-accent">
           <KeyCap size="sm">{keyLabel('keymap.search')}</KeyCap>
           <input
             id={IDS.keymapSearch}
@@ -87,7 +87,7 @@ export function KeymapDialog() {
       }
       component="KeymapDialog"
       screenLabel="Keys"
-      className="h-[calc(100vh-64px)] max-h-[720px] w-[760px]"
+      className="h-[calc(100vh-64px)] max-h-180 w-190"
     >
       <div
         ref={list}
@@ -96,7 +96,7 @@ export function KeymapDialog() {
         role="listbox"
         aria-label="Actions and their keys"
         aria-activedescendant={groups.length ? `keyrow-${hi}` : undefined}
-        className="relative min-h-0 flex-1 overflow-auto px-[22px] pt-3 pb-4 outline-none"
+        className="relative min-h-0 flex-1 overflow-auto px-5.5 pt-3 pb-4 outline-none"
       >
         {groups.map((g) => (
           <div key={g.title} data-group={g.title} className="pb-4">
@@ -149,7 +149,7 @@ function Row({
       onClick={() => useApp.getState().chooseRemap(at)}
       onDoubleClick={() => runCommand('keymap.change')}
       className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-[7px] pr-1 text-[12.5px]',
+        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-1.75 pr-1 text-[12.5px]',
         chosen && 'bg-job-selected',
       )}
     >

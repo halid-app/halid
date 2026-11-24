@@ -113,7 +113,7 @@ export function NamedLibrary({
                   data-key-scope="nameField"
                   defaultValue={selected.name}
                   onBlur={(e) => void app().renameNamed(e.currentTarget.value)}
-                  className="h-[30px] text-[13px]"
+                  className="h-7.5 text-[13px]"
                 />
                 {detail}
               </>

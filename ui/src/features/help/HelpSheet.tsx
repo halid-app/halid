@@ -36,9 +36,9 @@ export function HelpSheet() {
       hints={HINTS}
       component="HelpSheet"
       screenLabel="Help"
-      className="w-[560px]"
+      className="w-140"
     >
-      <div className="flex-none px-[22px] pt-3 text-small leading-normal text-fg-secondary">
+      <div className="flex-none px-5.5 pt-3 text-small leading-normal text-fg-secondary">
         Free software under the MIT or Apache 2.0 licence. Everything runs on this computer: nothing is sent unless you
         send it.
       </div>
@@ -48,7 +48,7 @@ export function HelpSheet() {
         role="listbox"
         aria-label="Help"
         aria-activedescendant={`help-${hi}`}
-        className="min-h-0 overflow-auto px-[22px] pt-3 pb-4 outline-none"
+        className="min-h-0 overflow-auto px-5.5 pt-3 pb-4 outline-none"
       >
         {HELP_ENTRIES.map((e, i) => {
           const keys = keyLabel(e.command);

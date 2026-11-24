@@ -44,8 +44,8 @@ function ZoomControl({ zoom, text, load }: ZoomControlProps) {
       title={`${title} · ${keyLabel(command)}`}
       onClick={() => runCommand(command)}
       className={cn(
-        'h-[22px] rounded-badge text-[11px]',
-        on === undefined ? 'w-[22px] text-fg-secondary' : 'px-2 text-fg',
+        'h-5.5 rounded-badge text-[11px]',
+        on === undefined ? 'w-5.5 text-fg-secondary' : 'px-2 text-fg',
         on && 'bg-selected',
       )}
     >
@@ -56,12 +56,12 @@ function ZoomControl({ zoom, text, load }: ZoomControlProps) {
     <div
       data-component="ZoomControl"
       onMouseDown={(e) => e.stopPropagation()}
-      className="absolute bottom-3 left-[14px] z-[4] flex items-center gap-0.5 rounded-control border border-line bg-app p-0.5 font-mono text-[11px] font-medium"
+      className="absolute bottom-3 left-3.5 z-[4] flex items-center gap-0.5 rounded-control border border-line bg-app p-0.5 font-mono text-[11px] font-medium"
     >
       {button('FIT', 'view.zoomFit', 'Zoom to fit', zoom === 'fit')}
       {button('100%', 'view.zoom100', '100%', zoom === 1)}
       {button('−', 'view.zoomOut', 'Zoom out')}
-      <span className="min-w-[74px] text-center text-fg tabular-nums">{text}</span>
+      <span className="min-w-18.5 text-center text-fg tabular-nums">{text}</span>
       {button('+', 'view.zoomIn', 'Zoom in')}
       <span className="px-2 tracking-[.06em] text-fg-tertiary">{load}</span>
     </div>

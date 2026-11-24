@@ -48,7 +48,7 @@ function FailedFrames({ job }: { job: JobView }) {
   return (
     <div
       data-component="FailedFrames"
-      className="flex flex-col gap-1 rounded-control border border-line-strong px-[9px] py-[7px]"
+      className="flex flex-col gap-1 rounded-control border border-line-strong px-2.25 py-1.75"
     >
       {job.failed.map((f) => {
         const line = failedLine(f);
@@ -75,11 +75,11 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
       aria-current={chosen || undefined}
       onClick={() => useApp.setState({ queueSel: at })}
       className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-[5px] border-b border-line-subtle py-3 pr-4 pl-2.5',
+        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-1.25 border-b border-line-subtle py-3 pr-4 pl-2.5',
         chosen && 'bg-job-selected',
       )}
     >
-      <SelectionMarker on={chosen} className="row-span-8 leading-[18px]" />
+      <SelectionMarker on={chosen} className="row-span-8 leading-4.5" />
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="min-w-0 truncate text-body font-semibold">{jobName(job)}</span>
         <div className="flex-1" />
@@ -197,7 +197,7 @@ export function ExportQueue() {
           spaced
           hints={HINTS}
           scopes={overlayScopes('queue')}
-          className="h-[34px] flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-faint"
+          className="h-8.5 flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-faint"
         />
       </div>
     </DialogShell>

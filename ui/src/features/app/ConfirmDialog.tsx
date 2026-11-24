@@ -61,7 +61,7 @@ export function ConfirmDialog({
   badge,
   sub,
   text,
-  width = 'w-[480px]',
+  width = 'w-120',
   component,
   screenLabel,
   actions,
@@ -75,7 +75,7 @@ export function ConfirmDialog({
       when={when}
       title={title}
       screenLabel={screenLabel}
-      className={cn('max-w-full rounded-dialog border border-line bg-panel px-6 py-[22px]', width)}
+      className={cn('max-w-full rounded-dialog border border-line bg-panel px-6 py-5.5', width)}
     >
       <div data-component={component} className="flex flex-col gap-3">
         {badge ? (

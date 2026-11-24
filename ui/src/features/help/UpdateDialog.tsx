@@ -35,7 +35,7 @@ export function UpdateDialog() {
       when={!!update}
       title={update ? `Halid ${update.version} is out` : 'An update'}
       heading={<>Halid {update?.version} is out</>}
-      width="w-[520px]"
+      width="w-130"
       component="UpdateDialog"
       screenLabel="An update"
       actions={[
@@ -44,7 +44,7 @@ export function UpdateDialog() {
       ]}
     >
       {update?.notes && (
-        <div data-part="notes" className="max-h-[320px] overflow-auto">
+        <div data-part="notes" className="max-h-80 overflow-auto">
           <UpdateNotes notes={update.notes} version={update.version} running={running} />
         </div>
       )}

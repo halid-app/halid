@@ -9,7 +9,7 @@ import { Segmented, Select } from '../../ui';
 const NO_VALUES: FilterValues = { stocks: [], cameras: [], years: [] };
 
 /** The lists keep their width whatever is chosen. */
-const WIDTH: Partial<Record<FilterKey, string>> = { stock: 'w-44', camera: 'w-40', year: 'w-[76px]' };
+const WIDTH: Partial<Record<FilterKey, string>> = { stock: 'w-44', camera: 'w-40', year: 'w-19' };
 
 const Group = ({ label, children }: { label: string; children: ReactNode }) => (
   <span className="flex items-center gap-2">
@@ -34,7 +34,7 @@ export function FilterBar() {
   return (
     <div
       data-component="FilterBar"
-      className="flex h-10 flex-none scrollbar-none items-center gap-[18px] overflow-x-auto border-b border-line-subtle px-6 text-small whitespace-nowrap text-fg-muted"
+      className="flex h-10 flex-none scrollbar-none items-center gap-4.5 overflow-x-auto border-b border-line-subtle px-6 text-small whitespace-nowrap text-fg-muted"
     >
       <span className="font-mono text-[10px] font-semibold tracking-[.14em]">FILTER</span>
       <button
@@ -42,7 +42,7 @@ export function FilterBar() {
         onClick={clearFilters}
         disabled={n === 0}
         className={cn(
-          'flex h-[22px] flex-none items-center gap-1.5 rounded-control border px-2 text-[11.5px]',
+          'flex h-5.5 flex-none items-center gap-1.5 rounded-control border px-2 text-[11.5px]',
           n ? 'border-line-strong text-fg' : 'border-line-card text-fg-disabled',
         )}
       >

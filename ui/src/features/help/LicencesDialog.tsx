@@ -15,13 +15,13 @@ export function LicencesDialog() {
       aside={<span className="text-small text-fg-tertiary">Halid: MIT or Apache 2.0, at your choice</span>}
       component="LicencesDialog"
       screenLabel="Licences"
-      className="h-[calc(100vh-64px)] max-h-[760px] w-[720px]"
+      className="h-[calc(100vh-64px)] max-h-190 w-180"
     >
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
       <div
         id={IDS.dialogPrimary.licences}
         tabIndex={-1}
-        className="min-h-0 flex-1 overflow-auto px-[22px] py-4 outline-none"
+        className="min-h-0 flex-1 overflow-auto px-5.5 py-4 outline-none"
       >
         {notices === undefined ? (
           <p className="text-[12.5px] text-fg-tertiary">Reading the notices…</p>

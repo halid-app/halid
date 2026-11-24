@@ -36,13 +36,13 @@ export function WhatsNewDialog() {
       }
       component="WhatsNewDialog"
       screenLabel="What’s new"
-      className="max-h-[min(760px,calc(100vh-64px))] w-[640px]"
+      className="max-h-[min(760px,calc(100vh-64px))] w-160"
     >
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
       <div
         id={IDS.dialogPrimary.whatsNew}
         tabIndex={-1}
-        className="min-h-0 overflow-auto px-[22px] pt-4 pb-6 outline-none"
+        className="min-h-0 overflow-auto px-5.5 pt-4 pb-6 outline-none"
       >
         {changelog === undefined ? (
           <p className="text-[12.5px] text-fg-tertiary">Reading the changelog…</p>

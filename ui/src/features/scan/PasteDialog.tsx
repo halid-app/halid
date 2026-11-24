@@ -25,7 +25,7 @@ export function PasteDialog() {
       title="Paste settings"
       heading={<>Paste settings to frame {active + 1}</>}
       sub={<span className="font-mono text-[12px] text-fg-tertiary">Copied from frame {copied?.index ?? '—'}</span>}
-      width="w-[600px]"
+      width="w-150"
       component="PasteDialog"
       actions={[cancel(), { label: 'Paste', command: 'paste.confirm', primary: true }]}
       footnote={
@@ -46,7 +46,7 @@ export function PasteDialog() {
               key={group}
               type="button"
               onClick={() => runCommand('paste.toggle', { group })}
-              className="grid h-[34px] grid-cols-[24px_18px_168px_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
+              className="grid h-8.5 grid-cols-[24px_18px_168px_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
             >
               {key ? <KeyCap>{key}</KeyCap> : <span />}
               <span
@@ -66,7 +66,7 @@ export function PasteDialog() {
         })}
       </div>
       <div className="flex gap-2.5 rounded-control border border-dashed border-line-strong px-3 py-2.5 text-[12px] leading-normal text-fg-secondary">
-        <span className="flex-none font-mono text-[9.5px] leading-[18px] font-semibold tracking-[.08em] text-fg">
+        <span className="flex-none font-mono text-[9.5px] leading-4.5 font-semibold tracking-[.08em] text-fg">
           NEVER PASTED
         </span>
         <span>Crop and frame corners — each frame sits in its own place on the film.</span>

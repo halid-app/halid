@@ -46,9 +46,9 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
         )}
         style={{ aspectRatio: SLEEVES.aspect }}
       >
-        <div className="flex flex-col gap-[7px]" style={{ width }}>
+        <div className="flex flex-col gap-1.75" style={{ width }}>
           {strips.map((strip, r) => (
-            <div key={r} className="flex gap-[3px] bg-film-base p-1">
+            <div key={r} className="flex gap-0.75 bg-film-base p-1">
               {scan &&
                 variant &&
                 strip.frames.map(({ f }) => (

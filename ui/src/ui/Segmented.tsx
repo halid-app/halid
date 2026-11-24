@@ -5,11 +5,11 @@ const option = cva('rounded-[2px] border-0', {
   variants: {
     size: {
       /** Header switches (Review/Edit, layout, surround). */
-      xs: 'h-5 px-[9px] text-[11px]',
+      xs: 'h-5 px-2.25 text-[11px]',
       /** Filter bar. */
       sm: 'h-5 px-2 text-[11.5px]',
       /** Library view switch, Edit tab controls. */
-      md: 'h-[22px] px-2.5 text-[11.5px]',
+      md: 'h-5.5 px-2.5 text-[11.5px]',
       /** Forms. */
       lg: 'h-6 px-2.5 text-small',
     },

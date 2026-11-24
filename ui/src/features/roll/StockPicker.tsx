@@ -53,7 +53,7 @@ function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
           onChange={(e) => stockCustomSet({ iso: e.target.value.replace(/\D/g, '').slice(0, 5) })}
           placeholder="Optional"
           aria-label="ISO"
-          className="w-[100px]"
+          className="w-25"
         />
       </div>
       {notice && <div className="text-small text-fg-tertiary">{notice}</div>}
@@ -164,7 +164,7 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
                 e.preventDefault();
                 stockCustom();
               }}
-              className="cursor-pointer border-t border-line-page px-3 py-[9px] text-[12.5px] text-fg hover:bg-hover"
+              className="cursor-pointer border-t border-line-page px-3 py-2.25 text-[12.5px] text-fg hover:bg-hover"
             >
               + Add custom stock{picker.q.trim() ? ` “${picker.q.trim()}”` : '…'}
             </div>

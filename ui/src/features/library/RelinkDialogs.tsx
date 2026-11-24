@@ -32,7 +32,7 @@ export function RelinkNoticeDialog() {
         </Badge>
       }
       text={foundText(relink?.others.length ?? 0)}
-      width="w-[520px]"
+      width="w-130"
       component="RelinkNotice"
       actions={[{ label: 'OK', command: 'relink.ok', primary: true }]}
     >
@@ -64,7 +64,7 @@ export function RelinkErrorDialog() {
           NOT THIS SCAN
         </Badge>
       }
-      width="w-[560px]"
+      width="w-140"
       component="RelinkError"
       actions={[
         cancel(),

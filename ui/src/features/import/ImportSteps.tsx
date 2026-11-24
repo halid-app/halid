@@ -103,25 +103,25 @@ export function FolderStep({ imp }: { imp: ImportState }) {
       ]
     : [];
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div className="flex flex-col gap-4.5">
       <Title>Choose a folder of RAW files</Title>
       <div className="flex gap-2.5">
         <div
-          className={`relative flex h-[34px] flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-[12.5px] ${shown ? 'text-fg' : 'text-fg-faint'}`}
+          className={`relative flex h-8.5 flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-[12.5px] ${shown ? 'text-fg' : 'text-fg-faint'}`}
         >
           <span className="min-w-0 flex-1 truncate">
             {shown ? <CopyableText>{shown}</CopyableText> : 'No folder chosen'}
           </span>
           {reading && <ReadingFolder reading={reading} />}
         </div>
-        <Button className="h-[34px] px-3.5" onClick={() => runCommand('import.chooseFolder')}>
+        <Button className="h-8.5 px-3.5" onClick={() => runCommand('import.chooseFolder')}>
           {`${shown ? 'Choose another folder…' : 'Choose folder…'}  ${keyLabel('import.chooseFolder')}`}
         </Button>
       </div>
       <BesideFolders folder={folder} />
       {l && (
         // The folder summed up, dimmed while the next is read.
-        <div className={cn('flex flex-col gap-[18px]', reading && 'opacity-40')}>
+        <div className={cn('flex flex-col gap-4.5', reading && 'opacity-40')}>
           <div className="grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-control border border-line-card p-4 text-[12.5px]">
             {summary.map(([k, v]) => (
               <span key={k} className="contents">
@@ -255,7 +255,7 @@ export function RollStep({ imp }: { imp: ImportState }) {
           <Select
             value={imp.target}
             onChange={(e) => impSet({ target: e.target.value })}
-            className="h-[30px] min-w-[280px] px-2 text-body"
+            className="h-7.5 min-w-70 px-2 text-body"
           >
             {order.map((id) => (
               <option key={id} value={id}>
@@ -289,7 +289,7 @@ function RecipeChoice({ imp }: { imp: ImportState }) {
           aria-label="Recipe"
           value={name ?? ''}
           onChange={(e) => impSet({ recipe: { name: e.target.value || null } })}
-          className="h-8 min-w-[200px] px-2 text-[13px]"
+          className="h-8 min-w-50 px-2 text-[13px]"
         >
           <option value="">None</option>
           {recipes.map((r) => (
@@ -379,7 +379,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
             mono
             value={imp.scanDate}
             onChange={(e) => impSet({ scanDate: e.target.value })}
-            className="w-[140px]"
+            className="w-35"
             aria-label="Scan date"
           />
           <span className="text-small text-fg-muted">From the files' capture time</span>
@@ -538,7 +538,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
       <div className="flex flex-col gap-1.5">
         <Title>Scan setup</Title>
         {/* What a setup is, before its parts: it reads as only the flat-field otherwise (FR-IMP-06). */}
-        <p data-part="setup-about" className="max-w-[640px] leading-[1.55] text-pretty text-fg-secondary">
+        <p data-part="setup-about" className="max-w-160 leading-[1.55] text-pretty text-fg-secondary">
           The rig you scan with: the light, the lens, and which side of the film faces the camera. Halid corrects every
           frame for it, flipping the frames the right way round, evening out the light with a flat-field and taking out
           the lens’s distortion. Set it up once, and the next roll starts from it.
@@ -577,7 +577,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
         </span>
       </div>
       {listing && (
-        <div className="grid max-w-[560px] grid-cols-2 gap-4" role="radiogroup" aria-label="Film side to the camera">
+        <div className="grid max-w-140 grid-cols-2 gap-4" role="radiogroup" aria-label="Film side to the camera">
           <RadioCards
             options={FILM_SIDES.map((o) => ({
               ...o,
@@ -665,7 +665,7 @@ function ImportStages({
       {stages.map(([label, n, note]) => (
         <Fragment key={label}>
           <span className={n >= total ? 'text-fg-secondary' : 'text-fg'}>{label}</span>
-          <div className="flex min-w-0 flex-col gap-[3px]">
+          <div className="flex min-w-0 flex-col gap-0.75">
             <div className="relative h-0.5 bg-line-card">
               <div
                 className="absolute inset-y-0 left-0 bg-fg-secondary"

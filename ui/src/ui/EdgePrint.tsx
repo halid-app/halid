@@ -76,7 +76,7 @@ export function EdgePrint({ gap, variant = 'thumb', pad = 0, height, className, 
   return (
     <div
       data-component="EdgePrint"
-      className={cn('flex items-center', variant === 'review' ? 'h-[18px]' : 'h-4', className)}
+      className={cn('flex items-center', variant === 'review' ? 'h-4.5' : 'h-4', className)}
       style={{ gap, height, padding: pad ? `0 ${pad}px` : undefined }}
     >
       {children}

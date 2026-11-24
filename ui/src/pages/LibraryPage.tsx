@@ -193,7 +193,7 @@ export function LibraryPage() {
                 return (
                   <MonthHeading
                     month={months![month]}
-                    className={libView === 'strips' ? 'pt-[13px] pr-6 pl-9' : 'px-6'}
+                    className={libView === 'strips' ? 'pt-3.25 pr-6 pl-9' : 'px-6'}
                   />
                 );
               return libView === 'strips' ? (

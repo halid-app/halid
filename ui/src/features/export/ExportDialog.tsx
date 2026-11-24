@@ -153,7 +153,7 @@ function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
       </div>
       {open && (
         <div className="border-b border-well-line pt-1 pb-1.5">
-          <DetailControls rows={rows} className="pt-[3px] pr-1 pb-1 pl-[3px]" />
+          <DetailControls rows={rows} className="pt-0.75 pr-1 pb-1 pl-0.75" />
         </div>
       )}
     </>
@@ -233,14 +233,14 @@ export function ExportDialog() {
       screenLabel="Export dialog"
       className="flex w-export-dialog max-w-full flex-col overflow-auto rounded-dialog border border-line bg-panel"
     >
-      <div className="flex flex-col gap-1.5 px-6 pt-[22px]">
+      <div className="flex flex-col gap-1.5 px-6 pt-5.5">
         <span className="text-[16px] font-semibold">Export {roll?.name}</span>
         <span className="font-mono text-small text-fg-tertiary">
           Scan {plan.scanNumber} · {plan.variantName}
           {plan.pick && fromLibrary ? ' · the roll’s pick' : ''}
         </span>
       </div>
-      <div className="flex flex-col gap-3 px-6 py-[18px]">
+      <div className="flex flex-col gap-3 px-6 py-4.5">
         <ExportScope plan={plan} />
         {plan.scope.type === 'frames' ? (
           <FramesScope frames={plan.scope.frames} />

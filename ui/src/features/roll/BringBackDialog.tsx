@@ -36,7 +36,7 @@ export function BringBackDialog() {
           back the same way.
         </>
       }
-      width="w-[560px]"
+      width="w-140"
       component="BringBackDialog"
       actions={[cancel(), { label: 'Bring back', command: 'bringBack.confirm', primary: true }]}
     >

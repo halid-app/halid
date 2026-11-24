@@ -51,7 +51,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
       return <DeckControl control={row.control} labelWidth={labelWidth} />;
     case 'note':
       return (
-        <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5 gap-y-[5px]">
+        <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5 gap-y-1.25">
           <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
             {row.label}
           </span>

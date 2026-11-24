@@ -75,9 +75,9 @@ export function WelcomeDialog() {
       title="Welcome to Halid"
       component="WelcomeDialog"
       screenLabel="Welcome"
-      className="w-[600px]"
+      className="w-150"
     >
-      <div className="flex min-h-0 flex-col gap-4 overflow-auto px-[22px] pt-4 pb-5">
+      <div className="flex min-h-0 flex-col gap-4 overflow-auto px-5.5 pt-4 pb-5">
         <p className="text-[13px] leading-normal text-pretty text-fg">
           Halid turns film negatives, photographed frame by frame as RAW files, into positives, the way a lab scanner
           does: you go through the roll, accept the frames that look right, and correct the rest.
@@ -101,7 +101,7 @@ export function WelcomeDialog() {
         <NewVersions open={open} />
         <Point title="OFFLINE">Everything runs on this computer. Nothing is sent anywhere unless you send it.</Point>
       </div>
-      <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-[22px] py-3">
+      <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-5.5 py-3">
         <Button size="28" variant="quiet" onClick={() => runCommand('guide.open')}>
           Flat-field guide
         </Button>

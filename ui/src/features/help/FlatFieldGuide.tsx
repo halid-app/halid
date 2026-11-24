@@ -94,14 +94,10 @@ export function FlatFieldGuide() {
       heading="Shooting a flat-field"
       component="FlatFieldGuide"
       screenLabel="Flat-field guide"
-      className="w-[640px]"
+      className="w-160"
     >
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
-      <div
-        id={IDS.dialogPrimary.guide}
-        tabIndex={-1}
-        className="min-h-0 overflow-auto px-[22px] pt-1 pb-6 outline-none"
-      >
+      <div id={IDS.dialogPrimary.guide} tabIndex={-1} className="min-h-0 overflow-auto px-5.5 pt-1 pb-6 outline-none">
         <p className="pt-3 text-[13px] leading-normal text-pretty text-fg">
           A flat-field is one frame of nothing but your light, through your lens. Halid divides every frame by it, which
           takes out the falloff the lens and the light add towards the corners, so the edges match the middle. It’s

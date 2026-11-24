@@ -25,7 +25,7 @@ function ErrorNote({ error, text }: { error: TemplateError; text: string }) {
       {chars.length > 0 && (
         <div className="font-mono text-[11.5px] text-fg-soft">
           {chars.slice(0, a).join('')}
-          <span className="text-fg underline decoration-fg underline-offset-[3px]">
+          <span className="text-fg underline decoration-fg underline-offset-3">
             {chars.slice(a, b).join('') || ' '}
           </span>
           {chars.slice(b).join('')}
@@ -68,7 +68,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
 
   return (
     <div data-component="TemplateField" className="flex flex-none flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-[5px]">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.25">
         <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
           <LabelTip tip={row.tip}>{row.label}</LabelTip>
         </span>
@@ -88,7 +88,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
             onChange={(e) => app().editTemplate(e.currentTarget.value, e.currentTarget.selectionStart ?? 0)}
             onSelect={(e) => app().moveTemplateCaret(e.currentTarget.selectionStart ?? 0)}
             className={cn(
-              'h-[26px] w-full rounded-control border bg-field px-2 font-mono text-[12px] text-fg outline-none',
+              'h-6.5 w-full rounded-control border bg-field px-2 font-mono text-[12px] text-fg outline-none',
               row.preview?.error ? 'border-fg' : 'border-selected focus:border-accent',
             )}
           />
@@ -99,7 +99,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
               hi={edit.hi}
               itemKey={(t) => t.token}
               onTake={(t) => insert(t.name)}
-              className="top-[30px]"
+              className="top-7.5"
             >
               {(t) => (
                 <>
@@ -112,7 +112,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
           )}
         </div>
       </div>
-      <div className="flex flex-wrap items-start gap-x-2.5 gap-y-[5px]">
+      <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1.25">
         <span style={{ flex: `0 0 ${labelWidth}px` }} />
         <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1.5">
           <div data-component="TokenList" className="flex flex-wrap gap-1">

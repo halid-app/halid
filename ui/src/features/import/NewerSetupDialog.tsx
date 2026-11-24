@@ -22,7 +22,7 @@ export function NewerSetupDialog() {
           {mirror ? ', and frames you flipped by hand stay as they are' : ''}.
         </>
       }
-      width="w-[520px]"
+      width="w-130"
       component="NewerSetupDialog"
       actions={[
         { label: 'Keep as it was', command: 'setup.keepOwn' },

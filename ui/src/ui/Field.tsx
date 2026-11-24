@@ -25,7 +25,7 @@ export function TextArea({ className, ...props }: ComponentProps<'textarea'>) {
 export function Select({ className, ...props }: ComponentProps<'select'>) {
   return (
     <select
-      className={cn(base, 'h-[26px] px-1.5 text-small focus:border-line focus-visible:focus-ring', className)}
+      className={cn(base, 'h-6.5 px-1.5 text-small focus:border-line focus-visible:focus-ring', className)}
       {...props}
     />
   );

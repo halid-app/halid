@@ -11,9 +11,9 @@ export function EmptyLibrary() {
   return (
     <div
       data-screen-label="Empty library"
-      className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-[22px] overflow-auto p-10"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-5.5 overflow-auto p-10"
     >
-      <div className="w-[420px] max-w-[80vw] bg-film-base px-2.5">
+      <div className="w-105 max-w-[80vw] bg-film-base px-2.5">
         {perf}
         <div className="flex gap-2.5">
           {[0, 1, 2].map((i) => (
@@ -21,13 +21,13 @@ export function EmptyLibrary() {
           ))}
         </div>
         {perf}
-        <div className="flex h-[18px] items-center font-mono text-badge font-medium tracking-[.12em] text-edge">
+        <div className="flex h-4.5 items-center font-mono text-badge font-medium tracking-[.12em] text-edge">
           ▸ 00 00A ▸ 01 01A
         </div>
       </div>
       <div className="flex flex-col items-center gap-2 text-center">
         <div className="text-[18px] font-medium">No rolls yet</div>
-        <div className="max-w-[420px] leading-normal text-pretty text-fg-secondary">
+        <div className="max-w-105 leading-normal text-pretty text-fg-secondary">
           Import a folder of RAW files — one roll photographed frame by frame. Files stay where they are; the library
           only keeps track of them.
         </div>

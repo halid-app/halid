@@ -58,12 +58,12 @@ export function ReviewGrid() {
       {before && <BeforeBadge shows={before} className="sticky top-3 left-4 z-2 -mb-5 w-max" />}
       {open.offline && (
         <div className="flex justify-center pt-3">
-          <div className="flex h-[30px] items-center gap-3 rounded-control border border-line-strong bg-app pr-1.5 pl-3 text-small text-fg-secondary">
+          <div className="flex h-7.5 items-center gap-3 rounded-control border border-line-strong bg-app pr-1.5 pl-3 text-small text-fg-secondary">
             Drive not connected — cached thumbnails, review disabled
             <button
               type="button"
               onClick={() => void locate(roll.id)}
-              className="h-[22px] rounded-control border border-line-strong px-2.5 text-[11.5px] text-fg"
+              className="h-5.5 rounded-control border border-line-strong px-2.5 text-[11.5px] text-fg"
             >
               Locate…
             </button>

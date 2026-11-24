@@ -35,9 +35,9 @@ export function PreferencesSheet() {
       focusSelector="[data-ctl]"
       component="PreferencesSheet"
       screenLabel="Preferences"
-      className="w-[620px]"
+      className="w-155"
     >
-      <div className="min-h-0 overflow-auto px-[25px] pt-4 pb-5">
+      <div className="min-h-0 overflow-auto px-6.25 pt-4 pb-5">
         <DetailControls rows={rows} labelWidth={150} />
       </div>
     </SheetDialog>

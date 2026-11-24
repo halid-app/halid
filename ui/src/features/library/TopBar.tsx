@@ -65,7 +65,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
         onChange={(e) => setSearch(e.target.value)}
         data-key-scope="librarySearch"
         placeholder={`Search names, stocks, cameras, lenses, notes   ${keyLabel('library.search')}`}
-        className="h-7 w-[360px] min-w-0 rounded-control border border-line bg-field px-2.5 text-[12.5px] text-fg outline-none focus:border-accent"
+        className="h-7 w-90 min-w-0 rounded-control border border-line bg-field px-2.5 text-[12.5px] text-fg outline-none focus:border-accent"
       />
       <Button
         size="26"

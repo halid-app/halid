@@ -54,14 +54,14 @@ function ClipPips({ h, pip }: { h: HistogramData; pip: number }) {
 export function MiniHistogram({ h, verdict }: { h: HistogramData; verdict: Assessment }) {
   return (
     <div data-component="MiniHistogram" className="flex flex-none items-center gap-3">
-      <div className="flex h-10 w-[150px] gap-[3px]">
+      <div className="flex h-10 w-37.5 gap-0.75">
         {h.channels.map((ch) => (
           <ChannelWell key={ch.label} ch={ch} fillOpacity={0.6}>
             <ClipPips h={h} pip={5} />
           </ChannelWell>
         ))}
       </div>
-      <div className="flex w-[190px] flex-col gap-[3px]">
+      <div className="flex w-47.5 flex-col gap-0.75">
         <span className={cn('text-[12.5px]', verdict.warn ? 'font-medium text-fg' : 'text-fg-tertiary')}>
           {verdict.text}
         </span>

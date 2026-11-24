@@ -37,7 +37,7 @@ function RollConversion() {
   if (!rows.length) return null;
   return (
     <div data-component="RollConversion" className="flex flex-col border-t border-line-subtle pt-2.5">
-      <DetailControls rows={rows} className="pt-[3px] pr-1 pb-1 pl-[3px]" />
+      <DetailControls rows={rows} className="pt-0.75 pr-1 pb-1 pl-0.75" />
     </div>
   );
 }

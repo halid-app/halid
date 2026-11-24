@@ -74,7 +74,7 @@ export function ScanHeader() {
           tone="info"
           size="md"
           title={`Recipe ${open.variant.recipe.name}: ${recipeSteps(open.variant.recipe, open.variant.meta.filmType, convention)}, under every frame’s own steps. Change it on the roll page.`}
-          className="max-w-[200px] min-w-0 overflow-hidden"
+          className="max-w-50 min-w-0 overflow-hidden"
         >
           <span className="truncate">RECIPE · {open.variant.recipe.name}</span>
         </Badge>

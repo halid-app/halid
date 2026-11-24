@@ -110,7 +110,7 @@ function SetupField({
       <label htmlFor={id} className="text-[12.5px] text-fg-tertiary">
         {label}
       </label>
-      <TextField id={id} mono={mono} {...field} className={cn('h-[30px]', mono ? 'w-[110px]' : 'text-[13px]')} />
+      <TextField id={id} mono={mono} {...field} className={cn('h-7.5', mono ? 'w-27.5' : 'text-[13px]')} />
     </>
   );
 }

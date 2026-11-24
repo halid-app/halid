@@ -137,7 +137,7 @@ export function FolderSettingsDialog() {
         </Badge>
       }
       text={ask?.ask?.text}
-      width="w-[560px]"
+      width="w-140"
       component="FolderSettingsDialog"
       actions={buttons(answers)}
     >

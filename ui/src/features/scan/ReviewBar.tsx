@@ -37,10 +37,10 @@ export function ReviewBar() {
   const done = isDone(states);
   return (
     <div data-component="ReviewBar" className="flex flex-none flex-col border-t border-line-subtle bg-app">
-      <div className="flex h-[68px] min-w-0 items-center gap-[22px] px-6">
+      <div className="flex h-17 min-w-0 items-center gap-5.5 px-6">
         <div className="flex flex-none items-center gap-2.5">
           <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
-          <span className="min-w-[30px] font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
+          <span className="min-w-7.5 font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
           <StateBadge edit={frame.edit} />
           {selected > 1 && (
             <Badge tone="info" data-part="selected">
@@ -50,7 +50,7 @@ export function ReviewBar() {
           <FrameNotes frame={frame} crop={false} />
         </div>
         <MiniHistogram h={hist} verdict={verdict} />
-        <div className="flex min-w-[120px] flex-1 flex-col gap-[5px]">
+        <div className="flex min-w-30 flex-1 flex-col gap-1.25">
           <RollNavigator states={states} per={per} active={active} onGo={go} height={22} />
           {/* Narrow, the counts drop from the end, whole: what doesn't fit wraps out of sight. */}
           <div className="flex h-3 flex-wrap gap-x-3.5 gap-y-2 overflow-hidden font-mono text-badge leading-3 font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
@@ -80,7 +80,7 @@ export function ReviewBar() {
           <ButtonKey>{keyLabel('export.open')}</ButtonKey>
         </Button>
       </div>
-      <KeyHintLine buttons hints={scanHints(false, reviewMode)} className="gap-1.5 px-[18px]" />
+      <KeyHintLine buttons hints={scanHints(false, reviewMode)} className="gap-1.5 px-4.5" />
     </div>
   );
 }

@@ -64,7 +64,7 @@ function SidebarHistogram({ tab }: { tab: DetailTab }) {
     <div
       data-component="SidebarHistogram"
       className={cn(
-        'flex min-w-0 flex-none flex-col gap-2 overflow-hidden border-t border-line-subtle px-[18px] py-2.5',
+        'flex min-w-0 flex-none flex-col gap-2 overflow-hidden border-t border-line-subtle px-4.5 py-2.5',
         // A short window (200% on a laptop) gives its room to the tab's controls; Levels' is its own.
         !levels && '[@media(max-height:639px)]:hidden',
       )}
@@ -179,7 +179,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
   return (
     <div
       data-component="SidebarControls"
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-auto border-t border-line-subtle px-[18px] pt-2.5 pb-3"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-auto border-t border-line-subtle px-4.5 pt-2.5 pb-3"
     >
       <div className="flex min-w-0 flex-none flex-col items-stretch gap-1.5 border-b border-line-subtle pb-1.5">
         <Tabs tabs={tabs} tab={tab} />
@@ -199,7 +199,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
       {tab === 'Lab' ? (
         <LabTab />
       ) : (
-        <DetailControls rows={view?.rows ?? []} className="min-h-0 flex-1 pt-[3px] pr-1 pb-1 pl-[3px]" />
+        <DetailControls rows={view?.rows ?? []} className="min-h-0 flex-1 pt-0.75 pr-1 pb-1 pl-0.75" />
       )}
     </div>
   );
@@ -220,7 +220,7 @@ function SidebarFrame() {
   return (
     <div
       data-component="SidebarFrame"
-      className="flex min-w-0 flex-none flex-col gap-[9px] border-t border-line-subtle bg-frame-panel px-[18px] pt-3 pb-3.5"
+      className="flex min-w-0 flex-none flex-col gap-2.25 border-t border-line-subtle bg-frame-panel px-4.5 pt-3 pb-3.5"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
