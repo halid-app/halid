@@ -263,10 +263,21 @@ impl Core {
     /// "Change setup…": a copy of the setup into the scan, which renders
     /// again with its flat-field, k1 and mirror. A frame flipped by hand
     /// looks as it did when the mirror changes: it was put right by hand.
-    /// The setup becomes the last used.
-    pub(super) fn set_scan_setup(&mut self, scan: &ScanId, id: &str, tx: &mut Tx) -> Result<Reply> {
+    /// The setup becomes the last used. Without `apply`, nothing changes:
+    /// the reply says how it would render the scan differently.
+    pub(super) fn set_scan_setup(
+        &mut self,
+        scan: &ScanId,
+        id: &str,
+        apply: bool,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
         let i = self.setup_index(id)?;
-        self.docs(scan)?;
+        let copy = self.docs(scan)?.file.scan.setup.clone().unwrap_or_default();
+        let changes = rig_changes(&copy, &self.setups[i]);
+        if !apply {
+            return Ok(Reply::SetupChanges { changes });
+        }
         let setup = self.setups.remove(i);
         self.setups.insert(0, setup.clone());
         self.setups_changed(tx);
@@ -274,7 +285,7 @@ impl Core {
         if docs.file.scan.setup.as_ref() == Some(&setup)
             && docs.file.scan.scan_setup_id.as_deref() == Some(id)
         {
-            return Ok(Reply::Done);
+            return Ok(Reply::SetupChanges { changes });
         }
         if docs.file.scan.setup.as_ref().is_some_and(|s| s.mirrored) != setup.mirrored {
             self.turn_frames(scan, |e| e.geometry.flip, tx);
@@ -284,7 +295,7 @@ impl Core {
         docs.file.scan.setup = Some(setup);
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         self.render_scan_again(scan, tx);
-        Ok(Reply::Done)
+        Ok(Reply::SetupChanges { changes })
     }
 
     /// The scan's setup as the library has it, when it was edited since the

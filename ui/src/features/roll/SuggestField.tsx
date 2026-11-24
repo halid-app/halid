@@ -1,4 +1,4 @@
-import { offered } from '../../domain/suggest';
+import type { NameField, RollId } from '../../backend/contract.gen';
 import { useApp } from '../../store/app';
 import { TextField, CompletionList } from '../../ui';
 
@@ -9,8 +9,10 @@ interface SuggestFieldProps {
   /** The text typed, or a suggestion taken. */
   onText(text: string): void;
   onBlur?(): void;
-  /** What it may offer, most likely first: the library's earlier values (domain/suggest.ts). */
-  options: readonly string[];
+  /** The names it offers: the library's cameras, or its lenses. */
+  names: NameField;
+  /** The roll being edited, whose own names it doesn't offer. */
+  roll?: RollId;
   'aria-label'?: string;
 }
 
@@ -20,10 +22,10 @@ interface SuggestFieldProps {
  * first. ↑ ↓ choose one, ↵ takes it, Esc closes the list; anything else can
  * still be typed.
  */
-export function SuggestField({ field, value, onText, onBlur, options, ...rest }: SuggestFieldProps) {
+export function SuggestField({ field, value, onText, onBlur, names, roll, ...rest }: SuggestFieldProps) {
   const list = useApp((s) => (s.suggest?.field === field ? s.suggest : null));
-  const { showSuggestions, hideSuggestions, takeSuggestion } = useApp.getState();
-  const offer = (text: string) => showSuggestions(field, offered(options, text), onText);
+  const { offerSuggestions, hideSuggestions, takeSuggestion } = useApp.getState();
+  const offer = (typed: string) => void offerSuggestions(field, { names, typed, roll: roll ?? null }, onText);
   return (
     <div className="relative min-w-0">
       <TextField

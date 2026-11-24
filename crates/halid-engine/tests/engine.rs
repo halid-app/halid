@@ -519,6 +519,7 @@ fn a_scan_removed_from_the_library_keeps_its_last_change() {
     // At once, before its autosave: the core forgets the scan, and the change is written first.
     app.ok(Command::RemoveFromLibrary {
         target: RemoveTarget::Scan { scan },
+        apply: true,
     });
     let text = std::fs::read_to_string(folder.join(".halid/variants/default.json")).unwrap();
     assert!(text.contains("\"d\": 1"), "{text}");
@@ -748,6 +749,7 @@ fn a_variant_a_read_only_folder_keeps_stays() {
         app.ok(Command::DeleteVariant {
             scan: scan.clone(),
             variant: warm.clone(),
+            apply: true,
         });
         let problem = app.wait_for(|e| match e {
             Event::VariantNotDeleted {

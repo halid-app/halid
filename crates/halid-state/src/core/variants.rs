@@ -120,6 +120,7 @@ impl Core {
         &mut self,
         scan: &ScanId,
         variant: &VariantId,
+        apply: bool,
         tx: &mut Tx,
     ) -> Result<Reply> {
         let docs = self.docs(scan)?;
@@ -134,14 +135,33 @@ impl Core {
         // Its file is out of reach, and would come back (FR-LIB-11).
         self.ensure_online(scan)?;
         let roll = self.roll_of(scan)?;
-        let deleted = self.remove_variant(&roll, scan, position, tx);
-        self.deleted.undo.push(deleted);
-        self.deleted.redo.clear();
-        Ok(Reply::Done)
+        let pick = self.pick_without(&roll, scan, position);
+        if apply {
+            let deleted = self.remove_variant(&roll, scan, position, tx);
+            self.deleted.undo.push(deleted);
+            self.deleted.redo.clear();
+        }
+        Ok(Reply::Removal { pick })
     }
 
-    /// Remove a variant; if it was the pick, the pick moves to its neighbour
-    /// (the one before it, else the one after).
+    /// Where the roll's pick moves when the variant at `position` of `scan`
+    /// goes: to its neighbour, the one before it, else the one after
+    /// (FR-VER-03). None when it isn't the pick.
+    fn pick_without(&self, roll: &RollId, scan: &ScanId, position: usize) -> Option<Pick> {
+        let variants = &self.docs.get(scan)?.variants;
+        let pick = self.rolls[self.roll_index(roll).ok()?].pick.as_ref()?;
+        if &pick.scan != scan || pick.variant != variants.get(position)?.meta.id {
+            return None;
+        }
+        let neighbour = position.checked_sub(1).unwrap_or(1);
+        Some(Pick {
+            scan: scan.clone(),
+            variant: variants.get(neighbour)?.meta.id.clone(),
+        })
+    }
+
+    /// Remove a variant; if it was the pick, the pick moves
+    /// ([`Self::pick_without`]).
     fn remove_variant(
         &mut self,
         roll: &RollId,
@@ -149,25 +169,14 @@ impl Core {
         position: usize,
         tx: &mut Tx,
     ) -> Deleted {
+        let moved = self.pick_without(roll, scan, position);
         let docs = self.docs.get_mut(scan).expect("loaded");
         let variant = docs.variants.remove(position);
         let session = docs.sessions.remove(&variant.meta.id).unwrap_or_default();
-        let neighbour = docs.variants[position.saturating_sub(1).min(docs.variants.len() - 1)]
-            .meta
-            .id
-            .clone();
         let i = self.roll_index(roll).expect("exists");
         let pick = self.rolls[i].pick.clone();
-        if pick.as_ref()
-            == Some(&Pick {
-                scan: scan.clone(),
-                variant: variant.meta.id.clone(),
-            })
-        {
-            self.rolls[i].pick = Some(Pick {
-                scan: scan.clone(),
-                variant: neighbour,
-            });
+        if moved.is_some() {
+            self.rolls[i].pick = moved;
         }
         if self.is_open(scan, &variant.meta.id) {
             self.open = None;

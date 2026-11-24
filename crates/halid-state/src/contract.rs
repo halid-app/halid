@@ -34,6 +34,7 @@ use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope, Values};
 use crate::export::{ExportBlock, ExportOffer, ExportPlan, ExportScope};
 use crate::jobs::{ExportJob, FrameOutcome, JobId, JobView};
 use crate::query::{LibraryQuery, LibraryView};
+use crate::suggest::NameField;
 use crate::template::{NamePreview, TokenSpec};
 
 #[cfg(feature = "ts")]
@@ -193,6 +194,15 @@ pub enum Command {
         stock: Option<Stock>,
         shot: ShotDates,
     },
+    /// What a roll's film camera or lens field offers for what's typed
+    /// (FR-LIB-06, [`crate::suggest`]): the names on the library's rolls,
+    /// `roll`, the one being edited, left out. The reply is
+    /// [`Reply::Suggestions`].
+    SuggestNames {
+        field: NameField,
+        typed: String,
+        roll: Option<RollId>,
+    },
     UpdateRollMeta {
         roll: RollId,
         patch: RollPatch,
@@ -241,10 +251,12 @@ pub enum Command {
     },
     /// "Change setup…": copy a setup into a scan, and render every variant
     /// of it again. A frame flipped by hand looks as it did when the mirror
-    /// changes (FR-GEO-03).
+    /// changes (FR-GEO-03). The reply is [`Reply::SetupChanges`]; without
+    /// `apply`, nothing changes.
     SetScanSetup {
         scan: ScanId,
         setup: String,
+        apply: bool,
     },
     /// The scan keeps its copy of its setup over the setup as edited since
     /// ([`NewerSetup`]): it isn't asked again until the next edit.
@@ -327,19 +339,24 @@ pub enum Command {
         variant: VariantId,
         name: String,
     },
-    /// Delete a variant (not a scan's last one). Undone by [`Command::LibraryUndo`].
+    /// Delete a variant (not a scan's last one). Undone by
+    /// [`Command::LibraryUndo`]. The reply is [`Reply::Removal`]; without
+    /// `apply`, nothing changes and it says what deleting would do.
     DeleteVariant {
         scan: ScanId,
         variant: VariantId,
+        apply: bool,
     },
     SetPick {
         roll: RollId,
         pick: Pick,
     },
     /// Remove a roll or a scan from the library. Files are never deleted
-    /// (FR-LIB-02).
+    /// (FR-LIB-02). The reply is [`Reply::Removal`]; without `apply`,
+    /// nothing changes and it says what removing would do.
     RemoveFromLibrary {
         target: RemoveTarget,
+        apply: bool,
     },
     /// Undo or redo the last deleted variant (the roll page's Ctrl Z).
     LibraryUndo,
@@ -1378,6 +1395,10 @@ pub enum Reply {
         /// Its order among the rolls shot that day, when there are others.
         seq: Option<u32>,
     },
+    /// What a name field offers, the most likely first.
+    Suggestions {
+        names: Vec<String>,
+    },
     /// A custom stock, saved.
     Stock {
         stock: Stock,
@@ -1451,6 +1472,17 @@ pub enum Reply {
     VariantDeleted {
         scan: ScanId,
         variant: VariantId,
+    },
+    /// How a setup renders a scan differently from the scan's copy of it
+    /// (FR-LENS-02): what changing the scan's setup to it changes, or would.
+    SetupChanges {
+        changes: Vec<SetupChange>,
+    },
+    /// What a variant deleted, or a roll or scan removed, does to its roll,
+    /// or would do: where the roll's pick moves (FR-VER-03), when what goes
+    /// is the pick's and the roll stays.
+    Removal {
+        pick: Option<Pick>,
     },
     /// An undo or redo with nothing to undo or redo.
     Nothing,

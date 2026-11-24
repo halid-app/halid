@@ -22,7 +22,7 @@ describe('the import’s folder step', () => {
   after(async () => {
     await press('Escape');
     // The persistence test picks the first roll: take this one out, from the library, as a user would.
-    if (imported) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: imported } });
+    if (imported) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: imported }, apply: true });
   });
 
   it('says a dropped folder is being read, then shows its frames', async () => {

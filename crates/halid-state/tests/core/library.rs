@@ -376,6 +376,7 @@ fn removing_a_roll_never_deletes_files() {
         &mut core,
         Command::RemoveFromLibrary {
             target: RemoveTarget::Roll { roll: ROLL.into() },
+            apply: true,
         },
     ));
     assert!(out.batch.events.contains(&Event::RollsRemoved {
@@ -427,6 +428,7 @@ fn a_scan_removed_and_added_back_starts_afresh() {
         &mut core,
         Command::RemoveFromLibrary {
             target: RemoveTarget::Roll { roll: ROLL.into() },
+            apply: true,
         },
     ));
     // Its folder, imported again: the same scan, as it was saved.
@@ -654,4 +656,62 @@ fn new_step_sizes_render_every_loaded_frame_again_under_new_looks() {
         before.iter().zip(&after).all(|(a, b)| a != b),
         "new thumbnails"
     );
+}
+
+#[test]
+fn removing_a_scan_with_the_pick_moves_it_to_another_scans_first_variant() {
+    let mut core = opened(2);
+    let Outcome::Ok(Reply::Imported { scan: second, .. }) =
+        import_with(&mut core, None).response.outcome
+    else {
+        panic!("imported")
+    };
+    let first = Pick {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+    };
+    ok(command(
+        &mut core,
+        Command::SetPick {
+            roll: ROLL.into(),
+            pick: first.clone(),
+        },
+    ));
+    let remove = |core: &mut Core, target, apply| {
+        ok(command(core, Command::RemoveFromLibrary { target, apply }))
+    };
+    let moved = Pick {
+        scan: second.clone(),
+        variant: VariantId::first(),
+    };
+    let out = remove(&mut core, RemoveTarget::Scan { scan: SCAN.into() }, false);
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Removal {
+            pick: Some(moved.clone())
+        })
+    );
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
+    assert_eq!(library(&mut core)[0].pick, Some(first));
+    // Not the pick's scan, or the whole roll: no pick moves.
+    for target in [
+        RemoveTarget::Scan {
+            scan: second.clone(),
+        },
+        RemoveTarget::Roll { roll: ROLL.into() },
+    ] {
+        assert_eq!(
+            remove(&mut core, target, false).response.outcome,
+            Outcome::Ok(Reply::Removal { pick: None })
+        );
+    }
+    // Removing does what asking said.
+    let out = remove(&mut core, RemoveTarget::Scan { scan: SCAN.into() }, true);
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Removal {
+            pick: Some(moved.clone())
+        })
+    );
+    assert_eq!(library(&mut core)[0].pick, Some(moved));
 }

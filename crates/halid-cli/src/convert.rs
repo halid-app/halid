@@ -723,6 +723,7 @@ impl Run<'_> {
         self.s.send(Command::SetScanSetup {
             scan: scan.clone(),
             setup: setup.id,
+            apply: true,
         })?;
         Ok(())
     }

@@ -51,7 +51,6 @@ import { FolderSettingsNotice, StartOverNotice } from './FolderSettings';
 import { Notice } from './Notice';
 import { StockPicker } from '../roll/StockPicker';
 import { SuggestField } from '../roll/SuggestField';
-import { cameras, lenses } from '../../domain/suggest';
 import { recipeSteps } from '../../domain/recipes';
 import { findScan } from '../../domain/rolls';
 
@@ -359,7 +358,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
               field="imp.camera"
               value={imp.camera}
               onText={(camera) => impSet({ camera })}
-              options={cameras(Object.values(rolls))}
+              names={{ type: 'camera' }}
               aria-label="Camera"
             />
             <FormLabel>Lens</FormLabel>
@@ -367,7 +366,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
               field="imp.lens"
               value={imp.lens}
               onText={(lens) => impSet({ lens })}
-              options={lenses(Object.values(rolls), imp.camera)}
+              names={{ type: 'lens', camera: imp.camera }}
               aria-label="Lens"
             />
           </>

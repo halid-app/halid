@@ -15,7 +15,7 @@ import { stateScopes, type Scope } from '../keys/scopes';
 import { clampIndex } from '../lib/lists';
 import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
-import { libraryRolls, preferences, useData, type DataState } from '../store/data';
+import { preferences, useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
 import { commandTitle, isEnabled, releaseOf, type ArgsOf, type CommandId } from './index';
 
@@ -278,7 +278,7 @@ export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
     roll,
     offline: !!roll && isOffline(roll, d.offline),
     values: d.view?.values ?? { stocks: [], cameras: [], years: [] },
-    months: libraryMonths(libraryRolls(d), st.query.sort),
+    months: libraryMonths(d.view),
     scopes,
     runnable: runnable(scopes),
     runs: isEnabled,

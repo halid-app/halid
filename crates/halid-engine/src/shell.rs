@@ -510,7 +510,7 @@ impl Shell {
             self.offline_if_gone(&scan);
         }
         // Removed from the library, a scan is forgotten: what it has still to save goes first.
-        if matches!(command, Command::RemoveFromLibrary { .. }) {
+        if matches!(command, Command::RemoveFromLibrary { apply: true, .. }) {
             self.save_all();
         }
         let needs = self.core.needs(&command);

@@ -39,6 +39,8 @@ export interface RollState {
   startingOver: ScanId | null;
   /** A scan's earlier settings "Bring back" asks about (FR-DATA-08). */
   bringingBack: { scan: ScanId; earlier: EarlierSettings } | null;
+  /** Where the roll's pick moves if the variant or scan being asked about goes, as the core says (FR-VER-03). */
+  pickAfter: VariantRef | null;
 }
 
 export const initialRoll = (): RollState => ({
@@ -49,6 +51,7 @@ export const initialRoll = (): RollState => ({
   formFocus: false,
   startingOver: null,
   bringingBack: null,
+  pickAfter: null,
 });
 
 /** Shot on a single day: no end date, unless the roll page switched to Range. */
@@ -63,7 +66,8 @@ export interface RollActions {
   moveRow(delta: number): void;
   setPick(): Promise<void>;
   newVariant(from: 'duplicate' | 'auto'): Promise<void>;
-  askDelVar(): void;
+  /** Delete the selected variant (⌫): asks first, saying where the pick moves. */
+  askDelVar(): Promise<void>;
   delVar(): Promise<void>;
   /** The selected variant's settings, read again: when the selection changes. */
   loadRollVariant(): Promise<void>;
@@ -76,8 +80,8 @@ export interface RollActions {
   setRenameText(text: string): void;
   commitRename(): Promise<void>;
   cancelRename(): void;
-  /** Remove the selected scan from the library (⇧⌫): asks first. */
-  askRemoveScan(): void;
+  /** Remove the selected scan from the library (⇧⌫): asks first, saying where the pick moves. */
+  askRemoveScan(): Promise<void>;
   removeScan(): Promise<void>;
   /** Start over a scan whose settings are damaged with no good copy: asks first. */
   askStartOver(scan: ScanId): void;
@@ -172,21 +176,21 @@ export function rollActions(host: RollHost): RollActions {
           : `Added “${variant?.name}” to ${scan?.name}`,
       );
     },
-    askDelVar() {
-      const { scan } = variantOf(rollScans(), host.state().rowSel);
-      if (!scan) return;
-      if (scan.variants.length < 2) {
-        host.toast(`${scan.name} has one variant — a scan needs at least one`);
-        return;
-      }
-      host.open('delVar');
+    async askDelVar() {
+      const { scan, variant } = variantOf(rollScans(), host.state().rowSel);
+      if (!scan || !variant) return;
+      const reply = await host.send(
+        { type: 'deleteVariant', scan: scan.id, variant: variant.id, apply: false },
+        { lastVariant: `${scan.name} has one variant — a scan needs at least one` },
+      );
+      if (reply?.type === 'removal') host.open('delVar', { pickAfter: reply.pick });
     },
     async delVar() {
       const sel = host.state().rowSel;
       const { scan, variant } = variantOf(rollScans(), sel);
       if (!sel || !scan || !variant) return;
       const at = scan.variants.findIndex((v) => v.id === variant.id);
-      if (!(await host.send({ type: 'deleteVariant', scan: scan.id, variant: variant.id }))) return;
+      if (!(await host.send({ type: 'deleteVariant', scan: scan.id, variant: variant.id, apply: true }))) return;
       const left = rollScans().find((x) => x.id === scan.id)?.variants ?? [];
       const next = left[Math.max(0, at - 1)];
       host.close({ rowSel: next ? { scan: scan.id, variant: next.id } : null });
@@ -242,18 +246,22 @@ export function rollActions(host: RollHost): RollActions {
     cancelRename() {
       host.set({ renaming: null });
     },
-    askRemoveScan() {
+    async askRemoveScan() {
       const r = host.roll();
-      if (!r || !host.state().rowSel) return;
+      const scan = host.state().rowSel?.scan;
+      if (!r || !scan) return;
       // A roll's only scan: removing it removes the roll, which asks as such.
-      host.open(r.scans.length > 1 ? 'removeScan' : 'remove');
+      if (r.scans.length < 2) return host.open('remove');
+      const reply = await host.send({ type: 'removeFromLibrary', target: { type: 'scan', scan }, apply: false });
+      if (reply?.type === 'removal') host.open('removeScan', { pickAfter: reply.pick });
     },
     async removeScan() {
       const scans = rollScans();
       const at = scans.findIndex((x) => x.id === host.state().rowSel?.scan);
       const scan = scans[at];
       if (!scan) return;
-      if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'scan', scan: scan.id } }))) return;
+      if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'scan', scan: scan.id }, apply: true })))
+        return;
       const left = rollScans();
       const next = left[Math.min(at, left.length - 1)];
       host.close({ rowSel: next?.variants[0] ? { scan: next.id, variant: next.variants[0].id } : null });
@@ -302,7 +310,7 @@ export function rollActions(host: RollHost): RollActions {
     async removeCur() {
       const r = host.roll();
       if (!r) return;
-      if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'roll', roll: r.id } }))) return;
+      if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'roll', roll: r.id }, apply: true }))) return;
       host.close({ screen: 'library' });
       host.toast('Removed from library — files untouched');
     },

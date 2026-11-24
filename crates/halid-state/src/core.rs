@@ -43,6 +43,7 @@ use crate::history::History;
 use crate::names;
 use crate::preview;
 use crate::query::{self, LibraryQuery, LibraryView};
+use crate::suggest;
 use crate::template::Token;
 
 /// A loaded scan folder: `scan.json` and its variants, in display order,
@@ -635,7 +636,9 @@ impl Core {
             Command::UpdateSetup { setup, patch } => self.update_setup(&setup, patch, tx),
             Command::SetSetupFlat { setup, flat } => self.set_setup_flat(&setup, flat, tx),
             Command::DeleteSetup { setup } => self.delete_setup(&setup, tx),
-            Command::SetScanSetup { scan, setup } => self.set_scan_setup(&scan, &setup, tx),
+            Command::SetScanSetup { scan, setup, apply } => {
+                self.set_scan_setup(&scan, &setup, apply, tx)
+            }
             Command::KeepScanSetup { scan } => self.keep_scan_setup(&scan, tx),
             Command::RelinkFlat { scan, flat } => self.relink_flat(&scan, flat, tx),
             Command::CreateRecipe { name, steps } => self.create_recipe(&name, steps, tx),
@@ -720,6 +723,9 @@ impl Core {
                 let (name, seq) = names::suggest(stock.as_ref(), &shot, &self.rolls);
                 Ok(Reply::RollName { name, seq })
             }
+            Command::SuggestNames { field, typed, roll } => Ok(Reply::Suggestions {
+                names: suggest::suggest(&self.rolls, roll.as_ref(), &field, &typed),
+            }),
             Command::UpdateRollMeta { roll, patch } => self.update_roll_meta(&roll, patch, tx),
             Command::AddCustomStock { name, process, iso } => {
                 self.add_custom_stock(&name, process, iso, tx)
@@ -745,9 +751,13 @@ impl Core {
                 variant,
                 name,
             } => self.rename_variant(&scan, &variant, &name, tx),
-            Command::DeleteVariant { scan, variant } => self.delete_variant(&scan, &variant, tx),
+            Command::DeleteVariant {
+                scan,
+                variant,
+                apply,
+            } => self.delete_variant(&scan, &variant, apply, tx),
             Command::SetPick { roll, pick } => self.set_pick(&roll, pick, tx),
-            Command::RemoveFromLibrary { target } => self.remove(target, tx),
+            Command::RemoveFromLibrary { target, apply } => self.remove(target, apply, tx),
             Command::LibraryUndo => self.library_undo(tx),
             Command::LibraryRedo => self.library_redo(tx),
             Command::CloseFolder => {

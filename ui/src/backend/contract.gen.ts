@@ -102,7 +102,7 @@ formats: Array<FilmSize>, };
 /**
  * The core's commands (SPEC §9.3).
  */
-export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "setPreference", control: Control, op: Op, } | { "type": "setKeyMap", overrides: Array<KeyOverride>, } | { "type": "createSetup", name: string, } | { "type": "updateSetup", setup: string, patch: SetupPatch, } | { "type": "setSetupFlat", setup: string, flat: string | null, } | { "type": "deleteSetup", setup: string, } | { "type": "setScanSetup", scan: ScanId, setup: string, } | { "type": "keepScanSetup", scan: ScanId, } | { "type": "createRecipe", name: string, steps: LabCorrection, } | { "type": "updateRecipe", recipe: string, patch: RecipePatch, } | { "type": "deleteRecipe", recipe: string, } | { "type": "setVariantRecipe", scan: ScanId, variant: VariantId, recipe: string | null, } | { "type": "createExportPreset", name: string, } | { "type": "renameExportPreset", preset: string, name: string, } | { "type": "saveExportPreset", preset: string, } | { "type": "deleteExportPreset", preset: string, } | { "type": "chooseExportPreset", preset: string | null, } | { "type": "relinkFlat", scan: ScanId, flat: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "getVariant", scan: ScanId, variant: VariantId, } | { "type": "variantControl", scan: ScanId, variant: VariantId, control: Control, op: Op, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "closeFolder" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "fitCorners", frame: FrameId, corners: [[number, number], [number, number], [number, number], [number, number]], hold: CornersHold, how: CornersFit, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "undo", frame: FrameId, run?: RunId, } | { "type": "redo", frame: FrameId, run?: RunId, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "suggestNames", field: NameField, typed: string, roll: RollId | null, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "setPreference", control: Control, op: Op, } | { "type": "setKeyMap", overrides: Array<KeyOverride>, } | { "type": "createSetup", name: string, } | { "type": "updateSetup", setup: string, patch: SetupPatch, } | { "type": "setSetupFlat", setup: string, flat: string | null, } | { "type": "deleteSetup", setup: string, } | { "type": "setScanSetup", scan: ScanId, setup: string, apply: boolean, } | { "type": "keepScanSetup", scan: ScanId, } | { "type": "createRecipe", name: string, steps: LabCorrection, } | { "type": "updateRecipe", recipe: string, patch: RecipePatch, } | { "type": "deleteRecipe", recipe: string, } | { "type": "setVariantRecipe", scan: ScanId, variant: VariantId, recipe: string | null, } | { "type": "createExportPreset", name: string, } | { "type": "renameExportPreset", preset: string, name: string, } | { "type": "saveExportPreset", preset: string, } | { "type": "deleteExportPreset", preset: string, } | { "type": "chooseExportPreset", preset: string | null, } | { "type": "relinkFlat", scan: ScanId, flat: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "getVariant", scan: ScanId, variant: VariantId, } | { "type": "variantControl", scan: ScanId, variant: VariantId, control: Control, op: Op, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, apply: boolean, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, apply: boolean, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "closeFolder" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "fitCorners", frame: FrameId, corners: [[number, number], [number, number], [number, number], [number, number]], hold: CornersHold, how: CornersFit, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "undo", frame: FrameId, run?: RunId, } | { "type": "redo", frame: FrameId, run?: RunId, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
 
 /**
  * Why a command was refused. The UI words the message.
@@ -680,6 +680,11 @@ captureSize: [number, number],
  */
 corners: [[number, number], [number, number], [number, number], [number, number]], 
 /**
+ * Where the base eyedropper starts (FR-CONV-03), in the capture view:
+ * on the film's edge above the frame.
+ */
+baseProbe: Crop, 
+/**
  * Where detection found the frame, in the capture view: what "Detect
  * frame again" goes back to. None before detection has run, or when it
  * found no film.
@@ -1000,6 +1005,16 @@ export type LibraryFile = { schemaVersion: number, rolls: Array<RollEntry>,
  */
 locatedFlats?: { [key in string]: string }, };
 
+/**
+ * A month of the library sorted by a date (FR-LIB-14): the next `rolls`
+ * of the view are in it.
+ */
+export type LibraryMonth = { 
+/**
+ * None for the rolls without the date, which come last.
+ */
+month: YearMonth | null, rolls: number, };
+
 export type LibraryQuery = { 
 /**
  * Every word must appear in the roll's name, stock, camera, lens or
@@ -1015,7 +1030,23 @@ export type LibraryView = { query: LibraryQuery,
 /**
  * The matching rolls, in order.
  */
-rolls: Array<RollId>, values: FilterValues, };
+rolls: Array<RollId>, 
+/**
+ * Sorted by a date, the months the rolls fall under, in order
+ * (FR-LIB-14): those of the date each roll is sorted by. None for the
+ * sorts that aren't by a date.
+ */
+months: Array<LibraryMonth> | null, 
+/**
+ * The matching rolls whose name says their stock already, as a default
+ * name does: their rows leave the stock out (FR-LIB-01).
+ */
+stockNamed: Array<RollId>, values: FilterValues, };
+
+/**
+ * The field that offers names.
+ */
+export type NameField = { "type": "camera" } | { "type": "lens", camera: string, };
 
 /**
  * What the Export tab shows for a frame: each token's value, and the
@@ -1302,7 +1333,7 @@ export type Reply = { "type": "done" } | { "type": "opened", newerSetup: NewerSe
 /**
  * Its order among the rolls shot that day, when there are others.
  */
-seq: number | null, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, peak: number, camera: string | null, } | { "type": "scanCamera", camera: string | null, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "earlierSettings", earlier: Array<EarlierSettings>, } | { "type": "broughtBack", roll: RollId, scan: ScanId, setAside: string | null, } | { "type": "relinked", scan: ScanId, others: Array<ScanId>, wroteState: boolean, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, turn: ViewTurn, } | { "type": "corners", corners: [[number, number], [number, number], [number, number], [number, number]], } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, } | { "type": "gpuFixtures", c41: GpuPatch, bw: GpuPatch, } | { "type": "setup", setup: ScanSetup, } | { "type": "recipe", recipe: Recipe, } | { "type": "exportPreset", preset: ExportPreset, } | { "type": "variant", variant: VariantView, } | { "type": "namePreview", preview: NamePreview, } | { "type": "exportPlan", plan: ExportPlan, } | { "type": "exportStarted", job: number, } | { "type": "keyMap", overrides: Array<KeyOverride>, };
+seq: number | null, } | { "type": "suggestions", names: Array<string>, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, peak: number, camera: string | null, } | { "type": "scanCamera", camera: string | null, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "earlierSettings", earlier: Array<EarlierSettings>, } | { "type": "broughtBack", roll: RollId, scan: ScanId, setAside: string | null, } | { "type": "relinked", scan: ScanId, others: Array<ScanId>, wroteState: boolean, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, turn: ViewTurn, } | { "type": "corners", corners: [[number, number], [number, number], [number, number], [number, number]], } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "setupChanges", changes: Array<SetupChange>, } | { "type": "removal", pick: Pick | null, } | { "type": "nothing" } | { "type": "changed", frames: number, } | { "type": "gpuFixtures", c41: GpuPatch, bw: GpuPatch, } | { "type": "setup", setup: ScanSetup, } | { "type": "recipe", recipe: Recipe, } | { "type": "exportPreset", preset: ExportPreset, } | { "type": "variant", variant: VariantView, } | { "type": "namePreview", preview: NamePreview, } | { "type": "exportPlan", plan: ExportPlan, } | { "type": "exportStarted", job: number, } | { "type": "keyMap", overrides: Array<KeyOverride>, };
 
 /**
  * What the UI asks for (SPEC §9.3): one of the core's commands, or one of
@@ -1860,6 +1891,12 @@ export type ViewTurn = { rotate90: number, flip: boolean, };
  * The frame a job is writing.
  */
 export type Writing = { number: number, name: string, };
+
+export type YearMonth = { year: number, 
+/**
+ * 1 to 12.
+ */
+month: number, };
 
 /** The schema version of a scan's `scan.json` and variant files (§9.6). */
 export const SCHEMA_VERSION = 4;

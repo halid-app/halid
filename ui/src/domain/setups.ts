@@ -115,15 +115,3 @@ const CHANGES: { [T in SetupChange['type']]: (c: Extract<SetupChange, { type: T 
 };
 
 export const setupChangeText = (c: SetupChange) => (CHANGES[c.type] as (c: SetupChange) => string)(c);
-
-/**
- * How a scan's copy of its setup stands against the library (FR-LENS-02):
- * the same, edited there since in what it renders with (the flat-field, k1
- * and mirror, as the core compares them), or no longer there.
- */
-export function setupCopyState(copy: ScanSetup, setups: readonly SetupView[]): 'same' | 'changed' | 'gone' {
-  const there = setups.find((s) => s.id === copy.id);
-  if (!there) return 'gone';
-  const same = there.flatField === copy.flatField && there.k1 === copy.k1 && there.mirrored === copy.mirrored;
-  return same ? 'same' : 'changed';
-}

@@ -5,7 +5,7 @@
 //! recipes and presets, and variants: tidied, and numbered apart.
 
 use halid_core::model::stock::catalog;
-use halid_core::model::{Date, RollEntry, ShotDates, Stock};
+use halid_core::model::{Date, RollEntry, RollMeta, ShotDates, Stock};
 
 use crate::contract::CommandError;
 
@@ -29,6 +29,16 @@ fn short_stock(stock: &Stock) -> &str {
         .find(|c| c.id == stock.id)
         .map(|c| c.short_name())
         .unwrap_or(&stock.name)
+}
+
+/// Whether a roll's name says its stock already, as a default name does,
+/// whatever its case (FR-LIB-01).
+pub fn says_stock(roll: &RollMeta) -> bool {
+    roll.stock.as_ref().is_some_and(|s| {
+        roll.name
+            .to_lowercase()
+            .contains(&short_stock(s).to_lowercase())
+    })
 }
 
 /// A name tidied: single spaces, no ends.
@@ -134,6 +144,21 @@ mod tests {
             suggest(Some(&stock("ilford-hp5-plus")), &shot("2026-07-03"), &lib).1,
             Some(3)
         );
+    }
+
+    #[test]
+    fn a_name_says_its_stock_without_the_maker() {
+        let mut meta = RollMeta::new("r-1".into(), "portra 400 · Aug 2026");
+        assert!(!says_stock(&meta), "no stock to say");
+        meta.stock = Some(stock("kodak-portra-400"));
+        assert!(says_stock(&meta));
+        meta.name = "Harbour".into();
+        assert!(!says_stock(&meta));
+        meta.stock = Some(Stock::custom("Rollei Retro 80S", Process::Bw, None));
+        meta.name = "Rollei Retro 80S · Jan 2026".into();
+        assert!(says_stock(&meta), "a custom stock by its whole name");
+        meta.name = "Retro 80S · Jan 2026".into();
+        assert!(!says_stock(&meta));
     }
 
     #[test]

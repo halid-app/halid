@@ -63,7 +63,7 @@ describe('export, end to end', function () {
     // The persistence test picks the first roll: take this one out, from the library, as a user would.
     await dispatch({ type: 'cancelAll' });
     await toLibrary();
-    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll } });
+    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll }, apply: true });
   });
 
   it('exports the accepted frames, named by the template, as 16-bit TIFFs with their profile', async () => {

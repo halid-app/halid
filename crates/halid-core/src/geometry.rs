@@ -990,9 +990,11 @@ impl Resolved {
             [p[0] as f32, p[1] as f32]
         });
         let [cw, ch] = turn([self.crop.w, self.crop.h]);
+        let corners = self.corners.map(to_capture);
         FrameLayout {
             capture_size: self.capture.map(|v| v as f32),
-            corners: self.corners.map(to_capture),
+            corners,
+            base_probe: base_probe(corners),
             detected: detected.map(|c| c.points.map(|p| to_capture([p[0] as f64, p[1] as f64]))),
             edges: edges.map_or_else(Default::default, |e| {
                 e.clone().map(|side| {
@@ -1165,6 +1167,9 @@ pub struct FrameLayout {
     pub capture_size: [f32; 2],
     /// The frame's corners in the capture view, TL, TR, BR, BL.
     pub corners: [[f32; 2]; 4],
+    /// Where the base eyedropper starts (FR-CONV-03), in the capture view:
+    /// on the film's edge above the frame.
+    pub base_probe: Crop,
     /// Where detection found the frame, in the capture view: what "Detect
     /// frame again" goes back to. None before detection has run, or when it
     /// found no film.
@@ -1187,6 +1192,26 @@ pub struct FrameLayout {
     /// How the frame view is turned and flipped: the frame's quarter turns,
     /// and its flip on top of its scan's mirror.
     pub turn: ViewTurn,
+}
+
+/// Where the base eyedropper starts on a frame with these corners (TL, TR,
+/// BR, BL, normalised in the capture view): just outside its top edge, on
+/// the rebate, before any sprocket holes or the holder further out. A
+/// sampler's rectangle is never under a hundredth of the view.
+fn base_probe(corners: [[f32; 2]; 4]) -> Crop {
+    const MIN: f64 = 0.01;
+    let [tl, tr, ..] = corners.map(|p| p.map(f64::from));
+    let top = tl[1].min(tr[1]);
+    let (w, h) = (0.08, (top * 0.3).clamp(MIN, 0.02));
+    let centre = [(tl[0] + tr[0]) / 2.0, top - (top * 0.35).min(0.025)];
+    let x = (centre[0] - w / 2.0).clamp(0.0, 1.0 - w);
+    let y = (centre[1] - h / 2.0).clamp(0.0, 1.0 - h);
+    Crop {
+        x: x as f32,
+        y: y as f32,
+        w: w as f32,
+        h: h as f32,
+    }
 }
 
 /// The resolved map for one image: output pixel → source pixel.
@@ -1553,6 +1578,23 @@ fn permuted<T: Copy + Send + Sync>(img: &Image<T>, turn: ViewTurn) -> Image<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_base_eyedropper_starts_on_the_rebate_above_the_frame() {
+        let near = |a: Crop, b: [f32; 4]| {
+            [a.x, a.y, a.w, a.h]
+                .iter()
+                .zip(b)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        };
+        let frame = |top: f32| [[0.2, top], [0.8, top], [0.8, 0.9], [0.2, 0.9]];
+        // Centred over the frame, a fortieth of the view above its top edge.
+        let probe = base_probe(frame(0.1));
+        assert!(near(probe, [0.46, 0.065, 0.08, 0.02]), "{probe:?}");
+        // Over a frame at the view's top, it stays inside the view.
+        let probe = base_probe(frame(0.0));
+        assert!(near(probe, [0.46, 0.0, 0.08, 0.01]), "{probe:?}");
+    }
 
     const NONE: ScanOptics = ScanOptics {
         k1: 0.0,

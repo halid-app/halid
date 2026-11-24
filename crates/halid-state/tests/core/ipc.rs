@@ -129,6 +129,7 @@ fn sequence_numbers_count_inputs() {
         Command::DeleteVariant {
             scan: SCAN.into(),
             variant: VariantId::first(),
+            apply: true,
         },
     )
     .response

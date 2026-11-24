@@ -153,7 +153,7 @@ describe('the roll page by keys', function () {
   after(async () => {
     // The other specs pick the first roll: take this one out if a test didn't.
     const roll = savedRoll(NAME);
-    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: roll.id } });
+    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: roll.id }, apply: true });
   });
 
   /** The scan's id in the saved library, by its folder. */

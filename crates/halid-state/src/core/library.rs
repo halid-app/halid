@@ -351,7 +351,12 @@ impl Core {
         }
     }
 
-    pub(super) fn remove(&mut self, target: RemoveTarget, tx: &mut Tx) -> Result<Reply> {
+    pub(super) fn remove(
+        &mut self,
+        target: RemoveTarget,
+        apply: bool,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
         let (roll, scans): (RollId, Vec<ScanId>) = match &target {
             RemoveTarget::Roll { roll } => {
                 let i = self.roll_index(roll)?;
@@ -362,6 +367,24 @@ impl Core {
             }
             RemoveTarget::Scan { scan } => (self.roll_of(scan)?, vec![scan.clone()]),
         };
+        // The pick, when it's theirs, moves to the first variant of the
+        // roll's first other scan that has one (FR-VER-03).
+        let entry = &self.rolls[self.roll_index(&roll)?];
+        let held = entry.pick.as_ref().is_some_and(|p| scans.contains(&p.scan));
+        let moved = held
+            .then(|| {
+                entry.scans.iter().find_map(|s| {
+                    let first = s.summary.as_ref()?.variants.first()?;
+                    (!scans.contains(&s.id)).then(|| Pick {
+                        scan: s.id.clone(),
+                        variant: first.id.clone(),
+                    })
+                })
+            })
+            .flatten();
+        if !apply {
+            return Ok(Reply::Removal { pick: moved });
+        }
         // Their previews go too, while their folders and files are known (§9.4).
         for scan in &scans {
             let Some(folder) = self.folder(scan) else {
@@ -385,15 +408,8 @@ impl Core {
             tx.removed.push(roll.clone());
             tx.dirty.insert(DocRef::Library);
         } else {
-            let entry = &mut self.rolls[i];
-            if entry.pick.as_ref().is_some_and(|p| scans.contains(&p.scan)) {
-                entry.pick = entry.scans.iter().find_map(|s| {
-                    let first = s.summary.as_ref()?.variants.first()?;
-                    Some(Pick {
-                        scan: s.id.clone(),
-                        variant: first.id.clone(),
-                    })
-                });
+            if held {
+                self.rolls[i].pick = moved.clone();
             }
             tx.roll(&roll);
         }
@@ -409,6 +425,6 @@ impl Core {
                 tx.events.push(Event::ScanClosed);
             }
         }
-        Ok(Reply::Done)
+        Ok(Reply::Removal { pick: moved })
     }
 }

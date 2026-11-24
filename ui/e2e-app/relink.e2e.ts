@@ -34,7 +34,7 @@ describe('relinking (FR-LIB-11)', function () {
     // The persistence test picks the first roll: take this one out, from the library, as a user would.
     await toLibrary();
     const roll = savedRoll(NAME);
-    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: roll.id } });
+    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: roll.id }, apply: true });
   });
 
   it('a folder moved while the app runs goes offline when the window gets focus, and comes back with every setting', async () => {

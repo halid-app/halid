@@ -27,7 +27,7 @@ export function SleeveOverlay() {
   const roll = useRoll(id);
   const pick = usePick(roll);
   const list = useLibList();
-  const catalog = useData((d) => d.catalog.stocks);
+  const stockNamed = useData((d) => !!id && !!d.view?.stockNamed.includes(id));
   const { w: W, h: H } = useWindowSize();
   const { closeSleeve, openScan } = useApp.getState();
   const info = useMemo(() => {
@@ -37,9 +37,9 @@ export function SleeveOverlay() {
       sort,
       formatLabel: fmt(roll.format).label,
       shot: shotText(roll.shot),
-      catalog,
+      stockNamed,
     });
-  }, [list, roll, sort, catalog]);
+  }, [list, roll, sort, stockNamed]);
   if (!id || !roll || !info || !pick.scan || !pick.variant) return null;
 
   const F = fmt(roll.format);

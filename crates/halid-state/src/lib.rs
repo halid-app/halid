@@ -11,6 +11,7 @@
 //! * [`history`]: per-frame undo and redo (FR-LAB-11).
 //! * [`query`]: the library's filters, sorts and search (FR-LIB-09, -10).
 //! * [`names`]: default roll names (FR-LIB-06).
+//! * [`suggest`]: what a roll's camera and lens fields offer (FR-LIB-06).
 //! * [`folder`]: a folder to import, summed up (FR-IMP-01, -02): its frame
 //!   order, its camera and its flat-field candidate.
 //! * [`export`]: what an export includes (the export guard, FR-LAB-12),
@@ -34,6 +35,7 @@ pub mod jobs;
 pub mod names;
 pub mod preview;
 pub mod query;
+pub mod suggest;
 pub mod template;
 
 pub use contract::*;
