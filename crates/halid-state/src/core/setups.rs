@@ -412,17 +412,33 @@ impl Core {
         tx.dirty.insert(DocRef::Library);
     }
 
+    /// What a new setup is called when the import names none (FR-IMP-06):
+    /// after the camera the listed folder's files name, "Nikon Z 6II
+    /// setup", or else "Scan setup".
+    pub(super) fn new_setup_name(&self) -> String {
+        match self
+            .folder
+            .listing
+            .as_ref()
+            .and_then(|l| l.camera.as_deref())
+        {
+            Some(camera) => tidy(&format!("{camera} setup")),
+            None => "Scan setup".to_owned(),
+        }
+    }
+
     /// The setup an import asks for (FR-IMP-06): the setup of that name, its
     /// flat-field replaced by a new one the import brings (the newest of the
     /// rig it stands for), and its mirror by the side the import says the
     /// film faced (FR-GEO-03); or a new setup. Either way it becomes the last
     /// used, first in the list. The scan's copy has the import's flat, or
-    /// none. A draft with no name, no flat and no mirror is no setup.
+    /// none. A draft with no name, no flat and no mirror is no setup; with
+    /// no name, one of them makes one named [`Core::new_setup_name`].
     pub(super) fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<ScanSetup> {
         let flat = draft.flat.map(|p| p.display().to_string());
         let name = match tidy(&draft.name) {
             n if !n.is_empty() => n,
-            _ if flat.is_some() || draft.mirrored == Some(true) => "Scan setup".to_owned(),
+            _ if flat.is_some() || draft.mirrored == Some(true) => self.new_setup_name(),
             _ => return None,
         };
         let found = self.setups.iter().position(|s| s.name == name);

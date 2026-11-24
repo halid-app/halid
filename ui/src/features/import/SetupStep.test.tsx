@@ -29,12 +29,14 @@ async function pickFile() {
   await settle();
 }
 
-beforeEach(async () => {
-  await startSession(() => createMockBackend());
+/** The app on the mock, from its library or a first start, and on into an import. */
+async function importing(fresh = false) {
+  await startSession(() => createMockBackend({ fresh }));
   render(<App />);
   await settle();
+  if (fresh) await press('Escape'); // the welcome
   await press('Ctrl+KeyI');
-});
+}
 
 /** The sample folder chosen, then on to the setup step. */
 async function setupStep() {
@@ -43,6 +45,8 @@ async function setupStep() {
 }
 
 describe('the import’s scan setup step', () => {
+  beforeEach(() => importing());
+
   it('says what a setup is before its parts: not only the flat-field (#373)', async () => {
     await setupStep();
     const about = document.querySelector('[data-part="setup-about"]')!.textContent;
@@ -167,5 +171,23 @@ describe('the import’s scan setup step', () => {
     expect(picture().dataset.state).toBe('unreadable');
     expect(picture().textContent).toBe('Can’t be read');
     expect(document.body.textContent).toContain('CHECK THE FLAT');
+  });
+});
+
+describe('the first import’s setup', () => {
+  beforeEach(() => importing(true));
+
+  it('is named after the camera, as its empty field shows, unless a name is typed (#367)', async () => {
+    await setupStep();
+    const field = screen.getByRole('textbox', { name: 'Setup' }) as HTMLInputElement;
+    expect([field.value, field.placeholder]).toEqual(['', 'Nikon Z 6II setup']);
+    // Typed and cleared again: the camera's.
+    fireEvent.change(field, { target: { value: 'Copy stand' } });
+    fireEvent.change(field, { target: { value: '' } });
+    await settle();
+    expect(field.placeholder).toBe('Nikon Z 6II setup');
+    await press('Enter');
+    await settle();
+    expect(useData.getState().setups.map((x) => x.name)).toEqual(['Nikon Z 6II setup']);
   });
 });
