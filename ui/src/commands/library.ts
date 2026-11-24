@@ -5,7 +5,7 @@ import { libraryMonths, monthOf } from '../domain/months';
 import type { LibView } from '../domain/types';
 import { clampIndex } from '../lib/lists';
 import { useApp } from '../store/app';
-import { libraryRolls } from '../store/data';
+import { libraryRolls, useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
 
@@ -15,7 +15,7 @@ const hasRolls = () => list().length > 0;
 const selected = () => list()[Math.min(s().libSel, list().length - 1)];
 const select = (i: number) => s().setLibSel(clampIndex(i, list().length));
 
-const months = () => libraryMonths(list(), s().query.sort);
+const months = () => libraryMonths(useData.getState().view);
 const hasMonths = () => (months()?.length ?? 0) > 1;
 const jump = (i: number) => s().setLibSel(i, true);
 

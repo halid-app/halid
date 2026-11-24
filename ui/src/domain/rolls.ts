@@ -1,7 +1,6 @@
 // Rolls, scans and variants as the library and the roll page show them
 // (FR-LIB-01, FR-VER-01…03): names, numbering and the pick.
 import type {
-  CatalogStock,
   FrameId,
   FrameState,
   Pick,
@@ -12,7 +11,6 @@ import type {
   ScanSetup,
   SetupView,
   Sort,
-  Stock,
   VariantSummary,
 } from '../backend/contract.gen';
 import { showDay } from './dates';
@@ -166,18 +164,13 @@ export interface LibraryRoll {
   info: RowInfo;
 }
 
-/** A stock as a roll's default name has it: a catalog stock without its manufacturer, as halid-state's names.rs. */
-const shortStock = (stock: Stock, catalog: readonly CatalogStock[]) => {
-  const c = catalog.find((x) => x.id === stock.id);
-  return c?.name.startsWith(c.manufacturer) ? c.name.slice(c.manufacturer.length).trim() : stock.name;
-};
-
 /** What a roll's words are made from, besides the roll. */
 export interface RowText {
   sort: Sort;
   formatLabel: string;
   shot: string;
-  catalog: readonly CatalogStock[];
+  /** Its name says its stock already, as the core finds (FR-LIB-01). */
+  stockNamed: boolean;
 }
 
 /** Header text for a library row or sleeve label. */
@@ -185,15 +178,14 @@ export function libraryRowInfo(
   list: readonly RollEntry[],
   r: RollEntry,
   i: number,
-  { sort, formatLabel, shot, catalog }: RowText,
+  { sort, formatLabel, shot, stockNamed }: RowText,
 ): RowInfo {
   const day = sameDayRolls(list, r);
   // Name the camera only when rolls on the same day came from different cameras.
   const showCamera = day.length > 1 && new Set(day.map((x) => x.camera)).size > 1;
   // The stock, unless the name says it already ("Portra 400 · Aug 2026").
-  const named = !!r.stock && r.name.toLowerCase().includes(shortStock(r.stock, catalog).toLowerCase());
   const meta = [
-    named ? null : r.stock?.name,
+    stockNamed ? null : r.stock?.name,
     formatLabel,
     shot,
     showCamera ? r.camera : null,

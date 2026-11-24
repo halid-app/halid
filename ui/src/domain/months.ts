@@ -1,7 +1,7 @@
 // The library's months (FR-LIB-14): sorted by a date, its rolls fall into
-// the month of that date, newest first, and those without it come last, as
-// the backend sorts them (halid-state's query.rs).
-import type { IsoDate, RollEntry, Sort } from '../backend/contract.gen';
+// the month of that date, newest first, and those without it come last.
+// The core groups them (halid-state's query.rs); the words are the UI's.
+import type { LibraryView, Sort } from '../backend/contract.gen';
 import { showMonth } from './dates';
 
 export interface Month {
@@ -14,31 +14,18 @@ export interface Month {
   count: number;
 }
 
-/** The date each date sort orders a roll by: its first shot day, or its latest scan's day. */
-const DATE_OF: Partial<Record<Sort, (r: RollEntry) => IsoDate | null>> = {
-  shot: (r) => r.shot.start ?? null,
-  scan: (r) =>
-    r.scans.reduce<IsoDate | null>((last, s) => {
-      const d = s.summary?.scanDate ?? null;
-      return d && (!last || d > last) ? d : last;
-    }, null),
-};
-
 const UNDATED: Partial<Record<Sort, string>> = { shot: 'No shot date', scan: 'No scan date' };
 
-/** The months of `list`, sorted by `sort`; null when it isn't a date sort. */
-export function libraryMonths(list: readonly RollEntry[], sort: Sort): Month[] | null {
-  const dateOf = DATE_OF[sort];
-  if (!dateOf) return null;
-  const months: Month[] = [];
-  list.forEach((roll, i) => {
-    const date = dateOf(roll);
-    const key = date?.slice(0, 7) ?? '';
-    const last = months.at(-1);
-    if (last?.key === key) last.count++;
-    else months.push({ key, label: date ? showMonth(date) : UNDATED[sort]!, first: i, count: 1 });
+/** The months of the library's view; null when it isn't sorted by a date. */
+export function libraryMonths(view: LibraryView | null | undefined): Month[] | null {
+  if (!view?.months) return null;
+  let first = 0;
+  return view.months.map(({ month, rolls }) => {
+    const key = month ? `${month.year}-${String(month.month).padStart(2, '0')}` : '';
+    const label = key ? showMonth(`${key}-01`) : (UNDATED[view.query.sort] ?? '');
+    first += rolls;
+    return { key, label, first: first - rolls, count: rolls };
   });
-  return months;
 }
 
 /** The month roll `i` is in. */

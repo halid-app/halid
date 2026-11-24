@@ -24,7 +24,7 @@ describe('libraryRowInfo', () => {
       sort: 'shot',
       formatLabel: fmt(list[i].format).label,
       shot: shotText(list[i].shot),
-      catalog: d().catalog.stocks,
+      stockNamed: !!d().view?.stockNamed.includes(id),
     });
   };
 

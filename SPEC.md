@@ -699,7 +699,7 @@ halid/
   - `setups`: the scan setups, the last used first, each with how many of the library's scans were made with it, its newest scan date, and that scan's folder (what a new flat is checked against)
   - `flats`: flat-field files checked again: OK, warned (clipped or underexposed), or missing
   - `library_updated`: rolls changed or removed
-  - `library_view`: the library query's result
+  - `library_view`: the library query's result: the rolls in order; sorted by a date, the months they fall under (FR-LIB-14); and those whose name says their stock already, whose rows leave it out (FR-LIB-01)
   - `scan_offline { scan_id }` / `scan_online { scan_id }`
   - `scan_opened`: the whole open scan; `scan_closed`
   - `frame_updated`: the changed frames, each whole, with its revision, its steps as the user reads them (FR-LAB-05), and, once a render has told the core its capture's size, where its overlays sit in the views of §9.4 (the crop box, the frame's corners, the picture's outline, and where the base eyedropper starts, just above the frame's top edge), in normalised coordinates: the UI does no geometry maths; and why it shows no picture, if it doesn't: its RAW file can't be read, or its render failed (NFR-REL-03)

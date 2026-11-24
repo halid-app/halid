@@ -49,7 +49,7 @@ export function LibraryPage() {
   const setups = useData((d) => d.setups);
   const flats = useData((d) => d.flats);
   const offline = useData((d) => d.offline);
-  const catalog = useData((d) => d.catalog.stocks);
+  const view = useData((d) => d.view);
   const libView = useApp((s) => s.libView);
   const libSel = useApp((s) => s.libSel);
   const jumps = useApp((s) => s.libJumps);
@@ -71,12 +71,17 @@ export function LibraryPage() {
           format,
           frames: summaryFrames(scan, variant),
           offline: isOffline(roll, offline),
-          info: libraryRowInfo(list, roll, i, { sort, formatLabel: format.label, shot: shotText(roll.shot), catalog }),
+          info: libraryRowInfo(list, roll, i, {
+            sort,
+            formatLabel: format.label,
+            shot: shotText(roll.shot),
+            stockNamed: !!view?.stockNamed.includes(roll.id),
+          }),
         };
       }),
-    [list, sort, setups, flats, offline, catalog],
+    [list, sort, setups, flats, offline, view],
   );
-  const months = useMemo(() => libraryMonths(list, sort), [list, sort]);
+  const months = useMemo(() => libraryMonths(view), [view]);
   const railed = wantsRail(months, list.length);
 
   // Only the rolls near the screen are drawn: the layout places every one.

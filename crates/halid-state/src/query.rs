@@ -3,9 +3,11 @@
 //! labelled is the UI's (`ui/src/domain/library.ts`), checked against these
 //! types by the compiler.
 
-use halid_core::model::{FilmSize, Process, RollEntry, RollId, ScanId};
+use halid_core::model::{Date, FilmSize, Process, RollEntry, RollId, ScanId};
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
+
+use crate::names;
 
 #[cfg(feature = "ts")]
 use ts_rs::TS;
@@ -79,7 +81,33 @@ pub struct LibraryView {
     pub query: LibraryQuery,
     /// The matching rolls, in order.
     pub rolls: Vec<RollId>,
+    /// Sorted by a date, the months the rolls fall under, in order
+    /// (FR-LIB-14): those of the date each roll is sorted by. None for the
+    /// sorts that aren't by a date.
+    pub months: Option<Vec<LibraryMonth>>,
+    /// The matching rolls whose name says their stock already, as a default
+    /// name does: their rows leave the stock out (FR-LIB-01).
+    pub stock_named: Vec<RollId>,
     pub values: FilterValues,
+}
+
+/// A month of the library sorted by a date (FR-LIB-14): the next `rolls`
+/// of the view are in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryMonth {
+    /// None for the rolls without the date, which come last.
+    pub month: Option<YearMonth>,
+    pub rolls: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+pub struct YearMonth {
+    pub year: u16,
+    /// 1 to 12.
+    pub month: u8,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,8 +205,47 @@ pub fn view(
     LibraryView {
         query: query.clone(),
         rolls: hits.iter().map(|r| r.meta.id.clone()).collect(),
+        months: dated_by(query.sort).map(|date| months(&hits, date)),
+        stock_named: hits
+            .iter()
+            .filter(|r| names::says_stock(&r.meta))
+            .map(|r| r.meta.id.clone())
+            .collect(),
         values: values(rolls),
     }
+}
+
+/// The date a sort by a date orders a roll by; none for the other sorts.
+fn dated_by(sort: Sort) -> Option<fn(&RollEntry) -> Option<Date>> {
+    match sort {
+        Sort::Shot => Some(|r| r.meta.shot.start),
+        Sort::Scan => Some(last_scan),
+        Sort::Stock | Sort::Name => None,
+    }
+}
+
+/// When a roll was last scanned.
+fn last_scan(r: &RollEntry) -> Option<Date> {
+    r.scans
+        .iter()
+        .filter_map(|s| s.summary.as_ref()?.scan_date)
+        .max()
+}
+
+/// The months of `rolls`, sorted by `date`, in order.
+fn months(rolls: &[&RollEntry], date: fn(&RollEntry) -> Option<Date>) -> Vec<LibraryMonth> {
+    let mut months: Vec<LibraryMonth> = Vec::new();
+    for r in rolls {
+        let month = date(r).map(|d| YearMonth {
+            year: d.year(),
+            month: d.month(),
+        });
+        match months.last_mut() {
+            Some(last) if last.month == month => last.rolls += 1,
+            _ => months.push(LibraryMonth { month, rolls: 1 }),
+        }
+    }
+    months
 }
 
 fn compare(a: &RollEntry, b: &RollEntry, sort: Sort) -> std::cmp::Ordering {
@@ -188,12 +255,6 @@ fn compare(a: &RollEntry, b: &RollEntry, sort: Sort) -> std::cmp::Ordering {
             .start
             .cmp(&a.meta.shot.start)
             .then(b.meta.seq.unwrap_or(0).cmp(&a.meta.seq.unwrap_or(0)))
-    };
-    let last_scan = |r: &RollEntry| {
-        r.scans
-            .iter()
-            .filter_map(|s| s.summary.as_ref()?.scan_date)
-            .max()
     };
     let text = |s: &str| s.to_lowercase();
     match sort {
@@ -572,6 +633,53 @@ mod tests {
             run(&lib, only("NIKON FM2")).rolls.len()
         );
         assert!(run(&lib, only("Nikon FM2")).rolls.len() >= 2);
+    }
+
+    #[test]
+    fn a_date_sort_has_months_of_the_date_it_sorts_by() {
+        let mut lib = library();
+        lib.push(roll(
+            "nd",
+            "No date",
+            ("x", "X", Process::C41),
+            Format::Mm35,
+            None,
+            "",
+        ));
+        let months = |sort| {
+            let q = LibraryQuery {
+                sort,
+                ..Default::default()
+            };
+            run(&lib, q).months.map(|ms| {
+                ms.iter()
+                    .map(|m| (m.month.map(|m| (m.year, m.month)), m.rolls))
+                    .collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(
+            months(Sort::Shot),
+            Some(vec![
+                (Some((2026, 9)), 1),
+                (Some((2026, 8)), 1),
+                (Some((2026, 7)), 2),
+                (None, 1)
+            ])
+        );
+        assert_eq!(
+            months(Sort::Scan),
+            Some(vec![(Some((2026, 9)), 2), (Some((2026, 7)), 2), (None, 1)]),
+            "by the latest scan's day"
+        );
+        assert_eq!(months(Sort::Stock), None);
+        assert_eq!(months(Sort::Name), None);
+    }
+
+    #[test]
+    fn a_row_leaves_out_the_stock_its_name_says() {
+        let view = run(&library(), LibraryQuery::default());
+        assert!(view.stock_named.iter().any(|r| r.as_str() == "pt"));
+        assert!(!view.stock_named.iter().any(|r| r.as_str() == "hp2"));
     }
 
     #[test]

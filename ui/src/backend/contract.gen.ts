@@ -990,6 +990,16 @@ roll: Levels | null, };
  */
 export type LibraryFile = { schemaVersion: number, rolls: Array<RollEntry>, };
 
+/**
+ * A month of the library sorted by a date (FR-LIB-14): the next `rolls`
+ * of the view are in it.
+ */
+export type LibraryMonth = { 
+/**
+ * None for the rolls without the date, which come last.
+ */
+month: YearMonth | null, rolls: number, };
+
 export type LibraryQuery = { 
 /**
  * Every word must appear in the roll's name, stock, camera, lens or
@@ -1005,7 +1015,18 @@ export type LibraryView = { query: LibraryQuery,
 /**
  * The matching rolls, in order.
  */
-rolls: Array<RollId>, values: FilterValues, };
+rolls: Array<RollId>, 
+/**
+ * Sorted by a date, the months the rolls fall under, in order
+ * (FR-LIB-14): those of the date each roll is sorted by. None for the
+ * sorts that aren't by a date.
+ */
+months: Array<LibraryMonth> | null, 
+/**
+ * The matching rolls whose name says their stock already, as a default
+ * name does: their rows leave the stock out (FR-LIB-01).
+ */
+stockNamed: Array<RollId>, values: FilterValues, };
 
 /**
  * What the Export tab shows for a frame: each token's value, and the
@@ -1840,6 +1861,12 @@ export type ViewTurn = { rotate90: number, flip: boolean, };
  * The frame a job is writing.
  */
 export type Writing = { number: number, name: string, };
+
+export type YearMonth = { year: number, 
+/**
+ * 1 to 12.
+ */
+month: number, };
 
 /** The schema version of a scan's `scan.json` and variant files (§9.6). */
 export const SCHEMA_VERSION = 4;
