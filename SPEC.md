@@ -152,7 +152,7 @@ Lab mode is the core of the product. It is modeled on how operators work lab sca
 
 Lab mode has two views of the open scan, and `Z` switches between them:
 
-- **Review** (the scanning view, §10.1) is where you work through the roll. You accept and skip frames, select several, and move. **Review changes no frame's settings** (FR-LAB-20): there, the keys that would only say to press `Z`.
+- **Review** (the scanning view, §10.1) is where you work through the roll. You accept and skip frames, select several, and move. **Review changes no frame's settings** (FR-LAB-20): there, the keys that would change them only say to press `Z`.
 - **Edit** (the detail view, §10.2) shows the active frame as large as the window allows. **Every change to a frame is made here:** the Lab step keys (§5.2), resetting and carrying steps over (§5.3), pasting (FR-ROLL-01), and undo and redo (FR-LAB-11). The accept, skip and move keys work as in Review.
 
 Review shows the scan as **film strips**, cut the way the negatives would be for a binder sleeve. The strip length comes from the roll's format (FR-LIB-04):
