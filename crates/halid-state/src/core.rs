@@ -353,8 +353,8 @@ enum Record {
     Not,
     /// A change of its own, made from this frame, with its settings before.
     From((FrameId, FrameEdit)),
-    /// A drag's later step, made from this frame: amending its first.
-    Drag((FrameId, FrameEdit)),
+    /// A step of a run, made from this frame: amending the change the run made.
+    Run(RunId, (FrameId, FrameEdit)),
 }
 
 pub struct Core {
@@ -366,6 +366,9 @@ pub struct Core {
     unreadable: BTreeMap<ScanId, StateProblem>,
     custom_stocks: Vec<Stock>,
     setups: Vec<ScanSetup>,
+    /// Flat-field files "Locate…" found elsewhere: the library's
+    /// `locatedFlats`.
+    located_flats: BTreeMap<String, String>,
     recipes: Vec<Recipe>,
     recipe_by_stock: BTreeMap<String, String>,
     export_presets: Vec<ExportPreset>,
@@ -438,6 +441,7 @@ impl Core {
             unreadable: BTreeMap::new(),
             custom_stocks: init.custom_stocks,
             setups: init.setups,
+            located_flats: init.library.located_flats,
             recipes: init.recipes,
             recipe_by_stock: init.recipe_by_stock,
             export_presets: init.export_presets,
@@ -662,9 +666,12 @@ impl Core {
                 self.snapshot(tx);
                 Ok(Reply::Done)
             }
-            Command::GetVariant { scan, variant } => self
-                .variant_view(&scan, &variant)
-                .map(|variant| Reply::Variant { variant }),
+            Command::GetVariant { scan, variant } => {
+                self.variant_view(&scan, &variant)
+                    .map(|variant| Reply::Variant {
+                        variant: Box::new(variant),
+                    })
+            }
             Command::VariantControl {
                 scan,
                 variant,
@@ -960,8 +967,8 @@ impl Core {
                 groups,
             } => self.sync(&from, &frames, groups, tx),
             Command::ApplyGeometry { from, frames } => self.apply_geometry(&from, &frames, tx),
-            Command::Undo { frame } => self.undo(&frame, true, tx),
-            Command::Redo { frame } => self.undo(&frame, false, tx),
+            Command::Undo { frame, run } => self.undo(&frame, true, run, tx),
+            Command::Redo { frame, run } => self.undo(&frame, false, run, tx),
             Command::SetActiveFrame { frame } => self.set_active_frame(&frame, tx),
         }
     }
@@ -978,6 +985,13 @@ impl Core {
             } => {
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                // Another scan's state: the folder isn't this scan's any more,
+                // as one with none isn't, and nothing of it is taken or
+                // written over. "Locate…" says whose it is (FR-LIB-11).
+                if file.scan.id != scan {
+                    self.set_offline(&scan, true, tx);
+                    return Ok(Reply::Done);
+                }
                 self.load(&scan, *file, variants, tx);
                 self.take_files(&scan, &files, tx);
                 self.find_flats(tx);
@@ -1205,9 +1219,10 @@ impl Core {
                 variant,
                 rev,
                 base,
+                exposure,
                 roll,
                 blanks,
-            } => Ok(self.analysed(&scan, &variant, rev, base, roll, blanks, tx)),
+            } => Ok(self.analysed(&scan, &variant, rev, base, exposure, roll, blanks, tx)),
             Fact::FrameRead {
                 scan,
                 frame,
@@ -1364,7 +1379,10 @@ impl Core {
     pub fn document(&self, doc: &DocRef) -> Option<Doc> {
         Some(match doc {
             DocRef::Library => Doc::Library {
-                file: LibraryFile::new(self.rolls.clone()),
+                file: LibraryFile {
+                    located_flats: self.located_flats.clone(),
+                    ..LibraryFile::new(self.rolls.clone())
+                },
             },
             DocRef::CustomStocks => Doc::CustomStocks {
                 file: StocksFile {

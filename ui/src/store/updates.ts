@@ -4,7 +4,9 @@
 // app installs an update only when told to, never during an export.
 import { backend } from '../backend';
 import type { UpdateCheck } from '../backend/client';
-import type { OverlayHost } from './overlays';
+import type { Screen } from '../domain/types';
+import { keyLabel } from '../keys/describe';
+import type { Overlay, OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
 
 /** A newer release, as the dialog offers it. */
@@ -29,12 +31,16 @@ export interface UpdatesActions {
 }
 
 export interface UpdatesHost
-  extends Pick<SliceHost<UpdatesState>, 'toast'>, OverlayHost<'update', Partial<UpdatesState>> {
+  extends
+    Pick<SliceHost<{ screen: Screen; overlay: Overlay }>, 'state' | 'toast'>,
+    OverlayHost<'update', Partial<UpdatesState>> {
   /** Whether Preferences' Check for updates is on. */
   wanted(): boolean;
   /** Whether an export is being written. */
   exporting(): boolean;
 }
+
+const AFTER_EXPORT = 'After the export: Halid installs an update only when nothing is being written';
 
 /** What Help says when a check it asked for finds no update. */
 function checkedText(c: UpdateCheck): string | null {
@@ -58,7 +64,16 @@ export function updatesActions(host: UpdatesHost): UpdatesActions {
   return {
     async checkUpdatesAtStart() {
       if (!host.wanted()) return;
-      offer(await backend().platform.checkUpdate(false));
+      const from = host.state().screen;
+      const found = await backend().platform.checkUpdate(false);
+      // Begun meanwhile: a dialog would take a key meant for the work (Enter
+      // accepts a frame). The check counts for the day, so a toast says where it is.
+      const { screen, overlay } = host.state();
+      if (found.type === 'available' && (overlay || screen !== from))
+        return host.toast(
+          `Halid ${found.version} is out · Help (${keyLabel('help.open')}) › Check for updates… installs it`,
+        );
+      offer(found);
     },
     async checkUpdatesNow() {
       const found = await backend().platform.checkUpdate(true);
@@ -67,12 +82,12 @@ export function updatesActions(host: UpdatesHost): UpdatesActions {
       if (text) host.toast(text);
     },
     async installUpdate() {
-      if (host.exporting())
-        return host.toast('After the export: Halid installs an update only when nothing is being written');
+      if (host.exporting()) return host.toast(AFTER_EXPORT);
       try {
         await backend().platform.installUpdate();
       } catch (e) {
-        host.toast(`Couldn’t install the update: ${String(e)}`);
+        // An export started while it downloaded: the app keeps it for later.
+        host.toast(e === 'exporting' ? AFTER_EXPORT : `Couldn’t install the update: ${String(e)}`);
       }
     },
   };

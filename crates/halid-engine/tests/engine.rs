@@ -141,7 +141,7 @@ const STEP_D: Action = Action::Step {
     control: LabControl::D,
     direction: Direction::Increase,
     coarse: false,
-    run: false,
+    run: None,
 };
 
 fn states(s: &ScanSnapshot) -> Vec<FrameState> {

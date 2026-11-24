@@ -185,7 +185,7 @@ fn main() {
                 control: LabControl::D,
                 direction,
                 coarse: false,
-                run: false,
+                run: None,
             },
         });
         let rev = events
@@ -280,7 +280,7 @@ fn main() {
                 },
                 coarse: false,
             },
-            drag: false,
+            run: None,
         })
     };
     // Its neighbours to paste from: one lighter, one darker.
@@ -298,7 +298,7 @@ fn main() {
                 control: LabControl::D,
                 direction,
                 coarse: true,
-                run: false,
+                run: None,
             },
         });
     }
