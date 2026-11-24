@@ -219,6 +219,25 @@ fn a_folder_is_read_in_the_background_saying_how_far_it_has_got() {
     assert_eq!(app.last(listed), Some(None));
 }
 
+/// A folder read for import serves its RAW files' own thumbnails, for the
+/// folder step to show (FR-IMP-01): each file's, by name, and nothing for a
+/// file that isn't a RAW.
+#[test]
+fn a_folder_read_for_import_serves_its_files_thumbnails() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ektar = roll(&tmp.path().join("scans/ektar 12"), false);
+    let app = start(tmp.path());
+    let listing = app.listing(&ektar).unwrap();
+    let previews = app.engine.previews();
+    for file in &listing.files {
+        let jpeg = previews
+            .listed(&ektar, file)
+            .unwrap_or_else(|| panic!("{file}: no thumbnail"));
+        assert_eq!(jpeg[..2], [0xFF, 0xD8], "{file}: a JPEG");
+    }
+    assert_eq!(previews.listed(&ektar, "notes.txt"), None);
+}
+
 /// FR-IMP-10 on synthetic captures: a roll the scanning camera exposed
 /// frame by frame, as it does when it chooses the exposure, is told, each
 /// capture as bright as its exposure made it; one scanned at a fixed

@@ -223,8 +223,8 @@ mod tests {
                 identity: None,
             }],
         );
-        // Known: read (a synthetic DNG has no preview).
-        assert!(previews.embedded(&scan, &frame, Duration::ZERO).is_none());
+        // Known: read from its file.
+        assert!(previews.embedded(&scan, &frame, Duration::ZERO).is_some());
         assert!(read(&previews), "read from its file");
     }
 

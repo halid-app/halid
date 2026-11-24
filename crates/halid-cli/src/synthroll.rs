@@ -20,17 +20,9 @@ use halid_core::color::{mat_vec, OutputSpace};
 use halid_core::model::{Format, RollId, RollMeta, Scan, ScanFile, ScanId};
 use halid_core::synth::{CaptureSpec, SplitMix64, SyntheticFilm};
 use halid_core::{FilmType, LabConfig, LabCorrection, PrintCurve};
-use halid_io::dng::{self, CfaDng};
-use halid_io::Overwrite;
+use halid_io::dng;
 
-pub const BLACK: u16 = 512;
-pub const WHITE: u16 = 16383;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cfa {
-    Bayer,
-    XTrans,
-}
+pub use halid_io::dng::Cfa;
 
 /// A rectangular patch in full-resolution pixels, `[x0, x1) × [y0, y1)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -191,56 +183,18 @@ impl SynthSpec {
     }
 }
 
-/// Mosaic a linear image onto the CFA and scale to 14-bit DNG values.
-fn mosaic(img: &halid_core::RgbImage, cfa: Cfa) -> (Vec<u16>, &'static [u8], (u16, u16)) {
-    let (pattern, dim): (&'static [u8], (u16, u16)) = match cfa {
-        Cfa::Bayer => (&dng::BAYER_RGGB, (2, 2)),
-        Cfa::XTrans => (&dng::XTRANS, (6, 6)),
-    };
-    let (pr, pc) = (dim.0 as usize, dim.1 as usize);
-    let w = img.width;
-    let data = img
-        .data
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let (x, y) = (i % w, i / w);
-            let v = p[pattern[(y % pr) * pc + (x % pc)] as usize];
-            (BLACK as f32 + v * (WHITE - BLACK) as f32)
-                .round()
-                .clamp(0.0, WHITE as f32) as u16
-        })
-        .collect();
-    (data, pattern, dim)
-}
-
-/// Mosaic a linear stage-1 image onto `cfa` and write it as a 14-bit DNG
-/// whose camera primaries are Rec.2020.
+/// Write a linear stage-1 image as a 14-bit DNG whose camera primaries are
+/// Rec.2020, so the stage-9 matrix is identity and the expected positive
+/// needs no camera model.
 pub fn write_dng(path: &Path, img: &halid_core::RgbImage, cfa: Cfa, model: &str) -> Result<()> {
-    let (data, pattern, dim) = mosaic(img, cfa);
-    dng::write(
-        path,
-        &CfaDng {
-            width: img.width as u32,
-            height: img.height as u32,
-            pattern,
-            pattern_dim: dim,
-            data: &data,
-            black_levels: &[BLACK],
-            black_repeat: (1, 1),
-            white_level: WHITE,
-            active_area: None,
-            make: "Halid",
-            model,
-            // Camera primaries = Rec.2020, so the stage-9 matrix is identity
-            // and the expected positive needs no camera model.
-            color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
-            captured: None,
-            exposure: None,
-        },
-        Overwrite::Replace,
-    )?;
-    Ok(())
+    let synthetic = dng::Synthetic {
+        cfa,
+        make: "Halid",
+        model,
+        captured: None,
+        exposure: None,
+    };
+    Ok(dng::write_linear(path, img, &synthetic)?)
 }
 
 /// Write a synthetic roll (frames `DSC_0001.dng` …) and `flat.dng` into

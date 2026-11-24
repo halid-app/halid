@@ -255,11 +255,13 @@ fn a_burst_of_revisions_renders_only_the_latest() {
             .is_none(),
         "nothing coming: no wait"
     );
-    // A synthetic DNG has no embedded preview.
-    assert!(lab
+    // Its file's embedded preview, as a JPEG: the whole frame, as small as
+    // it is.
+    let embedded = lab
         .previews
         .embedded(&"s-1".into(), &FrameId::for_index(1), Duration::ZERO)
-        .is_none());
+        .expect("the file's preview");
+    assert_eq!(jpeg_size(&embedded), (192, 128));
 }
 
 #[test]
