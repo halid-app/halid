@@ -520,11 +520,10 @@ fn a_folder_that_carries_its_roll_brings_it_back() {
     let mut core = opened(1);
     let existing = carried();
     // The target doesn't apply: the folder knows its roll (FR-LIB-12).
-    let out = ok(core.handle(folder(
+    let out = ok(core.handle(carrying(
         "/old/gold",
         ImportTarget::ExistingRoll { roll: ROLL.into() },
-        0,
-        Some(existing.clone()),
+        existing.clone(),
     )));
     assert_eq!(
         out.response.outcome,
@@ -579,11 +578,10 @@ fn a_folder_that_carries_its_roll_brings_it_back() {
         }
     )));
     // Twice is refused.
-    let again = core.handle(folder(
+    let again = core.handle(carrying(
         "/old/gold",
         ImportTarget::ExistingRoll { roll: ROLL.into() },
-        0,
-        Some(existing),
+        existing,
     ));
     assert_eq!(
         err(&again),
@@ -599,13 +597,12 @@ fn a_folder_of_a_roll_in_the_library_joins_it() {
     let mut existing = carried();
     existing.file.roll = meta();
     existing.file.roll.notes = "the folder's older copy".into();
-    let out = ok(core.handle(folder(
+    let out = ok(core.handle(carrying(
         "/old/portra-2",
         ImportTarget::NewRoll {
             meta: RollMeta::new("x".into(), ""),
         },
-        0,
-        Some(existing),
+        existing,
     )));
     let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome.clone() else {
         panic!()
@@ -1126,11 +1123,10 @@ fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
 fn an_import_keeps_a_folders_settings_only_when_told() {
     let mut core = opened(1);
     let before = library(&mut core);
-    let Input::Fact(Fact::Import(mut asked)) = folder(
+    let Input::Fact(Fact::Import(mut asked)) = carrying(
         "/old/gold",
         ImportTarget::ExistingRoll { roll: ROLL.into() },
-        0,
-        Some(carried()),
+        carried(),
     ) else {
         unreachable!()
     };
@@ -1179,6 +1175,7 @@ fn an_import_keeps_a_folders_settings_only_when_told() {
 #[test]
 fn earlier_settings_come_back_only_when_they_can() {
     let mut core = opened(1);
+    let files = ["DSC_0001.NEF".to_owned()];
     let brief = |scan: &str| FolderSettings::Saved {
         scan: Box::new(ScanBrief {
             roll: Some("Gold".into()),
@@ -1189,45 +1186,50 @@ fn earlier_settings_come_back_only_when_they_can() {
         saved: None,
     };
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")),
+        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2"), &files),
         Ok("/scans/portra".into())
     );
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief(SCAN)),
+        core.bringing_back(&SCAN.into(), &brief(SCAN), &files),
         Ok("/scans/portra".into()),
         "its own, set aside by hand"
     );
     assert_eq!(
+        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2"), &[]),
+        Err(CommandError::EmptyFolder),
+        "into a folder without RAW files"
+    );
+    assert_eq!(
         core.bringing_back(
             &SCAN.into(),
-            &FolderSettings::Unreadable { problem: damage() }
+            &FolderSettings::Unreadable { problem: damage() },
+            &files
         ),
         Err(CommandError::UnreadableState { problem: damage() })
     );
     assert!(matches!(
-        core.bringing_back(&"s-00000000dead".into(), &brief("s-00000000ccc2")),
+        core.bringing_back(&"s-00000000dead".into(), &brief("s-00000000ccc2"), &files),
         Err(CommandError::NotFound {
             what: Thing::Scan,
             ..
         })
     ));
-    ok(core.handle(folder(
+    ok(core.handle(carrying(
         "/old/gold",
         ImportTarget::NewRoll {
             meta: RollMeta::new("".into(), ""),
         },
-        0,
-        Some(carried()),
+        carried(),
     )));
     assert_eq!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")),
+        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2"), &files),
         Err(CommandError::AlreadyInLibrary {
             scan: "s-00000000ccc2".into()
         })
     );
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
     assert!(matches!(
-        core.bringing_back(&SCAN.into(), &brief("s-00000000beef")),
+        core.bringing_back(&SCAN.into(), &brief("s-00000000beef"), &files),
         Err(CommandError::Offline { .. })
     ));
 }
@@ -1250,13 +1252,12 @@ fn a_scan_brought_back_takes_the_place_of_the_one_in_its_folder() {
     };
     let mut theirs = carried();
     theirs.file.scan.id = "s-00000000dead".into();
-    ok(core.handle(folder(
+    ok(core.handle(carrying(
         "/old/dead",
         ImportTarget::NewRoll {
             meta: RollMeta::new("".into(), ""),
         },
-        0,
-        Some(theirs.clone()),
+        theirs.clone(),
     )));
     let before = library(&mut core);
     let out = back(&mut core, theirs);
@@ -1714,4 +1715,340 @@ fn a_folder_without_raw_files_is_refused_at_once() {
     assert_eq!(err(&out), &CommandError::EmptyFolder);
     assert!(out.batch.events.is_empty() && out.effects.is_empty());
     assert_eq!(core.reading_folder(), None);
+}
+
+/// The import being set up, as its steps are last told of it.
+fn import_view(core: &mut Core) -> ImportView {
+    let out = command(core, Command::Snapshot);
+    event_of(&out, |e| match e {
+        Event::Import { import } => Some(import.clone()),
+        _ => None,
+    })
+    .expect("a snapshot says")
+}
+
+/// A folder listed for import; `flat`, the file of it that looks like a
+/// flat-field.
+fn listed(core: &mut Core, path: &str, files: &[&str], flat: Option<&str>) -> Output {
+    let rev = read_rev(&ok(found(core, path, files)));
+    let mut glanced = glances(files);
+    for g in &mut glanced {
+        g.unevenness = Some(if Some(g.name.as_str()) == flat {
+            0.0
+        } else {
+            1.0
+        });
+    }
+    ok(core.handle(Input::Fact(Fact::FolderRead {
+        rev,
+        files: glanced,
+    })))
+}
+
+fn change(core: &mut Core, patch: ImportPatch) -> Output {
+    ok(command(core, Command::ChangeImport { patch }))
+}
+
+/// A setup in the library of this name, flat-field and film side.
+fn stand(core: &mut Core, name: &str, flat: &str, mirrored: bool) {
+    let Outcome::Ok(Reply::Setup { setup }) =
+        ok(command(core, Command::CreateSetup { name: name.into() }))
+            .response
+            .outcome
+    else {
+        panic!()
+    };
+    ok(command(
+        core,
+        Command::SetSetupFlat {
+            setup: setup.id.clone(),
+            flat: Some(flat.into()),
+        },
+    ));
+    ok(command(
+        core,
+        Command::UpdateSetup {
+            setup: setup.id,
+            patch: SetupPatch {
+                mirrored: Some(mirrored),
+                ..Default::default()
+            },
+        },
+    ));
+}
+
+/// #344: the setup step's flat-field, its frames and its film side follow
+/// from the setup chosen and the folder, as the core works them out.
+#[test]
+fn an_import_suggests_the_folders_flat_field_or_else_its_setups() {
+    let mut core = opened(1);
+    stand(&mut core, "Stand", "/flats/stand.NEF", true);
+    change(
+        &mut core,
+        ImportPatch {
+            setup: Some("Stand".into()),
+            ..Default::default()
+        },
+    );
+    // No file of the folder looks like a flat-field: the setup's.
+    listed(&mut core, "/scans/a", &["A1.NEF", "A2.NEF"], None);
+    let v = import_view(&mut core);
+    assert_eq!(
+        v.suggested,
+        Some(SuggestedFlat {
+            path: "/flats/stand.NEF".into(),
+            from: FlatFrom::Setup
+        })
+    );
+    assert_eq!(v.flat, Some("/flats/stand.NEF".into()));
+    assert_eq!(v.frames, ["A1.NEF", "A2.NEF"]);
+    assert!(v.mirrored, "as the setup has it");
+    // One does: the folder's own, and it's no frame.
+    listed(
+        &mut core,
+        "/scans/b",
+        &["B1.NEF", "FLAT.NEF", "B2.NEF"],
+        Some("FLAT.NEF"),
+    );
+    let v = import_view(&mut core);
+    assert_eq!(v.flat, Some("/scans/b/FLAT.NEF".into()));
+    assert_eq!(v.suggested.map(|s| s.from), Some(FlatFrom::Folder));
+    assert_eq!(v.frames, ["B1.NEF", "B2.NEF"]);
+    // None: the file is a frame again.
+    change(
+        &mut core,
+        ImportPatch {
+            flat: Some(FlatChoice::None),
+            ..Default::default()
+        },
+    );
+    let v = import_view(&mut core);
+    assert_eq!((v.flat, v.frames.len()), (None, 3));
+    // A file picked, kept while another choice is made.
+    let picked = || ImportPatch {
+        flat_file: Some("/flats/other.NEF".into()),
+        ..Default::default()
+    };
+    change(&mut core, picked());
+    assert_eq!(import_view(&mut core).flat, Some("/flats/other.NEF".into()));
+    change(
+        &mut core,
+        ImportPatch {
+            flat: Some(FlatChoice::Suggested),
+            ..Default::default()
+        },
+    );
+    let v = import_view(&mut core);
+    assert_eq!(v.flat, Some("/scans/b/FLAT.NEF".into()));
+    assert_eq!(v.chosen.flat_file, Some("/flats/other.NEF".into()));
+    // Another folder: its own suggested again, the file picked gone.
+    change(&mut core, picked());
+    listed(&mut core, "/scans/c", &["C1.NEF"], None);
+    let v = import_view(&mut core);
+    assert_eq!(
+        (v.chosen.flat, v.chosen.flat_file),
+        (FlatChoice::Suggested, None)
+    );
+}
+
+/// #344: the film's side follows the setup chosen, unless it's chosen; a
+/// new setup's name, as it's typed, leaves it as chosen.
+#[test]
+fn an_imports_film_side_follows_its_setup_unless_chosen() {
+    let mut core = opened(1);
+    stand(&mut core, "Stand", "/flats/stand.NEF", true);
+    stand(&mut core, "Plain", "/flats/plain.NEF", false);
+    let side = |core: &mut Core, patch| {
+        change(core, patch);
+        import_view(core).mirrored
+    };
+    let setup = |name: &str| ImportPatch {
+        setup: Some(name.into()),
+        ..Default::default()
+    };
+    let mirrored = |m| ImportPatch {
+        mirrored: Some(m),
+        ..Default::default()
+    };
+    assert!(side(&mut core, setup("Stand")));
+    assert!(!side(&mut core, mirrored(false)));
+    assert!(!side(&mut core, setup("Plain")));
+    assert!(side(&mut core, mirrored(true)));
+    assert!(side(&mut core, setup("New rig")), "typed: kept");
+    assert!(!side(&mut core, setup("Plain")), "a setup of the library's");
+    // A new import starts again from the last used setup's.
+    ok(command(&mut core, Command::CloseFolder));
+    let v = import_view(&mut core);
+    assert_eq!(v.chosen, ImportSetup::default());
+    assert_eq!(v.setup, "Stand", "neither used yet: the first");
+}
+
+/// #344: the setup step's flat-field is checked once against the folder,
+/// by the shell, and an answer to an earlier ask is dropped.
+#[test]
+fn an_imports_flat_field_is_checked_once_and_a_stale_answer_dropped() {
+    let mut core = opened(1);
+    listed(
+        &mut core,
+        "/scans/b",
+        &["B1.NEF", "FLAT.NEF"],
+        Some("FLAT.NEF"),
+    );
+    let asked = |out: &Output| {
+        out.effects.iter().find_map(|e| match e {
+            Effect::CheckImportFlat { flat, folder, rev } => {
+                Some((flat.clone(), folder.clone(), *rev))
+            }
+            _ => None,
+        })
+    };
+    let out = ok(command(&mut core, Command::CheckImportFlat));
+    let (flat, folder, rev) = asked(&out).expect("asked");
+    assert_eq!(
+        (flat, folder),
+        ("/scans/b/FLAT.NEF".into(), "/scans/b".into())
+    );
+    assert_eq!(
+        asked(&ok(command(&mut core, Command::CheckImportFlat))),
+        None,
+        "once"
+    );
+    let checked = ImportFlatCheck::Checked {
+        warnings: vec![],
+        peak: 0.7,
+        camera: Some("Nikon Z 6II".into()),
+    };
+    let answer = |core: &mut Core, rev| {
+        ok(core.handle(Input::Fact(Fact::ImportFlatChecked {
+            rev,
+            check: checked.clone(),
+        })))
+    };
+    answer(&mut core, rev + 100);
+    assert_eq!(import_view(&mut core).check, None, "not the one asked");
+    answer(&mut core, rev);
+    assert_eq!(import_view(&mut core).check, Some(checked.clone()));
+    // Another flat-field has no check until it's asked for and answered.
+    change(
+        &mut core,
+        ImportPatch {
+            flat_file: Some("/flats/other.NEF".into()),
+            ..Default::default()
+        },
+    );
+    assert_eq!(import_view(&mut core).check, None);
+    let again = asked(&ok(command(&mut core, Command::CheckImportFlat))).expect("asked");
+    assert_eq!(again.0, std::path::PathBuf::from("/flats/other.NEF"));
+    answer(&mut core, rev);
+    assert_eq!(import_view(&mut core).check, None, "the first one's answer");
+}
+
+/// #344: what a folder's settings take as answers is the core's, and so
+/// is the scan date it suggests (FR-IMP-09, FR-LIB-05).
+#[test]
+fn a_listing_says_its_settings_answers_and_scan_date() {
+    let mut core = opened(1);
+    let rev = read_rev(&ok(core.handle(Input::Fact(Fact::FolderFound {
+        path: "/old/gold".into(),
+        files: vec!["A.NEF".into()],
+        settings: Some(FolderSettings::Saved {
+            scan: Box::new(ScanBrief::of(&carried().file)),
+            saved: None,
+        }),
+        beside: vec![],
+    }))));
+    let mut files = glances(&["A.NEF"]);
+    files[0].captured = Some("2026-09-22T14:02:00".parse().unwrap());
+    let out = ok(core.handle(Input::Fact(Fact::FolderRead { rev, files })));
+    let listing = event_of(&out, |e| match e {
+        Event::FolderListed { listing } => listing.clone(),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(
+        listing.answers,
+        [SettingsAnswer::Keep, SettingsAnswer::StartOver]
+    );
+    assert_eq!(listing.scan_date, Some("2026-09-22".parse().unwrap()));
+    // Each kind of settings, and what it takes.
+    let problem = damage();
+    assert_eq!(
+        FoundSettings::Damaged {
+            problem: problem.clone()
+        }
+        .answers(),
+        [SettingsAnswer::StartOver]
+    );
+    assert!(FoundSettings::Blocked { problem }.answers().is_empty());
+    assert_eq!(
+        FoundSettings::InLibrary {
+            roll: ROLL.into(),
+            scan: SCAN.into()
+        }
+        .answers(),
+        [SettingsAnswer::OpenRoll, SettingsAnswer::NewVariant]
+    );
+}
+
+/// #344: an import is done once every frame is read, the unreadable ones
+/// counted, while its frames are still to be rendered (FR-IMP-04).
+#[test]
+fn an_import_is_done_once_every_frame_is_read() {
+    let mut core = opened(1);
+    flats_found(&mut core, &[FLAT]);
+    let out = ok(import(
+        &mut core,
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        2,
+    ));
+    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else {
+        panic!()
+    };
+    let done = |out: Output| {
+        event_of(&out, |e| match e {
+            Event::ImportProgress { done, rendered, .. } => Some((*done, *rendered)),
+            _ => None,
+        })
+    };
+    let read = |core: &mut Core, i: u32, problem| {
+        done(core.handle(Input::Fact(Fact::FrameRead {
+            scan: scan.clone(),
+            frame: FrameId::for_index(i),
+            problem,
+        })))
+    };
+    assert_eq!(read(&mut core, 1, None), Some((false, 0)));
+    assert_eq!(
+        read(&mut core, 2, Some(FileProblem::NotRaw)),
+        Some((true, 1)),
+        "done, though not rendered"
+    );
+}
+
+/// #344: an import of a folder without RAW files is the core's to refuse,
+/// whatever it carries.
+#[test]
+fn a_folder_without_raw_files_isnt_imported() {
+    let mut core = opened(1);
+    let Input::Fact(Fact::Import(mut f)) = carrying(
+        "/old/gold",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        carried(),
+    ) else {
+        unreachable!()
+    };
+    f.files.clear();
+    assert_eq!(
+        err(&core.handle(Input::Fact(Fact::Import(f.clone())))),
+        &CommandError::EmptyFolder
+    );
+    let settings = FolderSettings::Saved {
+        scan: Box::new(ScanBrief::of(&carried().file)),
+        saved: None,
+    };
+    f.state = FolderState::Fresh;
+    assert_eq!(
+        core.importing_over(&settings, &f),
+        Err(CommandError::EmptyFolder)
+    );
 }

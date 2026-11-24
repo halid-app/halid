@@ -363,8 +363,19 @@ pub enum Command {
     LibraryRedo,
     /// A new import lets the last one's folder go (FR-IMP-01): a folder
     /// being read stops, and none is listed. Leaving the import doesn't, so
-    /// a folder being read is there to come back to.
+    /// a folder being read is there to come back to. Its scan setup starts
+    /// again from the last used setup's ([`ImportSetup`]).
     CloseFolder,
+    /// The import's scan setup as its setup step changes it (FR-IMP-06):
+    /// what [`Event::Import`] shows follows.
+    ChangeImport {
+        patch: ImportPatch,
+    },
+    /// Check the import's flat-field against its folder (FR-LENS-03), as
+    /// its setup step shows it: [`ImportView::check`] has the shell's
+    /// answer once it's in. A flat-field checked against the folder before
+    /// isn't checked again.
+    CheckImportFlat,
     /// Open a scan's variant in Review and Edit. A full snapshot arrives as
     /// [`Event::ScanOpened`]; the reply is [`Reply::Opened`].
     OpenScan {
@@ -864,6 +875,13 @@ pub enum Fact {
     /// all of them again: whether each is there ([`FlatState::Found`] or
     /// missing), then how each one there is exposed.
     FlatsChecked { flats: Vec<FlatCheck> },
+    /// The import's flat-field checked against its folder at revision `rev`
+    /// ([`Effect::CheckImportFlat`]).
+    ImportFlatChecked {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        check: ImportFlatCheck,
+    },
     /// Whether an export's destination can be written to: the folder, or
     /// its nearest existing parent when it isn't there yet. The shell
     /// checks the one [`Needs::writable`] names, and creates nothing.
@@ -1581,6 +1599,8 @@ pub struct FolderListing {
     pub camera: Option<String>,
     /// The first and last capture time, when the files record them.
     pub captured: Option<CaptureWindow>,
+    /// The scan date it suggests (FR-LIB-05): its first capture's day.
+    pub scan_date: Option<Date>,
     /// A file that looks like a flat-field (even and featureless): offered
     /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
     pub flat_field: Option<String>,
@@ -1592,6 +1612,10 @@ pub struct FolderListing {
     /// The settings the folder already has, read without changing anything,
     /// and what importing it asks (FR-IMP-09); none when it has none.
     pub settings: Option<FoundSettings>,
+    /// The answers its settings take ([`FoundSettings::answers`]), the main
+    /// one first: none when it has none, or when they can't be imported nor
+    /// moved.
+    pub answers: Vec<SettingsAnswer>,
     /// The folders beside it, its own among them, to step through
     /// (FR-IMP-01): its parent's folders that hold RAW files, by name.
     pub beside: Vec<Neighbour>,
@@ -1658,6 +1682,156 @@ pub enum FoundSettings {
     /// Saved by a newer version, or unreadable: not the app's to import
     /// or move.
     Blocked { problem: StateProblem },
+}
+
+/// The scan setup of the import being set up (FR-IMP-06), as its setup
+/// step chose it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSetup {
+    /// The setup's name: the library's of that name, or a new one. None:
+    /// the last used setup's.
+    pub setup: Option<String>,
+    pub flat: FlatChoice,
+    /// The file "Choose another file…" picked, kept while another choice is
+    /// made.
+    pub flat_file: Option<PathBuf>,
+    /// Whether the film faced the camera emulsion side (FR-GEO-03). None:
+    /// as the setup has it.
+    pub mirrored: Option<bool>,
+}
+
+/// Where an import's flat-field comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FlatChoice {
+    /// The one it suggests ([`ImportView::suggested`]).
+    #[default]
+    Suggested,
+    /// The file picked ([`ImportSetup::flat_file`]).
+    File,
+    None,
+}
+
+/// What to change of an import's scan setup; what's left out stays.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct ImportPatch {
+    /// Another setup, by name: the film's side follows it again, unless
+    /// `mirrored` says.
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub setup: Option<String>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flat: Option<FlatChoice>,
+    /// A file picked: it becomes the flat-field.
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flat_file: Option<PathBuf>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mirrored: Option<bool>,
+}
+
+/// The import being set up, as its steps show it: its scan setup as
+/// chosen, and what follows from it and from the folder listed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ImportView {
+    pub chosen: ImportSetup,
+    /// The setup's name: the one chosen, or the last used setup's; empty
+    /// when the library has none yet.
+    pub setup: String,
+    /// The flat-field it suggests (FR-IMP-06): the folder's own, when one
+    /// of its files looks like one (FR-IMP-02), or else the setup's.
+    pub suggested: Option<SuggestedFlat>,
+    /// The flat-field it will use, as chosen.
+    pub flat: Option<PathBuf>,
+    /// Whether its frames come out flipped back (FR-GEO-03): as chosen, or
+    /// as the setup's do.
+    pub mirrored: bool,
+    /// The files it makes frames of, in frame order: the folder's RAW
+    /// files but the flat-field it uses, which is no frame.
+    pub frames: Vec<String>,
+    /// The flat-field it uses, checked against the folder, once the shell
+    /// has ([`Command::CheckImportFlat`]).
+    pub check: Option<ImportFlatCheck>,
+}
+
+/// An import's flat-field as the shell checked it against the folder's
+/// frames (FR-LENS-03).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ImportFlatCheck {
+    /// What is wrong with it, if anything; its brightest channel's peak, as
+    /// a share of full scale; and the camera of the folder's frames. Its
+    /// picture is served from now on (`fc://flat`, §9.4).
+    Checked {
+        warnings: Vec<FlatWarning>,
+        peak: f32,
+        camera: Option<String>,
+    },
+    /// Why it can't be checked: it can't be read, say.
+    Refused { error: CommandError },
+}
+
+/// The flat-field an import suggests, and where it comes from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestedFlat {
+    pub path: PathBuf,
+    pub from: FlatFrom,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FlatFrom {
+    /// One of the folder's files looks like a flat-field.
+    Folder,
+    /// The setup's.
+    Setup,
+}
+
+impl FoundSettings {
+    /// What importing a folder asks of settings like these (FR-IMP-09):
+    /// the answers they take, the main one first.
+    pub fn answers(&self) -> Vec<SettingsAnswer> {
+        use SettingsAnswer::*;
+        match self {
+            FoundSettings::Saved { .. } => vec![Keep, StartOver],
+            FoundSettings::InLibrary { .. } => vec![OpenRoll, NewVariant],
+            FoundSettings::Damaged { .. } => vec![StartOver],
+            FoundSettings::Blocked { .. } => Vec::new(),
+        }
+    }
+}
+
+/// An answer to what an import does with the settings a folder has
+/// (FR-IMP-09).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SettingsAnswer {
+    /// Import it with them ([`SettingsChoice::Keep`]).
+    Keep,
+    /// Set them aside and import it as new ([`SettingsChoice::StartOver`]).
+    StartOver,
+    /// A library scan's: go to its roll page.
+    OpenRoll,
+    /// A library scan's: a new variant of it from auto.
+    NewVariant,
 }
 
 /// The least and most of each setting the frames of a folder were exposed
@@ -1962,8 +2136,10 @@ pub enum Event {
     /// An import's progress (FR-IMP-04), by stage: of its `total` frames,
     /// how many were read, found on their captures (`check` has those
     /// detection was unsure of, FR-GEO-01) and rendered. The files that
-    /// couldn't be read (`failed`) count in every stage. It is done when
-    /// every frame is rendered.
+    /// couldn't be read (`failed`) count in every stage. It's `done` once
+    /// every frame is read: the roll opens, and its frames are found and
+    /// rendered as they're used. It's reported until every frame is
+    /// rendered.
     ImportProgress {
         scan: ScanId,
         total: u32,
@@ -1972,6 +2148,7 @@ pub enum Event {
         rendered: u32,
         failed: Vec<String>,
         check: Vec<FrameId>,
+        done: bool,
     },
     /// The folder being read to import, and how far it has got (FR-IMP-01):
     /// from when it's chosen until it's summed up, another is chosen, or
@@ -1983,6 +2160,11 @@ pub enum Event {
     /// until another is, or the import lets it go (none).
     FolderListed {
         listing: Option<FolderListing>,
+    },
+    /// The import being set up, as its steps show it: at start-up, and
+    /// whenever its scan setup, its folder or the setups change.
+    Import {
+        import: ImportView,
     },
     /// The library query's result.
     LibraryView {
@@ -2352,6 +2534,15 @@ pub enum Effect {
     /// renders of a scan whose file it is wait for that, and not for the
     /// file to be read.
     CheckFlats { flats: Vec<PathBuf> },
+    /// Check the import's flat-field against its folder (FR-LENS-03), and
+    /// keep its picture for the setup step to show (`fc://flat`, §9.4): the
+    /// shell reports [`Fact::ImportFlatChecked`].
+    CheckImportFlat {
+        flat: PathBuf,
+        folder: PathBuf,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+    },
     /// Read each of a folder's RAW files at a glance, to import it
     /// (FR-IMP-02): its metadata, its embedded thumbnail and how even it is.
     /// The shell says how many it has read as it goes

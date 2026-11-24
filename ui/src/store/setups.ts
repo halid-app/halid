@@ -4,7 +4,15 @@
 // waiting for its confirmation, and an opened scan's question about its
 // setup, edited since. The rules are the backend's.
 import { backend } from '../backend';
-import type { FlatWarning, NewerSetup, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
+import type {
+  FlatWarning,
+  ImportPatch,
+  NewerSetup,
+  Reply,
+  ScanId,
+  SetupPatch,
+  SetupView,
+} from '../backend/contract.gen';
 import { findScan } from '../domain/rolls';
 import { fileName, flatWarningText } from '../domain/setups';
 import { clampIndex } from '../lib/lists';
@@ -82,9 +90,10 @@ export interface SetupActions {
 
 export interface SetupHost
   extends
-    SliceHost<SetupState & { imp: { setup: string } }, Partial<SetupState>>,
+    SliceHost<SetupState, Partial<SetupState>>,
     OverlayHost<'setups' | 'confirmSetup' | 'newerSetup', Partial<SetupState>> {
-  impSet(p: { setup: string }): void;
+  /** The import's scan setup changed (FR-IMP-06). */
+  changeImport(patch: ImportPatch): Promise<void>;
   /** The folder of a scan, and what it holds: frames and variants. */
   scan(scan: ScanId): { folder: string; frames: number; variants: number } | null;
 }
@@ -105,7 +114,7 @@ export function setupActions(host: SetupHost): SetupActions {
     const setup = byId(id);
     if (!l?.pickFor || !setup) return;
     if (l.pickFor === 'import') {
-      host.impSet({ setup: setup.name });
+      void host.changeImport({ setup: setup.name });
       host.close();
       return host.toast(`Setup for this import: ${setup.name}`);
     }
@@ -125,7 +134,7 @@ export function setupActions(host: SetupHost): SetupActions {
       const list = setups();
       const wanted =
         pickFor === 'import'
-          ? list.find((s) => s.name === host.state().imp.setup)?.id
+          ? list.find((s) => s.name === useData.getState().importView?.setup)?.id
           : pickFor
             ? setupOfScan(pickFor.scan)
             : undefined;

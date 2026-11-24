@@ -34,7 +34,8 @@ const dialog = () => document.querySelector('[data-component="FolderSettingsDial
 /** Through the remaining steps, without a flat-field, to the end of the import. */
 async function importAsNew() {
   await act(async () => {
-    s().impSet({ step: 'setup', flat: 'none' });
+    s().impSet({ step: 'setup' });
+    await s().changeImport({ flat: 'none' });
     await s().impNext();
   });
   await settle();

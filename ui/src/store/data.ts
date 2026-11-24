@@ -10,8 +10,8 @@ import type {
   CatalogStock,
   Control,
   ControlSpec,
-  Copied,
   ControlValue,
+  Copied,
   Event,
   ExportPreset,
   FlatCheck,
@@ -21,6 +21,7 @@ import type {
   FrameId,
   FrameState,
   FrameView,
+  ImportView,
   JobView,
   KeyOverride,
   LibraryView,
@@ -34,8 +35,8 @@ import type {
   SetupView,
   StateProblem,
   Stock,
-  VariantView,
   TokenSpec,
+  VariantView,
 } from '../backend/contract.gen';
 import type { Flats } from '../domain/setups';
 
@@ -101,6 +102,8 @@ export interface DataState {
   /** Imports this session, by the scan they made. */
   imports: Record<ScanId, ImportProgress>;
   importFolder: ImportFolder;
+  /** The import being set up, as the core works it out from its choices and its folder (FR-IMP-06). */
+  importView: ImportView | null;
   /** The user's preferences. Null until the backend sends them. */
   preferences: Preferences | null;
   /** The preferences as their controls read them (the Preferences sheet). */
@@ -138,6 +141,7 @@ export const emptyData = (): DataState => ({
   presetChanged: false,
   imports: {},
   importFolder: { reading: null, listing: null },
+  importView: null,
   preferences: null,
   preferenceValues: {},
   keymap: [],
@@ -211,13 +215,15 @@ function apply(s: DataState, e: Event): DataState {
     case 'keyMap':
       return { ...s, keymap: e.overrides };
     case 'importProgress': {
-      const { total, read, detected, rendered, failed, check } = e;
-      return { ...s, imports: { ...s.imports, [e.scan]: { total, read, detected, rendered, failed, check } } };
+      const { total, read, detected, rendered, failed, check, done } = e;
+      return { ...s, imports: { ...s.imports, [e.scan]: { total, read, detected, rendered, failed, check, done } } };
     }
     case 'folderReading':
       return { ...s, importFolder: { ...s.importFolder, reading: e.reading } };
     case 'folderListed':
       return { ...s, importFolder: { ...s.importFolder, listing: e.listing } };
+    case 'import':
+      return { ...s, importView: e.import };
     case 'libraryView':
       return { ...s, view: e.view };
     case 'exports':

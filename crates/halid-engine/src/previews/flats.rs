@@ -7,8 +7,10 @@ use std::path::{Path, PathBuf};
 use halid_core::render::{negative_preview, quantize_u8};
 use halid_core::{LinearFrame, RgbImage};
 
+use halid_state::{Fact, ImportFlatCheck};
+
 use super::render::RgbFrame;
-use super::Previews;
+use super::{Previews, Working};
 use crate::analysis::FrameMeta;
 
 impl Previews {
@@ -21,6 +23,35 @@ impl Previews {
             .lock()
             .unwrap()
             .insert(flat, picture);
+    }
+
+    /// Check the import's flat-field against its folder (FR-LENS-03), off
+    /// the engine's thread, and keep its picture before the core hears, so
+    /// it's there once the setup step does. Under way as a task is until
+    /// it reports, so [`Previews::wait_idle`] waits for it.
+    pub fn check_import_flat(&self, flat: PathBuf, folder: PathBuf, rev: u64) {
+        let s = self.shared.clone();
+        let mut queue = s.queue.lock().unwrap();
+        queue.working += 1;
+        queue.settle(&s.activity);
+        drop(queue);
+        std::thread::spawn(move || {
+            let _working = Working(&s);
+            let check = match crate::folder::check_flat(&flat, Some(&folder)) {
+                Ok(r) => {
+                    if let Some(picture) = r.picture {
+                        s.flat_pictures.lock().unwrap().insert(flat, picture);
+                    }
+                    ImportFlatCheck::Checked {
+                        warnings: r.warnings,
+                        peak: r.peak,
+                        camera: r.camera,
+                    }
+                }
+                Err(error) => ImportFlatCheck::Refused { error },
+            };
+            (s.report)(Fact::ImportFlatChecked { rev, check });
+        });
     }
 
     /// A flat-field file's picture, if it's one of those checked last.

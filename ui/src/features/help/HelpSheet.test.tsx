@@ -95,7 +95,8 @@ describe('Help', () => {
     await library();
     await act(async () => {
       s().goImport();
-      s().impSet({ step: 'setup', flat: 'none' });
+      s().impSet({ step: 'setup' });
+      await s().changeImport({ flat: 'none' });
     });
     await settle();
     const link = screen.getByRole('button', { name: 'How to shoot one' });

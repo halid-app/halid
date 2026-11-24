@@ -27,7 +27,8 @@ async function startedOver() {
   await press('Enter');
   await press('KeyS');
   await act(async () => {
-    s().impSet({ step: 'setup', flat: 'none' });
+    s().impSet({ step: 'setup' });
+    await s().changeImport({ flat: 'none' });
     await s().impNext();
   });
   await settle();

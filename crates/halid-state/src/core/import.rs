@@ -15,12 +15,15 @@ use halid_core::model::{
     ScanFile, ScanId, ScanSetup, ScanSummary, Variant, VariantId, VariantMeta,
 };
 
-use super::{not_found, Core, FolderRead, Importing, Result, ScanDocs, Stage, Tx};
+use super::{not_found, Core, FlatAsked, FolderRead, Importing, Result, ScanDocs, Stage, Tx};
 use crate::contract::*;
 use crate::names;
 
 impl Core {
     pub(super) fn import(&mut self, mut f: FolderImport, tx: &mut Tx) -> Result<Reply> {
+        if f.files.is_empty() {
+            return Err(CommandError::EmptyFolder);
+        }
         match std::mem::replace(&mut f.state, FolderState::Fresh) {
             FolderState::Saved { scan } if f.settings == Some(SettingsChoice::Keep) => {
                 let files = import_frames(&f);
@@ -255,16 +258,146 @@ impl Core {
             listing: Some(listing),
         });
         tx.events.push(Event::FolderReading { reading: None });
+        // Another folder: the flat-field it suggests, until another is chosen.
+        self.import.flat = FlatChoice::Suggested;
+        self.import.flat_file = None;
+        tx.import = true;
     }
 
-    /// A new import lets the last one's folder go: one being read stops.
+    /// A new import lets the last one's folder go: one being read stops. Its
+    /// scan setup starts from the last used setup's again.
     pub(super) fn close_folder(&mut self, tx: &mut Tx) {
+        self.import = ImportSetup::default();
+        tx.import = true;
         if self.folder.reading.take().is_some() {
             tx.events.push(Event::FolderReading { reading: None });
             tx.effects.push(Effect::StopReadingFolder);
         }
         if self.folder.listing.take().is_some() {
             tx.events.push(Event::FolderListed { listing: None });
+        }
+    }
+
+    /// The import's scan setup as its setup step changes it (FR-IMP-06).
+    /// Another of the library's setups brings its film side with it; a
+    /// new setup's name, as it's typed, leaves the side chosen as it is.
+    pub(super) fn change_import(&mut self, patch: ImportPatch, tx: &mut Tx) {
+        let ImportPatch {
+            setup,
+            flat,
+            flat_file,
+            mirrored,
+        } = patch;
+        if let Some(setup) = setup {
+            if self.setups.iter().any(|s| s.name == setup.trim()) {
+                self.import.mirrored = None;
+            }
+            self.import.setup = Some(setup);
+        }
+        if let Some(flat) = flat {
+            self.import.flat = flat;
+        }
+        if let Some(file) = flat_file {
+            self.import.flat_file = Some(file);
+            self.import.flat = FlatChoice::File;
+        }
+        if mirrored.is_some() {
+            self.import.mirrored = mirrored;
+        }
+        tx.import = true;
+    }
+
+    /// The import being set up, as its steps show it (FR-IMP-06): what
+    /// follows from its scan setup as chosen, the setups and the folder.
+    pub(super) fn import_view(&self) -> ImportView {
+        let chosen = self.import.clone();
+        let name = chosen
+            .setup
+            .clone()
+            .or_else(|| self.setups.first().map(|s| s.name.clone()))
+            .unwrap_or_default();
+        let setup = self.setups.iter().find(|s| s.name == name.trim());
+        let listing = self.folder.listing.as_ref();
+        let suggested = listing
+            .and_then(|l| {
+                Some(SuggestedFlat {
+                    path: l.path.join(l.flat_field.as_ref()?),
+                    from: FlatFrom::Folder,
+                })
+            })
+            .or_else(|| {
+                Some(SuggestedFlat {
+                    path: setup?.flat_field.as_ref()?.into(),
+                    from: FlatFrom::Setup,
+                })
+            });
+        let flat = match chosen.flat {
+            FlatChoice::Suggested => suggested.as_ref().map(|s| s.path.clone()),
+            FlatChoice::File => chosen.flat_file.clone(),
+            FlatChoice::None => None,
+        };
+        let frames = listing
+            .map(|l| {
+                l.files
+                    .iter()
+                    .filter(|f| is_frame(&l.path, f, flat.as_deref()))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let check = listing.zip(flat.as_ref()).and_then(|(l, flat)| {
+            self.flat_check
+                .as_ref()
+                .filter(|a| &a.flat == flat && a.folder == l.path)?
+                .check
+                .clone()
+        });
+        ImportView {
+            mirrored: chosen
+                .mirrored
+                .unwrap_or_else(|| setup.is_some_and(|s| s.mirrored)),
+            chosen,
+            setup: name,
+            suggested,
+            flat,
+            frames,
+            check,
+        }
+    }
+
+    /// Have the import's flat-field checked against its folder, unless it
+    /// has been (FR-LENS-03). Without a flat-field or a folder, nothing.
+    pub(super) fn check_import_flat(&mut self, tx: &mut Tx) {
+        let (Some(flat), Some(l)) = (self.import_view().flat, self.folder.listing.as_ref()) else {
+            return;
+        };
+        if self
+            .flat_check
+            .as_ref()
+            .is_some_and(|a| a.flat == flat && a.folder == l.path)
+        {
+            return;
+        }
+        self.next_rev += 1;
+        let asked = FlatAsked {
+            flat,
+            folder: l.path.clone(),
+            rev: self.next_rev,
+            check: None,
+        };
+        tx.effects.push(Effect::CheckImportFlat {
+            flat: asked.flat.clone(),
+            folder: asked.folder.clone(),
+            rev: asked.rev,
+        });
+        self.flat_check = Some(asked);
+    }
+
+    /// The import's flat-field checked: kept, unless another was asked for since.
+    pub(super) fn import_flat_checked(&mut self, rev: u64, check: ImportFlatCheck, tx: &mut Tx) {
+        if let Some(asked) = self.flat_check.as_mut().filter(|a| a.rev == rev) {
+            asked.check = Some(check);
+            tx.import = true;
         }
     }
 
@@ -314,13 +447,21 @@ impl Core {
     /// them, must go ahead. Asked before anything is moved, so a refused
     /// import leaves the settings where they were (#349).
     pub fn importing_over(&self, settings: &FolderSettings, import: &FolderImport) -> Result<()> {
-        match self.found_settings(settings.clone()) {
-            FoundSettings::Saved { .. } | FoundSettings::Damaged { .. } => {
-                self.new_import(import).map(|_| ())
-            }
-            FoundSettings::InLibrary { scan, .. } => Err(CommandError::AlreadyInLibrary { scan }),
-            FoundSettings::Blocked { problem } => Err(CommandError::UnreadableState { problem }),
+        if import.files.is_empty() {
+            return Err(CommandError::EmptyFolder);
         }
+        let found = self.found_settings(settings.clone());
+        if !found.answers().contains(&SettingsAnswer::StartOver) {
+            // Why not, for settings that don't take it.
+            return Err(match found {
+                FoundSettings::InLibrary { scan, .. } => CommandError::AlreadyInLibrary { scan },
+                FoundSettings::Blocked { problem } | FoundSettings::Damaged { problem } => {
+                    CommandError::UnreadableState { problem }
+                }
+                FoundSettings::Saved { .. } => CommandError::SettingsFound,
+            });
+        }
+        self.new_import(import).map(|_| ())
     }
 
     /// A damaged scan made anew, its saved state set aside: the same
@@ -357,10 +498,16 @@ impl Core {
     }
 
     /// Whether `scan` can take back earlier settings set aside in its folder
-    /// (FR-DATA-08), `settings` as the shell read them: its folder, or why
-    /// not. The scan must be online; settings that can't be read can't come
-    /// back, nor another library scan's.
-    pub fn bringing_back(&self, scan: &ScanId, settings: &FolderSettings) -> Result<PathBuf> {
+    /// (FR-DATA-08), `settings` as the shell read them, `files` the RAW
+    /// files in it: its folder, or why not. The scan must be online;
+    /// settings that can't be read can't come back, nor another library
+    /// scan's, nor into a folder without RAW files.
+    pub fn bringing_back(
+        &self,
+        scan: &ScanId,
+        settings: &FolderSettings,
+        files: &[String],
+    ) -> Result<PathBuf> {
         let (_, entry) = self
             .scan_entry(scan)
             .ok_or_else(|| not_found(Thing::Scan, scan))?;
@@ -372,6 +519,7 @@ impl Core {
                         scan: other.clone(),
                     })
                 }
+                _ if files.is_empty() => Err(CommandError::EmptyFolder),
                 _ => Ok(entry.path.clone()),
             },
             FolderSettings::Unreadable { problem } => Err(CommandError::UnreadableState {
@@ -693,8 +841,8 @@ impl Importing {
         self.frames.contains(frame) && at.insert(frame.clone())
     }
 
-    /// Its progress (FR-IMP-04), and whether it is done: every frame
-    /// rendered.
+    /// Its progress (FR-IMP-04), and whether its reporting is over: every
+    /// frame rendered.
     fn progress(&self, scan: &ScanId) -> (Event, bool) {
         let count = |stage: &BTreeSet<FrameId>| {
             self.frames
@@ -702,15 +850,20 @@ impl Importing {
                 .filter(|f| stage.contains(*f) || self.unreadable.contains(*f))
                 .count() as u32
         };
-        let (total, rendered) = (self.frames.len() as u32, count(&self.rendered));
+        let (total, read, rendered) = (
+            self.frames.len() as u32,
+            count(&self.read),
+            count(&self.rendered),
+        );
         let event = Event::ImportProgress {
             scan: scan.clone(),
             total,
-            read: count(&self.read),
+            read,
             detected: count(&self.detected),
             rendered,
             failed: self.failed.clone(),
             check: self.check.iter().cloned().collect(),
+            done: read == total,
         };
         (event, rendered == total)
     }
@@ -751,9 +904,15 @@ struct NewImport {
 fn frames_of(folder: &Path, files: &[RawFile], flat: Option<&Path>) -> Vec<RawFile> {
     files
         .iter()
-        .filter(|f| flat.is_none_or(|flat| folder.join(&f.name) != flat))
+        .filter(|f| is_frame(folder, &f.name, flat))
         .cloned()
         .collect()
+}
+
+/// Whether a RAW file of a folder is a frame of its import: any but the
+/// flat-field of its setup (FR-IMP-06).
+fn is_frame(folder: &Path, name: &str, flat: Option<&Path>) -> bool {
+    flat.is_none_or(|flat| folder.join(name) != flat)
 }
 
 /// An import's frames: its folder's RAW files but its setup's flat-field.

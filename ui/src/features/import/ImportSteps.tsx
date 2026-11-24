@@ -1,11 +1,12 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { backend } from '../../backend';
 import { runCommand } from '../../commands';
 import type {
   ExposureRange,
-  FlatWarning,
+  FlatChoice,
   FolderListing,
   FolderReading,
+  ImportFlatCheck,
   Neighbour,
   Span,
 } from '../../backend/contract.gen';
@@ -17,19 +18,7 @@ import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { baseName, parentOf } from '../../lib/paths';
 import { useApp } from '../../store/app';
-import {
-  besideFolder,
-  chosenFlat,
-  chosenMirrored,
-  IMPORT_CHOICES,
-  importFrameFiles,
-  importFrames,
-  importProgress,
-  importRecipe,
-  suggestedFlat,
-  type FlatChoice,
-  type ImportState,
-} from '../../store/import';
+import { besideFolder, IMPORT_CHOICES, importProgress, importRecipe, type ImportState } from '../../store/import';
 import { preferences, useData, type ImportFolder } from '../../store/data';
 import { errorText } from '../../store/messages';
 import {
@@ -86,9 +75,9 @@ const exposureText = ({ time, aperture, iso }: ExposureRange) => {
   return iso && iso.least !== iso.most ? `${shot}, ISO ${spanText(iso, String)}` : shot;
 };
 
-export function FolderStep({ imp }: { imp: ImportState }) {
-  const setups = useData((d) => d.setups);
+export function FolderStep() {
   const folder = useData((d) => d.importFolder);
+  const frames = useData((d) => d.importView?.frames.length ?? 0);
   const { reading, listing: l } = folder;
   // The folder being read shows at once, with how far it has got; its
   // frames once they're read, the folder before dimmed meanwhile.
@@ -98,7 +87,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
         ['Files', filesText(l)],
         ...(l.captured ? [['Captured', capturedText(l.captured)] as [string, string]] : []),
         ...(l.flatField ? [['Looks like a flat-field', `${l.flatField} (even, no detail)`] as [string, string]] : []),
-        ['Frames', String(importFrames(l, chosenFlat(imp, { setups, importFolder: folder })))],
+        ['Frames', String(frames)],
       ]
     : [];
   return (
@@ -394,19 +383,6 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
   );
 }
 
-/** A flat-field as the backend checked it (FR-LENS-03): what's wrong with it, or why it can't be read. */
-type FlatChecked = { warnings: FlatWarning[] } | { error: string };
-
-/** The backend's check of a flat-field against the folder's frames (FR-LENS-03): none while it checks another. */
-function useFlatCheck(flat: string | null, folder: string | undefined) {
-  const check = useBackendQuery<FlatChecked>(
-    flat && folder ? { type: 'checkFlat', flat, folder } : null,
-    (r) => (r.type === 'flatChecked' ? { warnings: r.warnings } : undefined),
-    (error) => ({ error: errorText(error) ?? '' }),
-  );
-  return check?.current ? check.value : null;
-}
-
 /**
  * Where the flat-field's picture has got to: what shows in its place, and
  * whether it sits on the film base, or in an outline when there's none.
@@ -425,9 +401,9 @@ const FLAT_PICTURE = {
  * comes once the flat's check has, which keeps it for the backend to serve,
  * and it's always the chosen flat's: while another's loads, none shows.
  */
-function FlatFieldPicture({ flat, check }: { flat: string | null; check: FlatChecked | null }) {
+function FlatFieldPicture({ flat, check }: { flat: string | null; check: ImportFlatCheck | null }) {
   const [loaded, setLoaded] = useState<{ flat: string; ok: boolean } | null>(null);
-  const unreadable = !!check && 'error' in check;
+  const unreadable = check?.type === 'refused';
   const picture = flat && check && !unreadable ? flat : null;
   const done = loaded && loaded.flat === picture ? loaded : null;
   const state: keyof typeof FLAT_PICTURE = !flat
@@ -478,15 +454,15 @@ const FILM_SIDES = [
  */
 function FilmSidePicture({
   listing,
-  flat,
+  frames,
   flipped,
 }: {
   listing: FolderListing;
-  flat: string | null;
+  /** The files the import makes frames of. */
+  frames: readonly string[];
   flipped: boolean;
 }) {
-  const files = importFrameFiles(listing, flat);
-  const file = files[Math.floor(files.length / 2)];
+  const file = frames[Math.floor(frames.length / 2)];
   return (
     <div data-component="FilmSidePicture" data-flipped={flipped} className="bg-film-base p-1.5">
       {file && (
@@ -501,17 +477,44 @@ function FilmSidePicture({
   );
 }
 
+/**
+ * The first setup's name, as it's typed (the library has none yet): the
+ * field keeps what's typed, and the core hears each change.
+ */
+function SetupName({ name }: { name: string }) {
+  const [typed, setTyped] = useState(name);
+  const changeImport = useApp.getState().changeImport;
+  return (
+    <TextField
+      value={typed}
+      onChange={(e) => {
+        setTyped(e.target.value);
+        void changeImport({ setup: e.target.value });
+      }}
+      aria-label="Setup"
+    />
+  );
+}
+
 export function SetupStep({ imp }: { imp: ImportState }) {
   const setups = useData((d) => d.setups);
   const flats = useData((d) => d.flats);
-  const folder = useData((d) => d.importFolder);
-  const { impSet, chooseFlatFile } = useApp.getState();
-  const suggested = suggestedFlat(imp, { setups, importFolder: folder });
-  const flat = chosenFlat(imp, { setups, importFolder: folder });
-  const check = useFlatCheck(flat, folder.listing?.path);
-  const mirrored = chosenMirrored(imp, setups);
-  const listing = folder.listing;
-  const problems = check ? ('error' in check ? [check.error] : check.warnings.map(flatWarningText)) : [];
+  const listing = useData((d) => d.importFolder.listing);
+  const view = useData((d) => d.importView);
+  const { changeImport, checkImportFlat, chooseFlatFile } = useApp.getState();
+  const suggested = view?.suggested ?? null;
+  const flat = view?.flat ?? null;
+  const chosen = view?.chosen;
+  // The flat-field shown is checked against the folder: the core asks the shell once for each.
+  useEffect(() => {
+    if (flat && listing) void checkImportFlat();
+  }, [flat, listing, checkImportFlat]);
+  const check = view?.check ?? null;
+  const problems = !check
+    ? []
+    : check.type === 'refused'
+      ? [errorText(check.error) ?? '']
+      : check.warnings.map(flatWarningText);
   const flatCards: Record<FlatChoice, { title: string; sub?: string; titleClassName?: string }> = {
     suggested: {
       title: suggested ? baseName(suggested.path) : 'No flat-field found',
@@ -520,18 +523,18 @@ export function SetupStep({ imp }: { imp: ImportState }) {
         ? 'None of the files looks like one'
         : suggested.from === 'folder'
           ? 'Detected as a flat-field · recommended'
-          : `The flat-field of ${imp.setup.trim()}`,
+          : `The flat-field of ${view?.setup.trim()}`,
     },
     file: {
-      title: imp.flatFile ? baseName(imp.flatFile) : 'Choose another file…',
-      titleClassName: imp.flatFile ? 'font-mono' : undefined,
-      sub: imp.flatFile ? 'Chosen file · click again for another' : undefined,
+      title: chosen?.flatFile ? baseName(chosen.flatFile) : 'Choose another file…',
+      titleClassName: chosen?.flatFile ? 'font-mono' : undefined,
+      sub: chosen?.flatFile ? 'Chosen file · click again for another' : undefined,
     },
     none: { title: 'No flat-field', sub: 'Import without one' },
   };
   // The file: picks one, or picks the one already picked.
   const pick = (flat: FlatChoice) =>
-    flat === 'file' && !(imp.flatFile && imp.flat !== 'file') ? void chooseFlatFile() : impSet({ flat });
+    void (flat === 'file' && !(chosen?.flatFile && chosen.flat !== 'file') ? chooseFlatFile() : changeImport({ flat }));
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
@@ -550,8 +553,8 @@ export function SetupStep({ imp }: { imp: ImportState }) {
             <Select
               data-component="SetupSelect"
               aria-label="Setup"
-              value={imp.setup}
-              onChange={(e) => impSet({ setup: e.target.value, mirrored: null })}
+              value={view?.setup ?? ''}
+              onChange={(e) => void changeImport({ setup: e.target.value })}
               className="h-8 min-w-0 flex-1 px-2 text-body"
             >
               {setups.map((s) => (
@@ -566,7 +569,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
           </div>
         ) : (
           // The first import names the first setup.
-          <TextField value={imp.setup} onChange={(e) => impSet({ setup: e.target.value })} aria-label="Setup" />
+          <SetupName name={view?.setup ?? ''} />
         )}
       </FormGrid>
       <div className="flex items-baseline gap-2.5 pt-1.5">
@@ -580,10 +583,10 @@ export function SetupStep({ imp }: { imp: ImportState }) {
           <RadioCards
             options={FILM_SIDES.map((o) => ({
               ...o,
-              picture: <FilmSidePicture listing={listing} flat={flat} flipped={o.value} />,
+              picture: <FilmSidePicture listing={listing} frames={view?.frames ?? []} flipped={o.value} />,
             }))}
-            value={mirrored}
-            onChange={(v) => impSet({ mirrored: v })}
+            value={view?.mirrored ?? false}
+            onChange={(v) => void changeImport({ mirrored: v })}
           />
         </div>
       )}
@@ -598,7 +601,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
           <RadioCards
             layout="inline"
             options={IMPORT_CHOICES.flat.map((value) => ({ value, ...flatCards[value] }))}
-            value={imp.flat}
+            value={chosen?.flat ?? 'suggested'}
             onChange={pick}
           />
         </div>
@@ -614,7 +617,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
           ))}
         </Notice>
       )}
-      {(imp.flat === 'none' || (imp.flat === 'suggested' && !suggested)) && (
+      {!flat && chosen?.flat !== 'file' && (
         <Notice label="NOTICE">
           Without a flat-field, edge falloff from the lens and light stays in the files, and auto levels ignore the
           frame edges. You can import now and add a flat later from the roll page.{' '}

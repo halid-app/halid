@@ -40,10 +40,13 @@ describe('the mock’s sample folders, summed up by the core (FR-IMP-02)', () =>
       files: names(1, 37),
       camera: 'Nikon Z 6II',
       captured: { first: '2026-09-22T14:02:11', last: '2026-09-22T15:40:37' },
+      // Its first capture's day (FR-LIB-05).
+      scanDate: '2026-09-22',
       flatField: 'DSC_0001.NEF',
       // Its flat-field's exposure is its own: left out (FR-IMP-10).
       variedExposure: null,
       settings: null,
+      answers: [],
       beside: expect.any(Array),
     });
     const close = (v: number) => expect.closeTo(v, 5);
@@ -52,6 +55,7 @@ describe('the mock’s sample folders, summed up by the core (FR-IMP-02)', () =>
       files: names(101, 24),
       camera: 'Nikon Z 6II',
       captured: { first: '2026-10-04T10:12:40', last: '2026-10-04T10:51:02' },
+      scanDate: '2026-10-04',
       flatField: null,
       variedExposure: {
         time: { least: close(1 / 500), most: close(1 / 200) },
@@ -59,6 +63,7 @@ describe('the mock’s sample folders, summed up by the core (FR-IMP-02)', () =>
         iso: { least: 200, most: 200 },
       },
       settings: null,
+      answers: [],
       beside: expect.any(Array),
     });
   });

@@ -20,6 +20,7 @@ import type {
   FolderState,
   FormatInfo,
   FrameId,
+  ImportFlatCheck,
   Input,
   Preferences,
   Reply,
@@ -291,7 +292,8 @@ class MockShell implements Transport {
         const path = this.disk.pathOf(scan);
         const earlier = path ? this.disk.earlierSettings(path).find((e) => e.name === name) : undefined;
         if (!path || !earlier) return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
-        const check = this.core.bringingBack(scan, earlier.settings);
+        const own = this.disk.read(path);
+        const check = this.core.bringingBack(scan, earlier.settings, own ? filesOf(own.file).map((f) => f.name) : []);
         if (check.status === 'error') return this.refuse(check.value);
         const setAside = this.disk.bringBack(path, name);
         const folder = this.disk.read(path);
@@ -370,6 +372,7 @@ class MockShell implements Transport {
     readScan: { phase: 1, run: (e) => this.load(e.scan, e.folder) },
     analyse: { phase: 2, run: (e) => this.analyse(e) },
     checkFlats: { phase: 3, run: (e) => this.checkFlats(e.flats) },
+    checkImportFlat: { phase: 3, run: (e) => this.checkImportFlat(e) },
     readFolder: { phase: 3, run: (e) => this.readFolder(e) },
     stopReadingFolder: { phase: 3, run: () => this.stopReadingFolder() },
     export: { phase: 4, run: (e) => this.exportJob(e.job) },
@@ -486,6 +489,16 @@ class MockShell implements Transport {
       return { flat, state: f.warnings.length ? { type: 'warned', warnings: f.warnings } : { type: 'ok' } };
     });
     this.run({ kind: 'fact', input: { type: 'flatsChecked', flats } });
+  }
+
+  /** The import's flat-field checked against its folder, as the shell checks it: its picture is the mock's own. */
+  private checkImportFlat({ flat, rev }: Extract<Effect, { type: 'checkImportFlat' }>) {
+    const f = flatOn(flat, true);
+    const check: ImportFlatCheck =
+      f === 'missing'
+        ? { type: 'refused', error: { type: 'unreadable', file: flat, problem: 'notFound' } }
+        : { type: 'checked', warnings: f.warnings, peak: f.peak, camera: SCAN_CAMERA };
+    this.run({ kind: 'fact', input: { type: 'importFlatChecked', rev, check } });
   }
 
   private capture(folder: string | undefined) {

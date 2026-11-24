@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use halid_core::model::name_order;
 use rayon::prelude::*;
 
 pub use halid_core::model::RAW_EXTENSIONS;
@@ -11,6 +12,15 @@ pub fn is_raw(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| RAW_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Whether a folder's entry is one of its RAW files: a file, or a link to
+/// one, with a RAW extension, not hidden. Only a link is followed to look.
+fn is_raw_file(e: &std::fs::DirEntry) -> bool {
+    !e.file_name().to_string_lossy().starts_with('.')
+        && is_raw(&e.path())
+        && e.file_type()
+            .is_ok_and(|t| t.is_file() || (t.is_symlink() && e.path().is_file()))
 }
 
 /// RAW files in `dir`, one frame per file, sorted by file name
@@ -23,19 +33,16 @@ pub fn is_raw(path: &Path) -> bool {
 pub fn list_raw_files(dir: &Path, exclude: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
     let exclude = exclude.and_then(|p| p.canonicalize().ok());
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.is_file() && is_raw(p))
-        .filter(|p| {
-            !p.file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-        })
+        .filter_map(Result::ok)
+        .filter(is_raw_file)
+        .map(|e| e.path())
         .filter(|p| {
             exclude
                 .as_ref()
                 .is_none_or(|x| p.canonicalize().ok().as_ref() != Some(x))
         })
         .collect();
-    files.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
+    files.sort_by_cached_key(|p| name_order(&p.file_name().unwrap_or_default().to_string_lossy()));
     Ok(files)
 }
 
@@ -45,10 +52,6 @@ pub fn list_raw_files(dir: &Path, exclude: Option<&Path>) -> std::io::Result<Vec
 /// folders too: what to show of them is the core's to decide. The folders
 /// are listed side by side: on a network share each is a round trip.
 pub fn folders_in(dir: &Path) -> std::io::Result<Vec<(PathBuf, usize)>> {
-    let is_file = |e: &std::fs::DirEntry| {
-        e.file_type()
-            .is_ok_and(|t| t.is_file() || (t.is_symlink() && e.path().is_file()))
-    };
     let is_dir = |e: &std::fs::DirEntry| {
         e.file_type()
             .is_ok_and(|t| t.is_dir() || (t.is_symlink() && e.path().is_dir()))
@@ -57,12 +60,7 @@ pub fn folders_in(dir: &Path) -> std::io::Result<Vec<(PathBuf, usize)>> {
         let Ok(entries) = std::fs::read_dir(folder) else {
             return 0;
         };
-        entries
-            .filter_map(Result::ok)
-            .filter(|e| {
-                !e.file_name().to_string_lossy().starts_with('.') && is_raw(&e.path()) && is_file(e)
-            })
-            .count()
+        entries.filter_map(Result::ok).filter(is_raw_file).count()
     };
     let folders: Vec<PathBuf> = std::fs::read_dir(dir)?
         .filter_map(Result::ok)

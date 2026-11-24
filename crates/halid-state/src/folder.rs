@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use halid_core::flatfield::FLAT_CANDIDATE_MAX_UNEVENNESS;
-use halid_core::model::{DateTime, Exposure};
+use halid_core::model::{name_order, DateTime, Exposure};
 
 use crate::{
     CaptureWindow, ExposureRange, FolderListing, FoundSettings, Neighbour, RawGlance, Span,
@@ -70,9 +70,14 @@ pub fn listing(
         path,
         files: files.into_iter().map(|f| f.name).collect(),
         camera,
+        scan_date: captured.map(|c| c.first.date()),
         captured,
         flat_field,
         varied_exposure,
+        answers: settings
+            .as_ref()
+            .map(FoundSettings::answers)
+            .unwrap_or_default(),
         settings,
         beside: neighbours(beside),
     }
@@ -131,7 +136,7 @@ fn neighbours(mut folders: Vec<Neighbour>) -> Vec<Neighbour> {
             .unwrap_or_default()
     };
     folders.retain(|f| f.files > 0 && !name(f).starts_with('.'));
-    folders.sort_by_cached_key(|f| name(f).to_lowercase());
+    folders.sort_by_cached_key(|f| name_order(&name(f)));
     folders
 }
 
@@ -150,7 +155,7 @@ pub fn in_frame_order<T>(
 
 /// By name, whatever its case.
 fn by_name<T>(files: &mut [T], name: impl Fn(&T) -> &str) {
-    files.sort_by_cached_key(|f| name(f).to_lowercase());
+    files.sort_by_cached_key(|f| name_order(name(f)));
 }
 
 /// Files in name order, turned round to start where the capture times say
