@@ -10,16 +10,23 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 
-/// What the RAW decodes may hold at once, the app's over (NFR-MEM-01):
-/// the analysis's making proxies, and the import's listing of files
-/// without an embedded preview. An export's frames have a budget of their
-/// own (`export::Sizing`).
+/// What reading RAW files may hold at once, the app's over (NFR-MEM-01):
+/// the analysis's making proxies, the import's listing of files without an
+/// embedded preview, and the looks at a file's metadata or embedded preview
+/// on many files at once. An export's frames have a budget of their own
+/// (`export::Sizing`).
 pub(crate) static DECODES: Budget = Budget::new(1 << 30);
 
 /// What decoding a RAW file holds, about: four times its size, for the RAW
 /// data and the half-size image made from it.
 pub(crate) fn decode_bytes(raw: &Path) -> usize {
     std::fs::metadata(raw).map_or(0, |m| m.len() as usize * 4)
+}
+
+/// What looking at a RAW file's metadata or embedded preview holds, about:
+/// the whole file, which halid-raw reads into memory for rawler.
+pub(crate) fn look_bytes(raw: &Path) -> usize {
+    std::fs::metadata(raw).map_or(0, |m| m.len() as usize)
 }
 
 /// `f` of each item, on as many plain threads as rayon has, so that one

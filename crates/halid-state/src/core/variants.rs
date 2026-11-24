@@ -277,19 +277,22 @@ impl Core {
             .variant(variant)
             .ok_or_else(|| not_found(Thing::Variant, variant))?;
         let look = controls::apply(control, op, &v.look(), &())?;
-        self.change_variant(scan, variant, look, false, tx);
+        self.change_variant(scan, variant, look, None, tx);
         self.variant_view(scan, variant)
-            .map(|variant| Reply::Variant { variant })
+            .map(|variant| Reply::Variant {
+                variant: Box::new(variant),
+            })
     }
 
     /// A variant's own settings changed by hand (its controls, the base
-    /// eyedropper): one change to undo, then the variant's look as any.
+    /// eyedropper): one change to undo, or a step of `run`'s, then the
+    /// variant's look as any.
     pub(super) fn change_variant(
         &mut self,
         scan: &ScanId,
         variant: &VariantId,
         look: VariantLook,
-        drag: bool,
+        run: Option<RunId>,
         tx: &mut Tx,
     ) -> Reply {
         let Some(before) = self.variant_mut(scan, variant).map(|v| v.look()) else {
@@ -306,10 +309,9 @@ impl Core {
         else {
             return Reply::Nothing;
         };
-        if drag {
-            history.amend_variant(before, look.clone());
-        } else {
-            history.record_variant(before, look.clone());
+        match run {
+            Some(run) => history.record_variant_run(before, look.clone(), run),
+            None => history.record_variant(before, look.clone()),
         }
         self.set_look(scan, variant, look, tx);
         Reply::Changed {
