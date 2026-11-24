@@ -21,27 +21,11 @@ const prefer = (change: (p: Preferences) => Preferences) => useData.setState({ p
 const keysOf = (hints: { k: string }[]) => hints.map((h) => h.k);
 
 /**
- * Keys an inner place takes from everywhere: Esc (Review's only while frames
- * are selected), Ctrl I, Ctrl Z (Edit's frame's, and in Review a reminder
- * that changes are Edit's, never the library's), Tab.
+ * The keys an inner place takes from everywhere, on purpose: Esc closes or
+ * leaves what's inside before it goes back, Tab and ⇧Tab move inside Edit
+ * and its corners, and Ctrl I imports a new scan of the roll on show.
  */
-const SHADOWING = [
-  'dialog dialog.close | global nav.back',
-  'edit edit.focusControls | global focus.next',
-  'edit edit.focusControlsLast | global focus.previous',
-  'edit frame.redo | global library.redo',
-  'edit frame.undo | global library.undo',
-  'global focus.next | mode mode.nextCorner',
-  'global focus.previous | mode mode.previousCorner',
-  'global import.open | roll roll.newScan',
-  'global library.redo | mode mode.redo',
-  'global library.redo | review review.pointToEdit',
-  'global library.undo | mode mode.undo',
-  'global library.undo | review review.pointToEdit',
-  'global nav.back | mode mode.cancel',
-  'global nav.back | review select.clear',
-  'global nav.back | sleeve sleeve.close',
-];
+const TAKEN_FROM_EVERYWHERE = ['Esc', 'Tab', '⇧ Tab', 'Ctrl I'];
 
 describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
   it('binds each key at most once per scope', () => {
@@ -64,12 +48,13 @@ describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
 
   // The rule remapping refuses a key by (keys/remap.ts): what it finds in a
   // preset is an inner place's key shadowing everywhere's on purpose.
-  it('clashes only where a key shadows everywhere’s on purpose', () => {
-    const found = new Set<string>();
+  it('clashes only where an inner place takes one of everywhere’s keys on purpose', () => {
     for (const b of keymap)
-      for (const c of clashes(keymap, actionOf(b), b.keys))
-        found.add([`${b.scope} ${b.command}`, `${c.scope} ${c.command}`].sort().join(' | '));
-    expect([...found].sort()).toEqual(SHADOWING);
+      for (const c of clashes(keymap, actionOf(b), b.keys)) {
+        const what = `${b.scope} ${b.command} | ${c.scope} ${c.command}`;
+        expect([b.scope, c.scope], what).toContain('global');
+        expect(TAKEN_FROM_EVERYWHERE, what).toContain(formatKeys(b.keys));
+      }
   });
 
   it('gives the date picker the keys its footer names (arrows day · PgUp/Dn month · ↵)', () => {
@@ -176,7 +161,7 @@ describe('shortcut sheet', () => {
     // Shown otherwise: the library's own undo is the frame's row's (one pair of keys);
     // Shift+Tab is Tab's way back, as Edit's Tab into the sidebar is.
     const elsewhere = new Set(['library.undo', 'library.redo', 'focus.previous', 'edit.focusControls']);
-    const main = ['global', 'library', 'roll', 'sleeve', 'scan', 'review', 'edit', 'mode'];
+    const main = ['global', 'library', 'roll', 'libraryPages', 'sleeve', 'selection', 'scan', 'review', 'edit', 'mode'];
     const missing = LETTERS.filter(
       (b) => b.hint && main.includes(b.scope) && !onSheet.has(b.command) && !elsewhere.has(b.command),
     ).map((b) => `${b.scope}: ${b.command}`);

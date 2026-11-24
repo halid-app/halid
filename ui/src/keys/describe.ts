@@ -129,7 +129,7 @@ export function capsFor(refs: readonly CommandRef[], opts: Omit<TextOptions, 'se
 
 /** A focused control's keys (Edit's sidebar, Preferences), as its tooltips and footers name them. */
 export function controlKeys() {
-  const at: readonly Scope[] = ['controls'];
+  const at: readonly Scope[] = ['controls', 'controlOptions'];
   return {
     move: keyLabel('control.focusNext', at),
     adjust: keysText(['control.increase', 'control.decrease'], { scopes: at }),

@@ -7,7 +7,7 @@
 //!                [--format tiff|jpeg]
 //! halid probe <raw files...>
 //! halid golden synth --out <dir>
-//! halid golden check [--synthetic] [--manifest tests/golden/manifest.toml]
+//! halid golden check [--synthetic] [--manifest tests/golden/manifest.toml] [--case NAME]
 //! halid golden bless --manifest tests/golden/manifest.toml [--case NAME]
 //! ```
 
@@ -392,6 +392,10 @@ enum GoldenCommand {
         /// Manifest of real-negative cases.
         #[arg(long)]
         manifest: Option<PathBuf>,
+        /// Only this case: a synthetic roll (`c41-bayer`, `c41-xtrans`,
+        /// `bw-bayer`) or a manifest's case.
+        #[arg(long)]
+        case: Option<String>,
         /// Work folder (default: a temporary folder).
         #[arg(long)]
         work: Option<PathBuf>,
@@ -592,6 +596,7 @@ fn run() -> Result<bool> {
             GoldenCommand::Check {
                 synthetic,
                 manifest,
+                case,
                 work,
                 width,
                 height,
@@ -612,11 +617,20 @@ fn run() -> Result<bool> {
                         width,
                         height,
                         space.into(),
+                        case.as_deref(),
                         &|_| {},
                     )?);
                 }
                 if let Some(m) = manifest {
-                    results.extend(golden::check_manifest(&m, &work.join("manifest"), &log)?);
+                    results.extend(golden::check_manifest(
+                        &m,
+                        &work.join("manifest"),
+                        case.as_deref(),
+                        &log,
+                    )?);
+                }
+                if let (Some(name), true) = (&case, results.is_empty()) {
+                    anyhow::bail!("--case: no case {name}");
                 }
                 for r in &results {
                     println!("{r}");
