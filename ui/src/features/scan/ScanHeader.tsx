@@ -43,6 +43,7 @@ export function ScanHeader() {
         type="button"
         title={`Back (${keyLabel('nav.up')})`}
         onClick={() => runCommand('nav.up')}
+        // eslint-disable-next-line no-restricted-syntax -- the back arrow's glyph, at the heading's size but not its weight
         className="size-7 text-[15px] text-fg-secondary hover:text-fg"
       >
         ‹

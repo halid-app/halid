@@ -82,6 +82,8 @@ add('font-sans', t.font.sans);
 add('font-mono', t.font.mono);
 
 group('Type scale: text-readout-xl, text-label, text-badge …');
+// Only the design's sizes exist, as with the colours: a `text-sm` fails to compile.
+lines.push('  --text-*: initial;');
 for (const [k, v] of Object.entries(t.type)) {
   const name = `text-${kebab(k)}`;
   add(name, px(v.size));

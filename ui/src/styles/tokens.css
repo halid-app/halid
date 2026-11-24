@@ -95,6 +95,7 @@
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   /* Type scale: text-readout-xl, text-label, text-badge … */
+  --text-*: initial;
   --text-readout-xl: 44px;
   --text-readout-xl--line-height: 1;
   --text-readout-xl--font-weight: 500;

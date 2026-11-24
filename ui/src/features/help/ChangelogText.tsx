@@ -18,7 +18,10 @@ function SectionLabel({ children }: { children?: ReactNode }) {
 }
 
 function ChangeHeading({ children }: { children?: ReactNode }) {
-  return <h5 className="pt-1 text-[13.5px] leading-snug font-semibold text-fg">{children}</h5>;
+  return (
+    // eslint-disable-next-line no-restricted-syntax -- a change's heading in the notes, between body and heading
+    <h5 className="pt-1 text-[13.5px] leading-snug font-semibold text-fg">{children}</h5>
+  );
 }
 
 const COMPONENTS: Components = {
