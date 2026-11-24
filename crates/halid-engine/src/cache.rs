@@ -533,6 +533,11 @@ impl<K: PartialEq, V: Clone> Lru<K, V> {
         }
     }
 
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
     /// The value of `key`, put in by `make` when there's none.
     pub fn get_or_insert_with(&mut self, key: K, make: impl FnOnce() -> V) -> V {
         if let Some(value) = self.get(&key) {
