@@ -157,9 +157,11 @@ impl Core {
         }
     }
 
-    /// Every variant of a scan analysed and rendered again: its source
-    /// changed, and with it every frame's look and layout, whether or not
-    /// the analysis finds a new base or levels (a mirror doesn't).
+    /// Every variant of a scan analysed and rendered again, and its summary
+    /// refreshed: the scan is new to the library, or what every frame is
+    /// made from changed (its files, its setup, its format), and with it
+    /// every frame's look or layout, whether or not the analysis finds a new
+    /// base or levels (a mirror doesn't).
     pub(super) fn render_scan_again(&mut self, scan: &ScanId, tx: &mut Tx) {
         let variants: Vec<_> = self
             .docs

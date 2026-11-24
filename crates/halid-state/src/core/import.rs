@@ -471,15 +471,7 @@ impl Core {
         }
         // Its previews are made at import too (§9.4). Analysing reads every
         // frame, which the import's progress counts.
-        let ids: Vec<VariantId> = self.docs[&scan]
-            .variants
-            .iter()
-            .map(|v| v.meta.id.clone())
-            .collect();
-        for variant in ids {
-            tx.analyse(&scan, &variant);
-            self.render_all(&scan, &variant, tx);
-        }
+        self.render_scan_again(&scan, tx);
         tx.roll(&roll);
         self.track_import(&scan, tx);
         Ok((roll, scan))
@@ -603,11 +595,7 @@ impl Core {
         if found.renamed.is_empty() && !gone_or_back {
             return;
         }
-        let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
-        for variant in variants {
-            tx.analyse(scan, &variant);
-            self.render_all(scan, &variant, tx);
-        }
+        self.render_scan_again(scan, tx);
     }
 
     /// Count an imported scan's frames as they are read (FR-IMP-04).
