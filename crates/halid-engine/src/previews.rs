@@ -215,9 +215,8 @@ struct Shared {
     bases: Mutex<HashMap<PlacedKey, Option<[f32; 3]>>>,
     /// Where each frame's RAW file is, for its embedded preview.
     files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
-    /// Each variant's latest analysis asked for, as the core keeps its
-    /// revision: one under way that a newer has superseded stops, since the
-    /// core drops what it would find.
+    /// Each variant's analysis asked for last, while it's to do: one under
+    /// way that a newer one supersedes ([`Effect::Analyse`]) stops.
     analyses: Mutex<HashMap<(ScanId, VariantId), u64>>,
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
@@ -325,8 +324,8 @@ impl Shared {
     }
 
     /// Whether a newer analysis of `job`'s variant has been asked for since
-    /// it was: a change made while it ran. The core drops what it finds,
-    /// so it reads and reports no more; the newer one does it all.
+    /// it was ([`Effect::Analyse`]): a change made while it ran. It reads
+    /// and reports no more; the newer one does it all.
     fn superseded(&self, job: &AnalyseJob) -> bool {
         self.analyses
             .lock()
@@ -452,6 +451,7 @@ impl Previews {
         s.jobs.lock().unwrap().retain(|(sc, _, _), _| sc != scan);
         s.done.lock().unwrap().forget(scan);
         s.failed.lock().unwrap().retain(|(sc, _, _), _| sc != scan);
+        s.analyses.lock().unwrap().retain(|(sc, _), _| sc != scan);
     }
 
     /// What the finished renders may keep in memory, in bytes:

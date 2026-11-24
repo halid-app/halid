@@ -2442,7 +2442,8 @@ pub enum Effect {
     /// import, a new variant, a new film type, or a change of which frames
     /// are skipped (FR-LVL-06). The shell reports [`Fact::Analysed`]. What
     /// it reports carries the analysis's revision, `rev`: once a newer
-    /// analysis of the variant is asked for, an older one's is superseded.
+    /// analysis of the variant is asked for, an older one's is superseded,
+    /// and the shell may stop it, as the core drops what it would report.
     Analyse {
         scan: ScanId,
         variant: VariantId,
