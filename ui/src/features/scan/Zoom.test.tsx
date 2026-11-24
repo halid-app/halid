@@ -203,6 +203,33 @@ describe('zoom', () => {
     },
   );
 
+  it('fit on the CPU: once the frame is on show at its own size, the next is fetched at the size the step asks for (#333)', async () => {
+    const ahead = vi.spyOn(backend().previews, 'ahead');
+    const frames = vi.spyOn(backend().previews, 'frame');
+    const picture = () => document.querySelector<HTMLImageElement>('[data-role^="own-size"] img');
+    await openEdit('Lab');
+    const fit = Number(/FIT · (\d+)%/.exec(readout() ?? '')![1]) / 100;
+    await detailLoaded(Math.round(output()[0] * fit * 0.5));
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    // Asked for, not on show yet: the next frame isn't fetched in its way.
+    expect(picture()).not.toBeNull();
+    expect(ahead).not.toHaveBeenCalled();
+    act(() => void fireEvent.load(picture()!));
+    await settle();
+    const next = useData.getState().open!.frameIds[s().active + 1];
+    expect(ahead).toHaveBeenCalledTimes(1);
+    const [ref, rev, px] = ahead.mock.calls[0];
+    expect([ref.frame, rev]).toEqual([next, useData.getState().frames[next]!.rev]);
+    // The step asks for it at that size: the engine kept it.
+    frames.mockClear();
+    await press('ArrowRight');
+    expect(frame().id).toBe(next);
+    const own = frames.mock.calls.filter(([r, , size]) => r.frame === next && typeof size !== 'string');
+    expect(own.map(([, , size]) => size)).toContainEqual(px);
+    ahead.mockRestore();
+    frames.mockRestore();
+  });
+
   it('a quarter turn keeps the frame’s shape until the turned picture is on show: never stretched', async () => {
     await openEdit('Frame');
     await detailLoaded(Math.round(output()[0] * 0.25));

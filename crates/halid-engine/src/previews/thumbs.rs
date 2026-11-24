@@ -13,7 +13,7 @@ use halid_state::AnalyseFrame;
 use super::render::{Pixels, RgbFrame, Sized};
 use super::{AnalyseJob, ListedFolder, Previews, Shared, Size, View};
 use crate::analysis::{self, THUMB_LONG_EDGE};
-use crate::budget::on_threads;
+use crate::budget::{look_bytes, on_threads, DECODES};
 use crate::frames::{linear, Job, RenderError};
 
 impl Previews {
@@ -91,8 +91,10 @@ impl Previews {
     }
 }
 
-/// A RAW file's embedded preview, ~1024 px, as a JPEG.
+/// A RAW file's embedded preview, ~1024 px, as a JPEG. On a plain thread:
+/// it waits for the budget the whole file takes.
 fn embedded_jpeg(raw: &Path) -> Option<Arc<Vec<u8>>> {
+    let _held = DECODES.take(look_bytes(raw));
     let p = halid_raw::embedded_preview(raw, analysis::TILE_LONG_EDGE as u32).ok()??;
     RgbFrame {
         width: p.width,
@@ -118,7 +120,6 @@ pub(super) fn embedded_first(s: &Shared, job: &AnalyseJob) {
 /// up by another's. A request for one of these frames meanwhile waits for
 /// it, rather than make it too.
 fn make_embedded(s: &Shared, job: &AnalyseJob, cached: impl Fn(&Path) -> bool + Sync) {
-    use rayon::prelude::*;
     let key = |f: &AnalyseFrame| (job.scan.clone(), f.frame.clone());
     let marked: Vec<&AnalyseFrame> = {
         let mut e = s.embedded.lock().unwrap();
@@ -152,11 +153,12 @@ fn make_embedded(s: &Shared, job: &AnalyseJob, cached: impl Fn(&Path) -> bool + 
             )
         })
         .collect();
-    new.into_par_iter().for_each(|(scan, frame, raw)| {
-        let made = embedded_jpeg(&raw);
+    on_threads(&new, |(scan, frame, raw)| {
+        let made = embedded_jpeg(raw);
+        let k = (scan.clone(), frame.clone());
         let mut e = s.embedded.lock().unwrap();
-        e.making.remove(&(scan.clone(), frame.clone()));
-        e.made.insert((scan, frame), made);
+        e.making.remove(&k);
+        e.made.insert(k, made);
         drop(e);
         s.embedded_made.notify_all();
     });

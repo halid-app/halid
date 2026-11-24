@@ -258,8 +258,13 @@ const initialState = (): AppState => ({
 });
 
 export const useApp = create<Store>()((set, get) => {
-  /** The last Lab step sent, while a run of them can go on: its frame and control. */
-  let lastStep: Run | null = null;
+  /** The last Lab step sent, while a run of them can go on: its frame and control, and the run's number. */
+  let lastStep: (Run & { run: number }) | null = null;
+  /** The runs' numbers for the backend (`RunId`): a new one for each run. */
+  let runs = 0;
+  const newRun = () => ++runs;
+  /** The run of the drag going on, if any: its number. */
+  let dragRun = 0;
 
   /**
    * Send a command. Resolves with its reply once the data has caught up, or
@@ -347,15 +352,9 @@ export const useApp = create<Store>()((set, get) => {
       const frame = activeFrame(get());
       const id = `${frame} ${k}`;
       const now = Date.now();
-      const run = !!frame && continues(lastStep, id, held, now);
-      void act({
-        type: 'step',
-        control: k,
-        direction: direction > 0 ? 'increase' : 'decrease',
-        coarse,
-        ...(run ? { run: true } : {}),
-      });
-      lastStep = frame ? { id, at: now } : null;
+      const run = frame && lastStep && continues(lastStep, id, held, now) ? lastStep.run : newRun();
+      void act({ type: 'step', control: k, direction: direction > 0 ? 'increase' : 'decrease', coarse, run });
+      lastStep = frame ? { id, at: now, run } : null;
     },
     accept() {
       void decided({ type: 'accept' }, true);
@@ -450,7 +449,9 @@ export const useApp = create<Store>()((set, get) => {
     // ---- Edit's settings and sidebar -------------------------------------------
 
     async control(control, op, drag = false) {
-      await act({ type: 'control', control, op, ...(drag ? { drag } : {}) });
+      // A drag's first change begins its run, and the rest go on with it.
+      if (!drag) dragRun = newRun();
+      await act({ type: 'control', control, op, run: dragRun });
     },
     resetColour() {
       void act({ type: 'resetColour' });
@@ -554,7 +555,7 @@ export const useApp = create<Store>()((set, get) => {
 
     // ---- Edit's modes ----------------------------------------------------------
 
-    ...modeActions({ ...host, frame: () => activeFrame(get()), act }),
+    ...modeActions({ ...host, frame: () => activeFrame(get()), act, newRun }),
 
     // ---- the library, the roll page and the pickers --------------------------
 

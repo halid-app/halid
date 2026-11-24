@@ -10,6 +10,7 @@ import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './styles/index.css';
 import { App } from './App';
+import { backend, EngineNotStarted } from './backend';
 import { ErrorBoundary } from './features/app/ErrorBoundary';
 import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
@@ -45,5 +46,16 @@ try {
 } catch (e) {
   // A start that failed has no window to draw in otherwise (NFR-REL-03).
   console.error(e);
-  root.render(<FailurePage failure={{ kind: 'start', message: message(e) }} />);
+  root.render(
+    e instanceof EngineNotStarted ? (
+      // The backend is there, without its engine: the app quits, and says what it is.
+      <FailurePage
+        failure={{ kind: 'notStarted', why: e.why }}
+        copyDiagnostics={() => void useApp.getState().copyDiagnostics()}
+        quit={() => void backend().platform.quit()}
+      />
+    ) : (
+      <FailurePage failure={{ kind: 'start', message: message(e) }} />
+    ),
+  );
 }

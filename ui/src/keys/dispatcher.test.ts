@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backend, CommandFailure } from '../backend';
 import { EXPORT_MS, READ_MS } from '../backend/mock';
 import { runCommand } from '../commands';
-import { visiblePalette } from '../commands/palette';
+import { paletteContext, paletteItems, visiblePalette } from '../commands/palette';
 import { curRoll, useApp } from '../store/app';
 import { importProgress, suggestedFlat } from '../store/import';
 import { useData } from '../store/data';
+import { listenForClipboard } from './clipboard';
 import { onBlur, onKeyDown, onKeyUp } from './dispatcher';
 
 const KEYS: Record<string, string> = {
@@ -171,20 +172,20 @@ describe('Review', () => {
     expect(frame().edit.lab.d).toBe(2);
   });
 
-  it('runs none of the frame’s changes from elsewhere either: the palette, a hint, the clipboard', async () => {
+  it('offers none of the frame’s changes from elsewhere either: the palette, Paste', async () => {
     await openCineStill('detail');
     await press('KeyW');
     useApp.setState({ screen: 'scan' });
-    for (const id of [
-      'frame.undo',
-      'frame.reset',
-      'frame.copyPrevious',
-      'frame.applyToRemaining',
-      'frame.paste',
-    ] as const)
-      expect(runCommand(id), id).toBe(false);
-    expect(runCommand('geometry.toRoll')).toBe(false);
+    const edits = new Set(['frame.undo', 'frame.reset', 'frame.copyPrevious', 'frame.applyToRemaining', 'frame.paste']);
+    expect(
+      paletteItems(paletteContext(s(), d())).filter((i) => edits.has(i.command) || i.command === 'geometry.toRoll'),
+    ).toEqual([]);
+    const stop = listenForClipboard();
+    useApp.setState({ toastMsg: null });
+    window.dispatchEvent(new Event('paste', { cancelable: true }));
+    stop();
     await settle();
+    expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
     expect(frame().edit.lab.d).toBe(3);
   });
 
@@ -650,6 +651,33 @@ describe('Roll page', () => {
     expect(d().rolls.pt.pick).toEqual({ scan: 'pt-2', variant: 'default' });
   });
 
+  it('Ctrl Z is the library’s on its pages only: not in the import, a dialog or a mode (§7.4, #358)', async () => {
+    openPortra();
+    await press('Backspace');
+    await press('Enter');
+    expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    await press('Ctrl+KeyI');
+    expect(s().screen).toBe('import');
+    await press('Ctrl+KeyZ');
+    expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    await press('Escape');
+    expect(s().screen).toBe('roll');
+    s().openOverlay('prefs');
+    await press('Ctrl+KeyZ');
+    expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    await press('Escape');
+    // A mode with nothing to undo keeps its key: it reaches nothing else.
+    await openCineStill('detail');
+    await press('Shift+KeyC');
+    expect(s().mode?.kind).toBe('corners');
+    await press('Ctrl+KeyZ');
+    expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    await press('Escape');
+    s().goLibrary();
+    await press('Ctrl+KeyZ');
+    expect(variants('pt', 'pt-2')).toEqual(['neutral', 'warm']);
+  });
+
   it("a scan's last variant can't be deleted", async () => {
     openPortra();
     await press('KeyJ');
@@ -881,6 +909,22 @@ describe('dispatcher', () => {
     expect(s().libSel).toBe(0);
     expect(pressOn(input, 'Escape', 'Escape')).toBe(true);
     expect(document.activeElement).not.toBe(input);
+    input.remove();
+  });
+
+  // Chromium marks a key the input method takes `isComposing`; WebKit ends
+  // the composition before the keydown of the ↵ that confirms it, so only
+  // its keyCode, 229, says so.
+  it.each([{ isComposing: true }, { keyCode: 229 }])('an input method keeps its keys (%o)', (composing) => {
+    s().openRoll('pt');
+    s().startRename();
+    const input = document.body.appendChild(document.createElement('input'));
+    input.dataset.keyScope = 'rename';
+    input.focus();
+    expect(pressOn(input, 'Enter', 'Enter', composing)).toBe(false);
+    expect(s().renaming).not.toBe(null);
+    expect(pressOn(input, 'Escape', 'Escape', composing)).toBe(false);
+    expect([s().renaming === null, document.activeElement]).toEqual([false, input]);
     input.remove();
   });
 

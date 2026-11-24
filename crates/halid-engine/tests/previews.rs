@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -12,7 +13,7 @@ use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, RgbImage};
 use halid_engine::previews::{FrameKey, Previews, Size, View};
 use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, SampleError};
 use halid_io::dng::{Cfa, Synthetic};
-use halid_state::{AnalyseFrame, Fact, FlatCheck, FlatState, RenderFrame, Source};
+use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, FlatState, RenderFrame, Source};
 
 /// A 14-bit RGGB DNG of a synthetic C-41 negative: a horizontal ramp from
 /// shadow to highlight, brighter by `lift`.
@@ -49,6 +50,12 @@ struct Lab {
 }
 
 fn lab(frames: usize) -> Lab {
+    lab_with(frames, |_| {})
+}
+
+/// [`lab`], `before` called with each fact before it's reported, on the
+/// thread that reports it.
+fn lab_with(frames: usize, before: impl Fn(&Fact) + Send + Sync + 'static) -> Lab {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("roll");
     std::fs::create_dir_all(&folder).unwrap();
@@ -60,6 +67,7 @@ fn lab(frames: usize) -> Lab {
     }
     let (tx, facts) = mpsc::channel();
     let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
+        before(&f);
         let _ = tx.send(f);
     });
     Lab {
@@ -94,6 +102,7 @@ fn look(base: Option<[f32; 3]>, roll: Option<Levels>) -> VariantLook {
             },
             rgb: base,
             frame: None,
+            ..Default::default()
         },
         levels,
         recipe: None,
@@ -172,6 +181,238 @@ fn an_analysis_samples_the_base_and_sets_roll_levels_without_the_skipped_frames(
     // Skipping the brightest frame moves the roll levels (FR-LAB-08).
     let (_, without) = analyse(&lab, &[false, false, true]);
     assert_ne!(Some(all), without);
+}
+
+/// A roll scanned in auto exposure (FR-CONV-02): one negative, the camera
+/// letting a stop less and half a stop more light through, as its EXIF
+/// says. Each frame's base follows its exposure, so all three render alike.
+#[test]
+fn frames_scanned_at_other_exposures_render_as_at_the_rolls() {
+    use halid_core::model::Exposure;
+    let lab = lab(0);
+    let (w, h) = (192, 128);
+    let scene: Vec<[f32; 3]> = (0..w * h).map(|i| [(i % w) as f32 / w as f32; 3]).collect();
+    let negative = SyntheticFilm::c41().expose(&scene, w, h, 0.4, 0.0);
+    let stops = [0.0f32, -1.0, 0.5];
+    for (i, &stops) in stops.iter().enumerate() {
+        let mut img = negative.clone();
+        img.data
+            .iter_mut()
+            .for_each(|p| *p = p.map(|c| c * stops.exp2()));
+        halid_io::dng::write_linear(
+            &lab.folder.join(format!("DSC_{:04}.dng", i + 1)),
+            &img,
+            &Synthetic {
+                cfa: Cfa::Bayer,
+                make: "Halid",
+                model: "synthetic",
+                captured: None,
+                exposure: Some(Exposure {
+                    time: stops.exp2() / 250.0,
+                    aperture: Some(5.6),
+                    iso: Some(200),
+                }),
+            },
+        )
+        .unwrap();
+    }
+    let frames = (1..=3)
+        .map(|i| AnalyseFrame {
+            frame: FrameId::for_index(i),
+            file: format!("DSC_{i:04}.dng"),
+            geometry: Geometry::default(),
+            skipped: false,
+            find_blank: false,
+        })
+        .collect();
+    lab.previews.analyse(
+        "s-1".into(),
+        "default".into(),
+        1,
+        source(&lab),
+        look(None, None),
+        frames,
+    );
+    let facts = collect(&lab, |f| matches!(f, Fact::Analysed { .. }));
+    let Some(Fact::Analysed {
+        base,
+        exposure,
+        roll,
+        ..
+    }) = facts.last()
+    else {
+        panic!("{facts:?}")
+    };
+    assert_eq!(
+        exposure.len(),
+        2,
+        "the first frame is at the roll's: {exposure:?}"
+    );
+    for (i, want) in [(2, -1.0), (3, 0.5)] {
+        let got = exposure[&FrameId::for_index(i)];
+        assert!((got - want).abs() < 0.01, "frame {i}: {got} stops");
+    }
+    let ev = |exposure: &std::collections::BTreeMap<FrameId, f32>, rev: u64| {
+        let mut look = look(*base, *roll);
+        look.base.exposure = exposure.clone();
+        lab.previews.render(
+            "s-1".into(),
+            "default".into(),
+            source(&lab),
+            look,
+            LabConfig::default(),
+            (1..=3).map(|i| job(i, rev, 0)).collect(),
+        );
+        let seen = std::cell::Cell::new(0);
+        let facts = collect(&lab, |f| {
+            if matches!(f, Fact::Rendered { rev: r, .. } if *r == rev) {
+                seen.set(seen.get() + 1);
+            }
+            seen.get() == 3
+        });
+        let mut ev = [f32::NAN; 3];
+        for f in facts {
+            if let Fact::Rendered {
+                frame,
+                stats,
+                rev: r,
+                ..
+            } = f
+            {
+                if r == rev {
+                    ev[frame.as_str()[1..].parse::<usize>().unwrap() - 1] = stats.ev;
+                }
+            }
+        }
+        ev
+    };
+    let even = ev(exposure, 1);
+    assert!(
+        (even[1] - even[0]).abs() < 0.02 && (even[2] - even[0]).abs() < 0.02,
+        "every frame renders alike: {even:?} EV"
+    );
+    let one_base = ev(&Default::default(), 2);
+    assert!(
+        (one_base[1] - one_base[0]).abs() > 0.5,
+        "against one base, the camera's exposure shows: {one_base:?} EV"
+    );
+}
+
+/// `before` for [`lab_with`]: a panic, the first time `this` is reported.
+fn panic_once(this: impl Fn(&Fact) -> bool + Send + Sync) -> impl Fn(&Fact) + Send + Sync {
+    let panicked = AtomicBool::new(false);
+    move |f| {
+        if this(f) && !panicked.swap(true, Ordering::SeqCst) {
+            panic!("a bug");
+        }
+    }
+}
+
+/// A panic reading one frame fails that frame, and the roll is analysed
+/// without it (NFR-REL-03).
+#[test]
+fn a_panic_reading_a_frame_fails_that_frame_not_the_rolls_analysis() {
+    let lab = lab_with(
+        3,
+        panic_once(|f| matches!(f, Fact::FrameRead { frame, .. } if frame.as_str() == "f002")),
+    );
+    let frames = (1..=3)
+        .map(|i| AnalyseFrame {
+            frame: FrameId::for_index(i),
+            file: format!("DSC_{i:04}.dng"),
+            geometry: Geometry::default(),
+            skipped: false,
+            find_blank: false,
+        })
+        .collect();
+    lab.previews.analyse(
+        "s-1".into(),
+        "default".into(),
+        1,
+        source(&lab),
+        look(None, None),
+        frames,
+    );
+    let facts = collect(&lab, |f| matches!(f, Fact::Analysed { .. }));
+    let problems: Vec<_> = facts
+        .iter()
+        .filter_map(|f| match f {
+            Fact::FrameRead { frame, problem, .. } => Some((frame.as_str(), *problem)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert!(problems.contains(&("f002", Some(FileProblem::Other))));
+    assert!(
+        matches!(facts.last(), Some(Fact::Analysed { base: Some(_), .. })),
+        "{:?}",
+        facts.last()
+    );
+}
+
+/// A panic rendering a frame fails that render, and the worker goes on to
+/// the next (NFR-REL-03).
+#[test]
+fn a_panic_rendering_fails_that_render_not_the_worker() {
+    let lab = lab_with(1, panic_once(|f| matches!(f, Fact::Rendered { .. })));
+    let (base, roll) = analyse(&lab, &[false]);
+    let look = look(base, roll);
+    for rev in [1, 2] {
+        lab.previews.render(
+            "s-1".into(),
+            "default".into(),
+            source(&lab),
+            look.clone(),
+            LabConfig::default(),
+            vec![job(1, rev, 0)],
+        );
+        let facts = collect(&lab, |f| {
+            matches!(f, Fact::Rendered { .. } | Fact::RenderFailed { .. })
+        });
+        match (rev, facts.last()) {
+            (
+                1,
+                Some(Fact::RenderFailed {
+                    rev: 1, problem, ..
+                }),
+            ) => {
+                assert_eq!(*problem, FileProblem::Other)
+            }
+            (2, Some(Fact::Rendered { rev: 2, .. })) => {}
+            (_, other) => panic!("{rev}: {other:?}"),
+        }
+    }
+}
+
+/// Stopping the previews, as quitting does, reads no more of the roll
+/// being analysed: only the frames under way finish (#509).
+#[test]
+fn stopping_the_previews_does_not_wait_for_the_analysis_under_way() {
+    const FRAMES: u32 = 200;
+    let lab = lab(FRAMES as usize);
+    let frames = (1..=FRAMES)
+        .map(|i| AnalyseFrame {
+            frame: FrameId::for_index(i),
+            file: format!("DSC_{i:04}.dng"),
+            geometry: Geometry::default(),
+            skipped: false,
+            find_blank: false,
+        })
+        .collect();
+    lab.previews.analyse(
+        "s-1".into(),
+        "default".into(),
+        1,
+        source(&lab),
+        look(None, None),
+        frames,
+    );
+    collect(&lab, |f| matches!(f, Fact::FrameRead { .. }));
+    lab.previews.stop();
+    let reads = 1 + std::iter::from_fn(|| lab.facts.try_recv().ok())
+        .filter(|f| matches!(f, Fact::FrameRead { .. }))
+        .count();
+    assert!(reads < FRAMES as usize / 2, "{reads} of {FRAMES} read");
 }
 
 #[test]
@@ -1416,6 +1657,47 @@ fn a_view_at_its_own_size_is_kept_so_one_fetched_ahead_is_there_at_once() {
     );
 }
 
+/// Edit's next frame on the CPU, fetched at the size it will fit at before
+/// it's shown, is kept for the step, and leaves the frame on show its
+/// decode: zoomed in after, it needn't read its RAW again (#333).
+#[test]
+fn the_next_frame_made_ahead_is_kept_and_leaves_the_frame_on_show_its_decode() {
+    let lab = lab(2);
+    let (base, roll) = analyse(&lab, &[false, false]);
+    lab.previews.render(
+        "s-1".into(),
+        "default".into(),
+        source(&lab),
+        look(base, roll),
+        LabConfig::default(),
+        vec![job(1, 1, 0), job(2, 1, 0)],
+    );
+    rendered(&lab, 1);
+    let key = |i: u32| -> FrameKey { ("s-1".into(), "default".into(), FrameId::for_index(i)) };
+    // Frame 1 on show at its own size, from its decoded RAW; frame 2 ahead.
+    assert!(lab
+        .previews
+        .sized(&key(1), [150, 100], 1, None, View::Final)
+        .is_some());
+    let ahead = lab
+        .previews
+        .ahead(&key(2), [150, 100], 1)
+        .expect("made from the RAW");
+    std::fs::rename(&lab.folder, lab.folder.with_file_name("roll moved")).unwrap();
+    assert_eq!(
+        lab.previews
+            .sized(&key(2), [150, 100], 1, None, View::Final),
+        Some(ahead),
+        "kept for the step"
+    );
+    assert!(
+        lab.previews
+            .sized(&key(1), [151, 101], 1, None, View::Final)
+            .is_some(),
+        "frame 1's decode is still the one kept"
+    );
+}
+
 /// Frames 1 and 2 of a two-frame roll rendered at `rev`, frame 1 corrected by `d`.
 fn two_frames(lab: &Lab, rev: u64, d: i32) -> VariantLook {
     let (base, roll) = analyse(lab, &[false, false]);
@@ -1519,7 +1801,12 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
     rendered(&lab, 1);
     let key = |i: u32| -> FrameKey { ("s-1".into(), "default".into(), FrameId::for_index(i)) };
     let src = source(&lab);
-    let digest = look.density_digest(&FrameEdit::default(), src.flat.as_deref(), &src.optics);
+    let digest = look.density_digest(
+        &FrameId::for_index(1),
+        &FrameEdit::default(),
+        src.flat.as_deref(),
+        &src.optics,
+    );
     let rgb = |bytes: Vec<u8>| match halid_core::gpu::decode_density(&bytes) {
         Some(halid_core::DensityImage::Rgb(d)) => d,
         other => panic!("{other:?}"),

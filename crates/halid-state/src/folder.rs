@@ -83,8 +83,7 @@ pub fn listing(
 /// flat-field is left out: it's shot at an exposure of its own on purpose.
 /// Each of a frame's settings is compared with the roll's, the frames'
 /// median, and they differ when more than one frame is off it. One alone is
-/// a test shot, or a flat-field not taken for one: only it comes out
-/// lighter or darker, and the roll's base, also the frames' median, holds.
+/// a test shot, or a flat-field not taken for one.
 fn varied_exposure<'a>(frames: impl Iterator<Item = &'a Exposure>) -> Option<ExposureRange> {
     let frames: Vec<&Exposure> = frames.collect();
     let stops: Vec<[Option<f32>; 3]> = frames.iter().map(|e| e.stops()).collect();

@@ -20,9 +20,8 @@ use halid_core::color::{mat_vec, OutputSpace};
 use halid_core::model::{Format, RollId, RollMeta, Scan, ScanFile, ScanId};
 use halid_core::synth::{CaptureSpec, SplitMix64, SyntheticFilm};
 use halid_core::{FilmType, LabConfig, LabCorrection, PrintCurve};
-use halid_io::dng;
-
 pub use halid_io::dng::Cfa;
+use halid_io::dng::{self, Synthetic};
 
 /// A rectangular patch in full-resolution pixels, `[x0, x1) × [y0, y1)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -183,18 +182,21 @@ impl SynthSpec {
     }
 }
 
-/// Write a linear stage-1 image as a 14-bit DNG whose camera primaries are
-/// Rec.2020, so the stage-9 matrix is identity and the expected positive
-/// needs no camera model.
+/// Mosaic a linear stage-1 image onto `cfa` and write it as a 14-bit DNG
+/// whose camera primaries are Rec.2020.
 pub fn write_dng(path: &Path, img: &halid_core::RgbImage, cfa: Cfa, model: &str) -> Result<()> {
-    let synthetic = dng::Synthetic {
-        cfa,
-        make: "Halid",
-        model,
-        captured: None,
-        exposure: None,
-    };
-    Ok(dng::write_linear(path, img, &synthetic)?)
+    dng::write_linear(
+        path,
+        img,
+        &Synthetic {
+            cfa,
+            make: "Halid",
+            model,
+            captured: None,
+            exposure: None,
+        },
+    )?;
+    Ok(())
 }
 
 /// Write a synthetic roll (frames `DSC_0001.dng` …) and `flat.dng` into
@@ -218,8 +220,7 @@ pub fn write_roll(dir: &Path, spec: &SynthSpec) -> Result<SynthRoll> {
     let mut charts = Vec::new();
     let mut files = Vec::new();
     for i in 0..spec.frames {
-        let chart = Chart::new(w, h, 1000 + i as u64);
-        let mut chart = chart;
+        let mut chart = Chart::new(w, h, 1000 + i as u64);
         if spec.film == FilmType::Bw {
             // B&W film records one silver density, the same in every channel.
             chart.background = [chart.background[1]; 3];

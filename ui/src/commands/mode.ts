@@ -6,7 +6,8 @@
 // corners; Tab chooses a corner or side; `=` `−` step a side to the next
 // edge found; `N` shows the capture as the negative or converted; `Ctrl = −`
 // zooms the capture; `,` `.` straighten. Ctrl+Z and Ctrl+⇧+Z undo and redo
-// in the mode, never the library's undo they shadow.
+// the mode's own steps. Their keys are the `mode` scope's, there only while
+// a mode is open; what each needs is the open mode's (`kind`).
 import { sideOf } from '../domain/corners';
 import { ARROWS, type Edge } from '../domain/region';
 import { useApp } from '../store/app';
@@ -15,14 +16,12 @@ import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 
-const open = () => !!s().mode;
 const kind =
   (...kinds: ModeKind[]) =>
   () => {
     const m = s().mode;
     return !!m && kinds.includes(m.kind);
   };
-const inEdit = () => s().screen === 'detail';
 /** A side of the frame is selected in corners mode: what steps to an edge. */
 const onSide = () => {
   const m = s().mode;
@@ -34,20 +33,20 @@ export const resizes = (out: boolean) =>
   ARROWS.map(({ edge }) => ({ command: 'mode.resize' as const, args: { edge, out } }));
 
 export const modeCommands = defineCommands({
-  'edit.pickNeutral': { title: 'Pick neutral…', enabled: inEdit, run: () => s().startMode('neutral') },
-  'edit.sampleBase': { title: 'Sample the film base…', enabled: inEdit, run: () => s().startMode('base') },
-  'edit.crop': { title: 'Crop mode', enabled: inEdit, run: () => s().startMode('crop') },
-  'edit.corners': { title: 'Edit the frame’s corners…', enabled: inEdit, run: () => s().startMode('corners') },
-  'edit.detectAgain': { title: 'Detect the frame again', enabled: inEdit, run: () => void s().detectAgain() },
-  'edit.resetCrop': { title: 'Reset the crop to the detected frame', enabled: inEdit, run: () => s().resetCrop() },
+  'edit.pickNeutral': { title: 'Pick neutral…', run: () => s().startMode('neutral') },
+  'edit.sampleBase': { title: 'Sample the film base…', run: () => s().startMode('base') },
+  'edit.crop': { title: 'Crop mode', run: () => s().startMode('crop') },
+  'edit.corners': { title: 'Edit the frame’s corners…', run: () => s().startMode('corners') },
+  'edit.detectAgain': { title: 'Detect the frame again', run: () => void s().detectAgain() },
+  'edit.resetCrop': { title: 'Reset the crop to the detected frame', run: () => s().resetCrop() },
 
-  'mode.apply': { title: 'Apply', enabled: open, run: () => void s().applyMode() },
-  'mode.cancel': { title: 'Cancel', enabled: open, run: () => s().cancelMode() },
-  'mode.undo': { title: 'Undo in the mode', enabled: open, run: () => void s().modeUndo() },
-  'mode.redo': { title: 'Redo in the mode', enabled: open, run: () => void s().modeRedo() },
+  'mode.apply': { title: 'Apply', run: () => void s().applyMode() },
+  'mode.cancel': { title: 'Cancel', run: () => s().cancelMode() },
+  // Only with a step to undo or redo: the palette offers it then, and its key does nothing otherwise.
+  'mode.undo': { title: 'Undo in the mode', enabled: () => s().modeCanWalk(true), run: () => void s().modeUndo() },
+  'mode.redo': { title: 'Redo in the mode', enabled: () => s().modeCanWalk(false), run: () => void s().modeRedo() },
   'mode.move': {
     title: 'Move the rectangle, box or corner',
-    enabled: open,
     run: (a: { dx: number; dy: number; coarse?: boolean }, ctx) => s().modeMove(a.dx, a.dy, !!a.coarse, !!ctx.repeat),
   },
   'mode.resize': {

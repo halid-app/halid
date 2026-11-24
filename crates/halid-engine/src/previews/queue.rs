@@ -1,19 +1,20 @@
 //! The workers: renders and analyses as they're queued, a frame's render
 //! stored for the views, and the cache kept to its budget.
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use halid_state::{Fact, FlatState};
+use halid_state::{Fact, FileProblem, FlatState};
 
 use super::analyse::analyse;
 use super::render::render;
 use super::thumbs::thumbnail;
 use super::{Done, FrameKey, PreviewSize, Shared, Size, Task, View, Working};
 use crate::cache::DISK_BUDGET;
-use crate::frames::{flat, RenderError};
+use crate::frames::{flat, Job, RenderError};
 
 /// How long a worker's next task waits for a view's request to be worked out.
 const YIELD: Duration = Duration::from_millis(250);
@@ -39,9 +40,12 @@ pub(super) fn work(s: &Shared) {
             }
         };
         let _working = Working(s);
+        // A panic fails its task, not the worker (NFR-REL-03). One reading
+        // a frame fails only that frame (`analyse`); one after leaves the
+        // roll's analysis unfinished.
         match task {
             Task::Analyse(job) => {
-                if let Some(fact) = analyse(s, &job) {
+                if let Ok(Some(fact)) = catch_unwind(AssertUnwindSafe(|| analyse(s, &job))) {
                     (s.report)(fact);
                 }
                 // What it added to the cache may take it over its budget.
@@ -50,66 +54,75 @@ pub(super) fn work(s: &Shared) {
             Task::Render(key) => {
                 let _view = s.views.enter();
                 let Some(job) = s.job(&key) else { continue };
-                match render(s, &job, Size::Tile, View::Final, None) {
-                    Ok(r) => {
-                        let f = &job.frame;
-                        store(
-                            s,
-                            &key,
-                            PreviewSize::Proxy(Size::Tile),
-                            f.rev,
-                            Arc::new(r.png),
-                        );
-                        let fact = Fact::Rendered {
-                            scan: key.0.clone(),
-                            variant: key.1.clone(),
-                            frame: key.2.clone(),
-                            rev: f.rev,
-                            stats: r.stats,
-                            capture: r.capture,
-                        };
-                        (s.report)(fact);
-                        // After the tile, which a view may be waiting on; a
-                        // request for the thumbnail waits for it.
-                        if !s
-                            .frames
-                            .cache
-                            .has_thumb(key.0.as_str(), f.frame.as_str(), &f.look)
-                        {
-                            match thumbnail(s, &job) {
-                                Ok(thumb) => drop(s.frames.cache.save_thumb(
-                                    key.0.as_str(),
-                                    f.frame.as_str(),
-                                    &f.look,
-                                    &thumb,
-                                )),
-                                Err(e) => log::warn!(
-                                    "couldn't make the thumbnail of {} {}: {e}",
-                                    key.0,
-                                    key.2
-                                ),
-                            }
-                        }
-                    }
-                    // Waits for the analysis, which renders every frame when it's done.
-                    Err(RenderError::NotAnalysed) => {}
-                    Err(e) => {
-                        log::warn!("couldn't render {} {}: {e}", key.0, key.2);
-                        s.failed.lock().unwrap().insert(key.clone(), job.frame.rev);
-                        s.finished.notify_all();
-                        let fact = Fact::RenderFailed {
-                            scan: key.0.clone(),
-                            variant: key.1.clone(),
-                            frame: key.2.clone(),
-                            rev: job.frame.rev,
-                            problem: e.problem(),
-                        };
-                        (s.report)(fact);
-                    }
+                if catch_unwind(AssertUnwindSafe(|| render_tile(s, &key, &job))).is_err() {
+                    render_failed(s, &key, job.frame.rev, FileProblem::Other);
                 }
             }
         }
     }
+}
+
+/// A frame's tile rendered, stored for the views and reported, and its
+/// thumbnail kept.
+fn render_tile(s: &Shared, key: &FrameKey, job: &Job) {
+    match render(s, job, Size::Tile, View::Final, None) {
+        Ok(r) => {
+            let f = &job.frame;
+            store(
+                s,
+                key,
+                PreviewSize::Proxy(Size::Tile),
+                f.rev,
+                Arc::new(r.png),
+            );
+            let fact = Fact::Rendered {
+                scan: key.0.clone(),
+                variant: key.1.clone(),
+                frame: key.2.clone(),
+                rev: f.rev,
+                stats: r.stats,
+                capture: r.capture,
+            };
+            (s.report)(fact);
+            // After the tile, which a view may be waiting on; a request for
+            // the thumbnail waits for it.
+            if !s
+                .frames
+                .cache
+                .has_thumb(key.0.as_str(), f.frame.as_str(), &f.look)
+            {
+                match thumbnail(s, job) {
+                    Ok(thumb) => drop(s.frames.cache.save_thumb(
+                        key.0.as_str(),
+                        f.frame.as_str(),
+                        &f.look,
+                        &thumb,
+                    )),
+                    Err(e) => log::warn!("couldn't make the thumbnail of {} {}: {e}", key.0, key.2),
+                }
+            }
+        }
+        // Waits for the analysis, which renders every frame when it's done.
+        Err(RenderError::NotAnalysed) => {}
+        Err(e) => {
+            log::warn!("couldn't render {} {}: {e}", key.0, key.2);
+            render_failed(s, key, job.frame.rev, e.problem());
+        }
+    }
+}
+
+/// A frame's tile couldn't be rendered at `rev`: a request for it needn't
+/// wait, and the core is told.
+fn render_failed(s: &Shared, key: &FrameKey, rev: u64, problem: FileProblem) {
+    s.failed.lock().unwrap().insert(key.clone(), rev);
+    s.finished.notify_all();
+    (s.report)(Fact::RenderFailed {
+        scan: key.0.clone(),
+        variant: key.1.clone(),
+        frame: key.2.clone(),
+        rev,
+        problem,
+    });
 }
 
 pub(super) fn store(s: &Shared, key: &FrameKey, size: PreviewSize, rev: u64, png: Arc<Vec<u8>>) {
