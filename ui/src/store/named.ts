@@ -2,7 +2,7 @@
 // export presets, FR-EXP-08), a slice of the app store: which one is open,
 // its selected item, and a delete waiting for its confirmation. Each kind
 // says how its items are renamed and deleted; the rules are the backend's.
-import type { Request } from '../backend/contract.gen';
+import type { Command } from '../backend/contract.gen';
 import { clampIndex } from '../lib/lists';
 import { IDS, resetField, selectField } from './dom';
 import { useData } from './data';
@@ -29,8 +29,8 @@ const KINDS: Record<
   NamedKind,
   {
     names(): string[];
-    rename(name: string, to: string): Request;
-    remove(name: string): Request;
+    rename(name: string, to: string): Command;
+    remove(name: string): Command;
     deleted(name: string): string;
   }
 > = {

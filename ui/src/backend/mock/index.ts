@@ -8,23 +8,22 @@
 // and the reading of a folder to import when `glanceMs` says.
 import type {
   Batch,
-  CommandError,
+  Command,
   Corners,
   DocRef,
   Effect,
   ExportJob,
   Fact,
   FlatCheck,
+  FlatReport,
   FlatWarning,
   FolderImport,
   FolderListing,
   FolderState,
   FormatInfo,
   FrameId,
-  FlatReport,
   Input,
   Preferences,
-  Request,
   Response,
   ScanId,
   Surface,
@@ -84,7 +83,6 @@ interface Carry<T extends Effect['type']> {
 
 class MockShell implements Transport {
   private listeners = new Set<(batch: Batch) => void>();
-  private seq = 0;
   private formats = new Map<string, FormatInfo>();
   /** The offline scans, as the core's events say. */
   private offline = new Set<ScanId>();
@@ -157,41 +155,19 @@ class MockShell implements Transport {
     return () => this.listeners.delete(listener);
   }
 
-  async send(command: Request): Promise<Response> {
-    switch (command.type) {
-      case 'bringBack': {
-        const { scan, name } = command;
-        const path = this.disk.pathOf(scan);
-        const earlier = path ? this.disk.earlierSettings(path).find((e) => e.name === name) : undefined;
-        if (!path || !earlier) return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
-        const own = this.disk.read(path);
-        const check = this.core.bringingBack(scan, earlier.settings, own ? filesOf(own.file).map((f) => f.name) : []);
-        if (check.status === 'error') return this.refuse(check.value);
-        const setAside = this.disk.bringBack(path, name);
-        const folder = this.disk.read(path);
-        if (setAside === undefined || !folder)
-          return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
-        const state = { file: folder.file, variants: [...folder.variants.values()] };
-        return this.run({
-          kind: 'fact',
-          input: { type: 'broughtBack', scan, path, files: filesOf(folder.file), state, setAside },
-        });
-      }
-      default: {
-        // A folder gone since it was last looked for is offline before the command (FR-LIB-11).
-        for (const { scan, folder } of this.core.needs(command).lookFor)
-          if (!this.disk.exists(folder)) this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan } });
-        const needs = this.core.needs(command);
-        for (const { scan, folder } of needs.scans) this.load(scan, folder);
-        // An export's destination: can it be written to (FR-EXP-10)?
-        if (needs.writable)
-          this.run({
-            kind: 'fact',
-            input: { type: 'destinationChecked', folder: needs.writable, writable: this.disk.writable(needs.writable) },
-          });
-        return this.run({ kind: 'command', input: command });
-      }
-    }
+  async send(command: Command): Promise<Response> {
+    // A folder gone since it was last looked for is offline before the command (FR-LIB-11).
+    for (const { scan, folder } of this.core.needs(command).lookFor)
+      if (!this.disk.exists(folder)) this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan } });
+    const needs = this.core.needs(command);
+    for (const { scan, folder } of needs.scans) this.load(scan, folder);
+    // An export's destination: can it be written to (FR-EXP-10)?
+    if (needs.writable)
+      this.run({
+        kind: 'fact',
+        input: { type: 'destinationChecked', folder: needs.writable, writable: this.disk.writable(needs.writable) },
+      });
+    return this.run({ kind: 'command', input: command });
   }
 
   private load(scan: ScanId, path: string): Response {
@@ -207,7 +183,6 @@ class MockShell implements Transport {
 
   private run(input: Input): Response {
     const out = this.core.handle(input);
-    this.seq = out.batch.seq;
     for (const e of out.batch.events) {
       if (e.type === 'scanStatus') {
         if (e.offline) this.offline.add(e.scan);
@@ -389,6 +364,50 @@ class MockShell implements Transport {
       run: (e) => {
         this.disk.setAside(e.folder, e.name);
         this.answers.push({ type: 'setAside', folder: e.folder, problem: null });
+      },
+    },
+    // FR-DATA-08: bringing back a scan's earlier settings.
+    peekEarlier: {
+      phase: 0,
+      run: ({ scan, folder, name }) => {
+        const earlier = this.disk.earlierSettings(folder).find((e) => e.name === name);
+        const own = this.disk.read(folder);
+        this.answers.push({
+          type: 'earlierPeeked',
+          scan,
+          name,
+          settings: earlier?.settings ?? null,
+          files: own ? filesOf(own.file).map((f) => f.name) : [],
+        });
+      },
+    },
+    bringBack: {
+      phase: 0,
+      run: ({ scan, folder: path, name }) => {
+        const setAside = this.disk.bringBack(path, name);
+        const folder = this.disk.read(path);
+        if (setAside === undefined || !folder) {
+          this.answers.push({ type: 'notBroughtBack', folder: path, problem: 'notFound' });
+          return;
+        }
+        this.answers.push({
+          type: 'broughtBack',
+          scan,
+          name,
+          path,
+          files: filesOf(folder.file),
+          state: { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } },
+          setAside,
+          keptAt: null,
+          restored: [],
+        });
+      },
+    },
+    swapBack: {
+      phase: 0,
+      run: ({ folder, own, name }) => {
+        if (own !== null) this.disk.bringBack(folder, own);
+        else this.disk.setAside(folder, name);
       },
     },
     // The mock's previews draw a listed folder's files from its listing.
@@ -581,10 +600,6 @@ class MockShell implements Transport {
       },
       READ_MS * (e.frames.length + 1),
     );
-  }
-
-  private refuse(value: CommandError): Response {
-    return { seq: this.seq, outcome: { status: 'error', value } };
   }
 
   get previews() {

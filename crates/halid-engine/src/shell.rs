@@ -10,10 +10,10 @@ use std::time::Instant;
 use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact,
-    FileProblem, FlatBeside, FlatReport, FolderCheck, FolderImport, FolderState, FolderToCheck,
-    FoundFolder, FoundScan, ImportTarget, Input, Outcome, Reply, Request, Response, SampleProblem,
-    SaveProblem, ScanToLoad, SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
+    Action, Batch, Command, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FlatBeside,
+    FlatReport, FolderCheck, FolderImport, FolderState, FolderToCheck, FoundFolder, FoundScan,
+    ImportTarget, Input, Outcome, Reply, Response, SampleProblem, SaveProblem, ScanToLoad,
+    SettingsChoice, SetupDraft, StateProblem,
 };
 
 use crate::autosave::Autosave;
@@ -48,6 +48,9 @@ pub struct Shell {
     /// The answers to effects the input that asked waits for
     /// ([`Reply::Pending`]): told the core after its batch.
     answers: Vec<Fact>,
+    /// Earlier settings to bring back ([`Effect::BringBack`]): after the
+    /// batch that asked, as bringing them back saves first.
+    bring_backs: Vec<(ScanId, PathBuf, String)>,
 }
 
 impl Shell {
@@ -81,6 +84,7 @@ impl Shell {
             read: None,
             finds: Vec::new(),
             answers: Vec::new(),
+            bring_backs: Vec::new(),
         };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
@@ -91,19 +95,9 @@ impl Shell {
         Ok(shell)
     }
 
-    pub fn dispatch(&mut self, request: Request) -> Response {
-        match request {
-            Request::Shell(command) => self.shell_command(command),
-            Request::Core(command) => self.core_command(command),
-        }
-    }
-
-    /// The shell's commands: file I/O and pixels, whose findings it hands
-    /// the core as facts.
-    fn shell_command(&mut self, command: ShellCommand) -> Response {
-        match command {
-            ShellCommand::BringBack { scan, name } => self.bring_back(scan, name),
-        }
+    /// A command from the UI, once the shell has read what it needs.
+    pub fn dispatch(&mut self, command: Command) -> Response {
+        self.core_command(command)
     }
 
     /// A folder to import, read as the core asks ([`Effect::ReadImport`]):
@@ -172,32 +166,11 @@ impl Shell {
         }
     }
 
-    /// Bring back a scan's earlier settings (FR-DATA-08). They're read whole
-    /// first, and the core says whether they may come back; then what the
-    /// scan has still to save is saved, the two change places, nothing
-    /// deleted, and the core takes the folder's scan as it is now. If it
-    /// can't, they change places again.
-    fn bring_back(&mut self, scan: ScanId, name: String) -> Response {
-        let Some(settings) = self
-            .core
-            .folder(&scan)
-            .and_then(|f| files::peek_earlier(&self.dirs, &f, &name))
-        else {
-            return self.refuse(CommandError::NotFound {
-                what: Thing::EarlierSettings,
-                id: name,
-            });
-        };
-        // A folder that can't be listed has none.
-        let names = self
-            .core
-            .folder(&scan)
-            .and_then(|f| folder::names(&f).ok())
-            .unwrap_or_default();
-        let folder = match self.core.bringing_back(&scan, &settings, &names) {
-            Ok(folder) => folder,
-            Err(e) => return self.refuse(e),
-        };
+    /// Bring back a scan's earlier settings of `name` (FR-DATA-08), as the
+    /// core asks ([`Effect::BringBack`]): what the scan has still to save is
+    /// saved, the two change places, nothing deleted, and the folder is
+    /// read again for the core to take.
+    fn bring_back(&mut self, scan: ScanId, folder: PathBuf, name: String) {
         self.save_all();
         let set_aside = match files::bring_back(&self.dirs, &folder, &name) {
             Ok(set_aside) => set_aside,
@@ -206,56 +179,30 @@ impl Shell {
                     "couldn't bring back {}'s settings {name}: {e}",
                     folder.display()
                 );
-                return self.refuse(CommandError::NotWritten {
+                self.answers.push(Fact::NotBroughtBack {
                     problem: files::file_problem(&e),
-                    file: folder,
+                    folder,
                 });
+                return;
             }
         };
         log::info!(
             "brought back {}'s settings {name}; its own are kept as {set_aside:?}",
             folder.display()
         );
+        let names = folder::names(&folder).unwrap_or_default();
         let read = files::read_scan(&self.dirs, &folder, &mut self.ids);
         unreadable_logged(&read);
-        let files = files::identify(&folder, &names, read.frames());
-        let response = match read.state {
-            FolderState::Saved { scan: state } => self.run(Input::Fact(Fact::BroughtBack {
-                scan,
-                path: folder.clone(),
-                files,
-                state,
-                set_aside: set_aside.clone(),
-            })),
-            FolderState::Unreadable { problem } => {
-                self.refuse(CommandError::UnreadableState { problem })
-            }
-            FolderState::Fresh => self.refuse(CommandError::NotFound {
-                what: Thing::EarlierSettings,
-                id: name.clone(),
-            }),
-        };
-        match &response.outcome {
-            Outcome::Ok(Reply::BroughtBack { scan, .. }) => {
-                self.kept(scan.clone(), read.kept_at);
-                self.restored(read.restored);
-            }
-            // The two change places again: the scan's own settings back
-            // where they were, the earlier ones aside as before.
-            _ => {
-                let back = match &set_aside {
-                    Some(own) => files::bring_back(&self.dirs, &folder, own).map(|_| ()),
-                    None => files::set_aside(&self.dirs, &folder, &name).map(|_| ()),
-                };
-                if let Err(e) = back {
-                    log::warn!(
-                        "couldn't put {}'s settings back as they were: {e}",
-                        folder.display()
-                    );
-                }
-            }
-        }
-        response
+        self.answers.push(Fact::BroughtBack {
+            files: files::identify(&folder, &names, read.frames()),
+            scan,
+            name,
+            path: folder,
+            state: read.state,
+            set_aside,
+            kept_at: read.kept_at,
+            restored: read.restored,
+        });
     }
 
     /// The core's commands, once the shell has read what they need.
@@ -409,6 +356,9 @@ impl Shell {
         // it asks for is already on its way.
         self.carry_out(out.effects);
         (self.on_batch)(out.batch);
+        for (scan, folder, name) in std::mem::take(&mut self.bring_backs) {
+            self.bring_back(scan, folder, name);
+        }
         // An input that waits on the shell's answers is replied to with the
         // core's reply to them.
         let mut response = out.response;
@@ -563,6 +513,32 @@ impl Shell {
                         },
                     };
                     self.answers.push(fact);
+                }
+                Effect::PeekEarlier { scan, folder, name } => {
+                    let settings = files::peek_earlier(&self.dirs, &folder, &name);
+                    // A folder that can't be listed has none.
+                    let files = folder::names(&folder).unwrap_or_default();
+                    self.answers.push(Fact::EarlierPeeked {
+                        scan,
+                        name,
+                        settings,
+                        files,
+                    });
+                }
+                Effect::BringBack { scan, folder, name } => {
+                    self.bring_backs.push((scan, folder, name));
+                }
+                Effect::SwapBack { folder, own, name } => {
+                    let back = match &own {
+                        Some(own) => files::bring_back(&self.dirs, &folder, own).map(|_| ()),
+                        None => files::set_aside(&self.dirs, &folder, &name).map(|_| ()),
+                    };
+                    if let Err(e) = back {
+                        log::warn!(
+                            "couldn't put {}'s settings back as they were: {e}",
+                            folder.display()
+                        );
+                    }
                 }
                 Effect::ReadImport {
                     path,
@@ -746,13 +722,6 @@ impl Shell {
             self.kept(scan.clone(), written.kept_at);
         }
         Ok(written.file)
-    }
-
-    fn refuse(&self, error: CommandError) -> Response {
-        Response {
-            seq: self.core.seq(),
-            outcome: Outcome::Error(error),
-        }
     }
 }
 

@@ -43,8 +43,7 @@ use halid_state::export::{ExportBlock, ExportOffer, ExportScope};
 use halid_state::jobs::{ExportFailure, FrameOutcome};
 use halid_state::{
     Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView,
-    ImportTarget, Outcome, Reply, Request, ScanSnapshot, SettingsChoice, SetupDraft, SetupPatch,
-    Thing,
+    ImportTarget, Outcome, Reply, ScanSnapshot, SettingsChoice, SetupDraft, SetupPatch, Thing,
 };
 
 use crate::steps::StepSpec;
@@ -385,16 +384,16 @@ impl Session {
     }
 
     /// A command, and the core's answer to it.
-    fn ask(&self, request: impl Into<Request>) -> Result<std::result::Result<Reply, CommandError>> {
-        Ok(match self.engine.dispatch(request)?.outcome {
+    fn ask(&self, command: Command) -> Result<std::result::Result<Reply, CommandError>> {
+        Ok(match self.engine.dispatch(command)?.outcome {
             Outcome::Ok(reply) => Ok(reply),
             Outcome::Error(e) => Err(e),
         })
     }
 
     /// A command the core must take.
-    fn send(&self, request: impl Into<Request>) -> Result<Reply> {
-        Ok(self.ask(request)??)
+    fn send(&self, command: Command) -> Result<Reply> {
+        Ok(self.ask(command)??)
     }
 
     /// How many events have come.

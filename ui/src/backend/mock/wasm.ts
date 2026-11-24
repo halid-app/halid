@@ -2,18 +2,7 @@
 // the browser. Its interface is JSON in, JSON out. Each `loadCore()` makes a
 // new instance with its own memory, so every mock backend has its own core.
 import wasmUrl from './halid_wasm.wasm?url';
-import type {
-  Command,
-  CommandError,
-  Doc,
-  DocRef,
-  FolderSettings,
-  Init,
-  Input,
-  Needs,
-  Output,
-  ScanId,
-} from '../contract.gen';
+import type { Command, Doc, DocRef, Init, Input, Needs, Output } from '../contract.gen';
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -23,10 +12,6 @@ interface Exports {
   handle(ptr: number, len: number): void;
   needs(ptr: number, len: number): void;
   document(ptr: number, len: number): void;
-  relink_candidates(ptr: number, len: number): void;
-  starting_over(ptr: number, len: number): void;
-  importing_over(ptr: number, len: number): void;
-  bringing_back(ptr: number, len: number): void;
   output_ptr(): number;
   output_len(): number;
 }
@@ -40,12 +25,6 @@ export interface WasmCore {
   needs(command: Command): Needs;
   /** A `write` effect's document as the core has it now; null once it's gone. */
   document(doc: DocRef): Doc | null;
-  /** Whether a scan's earlier `settings` can come back to its folder of these RAW `files` (FR-DATA-08): its folder, or why not. */
-  bringingBack(
-    scan: ScanId,
-    settings: FolderSettings,
-    files: string[],
-  ): { status: 'ok'; value: string } | { status: 'error'; value: CommandError };
 }
 
 let compiled: Promise<WebAssembly.Module> | null = null;
@@ -83,6 +62,5 @@ export async function loadCore(): Promise<WasmCore> {
     handle: (input) => call(x.handle, input),
     needs: (command) => call(x.needs, command),
     document: (doc) => call(x.document, doc),
-    bringingBack: (scan, settings, files) => call(x.bringing_back, { scan, settings, files }),
   };
 }

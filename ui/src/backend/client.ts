@@ -2,13 +2,13 @@
 // in the order they were made (the order the keys were pressed), and a
 // command's promise settles once the store has applied the batch of events
 // it produced. State reaches the UI only through those batches.
-import type { Batch, CommandError, Reply, Request, Response } from './contract.gen';
+import type { Batch, Command, CommandError, Reply, Response } from './contract.gen';
 import type { Previews } from './previews';
 
 /** How a backend reaches the core: the Tauri app, or the in-browser mock. */
 export interface Transport {
   /** Send a command; resolves with its response. Its batch arrives through `onBatch`. */
-  send(command: Request): Promise<Response>;
+  send(command: Command): Promise<Response>;
   /** Every batch of events, in order. */
   onBatch(listener: (batch: Batch) => void): () => void;
 }
@@ -107,7 +107,7 @@ export interface Platform {
 
 export interface Backend {
   /** Send a command. Resolves with its reply once its batch has been applied; rejects with a `CommandFailure`. */
-  call(command: Request): Promise<Reply>;
+  call(command: Command): Promise<Reply>;
   /** Receive every batch of events, in order. */
   subscribe(listener: (batch: Batch) => void): () => void;
   /** Resolves once every command sent so far has settled. */

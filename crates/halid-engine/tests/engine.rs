@@ -1813,7 +1813,7 @@ fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
         }
         other => panic!("{other:?}"),
     }
-    let back = app.ok(ShellCommand::BringBack {
+    let back = app.ok(Command::BringBack {
         scan: new.clone(),
         name: "previous".into(),
     });
@@ -1858,7 +1858,7 @@ fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
     }
     let Reply::BroughtBack {
         scan, set_aside, ..
-    } = app.ok(ShellCommand::BringBack {
+    } = app.ok(Command::BringBack {
         scan: old.clone(),
         name: "previous-2".into(),
     })
@@ -1868,7 +1868,7 @@ fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
     assert_eq!((scan, set_aside.as_deref()), (new, Some("previous")));
     assert!(
         matches!(
-            app.send(ShellCommand::BringBack {
+            app.send(Command::BringBack {
                 scan: old,
                 name: "previous".into()
             }),

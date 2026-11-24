@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use halid_engine::{Dirs, Engine, Options};
-use halid_state::{Batch, Command, CommandError, Event, FolderListing, Outcome, Reply, Request};
+use halid_state::{Batch, Command, CommandError, Event, FolderListing, Outcome, Reply};
 
 /// The engine, and every batch it sent.
 pub struct App {
@@ -33,14 +33,14 @@ impl App {
         Self { engine, batches }
     }
 
-    pub fn send(&self, command: impl Into<Request>) -> Result<Reply, CommandError> {
+    pub fn send(&self, command: Command) -> Result<Reply, CommandError> {
         match self.engine.dispatch(command).unwrap().outcome {
             Outcome::Ok(reply) => Ok(reply),
             Outcome::Error(e) => Err(e),
         }
     }
 
-    pub fn ok(&self, command: impl Into<Request>) -> Reply {
+    pub fn ok(&self, command: Command) -> Reply {
         self.send(command).unwrap()
     }
 

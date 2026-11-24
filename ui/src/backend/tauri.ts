@@ -10,7 +10,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import { parentOf } from '../lib/paths';
 import { MIN_PAGE } from '../domain/display';
 import { createBackend, EngineStopped, type AppInfo, type Backend, type UpdateCheck } from './client';
-import type { Batch, Request, Response } from './contract.gen';
+import type { Batch, Command, Response } from './contract.gen';
 import type { FrameRef, PreviewSize, Previews } from './previews';
 import type { Size } from '../domain/shape';
 
@@ -69,7 +69,7 @@ export async function createTauriBackend(): Promise<Backend> {
   await invoke('subscribe', { onBatch: channel });
   return createBackend(
     {
-      send: (command: Request) =>
+      send: (command: Command) =>
         invoke<Response>('dispatch', { command }).catch((e: unknown) => {
           throw e === 'stopped' ? new EngineStopped() : e;
         }),

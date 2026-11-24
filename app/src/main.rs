@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use halid_engine::{Dirs, Engine};
-use halid_state::{Batch, Request, Response};
+use halid_state::{Batch, Command, Response};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 
@@ -34,7 +34,7 @@ fn subscribe(events: tauri::State<'_, Events>, on_batch: Channel<Batch>) {
 /// One command; resolves once the engine has handled it. It fails with
 /// `"stopped"` once the engine has stopped (after a panic, NFR-REL-03).
 #[tauri::command(async)]
-fn dispatch(engine: tauri::State<'_, Engine>, command: Request) -> Result<Response, &'static str> {
+fn dispatch(engine: tauri::State<'_, Engine>, command: Command) -> Result<Response, &'static str> {
     engine.dispatch(command).map_err(|_| "stopped")
 }
 

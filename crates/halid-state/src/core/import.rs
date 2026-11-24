@@ -617,6 +617,16 @@ impl Core {
         })
     }
 
+    /// Where a loaded scan's state is kept when its folder can't take it
+    /// (FR-DATA-02), or `None` once it's in the folder again: the UI hears
+    /// when that changes.
+    pub(super) fn kept_in(&mut self, scan: ScanId, at: Option<PathBuf>, tx: &mut Tx) {
+        if let Some(docs) = self.docs.get_mut(&scan).filter(|d| d.kept_at != at) {
+            docs.kept_at = at.clone();
+            tx.events.push(Event::ScanKeptAt { scan, at });
+        }
+    }
+
     /// The setup a scan's summary keeps a copy of, or the library's of its
     /// ID for a summary from before the copy.
     fn kept_setup(&self, summary: Option<&ScanSummary>) -> Option<ScanSetup> {

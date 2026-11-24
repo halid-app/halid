@@ -767,6 +767,14 @@ impl Core {
                 });
                 Ok(Reply::Pending)
             }
+            Command::BringBack { scan, name } => {
+                let folder = self.folder(&scan).ok_or_else(|| CommandError::NotFound {
+                    what: Thing::EarlierSettings,
+                    id: name.clone(),
+                })?;
+                tx.effects.push(Effect::PeekEarlier { scan, folder, name });
+                Ok(Reply::Pending)
+            }
             Command::RelinkScan { scan, path } => {
                 let others = self
                     .relink_candidates(&scan, &path)
@@ -976,10 +984,7 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::KeptAt { scan, at } => {
-                if let Some(docs) = self.docs.get_mut(&scan).filter(|d| d.kept_at != at) {
-                    docs.kept_at = at.clone();
-                    tx.events.push(Event::ScanKeptAt { scan, at });
-                }
+                self.kept_in(scan, at, tx);
                 Ok(Reply::Done)
             }
             Fact::DestinationChecked { folder, writable } => {
@@ -1086,13 +1091,78 @@ impl Core {
                 }
                 done
             }
+            Fact::EarlierPeeked {
+                scan,
+                name,
+                settings,
+                files,
+            } => {
+                let settings = settings.ok_or_else(|| CommandError::NotFound {
+                    what: Thing::EarlierSettings,
+                    id: name.clone(),
+                })?;
+                let folder = self.bringing_back(&scan, &settings, &files)?;
+                tx.effects.push(Effect::BringBack { scan, folder, name });
+                Ok(Reply::Pending)
+            }
             Fact::BroughtBack {
                 scan,
+                name,
                 path,
                 files,
                 state,
                 set_aside,
-            } => self.brought_back(scan, path, &files, *state, set_aside, tx),
+                kept_at,
+                restored,
+            } => {
+                let back = match state {
+                    FolderState::Saved { scan: state } => {
+                        let brought = *state;
+                        let id = brought.file.scan.id.clone();
+                        let back = self.brought_back(
+                            scan,
+                            path.clone(),
+                            &files,
+                            brought,
+                            set_aside.clone(),
+                            tx,
+                        );
+                        if back.is_ok() && kept_at.is_some() {
+                            self.kept_in(id, kept_at, tx);
+                        }
+                        back
+                    }
+                    FolderState::Unreadable { problem } => {
+                        Err(CommandError::UnreadableState { problem })
+                    }
+                    FolderState::Fresh => Err(CommandError::NotFound {
+                        what: Thing::EarlierSettings,
+                        id: name.clone(),
+                    }),
+                };
+                match back {
+                    Ok(reply) => {
+                        if !restored.is_empty() {
+                            tx.events.push(Event::Restored { files: restored });
+                        }
+                        Ok(reply)
+                    }
+                    // The two change places again: the scan's own settings
+                    // back where they were, the earlier ones aside as before.
+                    Err(e) => {
+                        tx.effects.push(Effect::SwapBack {
+                            folder: path,
+                            own: set_aside,
+                            name,
+                        });
+                        Err(e)
+                    }
+                }
+            }
+            Fact::NotBroughtBack { folder, problem } => Err(CommandError::NotWritten {
+                file: folder,
+                problem,
+            }),
             Fact::Restored { files } => {
                 tx.events.push(Event::Restored { files });
                 Ok(Reply::Done)

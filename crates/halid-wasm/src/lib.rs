@@ -13,10 +13,6 @@
 //!   (`Needs`): the scans to load, and a destination to check.
 //! * `document(ptr, len)`: a `DocRef`; the result is the `Doc` to write for
 //!   a `write` effect, as the core has it now, or null once it's gone.
-//! * `bringing_back(ptr, len)`: `{ "scan", "settings", "files" }`, a scan,
-//!   its earlier `FolderSettings` and the RAW files in its folder; the
-//!   result is whether they can come back, as an `Outcome`: its folder, or
-//!   why not.
 //! * `output_ptr()` and `output_len()`: the last result, valid until the
 //!   next call.
 //!
@@ -27,7 +23,7 @@
 use std::cell::RefCell;
 
 use halid_core::model::CountingIds;
-use halid_state::{Command, Core, DocRef, FolderSettings, Init, Input};
+use halid_state::{Command, Core, DocRef, Init, Input};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -70,14 +66,6 @@ fn call<T: DeserializeOwned, R: Serialize>(
     }))
 }
 
-/// A check's result as the UI's `Outcome` has it: `{ "status", "value" }`.
-fn outcome<T: Serialize, E: Serialize>(result: Result<T, E>) -> Value {
-    match result {
-        Ok(value) => json!({ "status": "ok", "value": value }),
-        Err(e) => json!({ "status": "error", "value": e }),
-    }
-}
-
 /// Start (or restart) the core.
 pub fn init_json(input: &[u8]) -> Vec<u8> {
     reply(parse::<Start>(input).map(|s| {
@@ -96,19 +84,6 @@ pub fn needs_json(input: &[u8]) -> Vec<u8> {
 
 pub fn document_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, d: DocRef| core.document(&d))
-}
-
-#[derive(Deserialize)]
-struct BringingBack {
-    scan: halid_core::model::ScanId,
-    settings: FolderSettings,
-    files: Vec<String>,
-}
-
-pub fn bringing_back_json(input: &[u8]) -> Vec<u8> {
-    call(input, |core, s: BringingBack| {
-        outcome(core.bringing_back(&s.scan, &s.settings, &s.files))
-    })
 }
 
 fn set_output(bytes: Vec<u8>) {
@@ -158,7 +133,6 @@ exports! {
     handle => handle_json,
     needs => needs_json,
     document => document_json,
-    bringing_back => bringing_back_json,
 }
 
 #[no_mangle]

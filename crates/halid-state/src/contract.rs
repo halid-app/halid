@@ -40,54 +40,12 @@ use crate::template::{NamePreview, TokenSpec};
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
-/// What the UI asks for (SPEC §9.3): one of the core's commands, or one of
-/// the shell's. On the wire they're one tagged union; here the compiler
-/// routes them, so no shell command reaches the core.
-// One per user action; the size of `ImportScan` doesn't matter.
-#[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(TS))]
-#[serde(untagged)]
-pub enum Request {
-    Core(Command),
-    Shell(ShellCommand),
-}
-
-impl From<Command> for Request {
-    fn from(c: Command) -> Self {
-        Request::Core(c)
-    }
-}
-
-impl From<ShellCommand> for Request {
-    fn from(c: ShellCommand) -> Self {
-        Request::Shell(c)
-    }
-}
-
-/// The commands the shell answers, because they need file I/O or a frame's
-/// pixels. It does the I/O, and turns what it finds into facts for the
-/// core, which decides.
+/// What the UI asks for, the core's commands (SPEC §9.3). One that needs
+/// file I/O or a frame's pixels asks the shell for it with an effect, and
+/// replies with its answer to the shell's ([`Reply::Pending`]).
 // One per user action, and boxed on its way to the engine thread; the size
 // of ImportScan doesn't matter.
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(TS))]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum ShellCommand {
-    /// Bring back the scan's earlier settings of `name` (FR-DATA-08), once
-    /// the core says they may ([`crate::Core::bringing_back`]): what the scan
-    /// has still to save is saved, its settings are set aside in their
-    /// place, nothing deleted, and the shell reads the folder again
-    /// ([`Fact::BroughtBack`]). The reply is [`Reply::BroughtBack`].
-    BringBack { scan: ScanId, name: String },
-}
-
-/// The core's commands (SPEC §9.3).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -145,6 +103,16 @@ pub enum Command {
         recipe: Option<String>,
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
+    },
+    /// Bring back the scan's earlier settings of `name` (FR-DATA-08). The
+    /// shell reads them ([`Effect::PeekEarlier`]), and once the core says
+    /// they may come back, what the scan has still to save is saved, its
+    /// settings are set aside in their place, nothing deleted, and the
+    /// shell reads the folder again ([`Effect::BringBack`]). The reply is
+    /// [`Reply::BroughtBack`].
+    BringBack {
+        scan: ScanId,
+        name: String,
     },
     /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. The shell reads
     /// that folder, and those the other offline scans would be at if they
@@ -876,15 +844,35 @@ pub enum Fact {
         folder: PathBuf,
         problem: Option<FileProblem>,
     },
-    /// A scan's earlier settings brought back ([`ShellCommand::BringBack`]):
-    /// its folder's RAW files and the state it carries now, the settings it
-    /// had set aside as `set_aside` (if it had any).
+    /// A scan's earlier settings of `name`, read without changing anything,
+    /// and its folder's RAW files ([`Effect::PeekEarlier`]); none when
+    /// there are none of that name.
+    EarlierPeeked {
+        scan: ScanId,
+        name: String,
+        settings: Option<FolderSettings>,
+        files: Vec<String>,
+    },
+    /// A scan's earlier settings of `name` brought back
+    /// ([`Effect::BringBack`]): its folder's RAW files and the state it
+    /// carries now, the settings it had set aside as `set_aside` (if it had
+    /// any), where that state is kept, and the files of it that came back
+    /// from their `.bak`.
     BroughtBack {
         scan: ScanId,
+        name: String,
         path: PathBuf,
         files: Vec<RawFile>,
-        state: Box<ExistingScan>,
+        state: FolderState,
         set_aside: Option<String>,
+        kept_at: Option<PathBuf>,
+        restored: Vec<PathBuf>,
+    },
+    /// A scan's earlier settings couldn't be brought back
+    /// ([`Effect::BringBack`]): nothing moved.
+    NotBroughtBack {
+        folder: PathBuf,
+        problem: FileProblem,
     },
     /// A variant's analysis at revision `rev`: the film base sampled from
     /// its frames (when its base is automatic) and the roll levels
@@ -2710,6 +2698,32 @@ pub enum Effect {
     /// beside it. The shell reports [`Fact::FolderFound`] at once: none
     /// when it can't be listed.
     ListFolder { path: PathBuf },
+    /// Read a scan's earlier settings of `name` (FR-DATA-08), whole, without
+    /// changing anything, and its folder's RAW files. The shell reports
+    /// [`Fact::EarlierPeeked`] at once.
+    PeekEarlier {
+        scan: ScanId,
+        folder: PathBuf,
+        name: String,
+    },
+    /// Bring back a scan's earlier settings of `name` (FR-DATA-08): what
+    /// the scan has still to save is saved, its own settings are set aside
+    /// in their place, nothing deleted, and the folder is read again. The
+    /// shell reports [`Fact::BroughtBack`], or [`Fact::NotBroughtBack`],
+    /// after the batch that asked.
+    BringBack {
+        scan: ScanId,
+        folder: PathBuf,
+        name: String,
+    },
+    /// Put a scan's settings back as they were before a bring back the
+    /// core couldn't take: its own, set aside as `own`, back in their
+    /// place, and the earlier ones of `name` aside again.
+    SwapBack {
+        folder: PathBuf,
+        own: Option<String>,
+        name: String,
+    },
     /// Read a folder to import, as [`Command::ImportScan`] asks: its RAW
     /// files, and the state it carries, an M0 one migrated; or, starting
     /// over, its settings, read without changing anything. The shell

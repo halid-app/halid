@@ -66,26 +66,18 @@ fn commands_say_which_scans_they_need_loaded() {
     );
 }
 
-/// One union on the wire; the compiler routes them: the shell's commands
-/// never reach the core (§9.3).
+/// A command on the wire is its type and fields, camelCase.
 #[test]
-fn a_request_is_the_cores_command_or_the_shells() {
-    let read = |json: &str| serde_json::from_str::<Request>(json).unwrap();
-    assert_eq!(
-        read(r#"{"type":"checkScans"}"#),
-        Request::Core(Command::CheckScans)
-    );
-    assert_eq!(
-        read(r#"{"type":"snapshot"}"#),
-        Request::Core(Command::Snapshot)
-    );
+fn a_command_on_the_wire() {
+    let read = |json: &str| serde_json::from_str::<Command>(json).unwrap();
+    assert_eq!(read(r#"{"type":"checkScans"}"#), Command::CheckScans);
     assert_eq!(
         read(r#"{"type":"scanFolder","path":"/x"}"#),
-        Request::Core(Command::ScanFolder { path: "/x".into() })
+        Command::ScanFolder { path: "/x".into() }
     );
-    assert!(serde_json::from_str::<Request>(r#"{"type":"noSuchThing"}"#).is_err());
+    assert!(serde_json::from_str::<Command>(r#"{"type":"noSuchThing"}"#).is_err());
     assert_eq!(
-        serde_json::to_string(&Request::from(Command::CloseScan)).unwrap(),
+        serde_json::to_string(&Command::CloseScan).unwrap(),
         r#"{"type":"closeScan"}"#
     );
 }
