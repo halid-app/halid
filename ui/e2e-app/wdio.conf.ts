@@ -55,7 +55,7 @@ const tauri: TauriCapabilities = {
 
 export const config: WebdriverIO.Config = {
   runner: 'local',
-  // The persistence test last: it leaves the app it relaunched.
+  // The persistence test and the start last: each leaves the app it relaunched.
   specs: [
     './keyboard.e2e.ts',
     './gpu.e2e.ts',
@@ -67,6 +67,7 @@ export const config: WebdriverIO.Config = {
     './help.e2e.ts',
     './import.e2e.ts',
     './persistence.e2e.ts',
+    './start.e2e.ts',
   ],
   maxInstances: 1,
   capabilities: [tauri],

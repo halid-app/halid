@@ -9,7 +9,15 @@ import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { parentOf } from '../lib/paths';
 import { MIN_PAGE } from '../domain/display';
-import { createBackend, EngineStopped, type AppInfo, type Backend, type UpdateCheck } from './client';
+import {
+  createBackend,
+  EngineNotStarted,
+  EngineStopped,
+  type AppInfo,
+  type Backend,
+  type NotStarted,
+  type UpdateCheck,
+} from './client';
 import type { Batch, Request, Response } from './contract.gen';
 import type { FrameRef, PreviewSize, Previews } from './previews';
 import type { Size } from '../domain/shape';
@@ -71,7 +79,10 @@ export async function createTauriBackend(): Promise<Backend> {
     {
       send: (command: Request) =>
         invoke<Response>('dispatch', { command }).catch((e: unknown) => {
-          throw e === 'stopped' ? new EngineStopped() : e;
+          // A string is Tauri's own: a command it couldn't deliver.
+          if (typeof e !== 'object' || e === null) throw e;
+          const refused = e as { type: 'stopped' } | NotStarted;
+          throw refused.type === 'stopped' ? new EngineStopped() : new EngineNotStarted(refused);
         }),
       onBatch(listener) {
         listeners.add(listener);
