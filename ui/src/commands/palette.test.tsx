@@ -42,7 +42,7 @@ function missing(): string[] {
         .filter((b) => b.hint && b.args === undefined && !releaseOf(b.command))
         .filter((b) => {
           const found = resolve([...b.keys], scopes);
-          return found?.kind === 'run' && found.binding === b;
+          return found?.kind === 'bound' && found.binding === b && isEnabled(b.command, b.args);
         })
         .map((b) => b.command)
         .filter((c) => !offered.has(c) && !NOT_OFFERED.has(c)),
@@ -92,15 +92,21 @@ describe('the command palette has every command a key reaches, and only what run
     expect(refused()).toEqual([]);
   });
 
-  it('offers what a key reaches: the frame’s undo in Edit, the mode’s in a mode, not the library’s they shadow', async () => {
+  it('offers what a key reaches: the frame’s undo in Edit, the mode’s in a mode once it has a step', async () => {
     await openEdit();
     const undo = () =>
       items()
         .filter((i) => i.label === 'Undo' || i.label === 'Redo')
         .map((i) => i.command);
     expect(undo()).toEqual(['frame.undo', 'frame.redo']);
-    await press('KeyC');
-    expect(undo()).toEqual(['mode.undo', 'mode.redo']);
+    await press('Shift+KeyC');
+    expect(s().mode?.kind).toBe('corners');
+    // Nothing to undo in the mode yet: its key does nothing, and the palette offers none (#358).
+    expect(undo()).toEqual([]);
+    await press('ArrowRight');
+    expect(undo()).toEqual(['mode.undo']);
+    await press('Ctrl+KeyZ');
+    expect(undo()).toEqual(['mode.redo']);
     await press('Escape');
     // Held for as long as it acts: not one to run from a list.
     expect(items().some((i) => i.command === 'view.before')).toBe(false);

@@ -95,7 +95,8 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
   return (
     <div
       data-component="StockPicker"
-      data-key-scope="stockPicker"
+      // The list's keys, but while a custom stock is entered: then they're the form's.
+      data-key-scope={custom ? undefined : 'stockPicker'}
       className="relative"
       // It closes when focus has left it, not when focus moves into its custom-stock form.
       onBlur={(e) => {

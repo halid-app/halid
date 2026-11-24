@@ -774,7 +774,7 @@ impl Run<'_> {
         let control = |control: Control, value: ControlValue| Action::Control {
             control,
             op: Op::Set { value },
-            drag: false,
+            run: None,
         };
         if let Some([x0, y0, x1, y1]) = o.crop {
             for f in open.frames.iter().filter(|f| {
@@ -846,7 +846,7 @@ impl Run<'_> {
                                 control: c,
                                 direction,
                                 coarse: false,
-                                run: false,
+                                run: None,
                             },
                         )? {
                             Ok(_) => {}

@@ -1386,7 +1386,10 @@ fn resample(map: &InverseMap, img: &RgbImage, excluded: &Mask, scale: f32) -> (R
 /// off the image's own scale.
 const ONE_TO_ONE: f64 = 1.01;
 
-/// Lanczos-3: a view's minifying window (§9.4), tabulated.
+/// Lanczos-3: a view's minifying window (§9.4), tabulated: `KERNEL_STEPS`
+/// to a lobe put each tap's weight within 0.00034 of the window's (its
+/// steepest slope, 1.37, over a step), a tenth of an 8-bit level, in a
+/// table of 12,289 values.
 const LOBES: f64 = 3.0;
 const KERNEL_STEPS: f64 = 4096.0;
 static KERNEL: std::sync::LazyLock<Vec<f32>> = std::sync::LazyLock::new(|| {

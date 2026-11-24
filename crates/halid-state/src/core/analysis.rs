@@ -4,7 +4,7 @@
 //! levels, and where detection found each frame (FR-GEO-01). Where previews
 //! render follows the preference and the GPU (FR-VIEW-05).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use halid_core::edges::Edges;
 use halid_core::geometry::{CornerOrigin, Corners};
@@ -199,17 +199,20 @@ impl Core {
         })
     }
 
-    /// A variant's film base and roll levels, worked out from its frames
-    /// (FR-CONV-02, FR-LVL-06): when they changed, every frame renders again.
-    /// The blank frames it found start skipped (FR-LAB-19). A superseded
-    /// analysis's are dropped.
-    #[allow(clippy::too_many_arguments)] // `Fact::Analysed`'s six fields, as each fact's handler takes its own
+    /// A variant's film base, its frames' scan exposures and its roll
+    /// levels, worked out from its frames (FR-CONV-02, FR-LVL-06): when they
+    /// changed, every frame renders again. The exposures are kept in either
+    /// base mode, as a manual base follows them too (FR-CONV-03); like the
+    /// base, they aren't a change to undo. The blank frames it found start
+    /// skipped (FR-LAB-19). A superseded analysis's are dropped.
+    #[allow(clippy::too_many_arguments)] // `Fact::Analysed`'s seven fields, as each fact's handler takes its own
     pub(super) fn analysed(
         &mut self,
         scan: &ScanId,
         variant: &VariantId,
         rev: u64,
         base: Option<[f32; 3]>,
+        exposure: BTreeMap<FrameId, f32>,
         roll: Option<Levels>,
         blanks: Vec<FoundBlank>,
         tx: &mut Tx,
@@ -230,6 +233,10 @@ impl Core {
         let mut changed = false;
         if v.base.mode == BaseMode::Auto && base.is_some() && v.base.rgb != base {
             v.base.rgb = base;
+            changed = true;
+        }
+        if v.base.exposure != exposure {
+            v.base.exposure = exposure;
             changed = true;
         }
         if v.levels.roll != roll {

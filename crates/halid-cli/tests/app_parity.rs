@@ -143,7 +143,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     let look = VariantLook {
         film_type: app.meta.film_type,
         bw_source: app.meta.bw_source,
-        base: app.base,
+        base: app.base.clone(),
         levels: app.levels,
         recipe: app.recipe.clone(),
     };
@@ -153,7 +153,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
         ..Default::default()
     };
     let app_settings = look
-        .conversion_settings(&app_frame, None, LabConfig::default(), optics)
+        .conversion_settings(&frame, &app_frame, None, LabConfig::default(), optics)
         .unwrap();
     let cli_settings = report
         .variant

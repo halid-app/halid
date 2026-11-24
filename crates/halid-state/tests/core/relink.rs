@@ -58,6 +58,45 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     );
 }
 
+/// A folder holding another scan's state isn't this scan's folder any more
+/// (folders reorganised, or another drive of the same name): nothing of it
+/// is taken, and nothing written over it. The scan is offline, for
+/// "Locate…" to find (FR-LIB-11).
+#[test]
+fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
+    let mut core = unloaded();
+    let mut other = scan_file(5);
+    other.scan.id = "s-000000000eee".into();
+    other.roll = RollMeta::new("r-000000000fff".into(), "Gold 200");
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
+        scan: SCAN.into(),
+        files: present(&other),
+        variants: vec![variant("default", &other)],
+        file: Box::new(other),
+    })));
+    assert!(out.batch.events.contains(&Event::ScanStatus {
+        scan: SCAN.into(),
+        offline: true
+    }));
+    assert_eq!(writes(&out), [], "nothing written over the other scan's");
+    let back = ok(core.handle(Input::Fact(Fact::FoldersChecked {
+        folders: vec![FolderCheck {
+            scan: SCAN.into(),
+            there: true,
+            files: None,
+        }],
+    })));
+    assert!(
+        back.effects.contains(&Effect::ReadScan {
+            scan: SCAN.into(),
+            folder: "/scans/portra".into(),
+            unreadable: None,
+        }),
+        "none of it taken: read again"
+    );
+}
+
 /// A second scan of the roll at `path`, loaded.
 fn with_second_scan(core: &mut Core, id: &str, path: &str) {
     let Input::Fact(Fact::Import(mut f)) = folder(

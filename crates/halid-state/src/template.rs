@@ -110,7 +110,12 @@ impl Token {
     pub fn kind(self) -> TokenKind {
         match self {
             Token::Scan | Token::Frame | Token::N => TokenKind::Number,
-            _ => TokenKind::Text,
+            Token::Original
+            | Token::Roll
+            | Token::Stock
+            | Token::Variant
+            | Token::ShotDate
+            | Token::ScanDate => TokenKind::Text,
         }
     }
 
