@@ -589,19 +589,17 @@ flowchart LR
 
 ### 9.2 Workspace layout
 
-```
-halid/
-├── crates/
-│   ├── halid-core/     # pipeline stages, data model (rolls, scans, variants, stocks), stats, LUT baking — no I/O, no UI
-│   ├── halid-raw/      # RAW decode + demosaic (rawler; a fallback decoder is a plan, §9.7)
-│   ├── halid-io/       # TIFF/JPEG writers with ICC (lcms2), EXIF and XMP (FR-EXP-07), scan/variant/library files + migrations
-│   ├── halid-state/    # the app's rules as a pure state machine: commands, events, undo, the library query
-│   ├── halid-engine/   # the shell around halid-state: its thread, the files, autosave, folder listing and import, previews, exports
-│   ├── halid-wasm/     # halid-state compiled to WebAssembly, for the UI's mock backend
-│   └── halid-cli/      # headless batch conversion; also the golden-image regression harness
-├── app/             # Tauri shell: commands, events, preview protocol
-└── ui/              # React + TypeScript + Vite frontend: library, scanning strip, detail view, key maps
-```
+| Part | What it holds |
+|---|---|
+| `crates/halid-core` | The pipeline's stages (§8), the data model (§9.6), statistics and LUT baking: pure computation, no I/O, no UI. |
+| `crates/halid-raw` | RAW decoding and demosaicing through rawler, whose LGPL-2.1 licence keeps it in this one crate. A fallback decoder is a plan (§9.7). |
+| `crates/halid-io` | Files: TIFF and JPEG writers with ICC profiles (lcms2), EXIF and XMP (FR-EXP-07), the scan, variant and library files and their migrations, atomic writes. |
+| `crates/halid-state` | The app's rules as a pure state machine (§9.3): commands, events, undo, the library query. No I/O, so it builds to WebAssembly. |
+| `crates/halid-engine` | The shell around `halid-state`: runs it on its own thread, carries out its effects (the files, autosave, folder listing and import, previews, exports), and reports what it found as facts. |
+| `crates/halid-wasm` | `halid-state` compiled to WebAssembly, for the UI's mock backend. |
+| `crates/halid-cli` | Headless conversion, through the engine, and the golden-image regression harness. |
+| `app/` | The Tauri shell: commands in, event batches out, previews over `fc://`. |
+| `ui/` | The React UI: the library, the scanning strip, the detail view, the key maps. |
 
 ### 9.3 State and IPC
 
@@ -935,20 +933,17 @@ halid/
   - The variant then goes on to v4, below.
 - Migrating schema v3 (M2) to v4 (M3): `scan.json` doesn't change. v3 kept a frame's `straighten` as shown; v4 keeps it before the flip, like `rotate90`. A frame whose output was flipped, by its own flip or by its scan's mirror, has its `straighten` negated, so it looks the same. Whether the scan is mirrored is in its `scan.json`, so a variant file migrates with it.
 
-### 9.7 Key libraries (candidates)
+### 9.7 Key libraries
 
-| Need | Candidate | Note |
+The libraries chosen for a reason worth keeping, or chosen against. The rest are in `Cargo.toml` and `ui/package.json`.
+
+| Need | Library | Note |
 |---|---|---|
 | RAW decode | `rawler` (0.8) | Pure Rust, LGPL-2.1. It decodes every FR-IMP-02 format, including CR3 and X-Trans RAF, except for three gaps: Nikon High Efficiency NEF (HE/HE★), Sony ARW compression 32766 (the A7 V's compressed modes), and cameras missing from its built-in database. See `docs/raw-coverage.md` (§14.1). |
 | RAW fallback | LibRaw (FFI), or conversion to DNG | A plan, not built: only for the rawler gaps above. LibRaw (LGPL/CDDL) has the broadest camera coverage, but it hasn't been tested on those gaps. Until then, converting to DNG is the way round them. |
 | Lens profiles (P2) | The lensfun database, read in Rust | The app parses lensfun's XML database and implements its distortion, vignetting and TCA models itself, so there is no C library to build on three platforms. The database is CC BY-SA 3.0: credit it in the About screen, and share any changes to it under the same license. Linking the LGPL-3.0 C library is still an acceptable fallback, if porting its lens-matching logic turns out to cost too much. |
-| UI | React, TypeScript, Vite | |
 | GPU previews | WebGL2 in the webview | Needs no library. Chosen over Rust-side wgpu (readback and IPC on every keypress) and WebGPU (not in every system webview) (§9.4). |
-| Parallelism | `rayon` | |
-| TIFF / JPEG | `tiff`, a JPEG encoder crate | 16-bit TIFF with Deflate. |
-| ICC / color | `lcms2` (Little CMS) | Builds and embeds output profiles. |
 | EXIF / XMP | No crate of its own | `rawler` reads the RAW's EXIF; the `tiff` crate writes the EXIF IFD (a TIFF's, and the block in a JPEG's APP1); `jpeg-encoder` writes the APP segments; the XMP packet is a few lines of text. |
-| Benchmarks | `criterion` | |
 
 ## 10. UI outline
 
