@@ -766,7 +766,7 @@ fn a_missing_folder_is_offline_and_comes_back() {
     );
     // The drive is back.
     move_folder(&moved, &folder);
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     assert!(app
         .send(Command::OpenScan {
             scan,
@@ -863,7 +863,7 @@ fn a_moved_scan_is_relinked_with_all_its_settings() {
     let moved = lab.root.join("elsewhere/portra");
     std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
     move_folder(&folder, &moved);
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
     assert_eq!(
         app.relink(&scan, &moved),
@@ -927,7 +927,7 @@ fn a_folder_that_holds_another_scan_is_refused() {
     let (_, scan_b) = import(&app, &b, None);
     app.ok(Command::CloseScan); // everything saved
     move_folder(&a, lab.root.join("unplugged"));
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     match app.relink(&scan_a, &b) {
         Err(CommandError::NotThisScan { expected, found }) => {
             assert_eq!((expected.scan, expected.files), (Some(scan_a.clone()), 3));
@@ -964,7 +964,7 @@ fn a_folder_of_its_raw_files_only_is_relinked_and_gets_the_scans_state() {
         .unwrap();
     }
     std::fs::remove_dir_all(&folder).unwrap();
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     assert_eq!(
         app.relink(&scan, &copy),
         Ok(Reply::Relinked {
@@ -1010,7 +1010,7 @@ fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_m
     app.open(&scan, "default");
     let away = lab.root.join("unplugged");
     move_folder(&folder, &away);
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
     // Edits are refused, the roll's metadata isn't.
     let frame = FrameId::for_index(1);
@@ -1030,7 +1030,7 @@ fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_m
     });
     // Plugged in again: its files are the core's, and the folder gets the notes (§9.6).
     move_folder(&away, &folder);
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     assert!(app.offline().is_empty());
     app.act(1, STEP_D);
     saved_with(&folder.join(".halid/variants/default.json"), "\"d\": 1");
@@ -1080,7 +1080,7 @@ fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_
     );
     // Back: the step is saved where the folder is.
     move_folder(&away, &folder);
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     assert!(app.offline().is_empty());
     saved_with(&folder.join(".halid/variants/default.json"), "\"d\": 1");
 }
@@ -1120,7 +1120,7 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     };
     let moved = lab.root.join("scans").join("fotos");
     move_folder(&folder, &moved);
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     app.relink(&scan, &moved).unwrap();
     // The scan's copy of its setup, and the library's setup, point where the
     // flat-field is now; the scan's file keeps it by its path from the folder.
@@ -1163,7 +1163,7 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     );
     // The flat-field moved away on its own: noticed when the window gets focus.
     std::fs::rename(moved.join("flat.dng"), lab.root.join("flat.dng")).unwrap();
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     assert_eq!(until(&app, true), Some(FlatState::Missing));
 }
 
@@ -1527,7 +1527,7 @@ fn a_scan_a_newer_version_saved_doesnt_open_and_is_left_alone() {
         other => panic!("{other:?}"),
     }
     assert!(app.offline().is_empty(), "its folder is there");
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     app.engine.shutdown();
     assert_eq!(contents(&folder), before);
 }
@@ -1889,7 +1889,7 @@ fn locate_refuses_a_folder_whose_state_cant_be_read() {
     std::fs::write(other.join(".halid/scan.json"), NEWER).unwrap();
     let before = contents(&other);
     move_folder(&folder, lab.root.join("unplugged"));
-    app.ok(ShellCommand::CheckScans);
+    app.ok(Command::CheckScans);
     assert!(matches!(
         app.relink(&scan, &other),
         Err(CommandError::UnreadableState {

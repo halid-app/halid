@@ -767,6 +767,19 @@ impl Core {
                 });
                 Ok(Reply::Pending)
             }
+            Command::CheckScans => {
+                let folders = self
+                    .scans()
+                    .into_iter()
+                    .map(|(scan, folder)| FolderToCheck {
+                        frames: self.docs.get(&scan).map(|d| d.file.scan.frames.clone()),
+                        scan,
+                        folder,
+                    })
+                    .collect();
+                tx.effects.push(Effect::CheckFolders { folders });
+                Ok(Reply::Pending)
+            }
             Command::ScanFolder { path } => {
                 tx.effects.push(Effect::ListFolder { path });
                 Ok(Reply::Pending)
@@ -1001,6 +1014,12 @@ impl Core {
                     self.folder_checked(&scan, there, files.as_deref(), tx);
                 }
                 self.find_flats(tx);
+                // Their flat-field files too: one gone is left out of the
+                // renders, and says so, rather than failing them.
+                tx.effects.push(Effect::CheckFlats {
+                    flats: self.flats_in_use(),
+                });
+                self.save_again(tx);
                 Ok(Reply::Done)
             }
             Fact::FlatsBeside { flats } => {

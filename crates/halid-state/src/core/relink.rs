@@ -310,6 +310,18 @@ impl Core {
 
     /// A scan offline, its folder gone, or online again: the UI is told
     /// when that's news. Whether it was.
+    /// What the shell couldn't save of scans while their folders were gone,
+    /// saved now that they're there.
+    pub(super) fn save_again(&self, tx: &mut Tx) {
+        let scans: Vec<ScanId> = self
+            .scans()
+            .into_iter()
+            .map(|(scan, _)| scan)
+            .filter(|scan| !self.offline.contains(scan))
+            .collect();
+        tx.effects.push(Effect::SaveAgain { scans });
+    }
+
     pub(super) fn set_offline(&mut self, scan: &ScanId, offline: bool, tx: &mut Tx) -> bool {
         let news = if offline {
             self.offline.insert(scan.clone())

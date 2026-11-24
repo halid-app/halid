@@ -79,13 +79,6 @@ impl From<ShellCommand> for Request {
     rename_all_fields = "camelCase"
 )]
 pub enum ShellCommand {
-    /// Look for every scan's folder again (FR-LIB-11): when the window gets
-    /// focus. The shell says which are there, and the RAW files in those
-    /// of the scans the core has read ([`Fact::FoldersChecked`]); the core
-    /// decides which go offline, which come back, which it reads again
-    /// ([`Effect::ReadScan`]), and which RAW files were renamed or have gone
-    /// since (FR-DATA-07).
-    CheckScans,
     /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. The shell reads
     /// that folder, and those the other offline scans would be at if they
     /// moved with it ([`crate::Core::relink_candidates`]), and reports
@@ -158,6 +151,13 @@ pub enum Command {
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
     },
+    /// Look for every scan's folder again (FR-LIB-11): when the window gets
+    /// focus. The shell says which are there, and the RAW files in those
+    /// of the scans the core has read ([`Effect::CheckFolders`]); the core
+    /// decides which go offline, which come back, which it reads again
+    /// ([`Effect::ReadScan`]), and which RAW files were renamed or have gone
+    /// since (FR-DATA-07).
+    CheckScans,
     /// List a folder before importing it (FR-IMP-01, -02): the shell finds
     /// its RAW files ([`Effect::ListFolder`]), and the core has them read in
     /// the background ([`Effect::ReadFolder`]), saying how far it has got
@@ -603,6 +603,18 @@ pub enum FlatState {
     Missing,
 }
 
+/// A scan's folder to look for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderToCheck {
+    pub scan: ScanId,
+    pub folder: PathBuf,
+    /// A scan the core has read: its frames, which the RAW files in its
+    /// folder are matched to. None for one it hasn't.
+    pub frames: Option<Vec<ScanFrame>>,
+}
+
 /// A frame of the open scan to sample, with what renders it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
@@ -767,7 +779,7 @@ pub enum Fact {
     /// A scan's folder is missing (FR-LIB-11).
     ScanUnavailable { scan: ScanId },
     /// Which scans' folders are there, looked for again
-    /// ([`ShellCommand::CheckScans`]): the core decides what follows.
+    /// ([`Effect::CheckFolders`]): the core decides what follows.
     FoldersChecked { folders: Vec<FolderCheck> },
     /// A scan's folder is there, but its saved state can't be read: the
     /// scan doesn't open, and nothing is written there (NFR-REL-02).
@@ -2673,6 +2685,14 @@ pub enum Effect {
         region: Crop,
         apply: bool,
     },
+    /// Look for scans' folders (FR-LIB-11): whether each is there, and the
+    /// RAW files now in those of the scans the core has read, matched to
+    /// their frames (FR-DATA-07). The shell reports
+    /// [`Fact::FoldersChecked`] at once.
+    CheckFolders { folders: Vec<FolderToCheck> },
+    /// Scans whose folders are there: what the shell couldn't save of them
+    /// while they were gone is saved now.
+    SaveAgain { scans: Vec<ScanId> },
     /// List a folder to import (FR-IMP-01): its RAW files by name, the
     /// settings it has, read without changing anything, and the folders
     /// beside it. The shell reports [`Fact::FolderFound`] at once: none

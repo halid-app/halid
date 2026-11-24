@@ -73,7 +73,7 @@ fn a_request_is_the_cores_command_or_the_shells() {
     let read = |json: &str| serde_json::from_str::<Request>(json).unwrap();
     assert_eq!(
         read(r#"{"type":"checkScans"}"#),
-        Request::Shell(ShellCommand::CheckScans)
+        Request::Core(Command::CheckScans)
     );
     assert_eq!(
         read(r#"{"type":"snapshot"}"#),

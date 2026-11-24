@@ -11,9 +11,9 @@ use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact,
-    FileProblem, FlatBeside, FlatReport, FolderCheck, FolderImport, FolderState, FoundFolder,
-    FoundScan, ImportTarget, Input, Outcome, Reply, Request, Response, SampleProblem, SaveProblem,
-    ScanToLoad, SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
+    FileProblem, FlatBeside, FlatReport, FolderCheck, FolderImport, FolderState, FolderToCheck,
+    FoundFolder, FoundScan, ImportTarget, Input, Outcome, Reply, Request, Response, SampleProblem,
+    SaveProblem, ScanToLoad, SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
 };
 
 use crate::autosave::Autosave;
@@ -102,7 +102,6 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            ShellCommand::CheckScans => self.check_scans(),
             ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
             ShellCommand::BringBack { scan, name } => self.bring_back(scan, name),
         }
@@ -172,30 +171,6 @@ impl Shell {
                 files: read.restored,
             });
         }
-    }
-
-    /// Folders gone and come back (FR-LIB-11): the core decides what
-    /// follows from which are there.
-    fn check_scans(&mut self) -> Response {
-        let folders = self
-            .core
-            .scans()
-            .into_iter()
-            .map(|(scan, folder)| {
-                let there = folder.is_dir();
-                // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
-                let files = (there && self.core.is_loaded(&scan))
-                    .then(|| files::raw_files(&folder, self.core.frames_of(&scan)));
-                FolderCheck { scan, there, files }
-            })
-            .collect();
-        self.run(Input::Fact(Fact::FoldersChecked { folders }));
-        self.save_back_online();
-        // And their flat-field files: one beside a scan's RAWs is
-        // found there; one gone is left out of the renders, and
-        // says so, rather than failing them.
-        self.previews.check_flats(self.core.flats_in_use());
-        self.reply(Reply::Done)
     }
 
     /// "Locate…": the chosen folder, and those the other offline scans
@@ -623,6 +598,29 @@ impl Shell {
                     scan_date,
                     settings,
                 } => self.read_import(path, target, setup, recipe, scan_date, settings),
+                Effect::CheckFolders { folders } => {
+                    let folders = folders
+                        .into_iter()
+                        .map(
+                            |FolderToCheck {
+                                 scan,
+                                 folder,
+                                 frames,
+                             }| {
+                                let there = folder.is_dir();
+                                // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
+                                let files = frames
+                                    .filter(|_| there)
+                                    .map(|frames| files::raw_files(&folder, &frames));
+                                FolderCheck { scan, there, files }
+                            },
+                        )
+                        .collect();
+                    self.answers.push(Fact::FoldersChecked { folders });
+                }
+                Effect::SaveAgain { scans } => self
+                    .autosave
+                    .retry(now, |doc| scan_of(doc).is_some_and(|s| scans.contains(s))),
                 Effect::ListFolder { path } => {
                     // One that can't be listed has none: the core refuses it.
                     let files = folder::names(&path).unwrap_or_default();
@@ -759,15 +757,6 @@ impl Shell {
         self.autosave.retry(Instant::now(), |doc| {
             scan_of(doc).is_some_and(|scan| !core.is_offline(scan))
         });
-    }
-
-    /// A reply from the shell itself: nothing changed, so it is caught up
-    /// with the last batch.
-    fn reply(&self, value: Reply) -> Response {
-        Response {
-            seq: self.core.seq(),
-            outcome: Outcome::Ok(value),
-        }
     }
 
     fn refuse(&self, error: CommandError) -> Response {

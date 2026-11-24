@@ -159,15 +159,6 @@ class MockShell implements Transport {
 
   async send(command: Request): Promise<Response> {
     switch (command.type) {
-      case 'checkScans': {
-        // Which folders are there: the core decides what follows (FR-LIB-11).
-        // The mock's RAW files are never renamed, so they aren't listed again.
-        const folders = this.disk.library.flatMap((r) =>
-          r.scans.map((s) => ({ scan: s.id, there: this.disk.exists(s.path), files: null })),
-        );
-        this.run({ kind: 'fact', input: { type: 'foldersChecked', folders } });
-        return { seq: this.seq, outcome: { status: 'ok', value: { type: 'done' } } };
-      }
       case 'relinkScan': {
         const others = this.core
           .relinkCandidates(command.scan, command.path)
@@ -315,6 +306,18 @@ class MockShell implements Transport {
         this.answers.push({ type: 'baseSampled', scan, variant, frame: frame.frame, on, base, apply });
       },
     },
+    // Which folders are there: the core decides what follows (FR-LIB-11).
+    // The mock's RAW files are never renamed, so they aren't listed again.
+    checkFolders: {
+      phase: 0,
+      run: ({ folders }) =>
+        this.answers.push({
+          type: 'foldersChecked',
+          folders: folders.map(({ scan, folder }) => ({ scan, there: this.disk.exists(folder), files: null })),
+        }),
+    },
+    // The mock writes at once: nothing waits to be saved again.
+    saveAgain: { phase: 0, run: () => {} },
     // A folder to import: its files, and the state it carries; with Start
     // over, its settings for the core to set aside first (FR-IMP-09). One the
     // sample disk hasn't has no RAW files.
