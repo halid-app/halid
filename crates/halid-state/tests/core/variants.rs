@@ -153,6 +153,118 @@ fn a_scan_keeps_its_last_variant() {
     assert!(out.effects.is_empty() && out.batch.events.is_empty());
 }
 
+/// An offline scan's variant files are out of reach (FR-LIB-11): deleted
+/// then, a variant's file would stay on the drive, to come back.
+#[test]
+fn an_offline_scans_variant_isnt_deleted() {
+    let mut core = opened(2);
+    let other = created(&ok(command(
+        &mut core,
+        Command::CreateVariant {
+            scan: SCAN.into(),
+            from: VariantSource::Auto,
+            name: None,
+        },
+    )));
+    let delete = Command::DeleteVariant {
+        scan: SCAN.into(),
+        variant: other.clone(),
+    };
+    let checked = |there| {
+        Input::Fact(Fact::FoldersChecked {
+            folders: vec![FolderCheck {
+                scan: SCAN.into(),
+                there,
+                files: None,
+            }],
+        })
+    };
+    let offline = CommandError::Offline { scan: SCAN.into() };
+    ok(core.handle(checked(false)));
+    let out = command(&mut core, delete.clone());
+    assert_eq!(err(&out), &offline);
+    assert!(out.effects.is_empty());
+    // Nor by redoing a delete.
+    ok(core.handle(checked(true)));
+    ok(command(&mut core, delete));
+    ok(command(&mut core, Command::LibraryUndo));
+    ok(core.handle(checked(false)));
+    assert_eq!(err(&command(&mut core, Command::LibraryRedo)), &offline);
+    ok(core.handle(checked(true)));
+    assert_eq!(
+        ok(command(&mut core, Command::LibraryRedo))
+            .response
+            .outcome,
+        Outcome::Ok(Reply::VariantDeleted {
+            scan: SCAN.into(),
+            variant: other
+        }),
+        "still there to redo once it's back"
+    );
+}
+
+/// A variant whose file the shell couldn't delete (a read-only folder) is
+/// still there, and would come back: it's put back, and the user told.
+#[test]
+fn a_variant_that_couldnt_be_deleted_comes_back() {
+    let mut core = opened(2);
+    let other = created(&ok(command(
+        &mut core,
+        Command::CreateVariant {
+            scan: SCAN.into(),
+            from: VariantSource::Auto,
+            name: None,
+        },
+    )));
+    ok(command(
+        &mut core,
+        Command::DeleteVariant {
+            scan: SCAN.into(),
+            variant: other.clone(),
+        },
+    ));
+    let problem = SaveProblem::File {
+        problem: FileProblem::ReadOnly,
+    };
+    let out = ok(core.handle(Input::Fact(Fact::VariantNotDeleted {
+        scan: SCAN.into(),
+        variant: other.clone(),
+        problem: problem.clone(),
+    })));
+    assert!(out.batch.events.contains(&Event::VariantNotDeleted {
+        scan: SCAN.into(),
+        variant: other.clone(),
+        problem,
+    }));
+    assert!(core
+        .document(&DocRef::Variant {
+            scan: SCAN.into(),
+            variant: other.clone()
+        })
+        .is_some());
+    assert!(
+        writes(&out).contains(&DocRef::Variant {
+            scan: SCAN.into(),
+            variant: other
+        }),
+        "what it had to save, saved"
+    );
+    assert_eq!(
+        ok(command(&mut core, Command::LibraryUndo))
+            .response
+            .outcome,
+        Outcome::Ok(Reply::Nothing),
+        "no delete to undo"
+    );
+    // Its folder gone meanwhile: offline too.
+    let gone = ok(core.handle(Input::Fact(Fact::VariantNotDeleted {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        problem: SaveProblem::FolderGone,
+    })));
+    assert!(core.is_offline(&SCAN.into()), "{:?}", gone.batch.events);
+}
+
 #[test]
 fn deleting_the_open_variant_closes_it() {
     let mut core = opened(2);

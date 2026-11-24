@@ -884,6 +884,11 @@ impl Core {
                 tx.events.push(Event::SaveFailed { doc, problem });
                 Ok(Reply::Done)
             }
+            Fact::VariantNotDeleted {
+                scan,
+                variant,
+                problem,
+            } => Ok(self.variant_not_deleted(scan, variant, problem, tx)),
             Fact::Analysed {
                 scan,
                 variant,

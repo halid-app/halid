@@ -247,6 +247,7 @@ function apply(s: DataState, e: Event): DataState {
     // Not data: the session tells the user (store/session.ts). A frame
     // exported is in the queue's counts; `halid convert` reads its file.
     case 'saveFailed':
+    case 'variantNotDeleted':
     case 'restored':
     case 'suggested':
     case 'taught':

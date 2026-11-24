@@ -683,6 +683,69 @@ fn a_read_only_folder_saves_to_the_data_directory() {
     mode(0o755);
 }
 
+/// A variant whose file a read-only folder keeps can't be deleted: it
+/// would come back when the scan is read again. It stays, and the user is
+/// told, as they're told of a save that failed.
+#[cfg(unix)]
+#[test]
+fn a_variant_a_read_only_folder_keeps_stays() {
+    use std::os::unix::fs::PermissionsExt;
+    let lab = Lab::new();
+    let folder = lab.folder("archive", 2);
+    let (scan, warm) = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        let warm = match app.ok(Command::CreateVariant {
+            scan: scan.clone(),
+            from: VariantSource::Auto,
+            name: Some("warm".into()),
+        }) {
+            Reply::VariantCreated { variant } => variant,
+            other => panic!("{other:?}"),
+        };
+        app.engine.shutdown();
+        (scan, warm)
+    };
+    let variants = folder.join(".halid/variants");
+    let mode = |m| std::fs::set_permissions(&variants, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    if std::fs::write(variants.join("probe"), b"").is_ok() {
+        eprintln!("skipped: permissions aren't enforced here (running as root?)");
+        return;
+    }
+    let get = |app: &App| {
+        app.send(Command::GetVariant {
+            scan: scan.clone(),
+            variant: warm.clone(),
+        })
+    };
+    {
+        let app = lab.start();
+        app.ok(Command::DeleteVariant {
+            scan: scan.clone(),
+            variant: warm.clone(),
+        });
+        let problem = app.wait_for(|e| match e {
+            Event::VariantNotDeleted {
+                variant, problem, ..
+            } if variant == &warm => Some(problem.clone()),
+            _ => None,
+        });
+        assert_eq!(
+            problem,
+            SaveProblem::File {
+                problem: FileProblem::ReadOnly
+            }
+        );
+        assert!(get(&app).is_ok(), "still there");
+        app.engine.shutdown();
+    }
+    // As it is after a restart.
+    let app = lab.start();
+    assert!(get(&app).is_ok());
+    mode(0o755);
+}
+
 #[test]
 fn a_scan_folder_carries_its_roll_to_another_library() {
     let lab = Lab::new();

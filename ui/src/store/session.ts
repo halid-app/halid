@@ -35,13 +35,15 @@ const SUGGESTIONS = {
 
 /**
  * A save that failed is the user's to know about (FR-DATA-03), and so is a
- * damaged file that came back from its last good copy (NFR-REL-02), and
- * what the core offers.
+ * variant that couldn't be deleted, a damaged file that came back from its
+ * last good copy (NFR-REL-02), and what the core offers.
  */
 function tell(batch: Batch) {
   for (const e of batch.events) {
     if (e.type === 'saveFailed')
       useApp.getState().toast(`Couldn’t save ${DOCS[e.doc.type]}: ${saveProblemText(e.problem)}`);
+    if (e.type === 'variantNotDeleted')
+      useApp.getState().toast(`Couldn’t delete the variant: ${saveProblemText(e.problem)}`);
     if (e.type === 'restored') useApp.getState().toast(restoredText(e.files));
     if (e.type === 'suggested') useApp.getState().toast(SUGGESTIONS[e.suggestion.type]());
     if (e.type === 'taught') useApp.getState().toast(taughtText(e.frame, e.frames));
