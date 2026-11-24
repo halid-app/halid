@@ -155,9 +155,12 @@ them:
   mode or list is open: that's its scope's job, in the key map. #358 moves
   the commands that still mix the two.
 - Only the design's tokens exist as Tailwind utilities (`bg-app`,
-  `text-fg-muted`); Tailwind's default palette is removed. Sizes have tokens
-  too (`text-body`, `text-label`, `h-keycap`): where one exists, use it
-  rather than write its value (`text-[13px]`).
+  `text-fg-muted`, `text-body`); Tailwind's default palette and type sizes
+  are removed. Every size comes from a scale: a step of the type scale
+  (`text-label`), a size, radius or shadow token (`h-keycap`,
+  `rounded-control`, `shadow-toast`), or Tailwind's spacing scale (`h-5.5`).
+  A lint rule refuses a size in px (`text-[13px]`, `h-[22px]`). A size the
+  scale lacks is a new step in `design-tokens.json`, said to the design.
 
 ## Code style
 
