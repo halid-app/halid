@@ -842,25 +842,35 @@ fn bad_arguments_fail_cleanly() {
     assert!(!ok && log.contains("reading roll folder"), "{log}");
 }
 
-/// The golden harness on synthetic negatives (§12 golden tests; no stored
-/// reference images).
+/// The golden harness's command (§12 golden tests): it runs the case it is
+/// given and reports it, and a case it hasn't is an error, never a pass.
+/// Every synthetic case is checked once, by the library's test
+/// (`tests/golden.rs`).
 #[test]
-fn golden_synthetic_cases_pass() {
+fn golden_check_runs_the_case_it_is_given() {
     let d = tempfile::tempdir().unwrap();
-    let (ok, log) = run(halid_cli(d.path())
-        .args([
-            "golden",
-            "check",
-            "--synthetic",
-            "--width",
-            "720",
-            "--height",
-            "480",
-            "--work",
-        ])
-        .arg(d.path()));
+    let check = |case: &str| {
+        run(halid_cli(d.path())
+            .args([
+                "golden",
+                "check",
+                "--synthetic",
+                "--case",
+                case,
+                "--width",
+                "720",
+                "--height",
+                "480",
+                "--work",
+            ])
+            .arg(d.path()))
+    };
+    let (ok, log) = check("bw-bayer");
     assert!(ok, "{log}");
-    assert!(log.contains("20 passed, 0 failed"), "{log}");
+    assert!(log.contains("4 passed, 0 failed"), "{log}");
+    assert!(!log.contains("c41-"), "{log}");
+    let (ok, log) = check("c41-portra");
+    assert!(!ok && log.contains("no case c41-portra"), "{log}");
 }
 
 #[test]

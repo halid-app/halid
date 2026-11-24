@@ -24,7 +24,9 @@
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use super::lines::sides_of;
 use super::observe::{median, Observation, OUTSIDE_FIRST};
+use super::sides::{Side, Sides};
 
 /// How far from a line a step still counts for it, units: finely, about
 /// an edge's own width; and coarsely, while a capture's motion is sought.
@@ -53,7 +55,8 @@ const SHOWS: f32 = 0.25;
 const STRONG: f32 = 0.3;
 const STRONG_STRIPS: usize = 16;
 /// A gate's opposite sides turn apart no more than this (top and bottom,
-/// left and right), nor lean together by more than [`SHEAR`].
+/// left and right: by the axis they run along), nor lean together by more
+/// than [`SHEAR`].
 const APART: [f32; 2] = [0.02, 0.05];
 const SHEAR: f32 = 0.03;
 /// A gate is within this of the format's aspect.
@@ -90,13 +93,21 @@ const GAIN_LEAST: f32 = 20.0;
 
 type P2 = [f32; 2];
 
-/// The frame's quad in its own space, across and down from its centre.
-/// Sides top, right, bottom, left: the top and bottom lie at
-/// `down = c + s × across`, the left and right at `across = c + s × down`.
+/// A frame's size, units: as it lies on the capture, not its long and
+/// short sides.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Size {
+    pub across: f32,
+    pub down: f32,
+}
+
+/// The frame's quad in its own space, across and down from its centre: the
+/// top and bottom lie at `down = c + s × across`, the left and right at
+/// `across = c + s × down`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Gate {
-    c: [f32; 4],
-    s: [f32; 4],
+    c: Sides<f32>,
+    s: Sides<f32>,
 }
 
 /// Where the gate lies on a capture: its centre from the capture's, and
@@ -114,28 +125,42 @@ type Found = (f32, f32, f32, usize);
 
 impl Gate {
     fn corners(&self) -> [P2; 4] {
-        let x = |a: usize, b: usize| {
+        // Where a top or bottom side `a` meets a left or right side `b`.
+        let x = |a: Side, b: Side| {
             let v = (self.c[a] + self.s[a] * self.c[b]) / (1.0 - self.s[a] * self.s[b]);
             [self.c[b] + self.s[b] * v, v]
         };
-        [x(0, 3), x(0, 1), x(2, 1), x(2, 3)]
+        [
+            x(Side::Top, Side::Left),
+            x(Side::Top, Side::Right),
+            x(Side::Bottom, Side::Right),
+            x(Side::Bottom, Side::Left),
+        ]
     }
 
-    pub(super) fn size(&self) -> [f32; 2] {
-        [self.c[1] - self.c[3], self.c[2] - self.c[0]]
+    pub(super) fn size(&self) -> Size {
+        Size {
+            across: self.c.right - self.c.left,
+            down: self.c.bottom - self.c.top,
+        }
     }
 
     /// The gate whose sides are these lines on a capture of `extent`, each
     /// crossing the middle of the capture at `.0` with slope `.1`; and
     /// where it lies there.
-    fn of_lines(l: [(f32, f32); 4], extent: [f32; 2]) -> (Gate, Motion) {
+    fn of_lines(l: Sides<(f32, f32)>, extent: [f32; 2]) -> (Gate, Motion) {
         let [w, h] = extent;
-        let x = |a: usize, b: usize| {
+        let x = |a: Side, b: Side| {
             let ((ca, sa), (cb, sb)) = (l[a], l[b]);
             let y = (ca + sa * (cb - sb * h / 2.0 - w / 2.0)) / (1.0 - sa * sb);
             [cb + sb * (y - h / 2.0), y]
         };
-        let p = [x(0, 3), x(0, 1), x(2, 1), x(2, 3)];
+        let p = [
+            x(Side::Top, Side::Left),
+            x(Side::Top, Side::Right),
+            x(Side::Bottom, Side::Right),
+            x(Side::Bottom, Side::Left),
+        ];
         let centre = [0, 1].map(|k| p.iter().map(|q| q[k]).sum::<f32>() / 4.0);
         let angle = |a: P2, b: P2| (b[1] - a[1]).atan2(b[0] - a[0]);
         let quarter = std::f32::consts::FRAC_PI_2;
@@ -156,12 +181,12 @@ impl Gate {
             let s = (b[0] - a[0]) / (b[1] - a[1]);
             (a[0] - s * a[1], s)
         };
-        let l = [
-            tb(g[0], g[1]),
-            lr(g[1], g[2]),
-            tb(g[3], g[2]),
-            lr(g[0], g[3]),
-        ];
+        let l = Sides {
+            top: tb(g[0], g[1]),
+            right: lr(g[1], g[2]),
+            bottom: tb(g[3], g[2]),
+            left: lr(g[0], g[3]),
+        };
         (
             Gate {
                 c: l.map(|x| x.0),
@@ -199,7 +224,7 @@ impl Motion {
 
 /// The sides of the quad `p` (TL, TR, BR, BL) as lines on a capture: where
 /// each crosses the capture's middle, and its slope.
-fn lines_of(p: &[P2; 4], extent: [f32; 2]) -> [(f32, f32); 4] {
+fn lines_of(p: &[P2; 4], extent: [f32; 2]) -> Sides<(f32, f32)> {
     let [w, h] = extent;
     let tb = |a: P2, b: P2| {
         let s = (b[1] - a[1]) / (b[0] - a[0]);
@@ -209,19 +234,19 @@ fn lines_of(p: &[P2; 4], extent: [f32; 2]) -> [(f32, f32); 4] {
         let s = (b[0] - a[0]) / (b[1] - a[1]);
         (a[0] + s * (h / 2.0 - a[1]), s)
     };
-    [
-        tb(p[0], p[1]),
-        lr(p[1], p[2]),
-        tb(p[3], p[2]),
-        lr(p[0], p[3]),
-    ]
+    Sides {
+        top: tb(p[0], p[1]),
+        right: lr(p[1], p[2]),
+        bottom: tb(p[3], p[2]),
+        left: lr(p[0], p[3]),
+    }
 }
 
 /// The strips of a side with a place on a line: each strip's index and
 /// the line's place on it, for the strips `on` gives a place.
 fn strips<'a>(
     o: &'a Observation,
-    side: usize,
+    side: Side,
     on: impl Fn(f32) -> Option<f32> + 'a,
 ) -> impl Iterator<Item = (usize, f32)> + 'a {
     let depth = o.depth(side);
@@ -235,7 +260,7 @@ fn strips<'a>(
 /// its strips, and how many are in view.
 fn line_weight(
     o: &Observation,
-    side: usize,
+    side: Side,
     (c, s): (f32, f32),
     span: (f32, f32),
     reach: f32,
@@ -253,7 +278,7 @@ fn line_weight(
 /// of slope: on a grid, then fitted to the steps it lies on.
 fn line_near(
     o: &Observation,
-    side: usize,
+    side: Side,
     (c0, s0): (f32, f32),
     (dc, ds): (f32, f32),
     span: (f32, f32),
@@ -312,7 +337,7 @@ fn line_near(
 }
 
 /// Where a side's lines are sought alone: its half of the capture, units.
-fn own_half(o: &Observation, side: usize) -> (f32, f32) {
+fn own_half(o: &Observation, side: Side) -> (f32, f32) {
     let depth = o.depth(side);
     if OUTSIDE_FIRST[side] {
         (BORDER, OWN_HALF * depth)
@@ -324,7 +349,7 @@ fn own_half(o: &Observation, side: usize) -> (f32, f32) {
 /// The steps' vote for a side's lines in its half of the capture: `each`
 /// gets every line's place (where it crosses the side's middle), slope and
 /// weight, a unit apart and a [`TURN_STEP`] apart, a slope at a time.
-fn vote(o: &Observation, side: usize, mut each: impl FnMut(usize, f32, f32, f32)) {
+fn vote(o: &Observation, side: Side, mut each: impl FnMut(usize, f32, f32, f32)) {
     let (lo, hi) = own_half(o, side);
     let t0 = o.length(side) / 2.0;
     let turns = (TURN / TURN_STEP).round() as i32;
@@ -353,7 +378,7 @@ fn vote(o: &Observation, side: usize, mut each: impl FnMut(usize, f32, f32, f32)
 }
 
 /// The heaviest line of a side anywhere in its half of the capture.
-fn line_alone(o: &Observation, side: usize) -> Found {
+fn line_alone(o: &Observation, side: Side) -> Found {
     let mut best = (own_half(o, side).0, 0.0, -1.0);
     vote(o, side, |_, c, s, v| {
         if v > best.2 {
@@ -369,7 +394,7 @@ fn line_alone(o: &Observation, side: usize) -> Found {
 /// strips in view, each fitted as that one is; and where the holder ends on
 /// the side, when it is in view: a picture that runs on under it stops
 /// there. Each with how far along the side it was seen, units.
-pub(super) fn lines_found(o: &Observation, side: usize) -> Vec<(Found, (f32, f32))> {
+pub(super) fn lines_found(o: &Observation, side: Side) -> Vec<(Found, (f32, f32))> {
     let mut best: Vec<(f32, f32, f32)> = Vec::new();
     vote(o, side, |k, c, s, v| {
         if best.len() <= k {
@@ -419,18 +444,17 @@ pub(super) fn lines_found(o: &Observation, side: usize) -> Vec<(Found, (f32, f32
 
 /// [`lines_found`] on every side, as segments on the capture, their ends
 /// in units.
-pub(super) fn segments_found(o: &Observation) -> [Vec<[P2; 2]>; 4] {
-    [0, 1, 2, 3].map(|side| {
+pub(super) fn segments_found(o: &Observation) -> Sides<Vec<[P2; 2]>> {
+    Sides::from_fn(|side| {
         let t0 = o.length(side) / 2.0;
         lines_found(o, side)
             .into_iter()
             .map(|((c, s, _, _), (a, b))| {
                 [a, b].map(|t| {
                     let at = c + s * (t - t0);
-                    if side.is_multiple_of(2) {
-                        [t, at]
-                    } else {
-                        [at, t]
+                    match side {
+                        Side::Top | Side::Bottom => [t, at],
+                        Side::Right | Side::Left => [at, t],
                     }
                 })
             })
@@ -440,7 +464,7 @@ pub(super) fn segments_found(o: &Observation) -> [Vec<[P2; 2]>; 4] {
 
 /// How far along a side a line of it is seen: from the first strip its
 /// steps carry to the last, units; the whole side when none does.
-fn seen_along(o: &Observation, side: usize, (c, s): (f32, f32)) -> (f32, f32) {
+fn seen_along(o: &Observation, side: Side, (c, s): (f32, f32)) -> (f32, f32) {
     let t0 = o.length(side) / 2.0;
     let carried: Vec<usize> = strips(o, side, |t| Some(c + s * (t - t0)))
         .filter(|&(i, at)| o.weight(side, i, at, FINE) >= SHOWS)
@@ -454,8 +478,14 @@ fn seen_along(o: &Observation, side: usize, (c, s): (f32, f32)) -> (f32, f32) {
 
 /// The gate's weight on a capture under a motion, per side: the sum over
 /// the strips its sides cross, and how many are in view.
-fn weigh(o: &Observation, q: &Gate, m: Motion, reach: f32, sides: [bool; 4]) -> [(f32, usize); 4] {
-    [0, 1, 2, 3].map(|side| {
+fn weigh(
+    o: &Observation,
+    q: &Gate,
+    m: Motion,
+    reach: f32,
+    sides: Sides<bool>,
+) -> Sides<(f32, usize)> {
+    Sides::from_fn(|side| {
         if !sides[side] {
             return (0.0, 0);
         }
@@ -467,34 +497,42 @@ fn weigh(o: &Observation, q: &Gate, m: Motion, reach: f32, sides: [bool; 4]) -> 
 
 /// Where the gate's side crosses the strip centred `t` along it, on a
 /// capture under a motion: `None` past the side's ends.
-fn crossing(o: &Observation, q: &Gate, m: Motion, side: usize, t: f32) -> Option<f32> {
+fn crossing(o: &Observation, q: &Gate, m: Motion, side: Side, t: f32) -> Option<f32> {
     let (sn, cs) = m.rot.sin_cos();
     let (x0, y0) = (o.extent[0] / 2.0 + m.tx, o.extent[1] / 2.0 + m.ty);
     let (c, s) = (q.c[side], q.s[side]);
-    let [w, h] = q.size();
-    if side.is_multiple_of(2) {
-        let u = (t - x0 + c * sn) / (cs - s * sn);
-        (q.c[3] + ENDS * w..=q.c[1] - ENDS * w)
-            .contains(&u)
-            .then_some(y0 + u * sn + (c + s * u) * cs)
-    } else {
-        let v = (t - y0 - c * sn) / (cs + s * sn);
-        (q.c[0] + ENDS * h..=q.c[2] - ENDS * h)
-            .contains(&v)
-            .then_some(x0 + (c + s * v) * cs - v * sn)
+    let Size { across: w, down: h } = q.size();
+    match side {
+        Side::Top | Side::Bottom => {
+            let u = (t - x0 + c * sn) / (cs - s * sn);
+            (q.c.left + ENDS * w..=q.c.right - ENDS * w)
+                .contains(&u)
+                .then_some(y0 + u * sn + (c + s * u) * cs)
+        }
+        Side::Right | Side::Left => {
+            let v = (t - y0 - c * sn) / (cs + s * sn);
+            (q.c.top + ENDS * h..=q.c.bottom - ENDS * h)
+                .contains(&v)
+                .then_some(x0 + (c + s * v) * cs - v * sn)
+        }
     }
 }
 
-fn total(e: &[(f32, usize); 4]) -> f32 {
+fn total(e: &Sides<(f32, usize)>) -> f32 {
     e.iter().map(|x| x.0).sum()
 }
 
-const ALL: [bool; 4] = [true; 4];
+const ALL: Sides<bool> = Sides {
+    top: true,
+    right: true,
+    bottom: true,
+    left: true,
+};
 
 fn window_centre(o: &Observation) -> P2 {
     [
-        (o.window[1] + o.window[3] - o.extent[0]) / 2.0,
-        (o.window[0] + o.window[2] - o.extent[1]) / 2.0,
+        (o.window.right + o.window.left - o.extent[0]) / 2.0,
+        (o.window.top + o.window.bottom - o.extent[1]) / 2.0,
     ]
 }
 
@@ -503,10 +541,10 @@ fn window_centre(o: &Observation) -> P2 {
 /// two sides vote for; then finely.
 fn motion(o: &Observation, q: &Gate) -> (Motion, f32) {
     let centre = window_centre(o);
-    let [w, h] = q.size();
+    let Size { across: w, down: h } = q.size();
     let range = [
-        ((w - (o.window[1] - o.window[3])).abs() / 2.0 + WINDOW_SLACK).min(FAR * o.extent[0]),
-        ((h - (o.window[2] - o.window[0])).abs() / 2.0 + WINDOW_SLACK).min(FAR * o.extent[1]),
+        ((w - (o.window.right - o.window.left)).abs() / 2.0 + WINDOW_SLACK).min(FAR * o.extent[0]),
+        ((h - (o.window.bottom - o.window.top)).abs() / 2.0 + WINDOW_SLACK).min(FAR * o.extent[1]),
     ];
     let turns = (TURN / TURN_STEP).round() as i32;
     let mut best = (Motion::default(), -1.0);
@@ -525,7 +563,7 @@ fn motion(o: &Observation, q: &Gate) -> (Motion, f32) {
             } else {
                 at.tx = centre[0];
             }
-            for side in [axis ^ 1, (axis ^ 1) + 2] {
+            for side in Side::ALL.into_iter().filter(|s| s.normal() == axis) {
                 for (i, c) in strips(o, side, |t| crossing(o, q, at, side, t)) {
                     for step in &o.steps[side][i] {
                         let d = step.0 - c + r.ceil() + 1.0;
@@ -588,24 +626,28 @@ fn settle(o: &Observation, q: &Gate, start: Motion, mut step: [f32; 3]) -> (Moti
 
 /// The capture's own line near each of the gate's sides, in the gate's
 /// space.
-fn own_sides(o: &Observation, q: &Gate, m: Motion) -> [Found; 4] {
+fn own_sides(o: &Observation, q: &Gate, m: Motion) -> Sides<Found> {
     let p = q.corners().map(|p| m.onto(p, o.extent));
     let lines = lines_of(&p, o.extent);
-    [0, 1, 2, 3].map(|side| {
-        let (a, b) = (p[side], p[(side + 1) % 4]);
-        let along = side % 2;
+    let ends = sides_of(p);
+    Sides::from_fn(|side| {
+        let [a, b] = ends[side];
+        let along = side.along();
         let (lo, hi) = (a[along].min(b[along]), a[along].max(b[along]));
         let pad = ENDS * (hi - lo);
         let (c, s, v, n) = line_near(o, side, lines[side], OWN, (lo + pad, hi - pad));
         // Back into the gate's space, through two of its points.
         let [w, h] = o.extent;
-        let (p1, p2) = if side.is_multiple_of(2) {
-            ([w * 0.25, c - s * w * 0.25], [w * 0.75, c + s * w * 0.25])
-        } else {
-            ([c - s * h * 0.25, h * 0.25], [c + s * h * 0.25, h * 0.75])
+        let (p1, p2) = match side {
+            Side::Top | Side::Bottom => {
+                ([w * 0.25, c - s * w * 0.25], [w * 0.75, c + s * w * 0.25])
+            }
+            Side::Right | Side::Left => {
+                ([c - s * h * 0.25, h * 0.25], [c + s * h * 0.25, h * 0.75])
+            }
         };
         let (g1, g2) = (m.back(p1, o.extent), m.back(p2, o.extent));
-        let (j, k) = (side % 2, 1 - side % 2);
+        let (j, k) = (side.along(), side.normal());
         let gs = (g2[k] - g1[k]) / (g2[j] - g1[j]);
         (g1[k] - gs * g1[j], gs, v, n)
     })
@@ -641,17 +683,17 @@ fn fits(aspect: Option<f32>, w: f32, h: f32) -> bool {
 /// together from the roll's medians, its width from the captures that show
 /// a left and a right, its height from those that show a top and a
 /// bottom, and a dimension none show from the other and the aspect.
-fn candidates(alone: &[[Found; 4]], aspect: Option<f32>, extent: [f32; 2]) -> Vec<Gate> {
+fn candidates(alone: &[Sides<Found>], aspect: Option<f32>, extent: [f32; 2]) -> Vec<Gate> {
     let fits = |w: f32, h: f32| fits(aspect, w, h);
     let mut whole: Vec<(f32, Gate)> = alone
         .iter()
         .filter(|f| f.iter().all(shows))
         .filter_map(|f| {
             let q = Gate::of_lines(f.map(|s| (s.0, s.1)), extent).0;
-            let [w, h] = q.size();
-            let parallel = (q.s[0] - q.s[2]).abs() < APART[0]
-                && (q.s[1] - q.s[3]).abs() < APART[1]
-                && (q.s[0] + q.s[2]).abs() < SHEAR;
+            let Size { across: w, down: h } = q.size();
+            let parallel = (q.s.top - q.s.bottom).abs() < APART[0]
+                && (q.s.right - q.s.left).abs() < APART[1]
+                && (q.s.top + q.s.bottom).abs() < SHEAR;
             (parallel && fits(w, h)).then(|| (f.iter().map(|s| s.2).sum(), q))
         })
         .collect();
@@ -659,14 +701,24 @@ fn candidates(alone: &[[Found; 4]], aspect: Option<f32>, extent: [f32; 2]) -> Ve
     let mut gates: Vec<Gate> = whole.iter().take(TRIED).map(|c| c.1).collect();
     let need = alone.len().min(2);
     let middle = |mut v: Vec<f32>| (v.len() >= need).then(|| median(&mut v)).flatten();
-    let apart = |f: &[Found; 4], a: usize, b: usize| {
-        (shows(&f[a]) && shows(&f[b]) && (f[b].1 - f[a].1).abs() < APART[a % 2])
+    let apart = |f: &Sides<Found>, a: Side, b: Side| {
+        (shows(&f[a]) && shows(&f[b]) && (f[b].1 - f[a].1).abs() < APART[a.along()])
             .then(|| f[b].0 - f[a].0)
     };
-    let gw = middle(alone.iter().filter_map(|f| apart(f, 3, 1)).collect());
-    let gh = middle(alone.iter().filter_map(|f| apart(f, 0, 2)).collect());
+    let gw = middle(
+        alone
+            .iter()
+            .filter_map(|f| apart(f, Side::Left, Side::Right))
+            .collect(),
+    );
+    let gh = middle(
+        alone
+            .iter()
+            .filter_map(|f| apart(f, Side::Top, Side::Bottom))
+            .collect(),
+    );
     // A side no capture shows lies as the side across from it does.
-    let slope = |s: usize| {
+    let slope = |s: Side| {
         middle(
             alone
                 .iter()
@@ -675,7 +727,7 @@ fn candidates(alone: &[[Found; 4]], aspect: Option<f32>, extent: [f32; 2]) -> Ve
                 .collect(),
         )
     };
-    let slope = [0, 1, 2, 3].map(|s| slope(s).or(slope((s + 2) % 4)).unwrap_or(0.0));
+    let slope = Sides::from_fn(|s| slope(s).or(slope(s.opposite())).unwrap_or(0.0));
     let [w, h] = extent;
     let size = match (gw, gh, aspect) {
         (Some(a), Some(b), _) if fits(a, b) => Some((a, b)),
@@ -684,12 +736,12 @@ fn candidates(alone: &[[Found; 4]], aspect: Option<f32>, extent: [f32; 2]) -> Ve
         _ => None,
     };
     if let Some((gw, gh)) = size {
-        let lines = [
-            (h / 2.0 - gh / 2.0, slope[0]),
-            (w / 2.0 + gw / 2.0, slope[1]),
-            (h / 2.0 + gh / 2.0, slope[2]),
-            (w / 2.0 - gw / 2.0, slope[3]),
-        ];
+        let lines = Sides {
+            top: (h / 2.0 - gh / 2.0, slope.top),
+            right: (w / 2.0 + gw / 2.0, slope.right),
+            bottom: (h / 2.0 + gh / 2.0, slope.bottom),
+            left: (w / 2.0 - gw / 2.0, slope.left),
+        };
         gates.push(Gate::of_lines(lines, extent).0);
     }
     gates
@@ -703,29 +755,28 @@ struct Fitted {
     /// The roll measured both its width and its height.
     measured: bool,
     /// Per side: the roll's holder hides it (see [`Setup::hidden`]).
-    hidden: [bool; 4],
+    hidden: Sides<bool>,
 }
 
 /// How far past the side across from it (its own line there, `across`) a
 /// capture's holder ends on `side`, units: what the capture shows of the
 /// frame that way. `None` with no holder in view on that side.
-fn shows_to_holder(o: &Observation, m: Motion, across: &Found, side: usize) -> Option<f32> {
+fn shows_to_holder(o: &Observation, m: Motion, across: &Found, side: Side) -> Option<f32> {
     let p = holder_end(o, m, side)?;
-    let (j, k) = (side % 2, 1 - side % 2);
+    let (j, k) = (side.along(), side.normal());
     let from = p[k] - (across.0 + across.1 * p[j]);
     Some(if OUTSIDE_FIRST[side] { -from } else { from })
 }
 
 /// Where a capture's holder ends on a side, at the capture's middle, in
 /// the gate's space under a motion: `None` with no holder in view there.
-fn holder_end(o: &Observation, m: Motion, side: usize) -> Option<P2> {
+fn holder_end(o: &Observation, m: Motion, side: Side) -> Option<P2> {
     let at = o.window[side];
     let [w, h] = o.extent;
     (at > 0.0 && at < o.depth(side)).then(|| {
-        let on_capture = if side.is_multiple_of(2) {
-            [w / 2.0, at]
-        } else {
-            [at, h / 2.0]
+        let on_capture = match side {
+            Side::Top | Side::Bottom => [w / 2.0, at],
+            Side::Right | Side::Left => [at, h / 2.0],
         };
         m.back(on_capture, o.extent)
     })
@@ -755,9 +806,9 @@ fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
     let mut motions: Vec<(Motion, f32)> = caps.par_iter().map(|o| motion(o, &gate)).collect();
     let need = caps.len().min(MEASURED);
     let mut measured = false;
-    let mut hidden = [false; 4];
+    let mut hidden = Sides::default();
     for _ in 0..4 {
-        let own: Vec<[Found; 4]> = caps
+        let own: Vec<Sides<Found>> = caps
             .par_iter()
             .zip(&motions)
             .map(|(o, m)| own_sides(o, &gate, m.0))
@@ -768,8 +819,8 @@ fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
         // frame, up to the holder, than the gate is long. The gate's
         // length that way is the format's aspect of the other, not a
         // measure, and what shows says it is too short.
-        hidden = [0, 1, 2, 3].map(|side| {
-            let across = (side + 2) % 4;
+        hidden = Sides::from_fn(|side| {
+            let across = side.opposite();
             if own.iter().any(|f| strong(&f[side])) {
                 return false;
             }
@@ -782,13 +833,14 @@ fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
                     .collect(),
             );
             shows.is_some_and(|shows| {
-                let mut size = gate.size();
-                let longer = shows > size[1 - side % 2];
-                size[1 - side % 2] = shows;
-                longer && fits(aspect, size[0], size[1])
+                let Size { across, down } = gate.size();
+                match side {
+                    Side::Top | Side::Bottom => shows > down && fits(aspect, across, shows),
+                    Side::Right | Side::Left => shows > across && fits(aspect, shows, down),
+                }
             })
         });
-        let between = |a: usize, b: usize| {
+        let between = |a: Side, b: Side| {
             middle(
                 own.iter()
                     .filter(|f| strong(&f[a]) && strong(&f[b]))
@@ -796,15 +848,18 @@ fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
                     .collect(),
             )
         };
-        let (w, h) = (between(3, 1), between(0, 2));
+        let (w, h) = (
+            between(Side::Left, Side::Right),
+            between(Side::Top, Side::Bottom),
+        );
         measured = w.is_some() && h.is_some();
         if let Some(w) = w {
-            (gate.c[1], gate.c[3]) = (w / 2.0, -w / 2.0);
+            (gate.c.right, gate.c.left) = (w / 2.0, -w / 2.0);
         }
         if let Some(h) = h {
-            (gate.c[2], gate.c[0]) = (h / 2.0, -h / 2.0);
+            (gate.c.bottom, gate.c.top) = (h / 2.0, -h / 2.0);
         }
-        for side in 0..4 {
+        for side in Side::ALL {
             let slopes = own
                 .iter()
                 .filter(|f| strong(&f[side]))
@@ -849,11 +904,11 @@ pub struct Setup {
     /// or two of a roll in a holder read otherwise, where a thin picture's
     /// glare lifts the holder's density.
     pub(super) opaque: bool,
-    /// Per side (top, right, bottom, left): the roll's holder hides it on
-    /// every capture. No capture shows it, and they show more of the
-    /// frame, up to the holder, than the format's aspect makes the gate:
-    /// the frame runs on under the holder there.
-    pub(super) hidden: [bool; 4],
+    /// Per side: the roll's holder hides it on every capture. No capture
+    /// shows it, and they show more of the frame, up to the holder, than
+    /// the format's aspect makes the gate: the frame runs on under the
+    /// holder there.
+    pub(super) hidden: Sides<bool>,
     /// The gate a frame placed by hand on a capture of the run teaches it
     /// (see [`Setup::teach`]): what a frame the gate doesn't place surely
     /// is placed by instead, still to be checked.
@@ -871,9 +926,9 @@ impl Setup {
         };
         let n = observations.len();
         let opaque = 2 * observations.iter().filter(|o| o.opaque).count() >= n;
-        let alone: Vec<[Found; 4]> = observations
+        let alone: Vec<Sides<Found>> = observations
             .par_iter()
-            .map(|o| [0, 1, 2, 3].map(|side| line_alone(o, side)))
+            .map(|o| Sides::from_fn(|side| line_alone(o, side)))
             .collect();
         let tried = candidates(&alone, aspect, first.extent);
         if tried.is_empty() {
@@ -899,22 +954,25 @@ impl Setup {
         };
         // Two magnifications: captures whose own width or height is off
         // the gate's, and one point along the roll where it changes.
-        let [w, h] = whole.gate.size();
+        let Size { across: w, down: h } = whole.gate.size();
         let off: Vec<usize> = (0..n)
             .filter(|&i| {
                 let f = &alone[i];
-                let apart = |a: usize, b: usize, of: f32| {
+                let apart = |a: Side, b: Side, of: f32| {
                     (shows(&f[a]) && shows(&f[b])).then(|| (f[b].0 - f[a].0 - of).abs())
                 };
-                [apart(3, 1, w), apart(0, 2, h)]
-                    .iter()
-                    .flatten()
-                    .any(|&d| d > OFF && d < OFF_MOST * w)
+                [
+                    apart(Side::Left, Side::Right, w),
+                    apart(Side::Top, Side::Bottom, h),
+                ]
+                .iter()
+                .flatten()
+                .any(|&d| d > OFF && d < OFF_MOST * w)
             })
             .collect();
         if off.len() >= OFF_LEAST.max(n / OFF_SHARE) {
             let of = |ix: &[usize]| ix.iter().map(|&i| observations[i]).collect::<Vec<_>>();
-            let off_alone: Vec<[Found; 4]> = off.iter().map(|&i| alone[i]).collect();
+            let off_alone: Vec<Sides<Found>> = off.iter().map(|&i| alone[i]).collect();
             let tried = candidates(&off_alone, aspect, first.extent);
             if !tried.is_empty() {
                 let other = fit(&of(&off), &tried, aspect).gate;
@@ -958,8 +1016,8 @@ impl Setup {
         vec![setup(&whole); n]
     }
 
-    /// The gate's size across and down, units.
-    pub fn size(&self) -> Option<[f32; 2]> {
+    /// The gate's size, units.
+    pub fn size(&self) -> Option<Size> {
         self.gate.map(|g| g.size())
     }
 
@@ -979,9 +1037,9 @@ impl Setup {
         let quad = corners.map(|p| [p[0] * extent[0], p[1] * extent[1]]);
         let own = Gate::of_lines(lines_of(&quad, extent), extent).0;
         let taught = run.gate.map_or(own, |mut gate| {
-            let [w, h] = own.size();
-            (gate.c[1], gate.c[3]) = (w / 2.0, -w / 2.0);
-            (gate.c[2], gate.c[0]) = (h / 2.0, -h / 2.0);
+            let Size { across: w, down: h } = own.size();
+            (gate.c.right, gate.c.left) = (w / 2.0, -w / 2.0);
+            (gate.c.bottom, gate.c.top) = (h / 2.0, -h / 2.0);
             gate.centred(extent)
         });
         for s in setups.iter_mut().filter(|s| **s == run) {
@@ -994,7 +1052,7 @@ impl Setup {
     pub(super) fn as_taught(&self) -> Option<Setup> {
         Some(Setup {
             gate: Some(self.taught?),
-            hidden: [false; 4],
+            hidden: Sides::default(),
             taught: None,
             ..self.clone()
         })
@@ -1005,13 +1063,13 @@ impl Setup {
 pub(super) struct Located {
     /// The frame's corners there (TL, TR, BR, BL), units.
     pub(super) corners: [P2; 4],
-    /// Per side (top, right, bottom, left): the capture shows the side, a
-    /// line of its own where the gate lies.
-    pub(super) shown: [bool; 4],
+    /// Per side: the capture shows the side, a line of its own where the
+    /// gate lies.
+    pub(super) shown: Sides<bool>,
     /// Per side: the capture shows a strong line further in than a side
     /// it doesn't show. The frame may end there, and not where the gate
     /// puts the side.
-    pub(super) rival: [bool; 4],
+    pub(super) rival: Sides<bool>,
 }
 
 /// Where a setup's gate lies on a capture: `None` with no gate. A side the
@@ -1022,7 +1080,10 @@ pub(super) fn locate(o: &Observation, setup: &Setup) -> Option<Located> {
     let q = setup.gate?;
     let (mut m, _) = motion(o, &q);
     let own = own_sides(o, &q, m);
-    let placed = [own[1].2 + own[3].2 >= PLACED, own[0].2 + own[2].2 >= PLACED];
+    let placed = [
+        own.right.2 + own.left.2 >= PLACED,
+        own.top.2 + own.bottom.2 >= PLACED,
+    ];
     let centre = window_centre(o);
     if !placed[0] {
         m.tx = centre[0];
@@ -1033,9 +1094,9 @@ pub(super) fn locate(o: &Observation, setup: &Setup) -> Option<Located> {
     if !placed[0] && !placed[1] {
         m.rot = setup.turn;
     }
-    let shown = [0, 1, 2, 3].map(|side| shows(&own[side]));
+    let shown = own.map(|f| shows(&f));
     let mut frame = q;
-    for side in 0..4 {
+    for side in Side::ALL {
         if shown[side] {
             (frame.c[side], frame.s[side]) = (own[side].0, own[side].1);
         }
@@ -1043,27 +1104,31 @@ pub(super) fn locate(o: &Observation, setup: &Setup) -> Option<Located> {
     // A side the roll's holder hides lies as the side across from it does,
     // where the holder ends on this capture: the holder gives its place,
     // never its direction.
-    for side in (0..4).filter(|&side| setup.hidden[side] && !shown[side]) {
-        frame.s[side] = frame.s[(side + 2) % 4];
+    for side in Side::ALL
+        .into_iter()
+        .filter(|&side| setup.hidden[side] && !shown[side])
+    {
+        frame.s[side] = frame.s[side.opposite()];
         if let Some(p) = holder_end(o, m, side) {
-            frame.c[side] = p[1 - side % 2] - frame.s[side] * p[side % 2];
+            frame.c[side] = p[side.normal()] - frame.s[side] * p[side.along()];
             // Under the holder all along: out until neither end shows.
             let c = frame.corners().map(|p| m.onto(p, o.extent));
             let inside = |p: P2| {
-                let from = p[1 - side % 2] - o.window[side];
+                let from = p[side.normal()] - o.window[side];
                 if OUTSIDE_FIRST[side] {
                     from
                 } else {
                     -from
                 }
             };
-            let out = inside(c[side]).max(inside(c[(side + 1) % 4])).max(0.0);
+            let [a, b] = sides_of(c)[side];
+            let out = inside(a).max(inside(b)).max(0.0);
             frame.c[side] += if OUTSIDE_FIRST[side] { -out } else { out };
         }
     }
     let corners = frame.corners().map(|p| m.onto(p, o.extent));
     let lines = lines_of(&corners, o.extent);
-    let rival = [0, 1, 2, 3].map(|side| {
+    let rival = Sides::from_fn(|side| {
         if shown[side] {
             return false;
         }

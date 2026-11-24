@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use halid_core::geometry::{ScanOptics, Stage3};
+use halid_core::levels::frame_levels;
 use halid_core::levels::OutlierRejection;
 use halid_core::model::{BeforeShows, VariantLook};
-use halid_core::pipeline::frame_levels;
 use halid_core::{
     BwSource, ConversionSettings, FilmType, FrameStats, LabConfig, LabCorrection, Levels,
     LinearFrame, PrepareParams,
@@ -308,7 +308,7 @@ pub(crate) fn conversion(
     meta: &FrameMeta,
 ) -> Result<(ConversionSettings, Levels), RenderError> {
     let f = &job.frame;
-    let base = job.look.base.rgb.ok_or(RenderError::NotAnalysed)?;
+    let base = job.look.base.of(&f.frame).ok_or(RenderError::NotAnalysed)?;
     let auto_frame = match job.look.levels.mode {
         halid_core::model::LevelsMode::Frame => {
             let params = stats_params(&job.look, base, job.flat.is_some());
@@ -326,7 +326,7 @@ pub(crate) fn conversion(
     };
     let settings = job
         .look
-        .conversion_settings(&f.edit, auto_frame, job.lab, job.optics)
+        .conversion_settings(&f.frame, &f.edit, auto_frame, job.lab, job.optics)
         .ok_or(RenderError::NotAnalysed)?;
     let in_use = job
         .look

@@ -26,6 +26,7 @@ export function CommandPalette() {
   const rollId = useApp((s) => s.rollId);
   const mode = useApp((s) => s.mode);
   const sleeveOpen = useApp((s) => s.sleeveOpen);
+  const selection = useApp((s) => s.selection);
   const query = useApp((s) => s.query);
   // The palette lists rolls and filter values: it follows the library.
   const data = useData(
@@ -39,8 +40,9 @@ export function CommandPalette() {
   );
   const { closePalette, setPaletteQuery, setPaletteHi } = useApp.getState();
   const all = useMemo(
-    () => (palette.open ? paletteItems(paletteContext({ rollId, screen, mode, sleeveOpen, query }, data)) : []),
-    [palette.open, rollId, screen, mode, sleeveOpen, query, data],
+    () =>
+      palette.open ? paletteItems(paletteContext({ rollId, screen, mode, sleeveOpen, selection, query }, data)) : [],
+    [palette.open, rollId, screen, mode, sleeveOpen, selection, query, data],
   );
   const list = filterPalette(all, palette.q, screen);
   const hi = Math.min(palette.hi, Math.max(0, list.length - 1));

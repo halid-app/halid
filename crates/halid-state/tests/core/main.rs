@@ -212,7 +212,7 @@ fn step(control: LabControl, up: bool) -> Action {
             Direction::Decrease
         },
         coarse: false,
-        run: false,
+        run: None,
     }
 }
 
@@ -292,7 +292,7 @@ fn control(control: Control, op: Op) -> Action {
     Action::Control {
         control,
         op,
-        drag: false,
+        run: None,
     }
 }
 
