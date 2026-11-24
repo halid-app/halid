@@ -58,7 +58,9 @@ updates:
       prefix: build(deps)
     labels: [no changelog]
 
-  # The workflows' actions. The local ones in .github/actions use none.
+  # The workflows' actions. The local ones in .github/actions use none. An
+  # action pinned to a commit (the release's jobs) moves with the version in
+  # its comment.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -70,7 +72,8 @@ updates:
         patterns: ["*"]
     # The toolchain action's ref names a Rust release, not a version of the
     # action: `stable`, or 1.90, the workspace's rust-version, which ci.yml's
-    # msrv job builds with. It moves with rust-version, by hand.
+    # msrv job builds with. It moves with rust-version, by hand, as does
+    # release.yml's pin of its `stable` branch.
     ignore:
       - dependency-name: dtolnay/rust-toolchain
     commit-message:

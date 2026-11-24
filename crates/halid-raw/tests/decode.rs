@@ -261,7 +261,8 @@ fn xtrans_dng_with_active_area() {
 }
 
 /// The camera and capture time come from the metadata alone (FR-LIB-05,
-/// FR-EXP-07), for every fixture's layout.
+/// FR-EXP-07), for every fixture's layout; the exposure with the decode
+/// too.
 #[test]
 fn every_fixture_glances_its_camera_capture_time_and_exposure() {
     let dir = tempfile::tempdir().unwrap();
@@ -323,6 +324,14 @@ fn every_fixture_glances_its_camera_capture_time_and_exposure() {
             g.exposure,
             Some(EXPOSED),
             "what an import compares (FR-IMP-10)"
+        );
+        assert_eq!(
+            decode_file(&path, &DecodeOptions::proxy())
+                .unwrap()
+                .info
+                .exposure,
+            Some(EXPOSED),
+            "what each frame's base follows (FR-CONV-02)"
         );
         let exif = scan_exif(&path).unwrap();
         assert_eq!(

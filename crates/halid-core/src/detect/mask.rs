@@ -5,7 +5,7 @@
 
 use super::classes::{log_density, Class, Levels};
 use super::lines::{corners_of, sides_of, Line};
-use super::sides::Sides;
+use super::sides::{Side, Sides};
 use crate::pipeline::LinearFrame;
 
 /// A capture's pixels that show no film.
@@ -53,12 +53,12 @@ impl Mask {
         Self { w, h, off }
     }
 
-    /// Where the film starts on each side (top, right, bottom, left),
-    /// pixels down or across the capture: past the holder and light at the
-    /// border, on half the columns (or rows) that show film. Film is
-    /// [`FILM_RUN`] pixels of it: the ramp from the holder down to light
-    /// passes through film's densities.
-    pub(super) fn window(&self) -> [f32; 4] {
+    /// Where the film starts on each side, pixels down or across the
+    /// capture: past the holder and light at the border, on half the
+    /// columns (or rows) that show film. Film is [`FILM_RUN`] pixels of it:
+    /// the ramp from the holder down to light passes through film's
+    /// densities.
+    pub(super) fn window(&self) -> Sides<f32> {
         let (w, h) = (self.w, self.h);
         let start = |len: usize, off: &dyn Fn(usize) -> bool| {
             (0..len.saturating_sub(FILM_RUN)).find(|&k| (k..k + FILM_RUN).all(|j| !off(j)))
@@ -85,12 +85,12 @@ impl Mask {
                 })
                 .collect::<Vec<_>>()
         };
-        [
-            middle(down(false), 0),
-            w as f32 - middle(across(true), 0),
-            h as f32 - middle(down(true), 0),
-            middle(across(false), 0),
-        ]
+        Sides {
+            top: middle(down(false), 0),
+            right: w as f32 - middle(across(true), 0),
+            bottom: h as f32 - middle(down(true), 0),
+            left: middle(across(false), 0),
+        }
     }
 
     /// The pixels off the film inside the sides `lines`, or within `guard`
@@ -190,24 +190,25 @@ impl Mask {
             bottom: rows(|p| p.bottom),
             left: rows(|p| p.left),
         };
-        let rows = [rows.top, rows.right, rows.bottom, rows.left];
-        let len = [len.top, len.right, len.bottom, len.left];
         let mut left_in = pixels.len();
         let mut out = vec![false; pixels.len()];
         // How far each side has moved in.
-        let mut depth = [0usize; 4];
+        let mut depth: Sides<usize> = Sides::default();
         while left_in > 0 {
             // Each side's next row with any of it: the share of the side it
             // holds, for each row the side moves in to leave it out. The
             // side that leaves out the most for the least moves.
-            let next = |side: usize| {
+            let next = |side: Side| {
                 (depth[side]..rows[side].len()).find_map(|k| {
                     let n = rows[side][k].iter().filter(|&&i| !out[i]).count();
                     let gain = n as f32 / len[side].max(1.0) / (k - depth[side] + 1) as f32;
                     (n > 0).then_some((side, k, gain))
                 })
             };
-            let Some((side, row, _)) = (0..4).filter_map(next).max_by(|a, b| a.2.total_cmp(&b.2))
+            let Some((side, row, _)) = Side::ALL
+                .into_iter()
+                .filter_map(next)
+                .max_by(|a, b| a.2.total_cmp(&b.2))
             else {
                 break;
             };
@@ -224,16 +225,10 @@ impl Mask {
         // or of a hole: a picture's highlight as dense as the holder that
         // touches it, or the holder far inside a frame placed wrong. The
         // side stays where it was placed.
-        let [top, right, bottom, left] = depth.map(|d| if d < reach { d } else { 0 });
-        if top + right + bottom + left == 0 {
+        let depth = depth.map(|d| if d < reach { d } else { 0 });
+        if depth.iter().sum::<usize>() == 0 {
             return None;
         }
-        let depth = Sides {
-            top,
-            right,
-            bottom,
-            left,
-        };
         Some(lines.zip(depth).map(|(l, d)| l.moved(d as f32)))
     }
 }
