@@ -6,12 +6,14 @@ import path from 'node:path';
 import type {
   BaseSettings,
   Command,
+  ExportPlan,
   FrameEdit,
   ImportTarget,
   LevelsSettings,
   Pick,
   Reply,
   RollId,
+  ScanId,
 } from '../src/backend/contract.gen';
 import { APP_ARGS, DRIVER } from './driver';
 import { slow } from './slow';
@@ -85,6 +87,31 @@ async function waitForAnalysis(folder: string) {
     `the analysis of ${path.basename(folder)}`,
     5 * 60_000,
   );
+}
+
+/**
+ * Wait until a scan's roll can be exported: analysed, with its film base and
+ * roll levels; until then its plan says so, and nothing exports. A roll the
+ * analysis found blank in every frame (FR-LAB-19) has no levels and never
+ * will: that fails at once instead of waiting.
+ */
+export async function waitForExportable(scan: ScanId, timeout = slow(60_000)) {
+  let plan: ExportPlan | undefined;
+  await browser.waitUntil(
+    async () => {
+      const r = await dispatch({ type: 'planExport', scan, variant: 'default', scope: { type: 'roll' } });
+      plan = r.type === 'exportPlan' ? r.plan : undefined;
+      // No frame is skipped before the analysis has looked.
+      const allSkipped = !!plan && plan.accepted.length + plan.corrected.length + plan.auto.length === 0;
+      return !!plan && (plan.blocked === null || allSkipped);
+    },
+    { timeout, interval: 250, timeoutMsg: 'the roll was never analysed' },
+  );
+  if (plan?.blocked)
+    throw new Error(
+      `the analysis found every frame blank, so the roll has no levels to export with: ` +
+        `for a perf run, FC_PERF_RAW must be a frame with a picture, from mid-roll, not the leader or a blank`,
+    );
 }
 
 /**

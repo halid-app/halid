@@ -6,7 +6,7 @@
 // the benchmarks: the numbers go in docs/performance.md.
 import { browser, expect } from '@wdio/globals';
 import type { ImportTarget } from '../src/backend/contract.gen';
-import { dispatch, percentile, press, toLibrary } from './app';
+import { dispatch, percentile, press, toLibrary, waitForExportable } from './app';
 
 /** A step on the active frame: until its new tile, and its new detail, are on screen. */
 const step = (code: string) =>
@@ -79,7 +79,7 @@ describe('exporting a roll (NFR-PERF-05, FR-EXP-05)', function () {
       notes: '',
     };
     const target = { type: 'newRoll', meta } as ImportTarget;
-    await dispatch({
+    const imported = await dispatch({
       type: 'importScan',
       path: process.env.FC_PERF_ROLL!,
       target,
@@ -88,13 +88,15 @@ describe('exporting a roll (NFR-PERF-05, FR-EXP-05)', function () {
       scanDate: null,
       settings: null,
     });
+    if (imported.type !== 'imported') throw new Error(`not imported: ${JSON.stringify(imported)}`);
+    await waitForExportable(imported.scan, 5 * 60_000);
     await toLibrary();
     await press('KeyO');
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
     await press('KeyZ');
     for (let i = 0; i < 6; i++) await press('ArrowRight'); // frame 7
     await dispatch({ type: 'setPreference', control: 'previewRendering', op: { type: 'set', value: 'cpu' } });
-    // Every frame rendered: the roll analysed, nothing else in the queue.
+    // Every frame rendered after the analysis: nothing else in the queue.
     await browser.pause(15_000);
   });
 
