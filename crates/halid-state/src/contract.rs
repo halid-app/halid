@@ -79,11 +79,6 @@ impl From<ShellCommand> for Request {
     rename_all_fields = "camelCase"
 )]
 pub enum ShellCommand {
-    /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. The shell reads
-    /// that folder, and those the other offline scans would be at if they
-    /// moved with it ([`crate::Core::relink_candidates`]), and reports
-    /// [`Fact::Relink`]: the core decides.
-    RelinkScan { scan: ScanId, path: PathBuf },
     /// Bring back the scan's earlier settings of `name` (FR-DATA-08), once
     /// the core says they may ([`crate::Core::bringing_back`]): what the scan
     /// has still to save is saved, its settings are set aside in their
@@ -150,6 +145,13 @@ pub enum Command {
         recipe: Option<String>,
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
+    },
+    /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. The shell reads
+    /// that folder, and those the other offline scans would be at if they
+    /// moved with it ([`Effect::ReadRelink`]): the core decides.
+    RelinkScan {
+        scan: ScanId,
+        path: PathBuf,
     },
     /// Look for every scan's folder again (FR-LIB-11): when the window gets
     /// focus. The shell says which are there, and the RAW files in those
@@ -2684,6 +2686,16 @@ pub enum Effect {
         job: Box<SampleJob>,
         region: Crop,
         apply: bool,
+    },
+    /// Read the folder chosen for `scan` ("Locate…", FR-LIB-11), and those
+    /// the other offline scans would be at if they moved with it, those
+    /// that are there: their RAW files and saved state. The shell reports
+    /// [`Fact::Relink`] at once, then the files of them that came back from
+    /// their `.bak` ([`Fact::Restored`]).
+    ReadRelink {
+        scan: ScanId,
+        chosen: PathBuf,
+        others: Vec<ScanToLoad>,
     },
     /// Look for scans' folders (FR-LIB-11): whether each is there, and the
     /// RAW files now in those of the scans the core has read, matched to

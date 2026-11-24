@@ -767,6 +767,19 @@ impl Core {
                 });
                 Ok(Reply::Pending)
             }
+            Command::RelinkScan { scan, path } => {
+                let others = self
+                    .relink_candidates(&scan, &path)
+                    .into_iter()
+                    .map(|(scan, folder)| ScanToLoad { scan, folder })
+                    .collect();
+                tx.effects.push(Effect::ReadRelink {
+                    scan,
+                    chosen: path,
+                    others,
+                });
+                Ok(Reply::Pending)
+            }
             Command::CheckScans => {
                 let folders = self
                     .scans()
@@ -1001,6 +1014,7 @@ impl Core {
             } => {
                 let relinked = self.relink(&scan, *chosen, others, tx);
                 self.find_flats(tx);
+                self.save_again(tx);
                 relinked
             }
             Fact::ScanUnavailable { scan } => {

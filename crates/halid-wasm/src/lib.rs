@@ -13,8 +13,6 @@
 //!   (`Needs`): the scans to load, and a destination to check.
 //! * `document(ptr, len)`: a `DocRef`; the result is the `Doc` to write for
 //!   a `write` effect, as the core has it now, or null once it's gone.
-//! * `relink_candidates(ptr, len)`: `{ "scan", "path" }`; the result is where
-//!   the other offline scans would be if they moved with it.
 //! * `bringing_back(ptr, len)`: `{ "scan", "settings", "files" }`, a scan,
 //!   its earlier `FolderSettings` and the RAW files in its folder; the
 //!   result is whether they can come back, as an `Outcome`: its folder, or
@@ -27,7 +25,6 @@
 //! Build: `cargo build -p halid-wasm --target wasm32-unknown-unknown --profile wasm`.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 
 use halid_core::model::CountingIds;
 use halid_state::{Command, Core, DocRef, FolderSettings, Init, Input};
@@ -102,22 +99,6 @@ pub fn document_json(input: &[u8]) -> Vec<u8> {
 }
 
 #[derive(Deserialize)]
-struct Moved {
-    scan: halid_core::model::ScanId,
-    path: PathBuf,
-}
-
-/// Where the other offline scans would be if they moved with a scan ("Locate…").
-pub fn relink_candidates_json(input: &[u8]) -> Vec<u8> {
-    call(input, |core, m: Moved| {
-        core.relink_candidates(&m.scan, &m.path)
-            .into_iter()
-            .map(|(scan, path)| json!({ "scan": scan, "path": path }))
-            .collect::<Vec<_>>()
-    })
-}
-
-#[derive(Deserialize)]
 struct BringingBack {
     scan: halid_core::model::ScanId,
     settings: FolderSettings,
@@ -177,7 +158,6 @@ exports! {
     handle => handle_json,
     needs => needs_json,
     document => document_json,
-    relink_candidates => relink_candidates_json,
     bringing_back => bringing_back_json,
 }
 
@@ -238,10 +218,6 @@ mod tests {
         assert_eq!(
             parse(document_json(br#"{"type":"scan","scan":"s-1"}"#)),
             json!({ "ok": null })
-        );
-        assert_eq!(
-            parse(relink_candidates_json(br#"{"scan":"s-1","path":"/x"}"#)),
-            json!({ "ok": [] })
         );
     }
 

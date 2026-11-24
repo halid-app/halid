@@ -102,7 +102,6 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
             ShellCommand::BringBack { scan, name } => self.bring_back(scan, name),
         }
     }
@@ -171,31 +170,6 @@ impl Shell {
                 files: read.restored,
             });
         }
-    }
-
-    /// "Locate…": the chosen folder, and those the other offline scans
-    /// would be at if they moved with it; the core decides.
-    fn relink_scan(&mut self, scan: ScanId, path: PathBuf) -> Response {
-        let mut restored = Vec::new();
-        let others = self
-            .core
-            .relink_candidates(&scan, &path)
-            .into_iter()
-            .filter(|(_, p)| p.is_dir())
-            .map(|(scan, p)| FoundScan {
-                scan,
-                folder: self.found(p, &mut restored),
-            })
-            .collect();
-        let chosen = Box::new(self.found(path, &mut restored));
-        let response = self.run(Input::Fact(Fact::Relink {
-            scan,
-            chosen,
-            others,
-        }));
-        self.save_back_online();
-        self.restored(restored);
-        response
     }
 
     /// Bring back a scan's earlier settings (FR-DATA-08). They're read whole
@@ -598,6 +572,30 @@ impl Shell {
                     scan_date,
                     settings,
                 } => self.read_import(path, target, setup, recipe, scan_date, settings),
+                Effect::ReadRelink {
+                    scan,
+                    chosen,
+                    others,
+                } => {
+                    let mut restored = Vec::new();
+                    let others = others
+                        .into_iter()
+                        .filter(|o| o.folder.is_dir())
+                        .map(|ScanToLoad { scan, folder }| FoundScan {
+                            scan,
+                            folder: self.found(folder, &mut restored),
+                        })
+                        .collect();
+                    let chosen = Box::new(self.found(chosen, &mut restored));
+                    self.answers.push(Fact::Relink {
+                        scan,
+                        chosen,
+                        others,
+                    });
+                    if !restored.is_empty() {
+                        self.answers.push(Fact::Restored { files: restored });
+                    }
+                }
                 Effect::CheckFolders { folders } => {
                     let folders = folders
                         .into_iter()
@@ -748,15 +746,6 @@ impl Shell {
             self.kept(scan.clone(), written.kept_at);
         }
         Ok(written.file)
-    }
-
-    /// What scans back online have still to save, saved now: a change from
-    /// just before their folder went, or roll details edited meanwhile.
-    fn save_back_online(&mut self) {
-        let core = &self.core;
-        self.autosave.retry(Instant::now(), |doc| {
-            scan_of(doc).is_some_and(|scan| !core.is_offline(scan))
-        });
     }
 
     fn refuse(&self, error: CommandError) -> Response {

@@ -794,7 +794,7 @@ impl App {
     }
 
     fn relink(&self, scan: &ScanId, path: &Path) -> Result<Reply, CommandError> {
-        self.send(ShellCommand::RelinkScan {
+        self.send(Command::RelinkScan {
             scan: scan.clone(),
             path: path.to_owned(),
         })

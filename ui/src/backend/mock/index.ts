@@ -159,17 +159,6 @@ class MockShell implements Transport {
 
   async send(command: Request): Promise<Response> {
     switch (command.type) {
-      case 'relinkScan': {
-        const others = this.core
-          .relinkCandidates(command.scan, command.path)
-          .filter((c) => this.disk.exists(c.path))
-          .map((c) => ({ scan: c.scan, folder: this.disk.found(c.path) }));
-        const chosen = this.disk.found(command.path);
-        return this.run({ kind: 'fact', input: { type: 'relink', scan: command.scan, chosen, others } });
-      }
-      // "Start over", as the shell does it: the core says whether it
-      // can, the saved state goes aside, and the scan is made anew from its
-      // folder's RAW files.
       case 'bringBack': {
         const { scan, name } = command;
         const path = this.disk.pathOf(scan);
@@ -305,6 +294,19 @@ class MockShell implements Transport {
         const base = on === 'holder' ? null : SAMPLE_BASE;
         this.answers.push({ type: 'baseSampled', scan, variant, frame: frame.frame, on, base, apply });
       },
+    },
+    // "Locate…": the folder chosen, and those of the other offline scans that are there.
+    readRelink: {
+      phase: 0,
+      run: ({ scan, chosen, others }) =>
+        this.answers.push({
+          type: 'relink',
+          scan,
+          chosen: this.disk.found(chosen),
+          others: others
+            .filter((o) => this.disk.exists(o.folder))
+            .map((o) => ({ scan: o.scan, folder: this.disk.found(o.folder) })),
+        }),
     },
     // Which folders are there: the core decides what follows (FR-LIB-11).
     // The mock's RAW files are never renamed, so they aren't listed again.

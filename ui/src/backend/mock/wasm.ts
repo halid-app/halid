@@ -40,8 +40,6 @@ export interface WasmCore {
   needs(command: Command): Needs;
   /** A `write` effect's document as the core has it now; null once it's gone. */
   document(doc: DocRef): Doc | null;
-  /** Where the other offline scans would be if they moved with `scan` to `path` ("Locate…"). */
-  relinkCandidates(scan: ScanId, path: string): { scan: ScanId; path: string }[];
   /** Whether a scan's earlier `settings` can come back to its folder of these RAW `files` (FR-DATA-08): its folder, or why not. */
   bringingBack(
     scan: ScanId,
@@ -85,7 +83,6 @@ export async function loadCore(): Promise<WasmCore> {
     handle: (input) => call(x.handle, input),
     needs: (command) => call(x.needs, command),
     document: (doc) => call(x.document, doc),
-    relinkCandidates: (scan, path) => call(x.relink_candidates, { scan, path }),
     bringingBack: (scan, settings, files) => call(x.bringing_back, { scan, settings, files }),
   };
 }
