@@ -25,6 +25,7 @@ fn loading_brings_the_scans_copy_of_the_roll_up_to_date() {
     file.roll.name = "old name".into();
     let v = variant("default", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),
@@ -69,6 +70,7 @@ fn a_pick_naming_a_variant_the_folder_no_longer_holds_moves_to_one_it_has() {
     let file = scan_file(2);
     let warm = variant("v-0000beef", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),
@@ -100,6 +102,7 @@ fn a_pick_naming_a_variant_the_folder_no_longer_holds_moves_to_one_it_has() {
     let file = scan_file(2);
     let variants = vec![variant("default", &file), variant("v-0000beef", &file)];
     ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),

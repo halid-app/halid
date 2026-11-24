@@ -282,6 +282,7 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
     file.scan.scan_setup_id = Some(setup.id.clone());
     let v = variant("default", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),
@@ -672,7 +673,24 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
         "its folder is there"
     );
     assert!(out.effects.is_empty());
-    let open = command(
+    // A command that needs it reads it again, saying what the core knows,
+    // and the shell finds it as it was.
+    let read_again = |core: &mut Core, c: Command| {
+        let out = command(core, c);
+        assert_eq!(
+            out.effects,
+            [Effect::ReadScan {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+                unreadable: Some(newer()),
+            }]
+        );
+        core.handle(Input::Fact(Fact::ScanUnreadable {
+            scan: SCAN.into(),
+            problem: newer(),
+        }))
+    };
+    let open = read_again(
         &mut core,
         Command::OpenScan {
             scan: SCAN.into(),
@@ -683,7 +701,7 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
         err(&open),
         &CommandError::UnreadableState { problem: newer() }
     );
-    let get = command(
+    let get = read_again(
         &mut core,
         Command::GetVariant {
             scan: SCAN.into(),
@@ -729,6 +747,7 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
     );
     let file = scan_file(2);
     let read = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         variants: vec![variant("default", &file)],
@@ -771,6 +790,7 @@ fn damaged() -> Core {
     file.scan.scan_setup_id = Some(setup.id.clone());
     file.scan.setup = Some(setup);
     ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         variants: vec![variant("warm", &file)],
@@ -1425,6 +1445,7 @@ fn a_renamed_raw_is_found_again_and_a_gone_one_shows_as_missing() {
     now[1].name = "renamed in Finder.NEF".into();
     now.remove(2);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: now,
         variants: vec![variant("default", &file)],
@@ -1483,6 +1504,7 @@ fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
         })
         .collect();
     ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: now.clone(),
         variants: vec![variant("default", &file)],

@@ -231,6 +231,60 @@ enum Aside {
     StartOver { scan: ScanId, files: Vec<RawFile> },
 }
 
+/// A command held until the shell has answered what it needs first.
+struct Held {
+    command: Command,
+    /// Its folders are being looked for ([`Effect::LookFor`]): what it
+    /// needs next is asked for once they are, as it depends on which are
+    /// there.
+    looking: bool,
+    /// What it needs next has been asked for.
+    asked: bool,
+    /// The scans being read for it.
+    reads: BTreeSet<ScanId>,
+    /// Its export destination, being checked.
+    destination: Option<PathBuf>,
+    /// What was still to save, being saved.
+    saving: bool,
+}
+
+impl Held {
+    fn ready(&self) -> bool {
+        self.asked
+            && !self.looking
+            && self.reads.is_empty()
+            && self.destination.is_none()
+            && !self.saving
+    }
+
+    /// Takes what `fact` answers off what the command waits for: whether
+    /// it answered any of it.
+    fn answered(&mut self, fact: &Fact) -> bool {
+        match fact {
+            Fact::LookedFor { .. } => std::mem::take(&mut self.looking),
+            Fact::ScanLoaded { scan, .. }
+            | Fact::ScanUnavailable { scan }
+            | Fact::ScanUnreadable { scan, .. } => self.reads.remove(scan),
+            Fact::DestinationChecked { folder, .. }
+                if self.destination.as_ref() == Some(folder) =>
+            {
+                self.destination = None;
+                true
+            }
+            Fact::SavedAll => std::mem::take(&mut self.saving),
+            _ => false,
+        }
+    }
+}
+
+/// What a command needs read or checked before it runs, once its folders
+/// are looked for.
+#[derive(Default)]
+struct Needs {
+    scans: Vec<ScanToLoad>,
+    writable: Option<PathBuf>,
+}
+
 /// The import's flat-field, asked to be checked against its folder.
 struct FlatAsked {
     flat: PathBuf,
@@ -391,6 +445,9 @@ pub struct Core {
     flat_check: Option<FlatAsked>,
     /// What waits for a folder's state to be set aside ([`Effect::SetAside`]).
     aside: Option<Aside>,
+    /// The command waiting for what it needs first: the shell answers
+    /// before its next input.
+    held: Option<Held>,
     /// The GPU, as the UI reported it (FR-VIEW-05).
     gpu: GpuStatus,
     /// The flat-field files the shell has checked, and those it is checking.
@@ -454,6 +511,7 @@ impl Core {
             last_import: None,
             flat_check: None,
             aside: None,
+            held: None,
             folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
@@ -468,16 +526,14 @@ impl Core {
         }
     }
 
-    /// What a command needs from the shell before the core sees it: the
-    /// scans to read, which the shell reports with [`Fact::ScanLoaded`] (or
-    /// [`Fact::ScanUnavailable`]), and an export's destination to check,
-    /// which it reports with [`Fact::DestinationChecked`].
-    pub fn needs(&self, command: &Command) -> Needs {
+    /// The folders to look for before a command (FR-LIB-11): the scan it
+    /// opens, and the one open, which it may edit, unless offline.
+    fn look_for(&self, command: &Command) -> Vec<ScanToLoad> {
         let opening = match command {
             Command::OpenScan { scan, .. } => Some(scan),
             _ => None,
         };
-        let look_for: Vec<ScanToLoad> = opening
+        opening
             .into_iter()
             .chain(self.open.as_ref().map(|(scan, _)| scan))
             .filter(|scan| !self.offline.contains(*scan))
@@ -487,14 +543,10 @@ impl Core {
                     folder: self.folder(scan)?,
                 })
             })
-            .collect();
-        Needs {
-            look_for,
-            ..self.needs_files(command)
-        }
+            .collect()
     }
 
-    /// What a command needs read or checked before the core sees it.
+    /// What a command needs read or checked before it runs.
     fn needs_files(&self, command: &Command) -> Needs {
         // The Export tab's preview: where the open scan's files would go.
         if let (Command::NamePreview { .. }, Some((scan, _))) = (command, &self.open) {
@@ -536,10 +588,69 @@ impl Core {
             }
             _ => None,
         };
-        Needs {
-            scans,
-            writable,
-            ..Needs::default()
+        Needs { scans, writable }
+    }
+
+    /// A command: run now, or held until the shell has answered what it
+    /// needs first (§9.3).
+    fn hold(&mut self, command: Command, tx: &mut Tx) -> Result<Reply> {
+        let look_for = self.look_for(&command);
+        let looking = !look_for.is_empty();
+        if looking {
+            tx.effects.push(Effect::LookFor { folders: look_for });
+        }
+        self.held = Some(Held {
+            command,
+            looking,
+            asked: false,
+            reads: BTreeSet::new(),
+            destination: None,
+            saving: false,
+        });
+        self.go_on(tx)
+    }
+
+    /// The held command, as the shell answers: what it needs next is asked
+    /// for once its folders are looked for, and it runs once it has
+    /// everything, its reply the reply to the last answer. Until then each
+    /// answer's is [`Reply::Pending`].
+    fn go_on(&mut self, tx: &mut Tx) -> Result<Reply> {
+        let Some(mut held) = self.held.take() else {
+            return Ok(Reply::Done);
+        };
+        if !held.looking && !held.asked {
+            self.ask_first(&mut held, tx);
+        }
+        if held.ready() {
+            return self.command(held.command, tx);
+        }
+        self.held = Some(held);
+        Ok(Reply::Pending)
+    }
+
+    /// Ask for what a held command needs once its folders are looked for.
+    fn ask_first(&self, held: &mut Held, tx: &mut Tx) {
+        held.asked = true;
+        let needs = self.needs_files(&held.command);
+        for ScanToLoad { scan, folder } in needs.scans {
+            tx.effects.push(Effect::ReadScan {
+                unreadable: self.unreadable.get(&scan).cloned(),
+                scan: scan.clone(),
+                folder,
+            });
+            held.reads.insert(scan);
+        }
+        if let Some(folder) = needs.writable {
+            tx.effects.push(Effect::CheckDestination {
+                folder: folder.clone(),
+            });
+            held.destination = Some(folder);
+        }
+        // Removed from the library, a scan is forgotten: what it has still
+        // to save goes first.
+        if matches!(held.command, Command::RemoveFromLibrary { apply: true, .. }) {
+            tx.effects.push(Effect::SaveAll);
+            held.saving = true;
         }
     }
 
@@ -547,8 +658,16 @@ impl Core {
         self.seq += 1;
         let mut tx = Tx::default();
         let outcome = match input {
-            Input::Command(c) => self.command(c, &mut tx),
-            Input::Fact(f) => self.fact(f, &mut tx),
+            Input::Command(c) => self.hold(c, &mut tx),
+            Input::Fact(f) => {
+                let answer = self.held.as_mut().is_some_and(|h| h.answered(&f));
+                let taken = self.fact(f, &mut tx);
+                if answer {
+                    self.go_on(&mut tx)
+                } else {
+                    taken
+                }
+            }
         };
         let outcome = match outcome {
             Ok(reply) => Outcome::Ok(reply),
@@ -935,6 +1054,8 @@ impl Core {
                 if self.open.take().is_some() {
                     tx.events.push(Event::ScanClosed);
                 }
+                // Everything is saved when a scan closes (FR-DATA-03).
+                tx.effects.push(Effect::SaveAll);
                 Ok(Reply::Done)
             }
             Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
@@ -975,14 +1096,26 @@ impl Core {
                 file,
                 variants,
                 files,
+                kept_at,
             } => {
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 self.load(&scan, *file, variants, tx);
+                self.kept_in(scan.clone(), kept_at, tx);
                 self.take_files(&scan, &files, tx);
                 self.find_flats(tx);
                 Ok(Reply::Done)
             }
+            Fact::LookedFor { gone } => {
+                for scan in gone {
+                    if self.scan_entry(&scan).is_some() {
+                        self.set_offline(&scan, true, tx);
+                    }
+                }
+                Ok(Reply::Done)
+            }
+            // A held command may have waited for it.
+            Fact::SavedAll => Ok(Reply::Done),
             Fact::KeptAt { scan, at } => {
                 self.kept_in(scan, at, tx);
                 Ok(Reply::Done)

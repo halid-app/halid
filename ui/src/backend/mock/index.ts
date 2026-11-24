@@ -1,6 +1,6 @@
 // The mock backend: the real core (halid-state as WebAssembly) on the sample
 // disk, with a stand-in for the shell around it (SPEC §9.3). It does what
-// halid-engine does with files: loads a scan's folder when a command needs it,
+// halid-engine does with files: reads a scan's folder when the core asks,
 // saves documents, lists folders to import and renders frames, the renders
 // with the fake pixels of src/mock. Everything runs at once, so a command's
 // batch, and the renders it asked for, are applied before its call returns;
@@ -55,15 +55,13 @@ function flatOn(path: string, againstScans: boolean): MockFlat | 'missing' {
 }
 
 /** A scan's folder, read: what the core is told. */
-const scanLoaded = (scan: ScanId, folder: ScanFolder): Input => ({
-  kind: 'fact',
-  input: {
-    type: 'scanLoaded',
-    scan,
-    file: folder.file,
-    variants: [...folder.variants.values()],
-    files: filesOf(folder.file),
-  },
+const scanLoaded = (scan: ScanId, folder: ScanFolder): Fact => ({
+  type: 'scanLoaded',
+  scan,
+  file: folder.file,
+  variants: [...folder.variants.values()],
+  files: filesOf(folder.file),
+  keptAt: null,
 });
 
 /** How long the mock takes to read a frame at import. */
@@ -117,7 +115,8 @@ class MockShell implements Transport {
       library: { schemaVersion: LIBRARY_SCHEMA_VERSION, rolls: this.disk.library },
       setups: this.disk.setups,
     });
-    for (const r of this.disk.library) for (const s of r.scans) this.run(scanLoaded(s.id, this.disk.folder(s.path)!));
+    for (const r of this.disk.library)
+      for (const s of r.scans) this.run({ kind: 'fact', input: scanLoaded(s.id, this.disk.folder(s.path)!) });
     this.deferWrites = false;
     this.writeDue();
     this.core.init({
@@ -156,29 +155,15 @@ class MockShell implements Transport {
   }
 
   async send(command: Command): Promise<Response> {
-    // A folder gone since it was last looked for is offline before the command (FR-LIB-11).
-    for (const { scan, folder } of this.core.needs(command).lookFor)
-      if (!this.disk.exists(folder)) this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan } });
-    const needs = this.core.needs(command);
-    for (const { scan, folder } of needs.scans) this.load(scan, folder);
-    // An export's destination: can it be written to (FR-EXP-10)?
-    if (needs.writable)
-      this.run({
-        kind: 'fact',
-        input: { type: 'destinationChecked', folder: needs.writable, writable: this.disk.writable(needs.writable) },
-      });
     return this.run({ kind: 'command', input: command });
   }
 
-  private load(scan: ScanId, path: string): Response {
+  /** A scan's folder, read as the core asks: its files, none, or why they can't be read. */
+  private readScan(scan: ScanId, path: string): Fact {
     const damaged = this.disk.damagedFile(path);
-    if (damaged)
-      return this.run({
-        kind: 'fact',
-        input: { type: 'scanUnreadable', scan, problem: { type: 'damaged', file: damaged } },
-      });
+    if (damaged) return { type: 'scanUnreadable', scan, problem: { type: 'damaged', file: damaged } };
     const folder = this.disk.read(path);
-    return this.run(folder ? scanLoaded(scan, folder) : { kind: 'fact', input: { type: 'scanUnavailable', scan } });
+    return folder ? scanLoaded(scan, folder) : { type: 'scanUnavailable', scan };
   }
 
   private run(input: Input): Response {
@@ -214,7 +199,24 @@ class MockShell implements Transport {
     // and finds a frame's file on its disk.
     dropPreviews: { phase: 0, run: () => {} },
     frameFiles: { phase: 0, run: () => {} },
-    readScan: { phase: 1, run: (e) => this.load(e.scan, e.folder) },
+    readScan: { phase: 1, run: (e) => this.answers.push(this.readScan(e.scan, e.folder)) },
+    // FR-LIB-11: a folder gone is offline.
+    lookFor: {
+      phase: 0,
+      run: ({ folders }) =>
+        this.answers.push({
+          type: 'lookedFor',
+          gone: folders.filter((f) => !this.disk.exists(f.folder)).map((f) => f.scan),
+        }),
+    },
+    // FR-EXP-10: can an export's destination be written to?
+    checkDestination: {
+      phase: 0,
+      run: ({ folder }) =>
+        this.answers.push({ type: 'destinationChecked', folder, writable: this.disk.writable(folder) }),
+    },
+    // What's due is written after each batch's documents, below: all of it, before the answer's told.
+    saveAll: { phase: 0, run: () => this.answers.push({ type: 'savedAll' }) },
     analyse: { phase: 2, run: (e) => this.analyse(e) },
     checkFlats: { phase: 3, run: (e) => this.checkFlats(e.flats) },
     checkImportFlat: { phase: 3, run: (e) => this.checkImportFlat(e) },

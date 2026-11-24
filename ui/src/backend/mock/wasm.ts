@@ -2,7 +2,7 @@
 // the browser. Its interface is JSON in, JSON out. Each `loadCore()` makes a
 // new instance with its own memory, so every mock backend has its own core.
 import wasmUrl from './halid_wasm.wasm?url';
-import type { Command, Doc, DocRef, Init, Input, Needs, Output } from '../contract.gen';
+import type { Doc, DocRef, Init, Input, Output } from '../contract.gen';
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -10,7 +10,6 @@ interface Exports {
   dealloc(ptr: number, len: number): void;
   init(ptr: number, len: number): void;
   handle(ptr: number, len: number): void;
-  needs(ptr: number, len: number): void;
   document(ptr: number, len: number): void;
   output_ptr(): number;
   output_len(): number;
@@ -21,8 +20,6 @@ export interface WasmCore {
   /** Start over from these files (missing ones are empty). IDs count up from `idSeed`. */
   init(init: Partial<Init>, idSeed?: number): void;
   handle(input: Input): Output;
-  /** What `command` needs first: the scans to load, and an export's destination to check. */
-  needs(command: Command): Needs;
   /** A `write` effect's document as the core has it now; null once it's gone. */
   document(doc: DocRef): Doc | null;
 }
@@ -60,7 +57,6 @@ export async function loadCore(): Promise<WasmCore> {
   return {
     init: (init, idSeed = 0) => call(x.init, { init, idSeed }),
     handle: (input) => call(x.handle, input),
-    needs: (command) => call(x.needs, command),
     document: (doc) => call(x.document, doc),
   };
 }

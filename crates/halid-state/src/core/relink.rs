@@ -295,6 +295,7 @@ impl Core {
         ) {
             (true, true, true) => self.scan_available(scan, tx),
             (true, true, false) => tx.effects.push(Effect::ReadScan {
+                unreadable: self.unreadable.get(scan).cloned(),
                 scan: scan.clone(),
                 folder,
             }),

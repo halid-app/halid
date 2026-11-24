@@ -340,6 +340,7 @@ fn opened_with_flat(core: &mut Core, flat: &str) -> Output {
     });
     let v = variant("default", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),

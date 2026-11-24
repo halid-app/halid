@@ -9,8 +9,6 @@
 //! * `init(ptr, len)`: start a core from `{ "init": Init, "idSeed": n }`.
 //!   IDs then count up from `idSeed`, so the mock's IDs are deterministic.
 //! * `handle(ptr, len)`: one `Input`; the result is its `Output`.
-//! * `needs(ptr, len)`: a `Command`; the result is what it needs first
-//!   (`Needs`): the scans to load, and a destination to check.
 //! * `document(ptr, len)`: a `DocRef`; the result is the `Doc` to write for
 //!   a `write` effect, as the core has it now, or null once it's gone.
 //! * `output_ptr()` and `output_len()`: the last result, valid until the
@@ -23,7 +21,7 @@
 use std::cell::RefCell;
 
 use halid_core::model::CountingIds;
-use halid_state::{Command, Core, DocRef, Init, Input};
+use halid_state::{Core, DocRef, Init, Input};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -78,10 +76,6 @@ pub fn handle_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, i: Input| core.handle(i))
 }
 
-pub fn needs_json(input: &[u8]) -> Vec<u8> {
-    call(input, |core, c: Command| core.needs(&c))
-}
-
 pub fn document_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, d: DocRef| core.document(&d))
 }
@@ -131,7 +125,6 @@ macro_rules! exports {
 exports! {
     init => init_json,
     handle => handle_json,
-    needs => needs_json,
     document => document_json,
 }
 
@@ -179,12 +172,6 @@ mod tests {
             6
         );
         assert!(parse(handle_json(b"not json"))["error"].is_string());
-        assert_eq!(
-            parse(needs_json(
-                br#"{"type":"openScan","scan":"s-1","variant":"default"}"#
-            )),
-            json!({ "ok": { "lookFor": [], "scans": [], "writable": null } })
-        );
         assert_eq!(
             parse(document_json(br#"{"type":"library"}"#))["ok"]["type"],
             "library"

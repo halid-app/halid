@@ -144,6 +144,7 @@ fn opening_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> (Core, u64) {
     let mut v = variant("default", &file);
     edit(&mut v);
     ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         file: Box::new(file),
@@ -173,8 +174,40 @@ fn analysis(out: &Output) -> u64 {
         .expect("an analysis")
 }
 
+/// A command, as a shell sends it: what it waits for first answered, every
+/// folder there and every destination writable. A scan to read is left to
+/// the test.
 fn command(core: &mut Core, c: Command) -> Output {
-    core.handle(Input::Command(c))
+    let out = core.handle(Input::Command(c));
+    answer_first(core, out, true)
+}
+
+/// The shell's answers to what a held command waits for: its folders
+/// looked for, all there; an export's destination, `writable` or not; and
+/// what was to save, saved.
+fn answer_first(core: &mut Core, mut out: Output, writable: bool) -> Output {
+    while out.response.outcome == Outcome::Ok(Reply::Pending) {
+        let answers: Vec<Fact> = out
+            .effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::LookFor { .. } => Some(Fact::LookedFor { gone: Vec::new() }),
+                Effect::CheckDestination { folder } => Some(Fact::DestinationChecked {
+                    folder: folder.clone(),
+                    writable,
+                }),
+                Effect::SaveAll => Some(Fact::SavedAll),
+                _ => None,
+            })
+            .collect();
+        if answers.is_empty() {
+            break;
+        }
+        for answer in answers {
+            out = core.handle(Input::Fact(answer));
+        }
+    }
+    out
 }
 
 fn ok(out: Output) -> Output {

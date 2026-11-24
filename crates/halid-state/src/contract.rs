@@ -42,7 +42,11 @@ use ts_rs::TS;
 
 /// What the UI asks for, the core's commands (SPEC §9.3). One that needs
 /// file I/O or a frame's pixels asks the shell for it with an effect, and
-/// replies with its answer to the shell's ([`Reply::Pending`]).
+/// replies with its answer to the shell's ([`Reply::Pending`]). So does one
+/// that needs something first: the folders it may touch looked for
+/// ([`Effect::LookFor`]), then the scans it needs read, an export's
+/// destination checked, or what was still to save saved. The core holds
+/// it until the shell has answered, then runs it.
 // One per user action, and boxed on its way to the engine thread; the size
 // of ImportScan doesn't matter.
 #[allow(clippy::large_enum_variant)]
@@ -738,16 +742,21 @@ pub struct Init {
     rename_all_fields = "camelCase"
 )]
 pub enum Fact {
-    /// A scan's files, read from its folder, and the RAW files in it now,
-    /// which its frames are matched to (FR-DATA-07).
+    /// A scan's files, read from its folder ([`Effect::ReadScan`]), the RAW
+    /// files in it now, which its frames are matched to (FR-DATA-07), and
+    /// where its state is kept when its folder can't take it (FR-DATA-02).
     ScanLoaded {
         scan: ScanId,
         file: Box<ScanFile>,
         variants: Vec<Variant>,
         files: Vec<RawFile>,
+        kept_at: Option<PathBuf>,
     },
     /// A scan's folder is missing (FR-LIB-11).
     ScanUnavailable { scan: ScanId },
+    /// The folders looked for ([`Effect::LookFor`]): the scans whose
+    /// folders are gone.
+    LookedFor { gone: Vec<ScanId> },
     /// Which scans' folders are there, looked for again
     /// ([`Effect::CheckFolders`]): the core decides what follows.
     FoldersChecked { folders: Vec<FolderCheck> },
@@ -803,8 +812,12 @@ pub enum Fact {
     SaveFailed { doc: DocRef, problem: SaveProblem },
     /// Where a scan's state is kept when its folder can't take it
     /// (FR-DATA-02): the data directory's fallback, or `None` once it is in
-    /// the folder again. The shell says so when it reads or saves it there.
+    /// the folder again. The shell says where it saved a scan's state each
+    /// time it does.
     KeptAt { scan: ScanId, at: Option<PathBuf> },
+    /// Everything still to save is saved ([`Effect::SaveAll`]), or was
+    /// tried: what failed is reported on its own.
+    SavedAll,
     /// Files the shell read were damaged, and came back from their `.bak`
     /// (NFR-REL-02), which now stands in their place.
     Restored { files: Vec<PathBuf> },
@@ -963,8 +976,8 @@ pub enum Fact {
         check: FlatReport,
     },
     /// Whether an export's destination can be written to: the folder, or
-    /// its nearest existing parent when it isn't there yet. The shell
-    /// checks the one [`Needs::writable`] names, and creates nothing.
+    /// its nearest existing parent when it isn't there yet
+    /// ([`Effect::CheckDestination`]).
     DestinationChecked { folder: PathBuf, writable: bool },
     /// The shell started writing a frame of an export.
     ExportFrameStarted { job: JobId, frame: FrameId },
@@ -974,23 +987,6 @@ pub enum Fact {
         frame: FrameId,
         outcome: FrameOutcome,
     },
-}
-
-/// What a command needs from the shell before the core sees it
-/// ([`crate::Core::needs`]).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(TS))]
-#[serde(rename_all = "camelCase")]
-pub struct Needs {
-    /// Scans whose folders to look for first, the one the command opens and
-    /// the one open, which it may edit: a folder gone since it was last
-    /// looked for is [`Fact::ScanUnavailable`] before the command, which
-    /// never waits for the window's focus to find out (FR-LIB-11).
-    pub look_for: Vec<ScanToLoad>,
-    /// Scans to read: [`Fact::ScanLoaded`], or [`Fact::ScanUnavailable`].
-    pub scans: Vec<ScanToLoad>,
-    /// An export's destination to check: [`Fact::DestinationChecked`].
-    pub writable: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1495,9 +1491,9 @@ pub enum Reply {
         roll: RollId,
         scan: ScanId,
     },
-    /// The reply comes with the shell's answer to an effect of this input
-    /// ([`Effect::SetAside`]): the shell waits for it, and replies with
-    /// that. The UI never sees this.
+    /// The reply comes with the shell's answer to an effect of this input:
+    /// the shell tells the core its answer after the batch, and replies
+    /// with the core's reply to that. The UI never sees this.
     Pending,
     /// A library scan's earlier settings (FR-DATA-08), the newest saved first.
     EarlierSettings {
@@ -2564,10 +2560,31 @@ pub enum Effect {
         scan: ScanId,
         variant: VariantId,
     },
-    /// Read a scan's folder: it is back, and the core hasn't loaded the
-    /// scan (FR-LIB-11). The shell reports [`Fact::ScanLoaded`], or why it
-    /// couldn't, after the batch that asked.
-    ReadScan { scan: ScanId, folder: PathBuf },
+    /// Read a scan's folder: a command needs the scan, or its folder is
+    /// back, and the core hasn't loaded it (FR-LIB-11). The shell reports
+    /// [`Fact::ScanLoaded`], or why it couldn't, after the batch that
+    /// asked, and the files that came back from their `.bak`
+    /// ([`Fact::Restored`]). `unreadable` is why the core knows its state
+    /// can't be read, if it can't: the same found again needn't be logged.
+    ReadScan {
+        scan: ScanId,
+        folder: PathBuf,
+        unreadable: Option<StateProblem>,
+    },
+    /// Look for scans' folders before a command (FR-LIB-11): the one it
+    /// opens and the one open, which it may edit, so a folder gone since it
+    /// was last looked for is offline before the command, which never waits
+    /// for the window's focus to find out. The shell reports
+    /// [`Fact::LookedFor`] at once.
+    LookFor { folders: Vec<ScanToLoad> },
+    /// Check whether an export's destination can be written to
+    /// (FR-EXP-10), creating nothing. The shell reports
+    /// [`Fact::DestinationChecked`] at once.
+    CheckDestination { folder: PathBuf },
+    /// Save everything still to save, now (FR-DATA-03): a scan closed, or
+    /// one leaves the library and the core forgets it. The shell reports
+    /// [`Fact::SavedAll`] after the batch that asked.
+    SaveAll,
     /// Work out a variant's film base and roll levels from its frames: after
     /// import, a new variant, a new film type, or a change of which frames
     /// are skipped (FR-LVL-06). The shell reports [`Fact::Analysed`]. What

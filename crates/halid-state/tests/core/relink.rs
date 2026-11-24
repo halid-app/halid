@@ -27,13 +27,15 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     assert!(
         back.effects.contains(&Effect::ReadScan {
             scan: SCAN.into(),
-            folder: "/scans/portra".into()
+            folder: "/scans/portra".into(),
+            unreadable: None,
         }),
         "its files aren't the core's: read again"
     );
     // Read, it is online: another look changes nothing.
     let file = scan_file(2);
     ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
         scan: SCAN.into(),
         files: present(&file),
         variants: vec![variant("default", &file)],
