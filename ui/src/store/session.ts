@@ -35,13 +35,15 @@ const SUGGESTIONS = {
 
 /**
  * A save that failed is the user's to know about (FR-DATA-03), and so is a
- * damaged file that came back from its last good copy (NFR-REL-02), and
- * what the core offers.
+ * variant that couldn't be deleted, a damaged file that came back from its
+ * last good copy (NFR-REL-02), and what the core offers.
  */
 function tell(batch: Batch) {
   for (const e of batch.events) {
     if (e.type === 'saveFailed')
       useApp.getState().toast(`Couldn’t save ${DOCS[e.doc.type]}: ${saveProblemText(e.problem)}`);
+    if (e.type === 'variantNotDeleted')
+      useApp.getState().toast(`Couldn’t delete the variant: ${saveProblemText(e.problem)}`);
     if (e.type === 'restored') useApp.getState().toast(restoredText(e.files));
     if (e.type === 'suggested') useApp.getState().toast(SUGGESTIONS[e.suggestion.type]());
     if (e.type === 'taught') useApp.getState().toast(taughtText(e.frame, e.frames));
@@ -68,8 +70,28 @@ export async function startSession(make?: () => Promise<Backend>) {
   const stopData = b.subscribe(applyBatch);
   const stopWarnings = b.subscribe(tell);
   const stopDrops = b.platform.onDropFolder((path) => void useApp.getState().dropFolder(path));
-  // Back in the window: drives may have come and gone (FR-LIB-11).
-  const stopFocus = b.platform.onFocus(() => void b.call({ type: 'checkScans' }).catch(() => {}));
+  // Back in the window: drives may have come and gone (FR-LIB-11). One check at a time, as on a network share
+  // it takes a while, and one more after it if the window got focus again meanwhile.
+  let checking = false;
+  let again = false;
+  const checkScans = (): void => {
+    if (checking) {
+      again = true;
+      return;
+    }
+    checking = true;
+    void b
+      .call({ type: 'checkScans' })
+      .catch(() => {})
+      .finally(() => {
+        checking = false;
+        if (again) {
+          again = false;
+          checkScans();
+        }
+      });
+  };
+  const stopFocus = b.platform.onFocus(checkScans);
   // Quitting would stop an export: ask first (§10.6).
   const stopQuit = b.platform.onQuitRequested(() => useApp.getState().askQuit());
   // The theme and the UI's scale, from the preferences (NFR-ACC-01).

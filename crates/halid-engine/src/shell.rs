@@ -3,7 +3,7 @@
 //! carries out the effects the core returns. Everything runs on the
 //! engine's thread, one input at a time.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -11,9 +11,9 @@ use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact,
-    FileProblem, FolderCheck, FolderImport, FolderSettings, FolderState, FoundFolder, FoundScan,
-    ImportTarget, Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad,
-    SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
+    FileProblem, FolderImport, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
+    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SettingsChoice,
+    SetupDraft, ShellCommand, StateProblem, Thing,
 };
 
 use crate::autosave::Autosave;
@@ -38,6 +38,9 @@ pub struct Shell {
     /// Scans to read again ([`Effect::ReadScan`]): after the batch that
     /// asked, so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf)>,
+    /// What carrying out a batch's effects found, told the core after the
+    /// batch, so the UI hears of it in order.
+    answers: Vec<Fact>,
     folders: folder::Reader,
 }
 
@@ -68,11 +71,18 @@ impl Shell {
             on_batch,
             ids: RandomIds,
             reads: Vec::new(),
+            answers: Vec::new(),
             folders,
         };
-        for (scan, folder) in shell.core.scans() {
-            if !folder.is_dir() {
-                shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
+        let scans: Vec<_> = shell
+            .core
+            .scans()
+            .into_iter()
+            .map(|(scan, folder)| (scan, folder, None))
+            .collect();
+        for check in files::check_folders(&scans, Path::is_dir) {
+            if !check.there {
+                shell.run(Input::Fact(Fact::ScanUnavailable { scan: check.scan }));
             }
         }
         shell.restored(restored);
@@ -318,18 +328,20 @@ impl Shell {
     /// Folders gone and come back (FR-LIB-11): the core decides what
     /// follows from which are there.
     fn check_scans(&mut self) -> Response {
-        let folders = self
+        // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
+        let scans: Vec<_> = self
             .core
             .scans()
             .into_iter()
             .map(|(scan, folder)| {
-                let there = folder.is_dir();
-                // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
-                let files = (there && self.core.is_loaded(&scan))
-                    .then(|| files::raw_files(&folder, self.core.frames_of(&scan)));
-                FolderCheck { scan, there, files }
+                let frames = self
+                    .core
+                    .is_loaded(&scan)
+                    .then(|| self.core.frames_of(&scan));
+                (scan, folder, frames)
             })
             .collect();
+        let folders = files::check_folders(&scans, Path::is_dir);
         self.run(Input::Fact(Fact::FoldersChecked { folders }));
         self.save_back_online();
         // And their flat-field files: one beside a scan's RAWs is
@@ -643,6 +655,9 @@ impl Shell {
         for (scan, folder) in std::mem::take(&mut self.reads) {
             self.load(scan, folder);
         }
+        for answer in std::mem::take(&mut self.answers) {
+            self.run(Input::Fact(answer));
+        }
         out.response
     }
 
@@ -663,7 +678,7 @@ impl Shell {
                     variant,
                 } => {
                     self.autosave.cancel(&DocRef::Variant {
-                        scan,
+                        scan: scan.clone(),
                         variant: variant.clone(),
                     });
                     if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {
@@ -671,6 +686,11 @@ impl Shell {
                             "couldn't delete variant {variant} in {}: {e}",
                             folder.display()
                         );
+                        self.answers.push(Fact::VariantNotDeleted {
+                            scan,
+                            variant,
+                            problem: save_problem(&e),
+                        });
                     }
                 }
                 Effect::Analyse {

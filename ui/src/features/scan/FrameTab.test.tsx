@@ -1,8 +1,9 @@
 // The Frame tab, crop mode and the frame's corners by keyboard alone
 // (NFR-KEY-01; FR-GEO-01 to -04, -07, FR-LENS-04), on the rendered app
 // and the mock backend (the real core, as WebAssembly).
-import { fireEvent, render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { backend } from '../../backend';
 import type { Crop } from '../../backend/contract.gen';
 import { App } from '../../App';
 import { runCommand } from '../../commands';
@@ -375,6 +376,35 @@ describe('the frame’s corners', () => {
     s().setSide(0, near, alt);
     await s().dropHandle(alt, null);
     expect(cornersMode().draft).toEqual(near);
+  });
+
+  it('the loupe shows the capture round the corner from its full resolution, and a corner moved once it settles (#321)', async () => {
+    const region = vi.spyOn(backend().previews, 'region');
+    const sharp = () => document.querySelector('[data-component="Loupe"] [data-role="loupe-full-res"]');
+    await openEdit('Frame');
+    runCommand('edit.corners');
+    await settle();
+    const loupe = document.querySelector<HTMLElement>('[data-component="Loupe"]')!;
+    // The negative, as the mode shows it, round the selected corner, at the device pixels the loupe covers.
+    const asked = () => region.mock.calls.at(-1)!;
+    const [ref, rev, rect, px, before, view] = asked();
+    expect([ref.frame, rev, before, view]).toEqual([frame().id, frame().rev, null, 'negative']);
+    const inside = () => {
+      const [x, y] = cornersMode().draft[cornersMode().selected];
+      const r = asked()[2];
+      return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+    };
+    expect(inside()).toBe(true);
+    expect(Math.max(px.w, px.h)).toBe(Math.round(parseFloat(loupe.style.width) * devicePixelRatio));
+    expect(sharp()).not.toBeNull();
+    // A corner moved: the drawn capture magnified meanwhile, its full resolution once it has stayed put.
+    await press('ArrowRight');
+    expect(sharp()).toBeNull();
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(sharp()).not.toBeNull();
+    expect(asked()[2]).not.toEqual(rect);
+    expect(inside()).toBe(true);
+    region.mockRestore();
   });
 
   it('Ctrl = zooms the capture on the selected handle, and its loupe goes', async () => {

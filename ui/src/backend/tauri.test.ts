@@ -3,6 +3,8 @@ import type { Batch } from './contract.gen';
 
 const invoked: [string, unknown][] = [];
 const channels: { onmessage: (b: Batch) => void }[] = [];
+/** What the app's `dispatch` refuses with, when it does. */
+let refusal: unknown = null;
 
 vi.mock('@tauri-apps/api/core', () => ({
   Channel: class {
@@ -14,6 +16,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (cmd: string, args: unknown) => {
     invoked.push([cmd, args]);
     if (cmd === 'dispatch') {
+      if (refusal) throw refusal;
       channels[0]?.onmessage({ seq: 1, events: [] });
       return { seq: 1, outcome: { status: 'ok', value: { type: 'done' } } };
     }
@@ -40,6 +43,26 @@ vi.mock('@tauri-apps/api/webview', () => ({
 }));
 
 describe('the desktop app backend', () => {
+  it('says why the engine refused a command: it stopped, or never started and why (NFR-REL-03)', async () => {
+    const { createTauriBackend } = await import('./tauri');
+    const { EngineNotStarted, EngineStopped } = await import('./client');
+    const b = await createTauriBackend();
+    refusal = { type: 'stopped' };
+    await expect(b.call({ type: 'snapshot' })).rejects.toBeInstanceOf(EngineStopped);
+    const why = {
+      type: 'notStarted',
+      problem: { type: 'newer', file: '/lib/config/preferences.json', found: 99, supported: 2 },
+    };
+    refusal = why;
+    await expect(b.call({ type: 'snapshot' })).rejects.toEqual(new EngineNotStarted(why as never));
+    await expect(b.call({ type: 'snapshot' })).rejects.toHaveProperty('why', why);
+    refusal = 'command dispatch not found';
+    await expect(b.call({ type: 'snapshot' })).rejects.toBe('command dispatch not found');
+    refusal = null;
+    invoked.length = 0;
+    channels.length = 0;
+  });
+
   it('subscribes once, then sends every command through dispatch', async () => {
     const { createTauriBackend } = await import('./tauri');
     const b = await createTauriBackend();
