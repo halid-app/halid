@@ -552,7 +552,7 @@ flowchart LR
      - **Why a straight line:** on four rolls of four stocks, the fitted ridge keeps within 0.011 to 0.015 `N` of its line from `N` 0.09 up: under 1.5 colour steps on the print. Only below that, where the print is all but black, does the film's toe bend it. A curve fitted per roll followed sky and water instead (§14.1).
      - **Equivariant:** an error in the base moves a channel's densities and its axis alike, so `N` still doesn't depend on the base.
    - **The levels in use** are the frame's own when locked; else its auto levels, from its statistics inside its crop, when the variant takes them from each frame; else the roll's (FR-LVL-02, -03).
-   - **The fine-tune** (FR-ADJ-03) moves them per channel: `Lo` by the black offset, `Hi` by the white. Locking takes the levels in use without it, so it never counts twice.
+   - **The fine-tune** (FR-ADJ-03) moves them per channel: `Lo` by the black offset, `Hi` by the white. `Hi` stays above `Lo` by the least range measured levels keep (`MIN_LEVEL_RANGE`), so the points never meet or cross: a white point moved past it stops there, and a black point moved past it takes the white point with it. Locking takes the levels in use without it, so it never counts twice.
 8. **Print curve.** A paper-like characteristic curve. `N` is proportional to the negative's log exposure:
 
    ```
