@@ -10,7 +10,6 @@ import type {
   FoundFolder,
   FrameOutcome,
   IfExists,
-  KeyMapFile,
   KeyOverride,
   Neighbour,
   Preferences,
@@ -71,7 +70,7 @@ export class MockDisk {
   /** The user's key map changes (FR-KEY-06). */
   keymap: KeyOverride[] = [];
   /** Key maps exported, by path: what an import reads back. */
-  keymapFiles = new Map<string, KeyMapFile>();
+  keymapFiles = new Map<string, KeyOverride[]>();
   private folders = new Map<string, ScanFolder>();
   /** Folders of RAW files that haven't been imported. */
   private samples = new Map<string, SampleFolder>();

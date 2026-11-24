@@ -943,7 +943,7 @@ impl Run<'_> {
             .and_then(|s| s.flat_field.clone())
             .map(PathBuf::from);
         match flat {
-            Some(flat) => match self.s.ask(ShellCommand::CheckFlat {
+            Some(flat) => match self.s.ask(Command::CheckFlat {
                 flat: flat.clone(),
                 folder: Some(self.opts.scan_dir.clone()),
             })? {

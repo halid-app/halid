@@ -306,7 +306,7 @@ fn the_key_map_comes_back_after_quitting_and_goes_out_and_in_through_a_file() {
             overrides: overrides.clone(),
         });
         assert_eq!(
-            app.ok(ShellCommand::ExportKeyMap {
+            app.ok(Command::ExportKeyMap {
                 path: exported.clone()
             }),
             Reply::Done
@@ -328,7 +328,7 @@ fn the_key_map_comes_back_after_quitting_and_goes_out_and_in_through_a_file() {
     // Read back, it's the same; reading changes nothing until the UI sends it.
     app.ok(Command::SetKeyMap { overrides: vec![] });
     assert_eq!(
-        app.ok(ShellCommand::ReadKeyMap {
+        app.ok(Command::ReadKeyMap {
             path: exported.clone()
         }),
         Reply::KeyMap { overrides }
@@ -342,15 +342,15 @@ fn the_key_map_comes_back_after_quitting_and_goes_out_and_in_through_a_file() {
     std::fs::write(lab.root.join("notes.json"), b"{ not json").unwrap();
     let refused =
         |r: Result<Reply, CommandError>| matches!(r, Err(CommandError::UnreadableState { .. }));
-    assert!(refused(app.send(ShellCommand::ReadKeyMap {
+    assert!(refused(app.send(Command::ReadKeyMap {
         path: lab.root.join("notes.json")
     })));
-    assert!(refused(app.send(ShellCommand::ReadKeyMap {
+    assert!(refused(app.send(Command::ReadKeyMap {
         path: lab.root.join("gone.json")
     })));
     let nowhere = lab.root.join("no such folder").join("keys.json");
     assert_eq!(
-        app.send(ShellCommand::ExportKeyMap {
+        app.send(Command::ExportKeyMap {
             path: nowhere.clone()
         }),
         Err(CommandError::NotWritten {
@@ -1793,8 +1793,7 @@ fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
         panic!()
     };
     std::thread::sleep(AUTOSAVE_DELAY * 3);
-    let earlier = |scan: &ScanId| match app.ok(ShellCommand::EarlierSettings { scan: scan.clone() })
-    {
+    let earlier = |scan: &ScanId| match app.ok(Command::EarlierSettings { scan: scan.clone() }) {
         Reply::EarlierSettings { earlier } => earlier,
         other => panic!("{other:?}"),
     };

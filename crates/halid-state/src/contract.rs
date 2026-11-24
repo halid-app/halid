@@ -116,15 +116,6 @@ pub enum ShellCommand {
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
     },
-    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
-    /// folder's frames when there is one. The reply is
-    /// [`Reply::FlatChecked`]. The shell keeps the flat's picture from the
-    /// same read, for the import's setup step: `fc://flat` serves it once
-    /// the reply has come (§9.4, FR-IMP-06).
-    CheckFlat {
-        flat: PathBuf,
-        folder: Option<PathBuf>,
-    },
     /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
     /// final view. The shell samples it and reports [`Fact::NeutralSampled`];
     /// the reply is the core's to that. Without `apply`, nothing changes:
@@ -143,24 +134,12 @@ pub enum ShellCommand {
         region: Crop,
         apply: bool,
     },
-    /// Write the user's key map changes to a file the user chose (FR-KEY-06).
-    ExportKeyMap { path: PathBuf },
-    /// Read a key map from a file the user chose; nothing changes. The reply
-    /// is [`Reply::KeyMap`]: the UI takes what it can (`SetKeyMap`).
-    ReadKeyMap { path: PathBuf },
-    /// The open scan's camera, as its first frame's metadata names it: for
-    /// Copy diagnostics (FR-HELP-05). The reply is [`Reply::ScanCamera`].
-    ScanCamera,
     /// Start over a scan whose saved state is damaged with no good copy
     /// (NFR-REL-02). The shell lists the folder's RAW files
     /// ([`Fact::StartingOver`]); the core says whether the scan can start
     /// over, has its state set aside, nothing deleted
     /// ([`Effect::SetAside`]), and makes the scan anew, in its roll.
     StartOver { scan: ScanId },
-    /// The earlier settings in a library scan's folder, set aside by start
-    /// over (FR-DATA-08), each read without changing anything. The reply is
-    /// [`Reply::EarlierSettings`].
-    EarlierSettings { scan: ScanId },
     /// Bring back the scan's earlier settings of `name` (FR-DATA-08), once
     /// the core says they may ([`crate::Core::bringing_back`]): what the scan
     /// has still to save is saved, its settings are set aside in their
@@ -184,6 +163,34 @@ pub enum Command {
     /// The film formats, the stock catalog, the controls and the file name
     /// template's tokens (FR-LIB-03, FR-LIB-04, FR-EXP-04).
     GetCatalog,
+    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
+    /// folder's frames when there is one ([`Effect::CheckFlat`]). The reply
+    /// is [`Reply::FlatChecked`].
+    CheckFlat {
+        flat: PathBuf,
+        folder: Option<PathBuf>,
+    },
+    /// Write the user's key map changes to a file the user chose
+    /// (FR-KEY-06, [`Effect::WriteKeyMap`]).
+    ExportKeyMap {
+        path: PathBuf,
+    },
+    /// Read a key map from a file the user chose ([`Effect::ReadKeyMap`]);
+    /// nothing changes. The reply is [`Reply::KeyMap`]: the UI takes what it
+    /// can (`SetKeyMap`).
+    ReadKeyMap {
+        path: PathBuf,
+    },
+    /// The open scan's camera, as its first frame's metadata names it
+    /// ([`Effect::ReadCamera`]): for Copy diagnostics (FR-HELP-05). The
+    /// reply is [`Reply::ScanCamera`].
+    ScanCamera,
+    /// The earlier settings in a library scan's folder, set aside by start
+    /// over (FR-DATA-08), each read without changing anything
+    /// ([`Effect::ReadEarlier`]). The reply is [`Reply::EarlierSettings`].
+    EarlierSettings {
+        scan: ScanId,
+    },
     /// Filter, sort and search the library (FR-LIB-09, -10). The result
     /// arrives as [`Event::LibraryView`], and again whenever the library
     /// changes.
@@ -784,6 +791,25 @@ pub enum Fact {
     /// folder's RAW files now, to make it anew from once its state is set
     /// aside.
     StartingOver { scan: ScanId, files: Vec<RawFile> },
+    /// A flat-field frame checked ([`Effect::CheckFlat`]).
+    FlatChecked { check: FlatReport },
+    /// The key map written to a file ([`Effect::WriteKeyMap`]), or why it
+    /// couldn't be.
+    KeyMapWritten {
+        path: PathBuf,
+        problem: Option<FileProblem>,
+    },
+    /// A key map file read ([`Effect::ReadKeyMap`]): what it holds, or why
+    /// it can't be read.
+    KeyMapRead {
+        overrides: Vec<KeyOverride>,
+        problem: Option<StateProblem>,
+    },
+    /// The camera a RAW file's metadata names ([`Effect::ReadCamera`]).
+    CameraRead { camera: Option<String> },
+    /// A scan's earlier settings, read ([`Effect::ReadEarlier`]): the newest
+    /// saved first.
+    EarlierRead { earlier: Vec<EarlierSettings> },
     /// A folder's state set aside ([`Effect::SetAside`]), or why it
     /// couldn't be: nothing moved then.
     SetAside {
@@ -886,7 +912,7 @@ pub enum Fact {
     ImportFlatChecked {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         rev: u64,
-        check: ImportFlatCheck,
+        check: FlatReport,
     },
     /// Whether an export's destination can be written to: the folder, or
     /// its nearest existing parent when it isn't there yet. The shell
@@ -1752,7 +1778,7 @@ pub struct ImportView {
     pub frames: Vec<String>,
     /// The flat-field it uses, checked against the folder, once the shell
     /// has ([`Command::CheckImportFlat`]).
-    pub check: Option<ImportFlatCheck>,
+    pub check: Option<FlatReport>,
 }
 
 /// An import's flat-field as the shell checked it against the folder's
@@ -1764,7 +1790,7 @@ pub struct ImportView {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-pub enum ImportFlatCheck {
+pub enum FlatReport {
     /// What is wrong with it, if anything; its brightest channel's peak, as
     /// a share of full scale; and the camera of the folder's frames. Its
     /// picture is served from now on (`fc://flat`, §9.4).
@@ -2566,6 +2592,30 @@ pub enum Effect {
     },
     /// Stop reading the folder to import: a new import let it go.
     StopReadingFolder,
+    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
+    /// folder's first frame when there is one, its camera, size and
+    /// orientation. The shell keeps its picture from the same read
+    /// (`fc://flat`, §9.4), and reports [`Fact::FlatChecked`] at once.
+    CheckFlat {
+        flat: PathBuf,
+        folder: Option<PathBuf>,
+    },
+    /// Write the key map changes to a file the user chose (FR-KEY-06); the
+    /// shell reports [`Fact::KeyMapWritten`] at once.
+    WriteKeyMap {
+        path: PathBuf,
+        overrides: Vec<KeyOverride>,
+    },
+    /// Read a key map file the user chose; the shell reports
+    /// [`Fact::KeyMapRead`] at once.
+    ReadKeyMap { path: PathBuf },
+    /// Read the camera a RAW file's metadata names; the shell reports
+    /// [`Fact::CameraRead`] at once.
+    ReadCamera { raw: PathBuf },
+    /// Read the earlier settings set aside in a scan's folder (FR-DATA-08),
+    /// each whole, without changing anything; the shell reports
+    /// [`Fact::EarlierRead`] at once.
+    ReadEarlier { folder: PathBuf },
     /// Set a folder's saved state aside as `<.halid>.<name>` beside its RAW
     /// files, numbered if one is there, in every place it's kept, nothing
     /// deleted: to start it over (FR-IMP-09, NFR-REL-02). If one can't be

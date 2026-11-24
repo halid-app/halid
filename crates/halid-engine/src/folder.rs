@@ -221,7 +221,7 @@ fn linear(p: &Preview) -> RgbImage {
 /// A flat-field frame as checked (FR-LENS-03): what is wrong with it, its
 /// brightest channel's peak, the camera of the frames it was checked
 /// against, and its picture as a JPEG, for the import's setup step.
-pub struct FlatReport {
+pub struct FlatRead {
     pub warnings: Vec<FlatWarning>,
     pub peak: f32,
     pub camera: Option<String>,
@@ -231,7 +231,7 @@ pub struct FlatReport {
 /// Check a flat-field frame (FR-LENS-03): its exposure, and with a folder,
 /// the camera and size of the folder's first frame. Its picture is made
 /// from the same decode.
-pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, CommandError> {
+pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatRead, CommandError> {
     let unreadable = |file: &Path, problem: FileProblem, error: &dyn std::fmt::Display| {
         // That it isn't there, the reply says as well as the log would.
         if problem != FileProblem::NotFound {
@@ -246,7 +246,7 @@ pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, Comman
     let peak = f.field.stats.peak.iter().copied().fold(0.0, f32::max);
     let picture = crate::previews::flat_picture(&decoded, &f.meta);
     let Some(path) = path else {
-        return Ok(FlatReport {
+        return Ok(FlatRead {
             warnings: halid_core::flatfield::validate_exposure(&f.field),
             peak,
             camera: None,
@@ -259,7 +259,7 @@ pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, Comman
         .map_err(|e| unreadable(first, analysis::raw_problem(&e), &e))?;
     let scans = frame.source_info();
     let camera = format!("{} {}", scans.make, scans.model).trim().to_owned();
-    Ok(FlatReport {
+    Ok(FlatRead {
         warnings: validate_flat(&f.field, &f.meta.source_info(), &scans),
         peak,
         camera: Some(camera).filter(|c| !c.is_empty()),

@@ -124,7 +124,7 @@ impl App {
 }
 
 fn check(app: &App, flat: &Path, folder: &Path) -> Result<Vec<FlatWarning>, CommandError> {
-    app.send(ShellCommand::CheckFlat {
+    app.send(Command::CheckFlat {
         flat: flat.to_owned(),
         folder: Some(folder.to_owned()),
     })
@@ -373,7 +373,7 @@ fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     ));
     // Without a folder (a setup's new flat): its exposure alone.
     let alone = app
-        .send(ShellCommand::CheckFlat {
+        .send(Command::CheckFlat {
             flat: other.join("dark.dng"),
             folder: None,
         })
@@ -381,7 +381,7 @@ fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     assert!(
         matches!(alone, Reply::FlatChecked { warnings, camera: None, peak } if matches!(warnings.as_slice(), [FlatWarning::Underexposed { .. }]) && peak < 0.25)
     );
-    let Reply::FlatChecked { camera, peak, .. } = app.ok(ShellCommand::CheckFlat {
+    let Reply::FlatChecked { camera, peak, .. } = app.ok(Command::CheckFlat {
         flat: good.clone(),
         folder: Some(folder.clone()),
     }) else {
@@ -449,7 +449,7 @@ fn the_imports_flat_field_is_checked_as_the_core_asks() {
         Event::Import { import } => import.check.clone(),
         _ => None,
     });
-    let ImportFlatCheck::Checked { camera, peak, .. } = check else {
+    let FlatReport::Checked { camera, peak, .. } = check else {
         panic!("{check:?}")
     };
     assert_eq!(camera.as_deref(), Some("Halid synthetic"));

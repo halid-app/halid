@@ -1933,7 +1933,7 @@ fn an_imports_flat_field_is_checked_once_and_a_stale_answer_dropped() {
         None,
         "once"
     );
-    let checked = ImportFlatCheck::Checked {
+    let checked = FlatReport::Checked {
         warnings: vec![],
         peak: 0.7,
         camera: Some("Nikon Z 6II".into()),

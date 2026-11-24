@@ -162,3 +162,55 @@ fn the_catalog_declares_every_control() {
         Control::ALL
     );
 }
+
+/// #356: a command that needs the shell's I/O asks for it as an effect,
+/// and its reply is the core's to the shell's answer.
+#[test]
+fn a_command_that_needs_io_asks_the_shell_and_replies_with_its_answer() {
+    let mut core = opened(1);
+    let out = ok(command(
+        &mut core,
+        Command::ExportKeyMap {
+            path: "/keys.json".into(),
+        },
+    ));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Pending));
+    assert_eq!(
+        out.effects,
+        [Effect::WriteKeyMap {
+            path: "/keys.json".into(),
+            overrides: vec![]
+        }]
+    );
+    let answered = core.handle(Input::Fact(Fact::KeyMapWritten {
+        path: "/keys.json".into(),
+        problem: Some(FileProblem::NotFound),
+    }));
+    assert_eq!(
+        err(&answered),
+        &CommandError::NotWritten {
+            file: "/keys.json".into(),
+            problem: FileProblem::NotFound
+        }
+    );
+    // The open scan's camera: its first frame's file is read.
+    let out = ok(command(&mut core, Command::ScanCamera));
+    assert!(
+        matches!(&out.effects[..], [Effect::ReadCamera { raw }] if raw.ends_with("DSC_0001.NEF"))
+    );
+    let answered = ok(core.handle(Input::Fact(Fact::CameraRead {
+        camera: Some("Nikon Z 6II".into()),
+    })));
+    assert_eq!(
+        answered.response.outcome,
+        Outcome::Ok(Reply::ScanCamera {
+            camera: Some("Nikon Z 6II".into())
+        })
+    );
+    // None open: nothing to read.
+    ok(command(&mut core, Command::CloseScan));
+    assert_eq!(
+        ok(command(&mut core, Command::ScanCamera)).response.outcome,
+        Outcome::Ok(Reply::ScanCamera { camera: None })
+    );
+}

@@ -21,10 +21,9 @@ import type {
   FolderState,
   FormatInfo,
   FrameId,
-  ImportFlatCheck,
+  FlatReport,
   Input,
   Preferences,
-  Reply,
   Request,
   Response,
   ScanId,
@@ -212,16 +211,6 @@ class MockShell implements Transport {
               : { type: 'fresh' };
         return this.run({ kind: 'fact', input: { type: 'import', ...fact(state) } });
       }
-      case 'checkFlat': {
-        const flat = flatOn(command.flat, !!command.folder);
-        if (flat === 'missing') return this.refuse({ type: 'unreadable', file: command.flat, problem: 'notFound' });
-        return this.reply({
-          type: 'flatChecked',
-          warnings: flat.warnings,
-          peak: flat.peak,
-          camera: command.folder ? SCAN_CAMERA : null,
-        });
-      }
       // The samplers read the frame's pixels in the app; the mock's
       // frames lean a touch red, and sit in a holder with a band of rebate
       // round them.
@@ -252,23 +241,6 @@ class MockShell implements Transport {
         this.run({ kind: 'fact', input: { type: 'foldersChecked', folders } });
         return { seq: this.seq, outcome: { status: 'ok', value: { type: 'done' } } };
       }
-      case 'exportKeyMap': {
-        const doc = this.core.document({ type: 'keyMap' });
-        if (doc?.type === 'keyMap') this.disk.keymapFiles.set(command.path, doc.file);
-        return this.reply({ type: 'done' });
-      }
-      case 'readKeyMap': {
-        const file = this.disk.keymapFiles.get(command.path);
-        if (!file)
-          return this.refuse({
-            type: 'unreadableState',
-            problem: { type: 'unreadable', file: command.path, problem: 'notFound' },
-          });
-        return this.reply({ type: 'keyMap', overrides: file.overrides });
-      }
-      // The sample's scans were all made with one camera.
-      case 'scanCamera':
-        return this.reply({ type: 'scanCamera', camera: this.open ? SCAN_CAMERA : null });
       case 'relinkScan': {
         const others = this.core
           .relinkCandidates(command.scan, command.path)
@@ -280,12 +252,6 @@ class MockShell implements Transport {
       // "Start over", as the shell does it: the core says whether it
       // can, the saved state goes aside, and the scan is made anew from its
       // folder's RAW files.
-      // FR-DATA-08: a scan's earlier settings, and bringing them back.
-      case 'earlierSettings': {
-        const path = this.disk.pathOf(command.scan);
-        if (!path) return this.refuse({ type: 'notFound', what: 'scan', id: command.scan });
-        return this.reply({ type: 'earlierSettings', earlier: this.disk.earlierSettings(path) });
-      }
       case 'bringBack': {
         const { scan, name } = command;
         const path = this.disk.pathOf(scan);
@@ -382,6 +348,42 @@ class MockShell implements Transport {
     findFlats: { phase: 0, run: () => {} },
     readFolder: { phase: 3, run: (e) => this.readFolder(e) },
     stopReadingFolder: { phase: 3, run: () => this.stopReadingFolder() },
+    checkFlat: {
+      phase: 0,
+      run: ({ flat, folder }) => {
+        const f = flatOn(flat, !!folder);
+        const check: FlatReport =
+          f === 'missing'
+            ? { type: 'refused', error: { type: 'unreadable', file: flat, problem: 'notFound' } }
+            : { type: 'checked', warnings: f.warnings, peak: f.peak, camera: folder ? SCAN_CAMERA : null };
+        this.answers.push({ type: 'flatChecked', check });
+      },
+    },
+    writeKeyMap: {
+      phase: 0,
+      run: ({ path, overrides }) => {
+        this.disk.keymapFiles.set(path, overrides);
+        this.answers.push({ type: 'keyMapWritten', path, problem: null });
+      },
+    },
+    readKeyMap: {
+      phase: 0,
+      run: ({ path }) => {
+        const overrides = this.disk.keymapFiles.get(path);
+        this.answers.push(
+          overrides
+            ? { type: 'keyMapRead', overrides, problem: null }
+            : { type: 'keyMapRead', overrides: [], problem: { type: 'unreadable', file: path, problem: 'notFound' } },
+        );
+      },
+    },
+    // The sample's scans were all made with one camera.
+    readCamera: { phase: 0, run: () => this.answers.push({ type: 'cameraRead', camera: SCAN_CAMERA }) },
+    // FR-DATA-08: a scan's earlier settings.
+    readEarlier: {
+      phase: 0,
+      run: ({ folder }) => this.answers.push({ type: 'earlierRead', earlier: this.disk.earlierSettings(folder) }),
+    },
     setAside: {
       phase: 0,
       run: (e) => {
@@ -510,7 +512,7 @@ class MockShell implements Transport {
   /** The import's flat-field checked against its folder, as the shell checks it: its picture is the mock's own. */
   private checkImportFlat({ flat, rev }: Extract<Effect, { type: 'checkImportFlat' }>) {
     const f = flatOn(flat, true);
-    const check: ImportFlatCheck =
+    const check: FlatReport =
       f === 'missing'
         ? { type: 'refused', error: { type: 'unreadable', file: flat, problem: 'notFound' } }
         : { type: 'checked', warnings: f.warnings, peak: f.peak, camera: SCAN_CAMERA };
@@ -579,15 +581,6 @@ class MockShell implements Transport {
       },
       READ_MS * (e.frames.length + 1),
     );
-  }
-
-  /**
-   * A reply from the shell itself, with no change to the state: it is
-   * caught up with the latest batch. (The UI's first command is `snapshot`,
-   * so it has seen every batch number before its first shell command.)
-   */
-  private reply(value: Reply): Response {
-    return { seq: this.seq, outcome: { status: 'ok', value } };
   }
 
   private refuse(value: CommandError): Response {

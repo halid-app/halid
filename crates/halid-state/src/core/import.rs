@@ -408,7 +408,7 @@ impl Core {
     }
 
     /// The import's flat-field checked: kept, unless another was asked for since.
-    pub(super) fn import_flat_checked(&mut self, rev: u64, check: ImportFlatCheck, tx: &mut Tx) {
+    pub(super) fn import_flat_checked(&mut self, rev: u64, check: FlatReport, tx: &mut Tx) {
         if let Some(asked) = self.flat_check.as_mut().filter(|a| a.rev == rev) {
             asked.check = Some(check);
             tx.import = true;

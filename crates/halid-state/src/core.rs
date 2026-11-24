@@ -236,7 +236,7 @@ struct FlatAsked {
     flat: PathBuf,
     folder: PathBuf,
     rev: u64,
-    check: Option<ImportFlatCheck>,
+    check: Option<FlatReport>,
 }
 
 /// An import whose frames are still being read (FR-IMP-04).
@@ -712,6 +712,42 @@ impl Core {
                 self.report_gpu(report, tx);
                 Ok(Reply::Done)
             }
+            // What needs the shell's I/O asks for it, and replies with the answer.
+            Command::CheckFlat { flat, folder } => {
+                tx.effects.push(Effect::CheckFlat { flat, folder });
+                Ok(Reply::Pending)
+            }
+            Command::ExportKeyMap { path } => {
+                tx.effects.push(Effect::WriteKeyMap {
+                    path,
+                    overrides: self.keymap.clone(),
+                });
+                Ok(Reply::Pending)
+            }
+            Command::ReadKeyMap { path } => {
+                tx.effects.push(Effect::ReadKeyMap { path });
+                Ok(Reply::Pending)
+            }
+            Command::ScanCamera => {
+                let raw = self
+                    .open
+                    .as_ref()
+                    .and_then(|(scan, _)| Some(self.folder(scan)?.join(self.first_file(scan)?)));
+                Ok(match raw {
+                    Some(raw) => {
+                        tx.effects.push(Effect::ReadCamera { raw });
+                        Reply::Pending
+                    }
+                    None => Reply::ScanCamera { camera: None },
+                })
+            }
+            Command::EarlierSettings { scan } => {
+                let folder = self
+                    .folder(&scan)
+                    .ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                tx.effects.push(Effect::ReadEarlier { folder });
+                Ok(Reply::Pending)
+            }
             Command::GetCatalog => Ok(Reply::Catalog {
                 formats: halid_core::model::Format::NAMED
                     .into_iter()
@@ -938,6 +974,31 @@ impl Core {
             }
             Fact::ScanUnreadable { scan, problem } => self.scan_unreadable(scan, problem, tx),
             Fact::StartingOver { scan, files } => self.start_over(scan, files, tx),
+            Fact::FlatChecked { check } => match check {
+                FlatReport::Checked {
+                    warnings,
+                    peak,
+                    camera,
+                } => Ok(Reply::FlatChecked {
+                    warnings,
+                    peak,
+                    camera,
+                }),
+                FlatReport::Refused { error } => Err(error),
+            },
+            Fact::KeyMapWritten { path, problem } => match problem {
+                None => Ok(Reply::Done),
+                Some(problem) => Err(CommandError::NotWritten {
+                    file: path,
+                    problem,
+                }),
+            },
+            Fact::KeyMapRead { overrides, problem } => match problem {
+                None => Ok(Reply::KeyMap { overrides }),
+                Some(problem) => Err(CommandError::UnreadableState { problem }),
+            },
+            Fact::CameraRead { camera } => Ok(Reply::ScanCamera { camera }),
+            Fact::EarlierRead { earlier } => Ok(Reply::EarlierSettings { earlier }),
             Fact::SetAside { folder, problem } => {
                 let done = self.set_aside(folder, problem, tx);
                 if matches!(done, Ok(Reply::Imported { .. })) {

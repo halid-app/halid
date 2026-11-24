@@ -11,9 +11,9 @@ use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact,
-    FileProblem, FlatBeside, FolderCheck, FolderImport, FolderState, FoundFolder, FoundScan,
-    ImportTarget, Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad,
-    SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
+    FileProblem, FlatBeside, FlatReport, FolderCheck, FolderImport, FolderState, FoundFolder,
+    FoundScan, ImportTarget, Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem,
+    ScanToLoad, SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
 };
 
 use crate::autosave::Autosave;
@@ -117,22 +117,6 @@ impl Shell {
                 }
                 Err(e) => self.refuse(e),
             },
-            ShellCommand::CheckFlat { flat, folder } => {
-                match folder::check_flat(&flat, folder.as_deref()) {
-                    Ok(r) => {
-                        // Kept before the reply, so the picture is there once the UI hears.
-                        if let Some(picture) = r.picture {
-                            self.previews.keep_flat(flat, picture);
-                        }
-                        self.reply(Reply::FlatChecked {
-                            warnings: r.warnings,
-                            peak: r.peak,
-                            camera: r.camera,
-                        })
-                    }
-                    Err(e) => self.refuse(e),
-                }
-            }
             ShellCommand::ImportScan {
                 path,
                 target,
@@ -173,57 +157,9 @@ impl Shell {
                     apply,
                 },
             ),
-            ShellCommand::ExportKeyMap { path } => {
-                match halid_io::library_store::export_keymap(&path, self.core.keymap()) {
-                    Ok(()) => self.reply(Reply::Done),
-                    Err(e) => {
-                        log::warn!("couldn't export the key map: {e}");
-                        self.refuse(CommandError::NotWritten {
-                            file: path,
-                            problem: files::file_problem(&e),
-                        })
-                    }
-                }
-            }
-            ShellCommand::ReadKeyMap { path } => {
-                match halid_io::library_store::read_keymap(&path) {
-                    Ok(Some(read)) => self.reply(Reply::KeyMap {
-                        overrides: read.value,
-                    }),
-                    Ok(None) => self.refuse(CommandError::UnreadableState {
-                        problem: StateProblem::Unreadable {
-                            file: path,
-                            problem: FileProblem::NotFound,
-                        },
-                    }),
-                    Err(e) => {
-                        log::warn!("couldn't read the key map: {e}");
-                        self.refuse(CommandError::UnreadableState {
-                            problem: files::state_problem(e),
-                        })
-                    }
-                }
-            }
-            ShellCommand::ScanCamera => {
-                let scan = self.core.open_scan().cloned();
-                let raw =
-                    scan.and_then(|s| Some(self.core.folder(&s)?.join(self.core.first_file(&s)?)));
-                self.reply(Reply::ScanCamera {
-                    camera: raw.as_deref().and_then(folder::camera),
-                })
-            }
             ShellCommand::CheckScans => self.check_scans(),
             ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
             ShellCommand::StartOver { scan } => self.start_over(scan),
-            ShellCommand::EarlierSettings { scan } => match self.core.folder(&scan) {
-                Some(folder) => self.reply(Reply::EarlierSettings {
-                    earlier: files::earlier_settings(&self.dirs, &folder),
-                }),
-                None => self.refuse(CommandError::NotFound {
-                    what: Thing::Scan,
-                    id: scan.to_string(),
-                }),
-            },
             ShellCommand::BringBack { scan, name } => self.bring_back(scan, name),
         }
     }
@@ -687,6 +623,55 @@ impl Shell {
                 } => self.previews.frame_files(&scan, &folder, &frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
                 Effect::FindFlats { flats } => self.finds.extend(flats),
+                Effect::CheckFlat { flat, folder } => {
+                    let check = match folder::check_flat(&flat, folder.as_deref()) {
+                        Ok(r) => {
+                            // Kept before the core hears, so the picture is there once the UI does.
+                            if let Some(picture) = r.picture {
+                                self.previews.keep_flat(flat, picture);
+                            }
+                            FlatReport::Checked {
+                                warnings: r.warnings,
+                                peak: r.peak,
+                                camera: r.camera,
+                            }
+                        }
+                        Err(error) => FlatReport::Refused { error },
+                    };
+                    self.answers.push(Fact::FlatChecked { check });
+                }
+                Effect::WriteKeyMap { path, overrides } => {
+                    let problem = halid_io::library_store::export_keymap(&path, &overrides)
+                        .err()
+                        .map(|e| {
+                            log::warn!("couldn't export the key map: {e}");
+                            files::file_problem(&e)
+                        });
+                    self.answers.push(Fact::KeyMapWritten { path, problem });
+                }
+                Effect::ReadKeyMap { path } => {
+                    let (overrides, problem) = match halid_io::library_store::read_keymap(&path) {
+                        Ok(Some(read)) => (read.value, None),
+                        Ok(None) => (
+                            Vec::new(),
+                            Some(StateProblem::Unreadable {
+                                file: path,
+                                problem: FileProblem::NotFound,
+                            }),
+                        ),
+                        Err(e) => {
+                            log::warn!("couldn't read the key map: {e}");
+                            (Vec::new(), Some(files::state_problem(e)))
+                        }
+                    };
+                    self.answers.push(Fact::KeyMapRead { overrides, problem });
+                }
+                Effect::ReadCamera { raw } => self.answers.push(Fact::CameraRead {
+                    camera: folder::camera(&raw),
+                }),
+                Effect::ReadEarlier { folder } => self.answers.push(Fact::EarlierRead {
+                    earlier: files::earlier_settings(&self.dirs, &folder),
+                }),
                 Effect::SetAside { folder, name } => {
                     let problem = self.set_aside(&folder, &name);
                     self.answers.push(Fact::SetAside { folder, problem });
