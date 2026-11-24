@@ -326,13 +326,16 @@ impl Shared {
 
     /// Whether a newer analysis of `job`'s variant has been asked for since
     /// it was: a change made while it ran. The core drops what it finds,
-    /// so it reads and reports no more; the newer one does it all.
+    /// so it reads and reports no more; the newer one does it all. Or the
+    /// previews are stopping, and nothing will take what it finds.
     fn superseded(&self, job: &AnalyseJob) -> bool {
-        self.analyses
-            .lock()
-            .unwrap()
-            .get(&(job.scan.clone(), job.variant.clone()))
-            .is_some_and(|&latest| latest > job.rev)
+        self.stop.load(Ordering::SeqCst)
+            || self
+                .analyses
+                .lock()
+                .unwrap()
+                .get(&(job.scan.clone(), job.variant.clone()))
+                .is_some_and(|&latest| latest > job.rev)
     }
 
     /// Let what a view is waiting to have worked out go first, for up to
