@@ -40,7 +40,7 @@ impl Default for FlatFieldParams {
 }
 
 /// Exposure statistics of the flat, for validation.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FlatStats {
     /// Peak of the blurred flat per channel, as a fraction of full scale.
     pub peak: [f32; 3],
@@ -327,14 +327,14 @@ pub const FLAT_MAX_CLIPPED: f32 = 0.001;
 
 /// A flat-field's exposure alone (FR-LENS-03): clipped, or underexposed.
 /// What a setup's flat is checked for without a roll to match.
-pub fn validate_exposure(flat: &FlatField) -> Vec<FlatWarning> {
+pub fn validate_exposure(stats: &FlatStats) -> Vec<FlatWarning> {
     let mut out = Vec::new();
-    if flat.stats.clipped_fraction > FLAT_MAX_CLIPPED {
+    if stats.clipped_fraction > FLAT_MAX_CLIPPED {
         out.push(FlatWarning::Clipped {
-            fraction: flat.stats.clipped_fraction,
+            fraction: stats.clipped_fraction,
         });
     }
-    let brightest = flat.stats.peak.iter().copied().fold(0.0, f32::max);
+    let brightest = stats.peak.iter().copied().fold(0.0, f32::max);
     if brightest < FLAT_MIN_PEAK {
         out.push(FlatWarning::Underexposed { brightest });
     }
@@ -357,7 +357,7 @@ pub fn validate_flat(
     flat_info: &SourceInfo,
     roll_info: &SourceInfo,
 ) -> Vec<FlatWarning> {
-    let mut out = validate_exposure(flat);
+    let mut out = validate_exposure(&flat.stats);
     let norm = |s: &str| s.trim().to_ascii_lowercase();
     if norm(&flat_info.make) != norm(&roll_info.make)
         || norm(&flat_info.model) != norm(&roll_info.model)

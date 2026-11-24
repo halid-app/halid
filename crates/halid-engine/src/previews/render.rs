@@ -3,9 +3,11 @@
 
 use std::sync::{Arc, Mutex};
 
-use halid_core::geometry::{Extent, ScanOptics, Stage3};
+use halid_core::geometry::{Crop, Extent, ScanOptics, Stage3};
 use halid_core::model::BeforeShows;
-use halid_core::render::{negative_preview, output_stats, quantize_u8, render_encoded};
+use halid_core::render::{
+    negative_preview, negative_preview_on, output_stats, quantize_u8, render_encoded,
+};
 use halid_core::{
     ConversionSettings, FilmType, Geometry, LinearFrame, OutputSpace, PreparedFrame, RgbImage,
 };
@@ -57,6 +59,48 @@ fn stage3_of(view: Converted, settings: &ConversionSettings) -> Stage3<'_> {
         },
         Converted::Capture => whole_capture(),
     }
+}
+
+/// What stage 3 does for part of a view, `rect` normalised to it: part of
+/// the frame as it renders (Edit zoomed in) or of the whole capture (the
+/// corners' loupe). Crop mode's view is always shown whole: it has none.
+pub(super) fn region_of(
+    view: View,
+    settings: &ConversionSettings,
+    rect: Crop,
+) -> Option<Stage3<'_>> {
+    let extent = Extent::Region(rect);
+    match view {
+        View::Final => Some(Stage3 {
+            extent,
+            ..Stage3::cropped(&settings.geometry, settings.optics)
+        }),
+        View::Frame => None,
+        View::CaptureNegative | View::CaptureConverted => Some(Stage3 {
+            extent,
+            ..whole_capture()
+        }),
+    }
+}
+
+/// The negative as it is, of what `stage3` shows of `source`, at `px`: the
+/// capture view's picture. Stage 2 balanced on `white`, the whole capture's
+/// brightest light, for part of it; else on its own.
+pub(super) fn negative(
+    stage3: &Stage3,
+    source: &LinearFrame,
+    px: [usize; 2],
+    white: Option<[f32; 3]>,
+    meta: &FrameMeta,
+    seed: u32,
+) -> RgbFrame {
+    let (image, clipped) =
+        halid_core::geometry::apply_sized(stage3, &source.image, &source.clipped, source.scale, px);
+    let negative = match white {
+        Some(white) => negative_preview_on(&image, white, &meta.cam_to_2020),
+        None => negative_preview(&image, &clipped, &meta.cam_to_2020),
+    };
+    shown(negative, false, seed).rgb
 }
 
 /// Stages 3–10 of a frame at a proxy's size, as a view: the PNG and its
@@ -230,21 +274,14 @@ impl Sized {
                 }
                 render_frame(&prepared, &self.meta, settings, self.seed).rgb
             }
-            None => {
-                let (image, clipped) = halid_core::geometry::apply_sized(
-                    &whole_capture(),
-                    &source.image,
-                    &source.clipped,
-                    source.scale,
-                    self.px,
-                );
-                shown(
-                    negative_preview(&image, &clipped, &self.meta.cam_to_2020),
-                    false,
-                    self.seed,
-                )
-                .rgb
-            }
+            None => negative(
+                &whole_capture(),
+                source,
+                self.px,
+                None,
+                &self.meta,
+                self.seed,
+            ),
         }
     }
 }

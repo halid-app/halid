@@ -5,7 +5,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use halid_state::{Fact, FileProblem, FlatState};
 
@@ -29,6 +29,7 @@ pub(super) fn work(s: &Shared) {
                 if s.stop.load(Ordering::SeqCst) {
                     return;
                 }
+                let next = queue.settled(Instant::now());
                 if let Some(t) = queue.tasks.pop_front() {
                     if let Task::Render(key) = &t {
                         queue.waiting.remove(key);
@@ -36,7 +37,13 @@ pub(super) fn work(s: &Shared) {
                     queue.working += 1;
                     break t;
                 }
-                queue = s.wake.wait(queue).unwrap();
+                queue = match next {
+                    Some(at) => {
+                        let left = at.saturating_duration_since(Instant::now());
+                        s.wake.wait_timeout(queue, left).unwrap().0
+                    }
+                    None => s.wake.wait(queue).unwrap(),
+                };
             }
         };
         let _working = Working(s);
@@ -143,18 +150,16 @@ pub(super) fn flat_found(path: &Path) -> FlatState {
     }
 }
 
-/// A flat-field file read: how it is exposed, or missing when it's gone or
-/// can't be read.
+/// A flat-field file's exposure, as the cache kept it while the file is
+/// the same, else read: missing when it's gone or can't be read.
 pub(super) fn flat_state(s: &Shared, path: &Path) -> FlatState {
-    if !path.is_file() {
-        return FlatState::Missing;
-    }
-    match flat(&s.frames, Some(path)) {
-        Ok(Some(f)) => match halid_core::flatfield::validate_exposure(&f.field) {
+    let read = || Some(flat(&s.frames, Some(path)).ok()??.field.stats);
+    match s.frames.cache.flat_stats(path, read) {
+        Some(stats) => match halid_core::flatfield::validate_exposure(&stats) {
             w if w.is_empty() => FlatState::Ok,
             warnings => FlatState::Warned { warnings },
         },
-        _ => FlatState::Missing,
+        None => FlatState::Missing,
     }
 }
 

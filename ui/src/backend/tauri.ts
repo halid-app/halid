@@ -53,8 +53,8 @@ const previews: Previews = {
     src: `${frameUrl('preview', ref)}?size=${sized(size)}&rev=${rev}${before ? `&before=${before}` : ''}${view === 'final' ? '' : `&view=${view}`}`,
   }),
   ahead: (ref, rev, px) => ({ src: `${frameUrl('ahead', ref)}?rev=${rev}&size=${sized(px)}` }),
-  region: (ref, rev, { x, y, w, h }, px, before) => ({
-    src: `${frameUrl('region', ref)}?rev=${rev}&rect=${[x, y, w, h].map((v) => v.toFixed(5)).join(',')}&size=${sized(px)}${before ? `&before=${before}` : ''}`,
+  region: (ref, rev, { x, y, w, h }, px, before, view = 'final') => ({
+    src: `${frameUrl('region', ref)}?rev=${rev}&rect=${[x, y, w, h].map((v) => v.toFixed(5)).join(',')}&size=${sized(px)}${before ? `&before=${before}` : ''}${view === 'final' ? '' : `&view=${view}`}`,
   }),
   clipMask: (ref, rev, end) => `${frameUrl('clip', ref)}?rev=${rev}&end=${end}`,
   gpu: {
