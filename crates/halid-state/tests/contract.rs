@@ -60,11 +60,14 @@ fn generate() -> String {
                 .to_owned()
         })
         .collect();
-    // The files' schema versions, so the mock writes what Rust does.
+    // The files' schema versions, so the mock writes what Rust does; and
+    // what a library scan's start over sets its settings aside as, which
+    // the UI says (an import's listing names its own).
     let versions = format!(
-        "/** The schema version of a scan's `scan.json` and variant files (§9.6). */\nexport const SCHEMA_VERSION = {};\n\n/** `library.json`'s schema version. */\nexport const LIBRARY_SCHEMA_VERSION = {};",
+        "/** The schema version of a scan's `scan.json` and variant files (§9.6). */\nexport const SCHEMA_VERSION = {};\n\n/** `library.json`'s schema version. */\nexport const LIBRARY_SCHEMA_VERSION = {};\n\n/** What start over sets damaged settings aside as, `<.halid>.damaged`. */\nexport const ASIDE_DAMAGED = {:?};",
         halid_core::model::SCHEMA_VERSION,
-        halid_core::model::LIBRARY_SCHEMA_VERSION
+        halid_core::model::LIBRARY_SCHEMA_VERSION,
+        halid_state::ASIDE_DAMAGED,
     );
     format!("{HEADER}\n{}\n\n{versions}\n", decls.join("\n\n"))
 }

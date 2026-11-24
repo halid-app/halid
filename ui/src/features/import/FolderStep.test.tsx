@@ -47,6 +47,7 @@ describe('the mock’s sample folders, summed up by the core (FR-IMP-02)', () =>
       variedExposure: null,
       settings: null,
       answers: [],
+      setAsideAs: null,
       beside: expect.any(Array),
     });
     const close = (v: number) => expect.closeTo(v, 5);
@@ -64,6 +65,7 @@ describe('the mock’s sample folders, summed up by the core (FR-IMP-02)', () =>
       },
       settings: null,
       answers: [],
+      setAsideAs: null,
       beside: expect.any(Array),
     });
   });

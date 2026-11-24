@@ -1,3 +1,4 @@
+import { ASIDE_DAMAGED } from '../../backend/contract.gen';
 import { useApp } from '../../store/app';
 import { useCurRoll, useScans } from '../../store/hooks';
 import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
@@ -16,7 +17,8 @@ export function StartOverDialog() {
       heading={<>Start {scan?.name} over?</>}
       text={
         <>
-          Its settings are damaged and have no good copy, so it can’t open. Halid moves them aside, into .halid.damaged
+          Its settings are damaged and have no good copy, so it can’t open. Halid moves them aside, into .halid.
+          {ASIDE_DAMAGED}
           beside the RAW files, and reads the RAW files again as a new scan of this roll: every frame starts from auto,
           and the roll’s details stay. Nothing is deleted.
         </>

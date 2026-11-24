@@ -55,6 +55,12 @@ pub(super) fn work(s: &Shared) {
                 if let Ok(Some(fact)) = catch_unwind(AssertUnwindSafe(|| analyse(s, &job))) {
                     (s.report)(fact);
                 }
+                // Done: nothing to stop, unless a newer one was asked for meanwhile.
+                let key = (job.scan.clone(), job.variant.clone());
+                let mut analyses = s.analyses.lock().unwrap();
+                if analyses.get(&key) == Some(&job.rev) {
+                    analyses.remove(&key);
+                }
                 // What it added to the cache may take it over its budget.
                 trim(s);
             }

@@ -11,7 +11,7 @@ use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact,
-    FileProblem, FolderImport, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
+    FileProblem, FlatBeside, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget,
     Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SettingsChoice,
     SetupDraft, ShellCommand, StateProblem, Thing,
 };
@@ -38,10 +38,17 @@ pub struct Shell {
     /// Scans to read again ([`Effect::ReadScan`]): after the batch that
     /// asked, so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf)>,
-    /// What carrying out a batch's effects found, told the core after the
-    /// batch, so the UI hears of it in order.
-    answers: Vec<Fact>,
     folders: folder::Reader,
+    /// A folder read to import, its thumbnails held while the core says
+    /// whether it's the one to show ([`Effect::ShowFolder`]).
+    read: Option<folder::Read>,
+    /// Flat-field files to look for beside their scans' RAW files
+    /// ([`Effect::FindFlats`]): after the batch that asked.
+    finds: Vec<FlatBeside>,
+    /// What carrying out a batch's effects found, told the core after the
+    /// batch, so the UI hears of it in order. An input that waits for it
+    /// ([`Reply::Pending`]) is replied to with the core's answer.
+    answers: Vec<Fact>,
     /// The data directory, held while the shell runs ([`halid_io::dirs::hold`]).
     _held: Option<std::fs::File>,
 }
@@ -79,8 +86,10 @@ impl Shell {
             on_batch,
             ids: RandomIds,
             reads: Vec::new(),
-            answers: Vec::new(),
             folders,
+            read: None,
+            finds: Vec::new(),
+            answers: Vec::new(),
             _held: held,
         };
         let scans: Vec<_> = shell
@@ -251,21 +260,26 @@ impl Shell {
             Ok(names) => names,
             Err(e) => return self.refuse(e),
         };
+        // Start over: its settings, read without changing anything, are the
+        // core's to set aside first (FR-IMP-09).
         if settings == Some(SettingsChoice::StartOver) {
             if let Some(found) = files::peek_settings(&self.dirs, &path) {
-                return self.import_over(
-                    found,
-                    FolderImport {
-                        files: files::identify(&path, &names, &[]),
-                        path,
-                        target,
-                        setup,
-                        recipe,
-                        scan_date,
-                        state: FolderState::Fresh,
-                        settings,
-                    },
-                );
+                let import = FolderImport {
+                    files: files::identify(&path, &names, &[]),
+                    path,
+                    target,
+                    setup,
+                    recipe,
+                    scan_date,
+                    state: FolderState::Fresh,
+                    settings,
+                    aside: Some(found),
+                };
+                let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
+                if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
+                    self.kept(scan.clone(), None);
+                }
+                return response;
             }
         }
         // A folder that carries its state keeps it (FR-LIB-12), an M0
@@ -282,37 +296,13 @@ impl Shell {
             scan_date,
             state: read.state,
             settings,
+            aside: None,
         };
         let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
         if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
             self.kept(scan.clone(), read.kept_at);
-            // A folder that carried its state: its flat-field may be beside its RAWs, not where it says.
-            self.find_flats_beside_scans();
         }
         self.restored(read.restored);
-        response
-    }
-
-    /// "Start over" (FR-IMP-09): `import`, the folder as it will be once
-    /// what it has, `found`, is set aside, nothing deleted. The core says
-    /// first whether both may go ahead, so a refused import moves nothing
-    /// (#349).
-    fn import_over(&mut self, found: FolderSettings, import: FolderImport) -> Response {
-        if let Err(e) = self.core.importing_over(&found, &import) {
-            return self.refuse(e);
-        }
-        let suffix = if matches!(found, FolderSettings::Unreadable { .. }) {
-            "damaged"
-        } else {
-            "previous"
-        };
-        if let Err(e) = self.set_aside(&import.path, suffix) {
-            return self.refuse(e);
-        }
-        let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
-        if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
-            self.kept(scan.clone(), None);
-        }
         response
     }
 
@@ -356,7 +346,6 @@ impl Shell {
         // And their flat-field files: one beside a scan's RAWs is
         // found there; one gone is left out of the renders, and
         // says so, rather than failing them.
-        self.find_flats_beside_scans();
         self.previews.check_flats(self.core.flats_in_use());
         self.reply(Reply::Done)
     }
@@ -382,7 +371,6 @@ impl Shell {
             others,
         }));
         self.save_back_online();
-        self.find_flats_beside_scans();
         self.restored(restored);
         response
     }
@@ -396,14 +384,7 @@ impl Shell {
             .folder(&scan)
             .map(|folder| files::raw_files(&folder, &[]))
             .unwrap_or_default();
-        let folder = match self.core.starting_over(&scan, &files) {
-            Ok(folder) => folder,
-            Err(e) => return self.refuse(e),
-        };
-        if let Err(e) = self.set_aside(&folder, "damaged") {
-            return self.refuse(e);
-        }
-        let response = self.run(Input::Fact(Fact::StartedOver {
+        let response = self.run(Input::Fact(Fact::StartingOver {
             scan: scan.clone(),
             files,
         }));
@@ -499,30 +480,20 @@ impl Shell {
 
     /// The core's commands, once the shell has read what they need.
     fn core_command(&mut self, command: Command) -> Response {
-        // A folder gone since it was last looked at is offline before
-        // the command: the scan it opens, or the one open, which it
-        // may edit. An edit never waits for the window's focus to
-        // find out (FR-LIB-11).
-        let opening = if let Command::OpenScan { scan, .. } = &command {
-            Some(scan.clone())
-        } else {
-            None
-        };
-        for scan in opening.into_iter().chain(self.core.open_scan().cloned()) {
-            self.offline_if_gone(&scan);
+        // A folder gone since it was last looked for is offline before
+        // the command (FR-LIB-11).
+        for ScanToLoad { scan, folder } in self.core.needs(&command).look_for {
+            if !folder.is_dir() {
+                self.run(Input::Fact(Fact::ScanUnavailable { scan }));
+            }
         }
         // Removed from the library, a scan is forgotten: what it has still to save goes first.
         if matches!(command, Command::RemoveFromLibrary { apply: true, .. }) {
             self.save_all();
         }
         let needs = self.core.needs(&command);
-        let loading = !needs.scans.is_empty();
         for ScanToLoad { scan, folder } in needs.scans {
             self.load(scan, folder);
-        }
-        // A scan just read: its flat-field may be beside its RAWs, not where it says.
-        if loading {
-            self.find_flats_beside_scans();
         }
         // An export's destination: can it be written to (FR-EXP-10)?
         if let Some(folder) = needs.writable {
@@ -551,23 +522,20 @@ impl Shell {
         response
     }
 
-    /// Set a scan folder's state aside as `<name>.<suffix>`, to start it
-    /// over: what the user is told when it can't be.
-    fn set_aside(&self, folder: &std::path::Path, suffix: &str) -> Result<(), CommandError> {
-        match files::set_aside(&self.dirs, folder, suffix) {
+    /// Set a scan folder's state aside as `<.halid>.<name>`, to start it
+    /// over ([`Effect::SetAside`]): why it couldn't be, if it couldn't.
+    fn set_aside(&self, folder: &std::path::Path, name: &str) -> Option<FileProblem> {
+        match files::set_aside(&self.dirs, folder, name) {
             Ok(moved) => {
                 log::info!(
                     "started {} over: its settings are kept as {moved:?}",
                     folder.display()
                 );
-                Ok(())
+                None
             }
             Err(e) => {
                 log::warn!("couldn't set {}'s settings aside: {e}", folder.display());
-                Err(CommandError::NotWritten {
-                    problem: files::file_problem(&e),
-                    file: folder.to_path_buf(),
-                })
+                Some(files::file_problem(&e))
             }
         }
     }
@@ -641,18 +609,18 @@ impl Shell {
         self.run(Input::Fact(fact));
     }
 
-    /// A folder to import, read: its thumbnails are served (`listed`,
-    /// §9.4) before the UI hears of its listing. A read the core no longer
-    /// wants is dropped, and the folder on show keeps its thumbnails.
-    pub fn folder_read(&mut self, read: folder::Read) {
-        if self.core.reading_folder() != Some(read.rev) {
-            return;
-        }
-        self.previews.list_folder(read.path, read.thumbnails);
-        self.fact(Fact::FolderRead {
+    /// A folder to import, read: the core sums it up, and says whether its
+    /// thumbnails are served ([`Effect::ShowFolder`]). A read the core no
+    /// longer wants is dropped, and the folder on show keeps its
+    /// thumbnails.
+    pub fn folder_read(&mut self, mut read: folder::Read) {
+        let fact = Fact::FolderRead {
             rev: read.rev,
-            files: read.files,
-        });
+            files: std::mem::take(&mut read.files),
+        };
+        self.read = Some(read);
+        self.fact(fact);
+        self.read = None;
     }
 
     fn run(&mut self, input: Input) -> Response {
@@ -661,13 +629,26 @@ impl Shell {
         // it asks for is already on its way.
         self.carry_out(out.effects);
         (self.on_batch)(out.batch);
+        // An input that waits on the shell's answers is replied to with the
+        // core's reply to them.
+        let mut response = out.response;
+        for answer in std::mem::take(&mut self.answers) {
+            let answered = self.run(Input::Fact(answer));
+            if response.outcome == Outcome::Ok(Reply::Pending) {
+                response = answered;
+            }
+        }
         for (scan, folder) in std::mem::take(&mut self.reads) {
             self.load(scan, folder);
         }
-        for answer in std::mem::take(&mut self.answers) {
-            self.run(Input::Fact(answer));
+        let found: Vec<FlatBeside> = std::mem::take(&mut self.finds)
+            .into_iter()
+            .filter(|f| !f.flat.exists() && f.beside.is_file())
+            .collect();
+        if !found.is_empty() {
+            self.run(Input::Fact(Fact::FlatsBeside { flats: found }));
         }
-        out.response
+        response
     }
 
     fn carry_out(&mut self, effects: Vec<Effect>) {
@@ -728,11 +709,21 @@ impl Shell {
                     frames,
                 } => self.previews.frame_files(&scan, &folder, &frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
+                Effect::FindFlats { flats } => self.finds.extend(flats),
+                Effect::SetAside { folder, name } => {
+                    let problem = self.set_aside(&folder, &name);
+                    self.answers.push(Fact::SetAside { folder, problem });
+                }
                 Effect::CheckImportFlat { flat, folder, rev } => {
                     self.previews.check_import_flat(flat, folder, rev)
                 }
                 Effect::ReadFolder { path, rev, files } => self.folders.read(path, rev, files),
                 Effect::StopReadingFolder => self.folders.stop(),
+                Effect::ShowFolder { rev } => {
+                    if let Some(read) = self.read.take_if(|r| r.rev == rev) {
+                        self.previews.list_folder(read.path, read.thumbnails);
+                    }
+                }
                 Effect::Export { job } => self.exports.run(*job),
                 Effect::CancelExport { job } => self.exports.cancel(job),
             }
@@ -796,7 +787,11 @@ impl Shell {
             if let Err(e) = self.save_one(&key) {
                 self.autosave.failed(key.clone());
                 match (&e, scan_of(&key)) {
-                    (StoreError::Missing { .. }, Some(scan)) => self.offline_if_gone(&scan.clone()),
+                    // Its folder has gone: the core puts it offline.
+                    (StoreError::Missing { .. }, Some(scan)) => {
+                        let scan = scan.clone();
+                        self.run(Input::Fact(Fact::ScanUnavailable { scan }));
+                    }
                     _ => {
                         log::warn!("couldn't save {key:?}: {e}");
                         self.run(Input::Fact(Fact::SaveFailed {
@@ -820,28 +815,6 @@ impl Shell {
             self.kept(scan.clone(), written.kept_at);
         }
         Ok(written.file)
-    }
-
-    /// A loaded scan's flat-field file missing from where its setup says,
-    /// but beside the scan's RAWs by its name, is located there: its folder
-    /// was moved, or renamed, some way a relink didn't see, or its setup was
-    /// saved on another computer.
-    fn find_flats_beside_scans(&mut self) {
-        for (scan, flat, folder) in self.core.scan_flats() {
-            let beside = folder.join(halid_io::scan_store::saved_file_name(
-                &flat.to_string_lossy(),
-            ));
-            if !flat.exists() && beside != flat && beside.is_file() {
-                self.run(Input::Command(Command::RelinkFlat { scan, flat: beside }));
-            }
-        }
-    }
-
-    /// A scan offline once its folder has gone (FR-LIB-11).
-    fn offline_if_gone(&mut self, scan: &ScanId) {
-        if self.core.folder(scan).is_some_and(|f| !f.is_dir()) && !self.core.is_offline(scan) {
-            self.run(Input::Fact(Fact::ScanUnavailable { scan: scan.clone() }));
-        }
     }
 
     /// What scans back online have still to save, saved now: a change from

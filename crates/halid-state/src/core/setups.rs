@@ -16,7 +16,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{ScanId, ScanSetup};
+use halid_core::model::{saved_file_name, ScanId, ScanSetup};
 
 use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
@@ -99,6 +99,30 @@ impl Core {
             .chain(loaded)
             .filter_map(|s| s.flat_field.as_ref().map(PathBuf::from))
             .collect()
+    }
+
+    /// Have the shell look for the loaded scans' flat-field files beside
+    /// their RAW files, by the same name, in case they moved with the
+    /// folder (FR-LENS-03).
+    pub(super) fn find_flats(&self, tx: &mut Tx) {
+        let flats: Vec<FlatBeside> = self
+            .docs
+            .iter()
+            .filter_map(|(scan, d)| {
+                let flat = d.flat_field()?;
+                let beside = self
+                    .folder(scan)?
+                    .join(saved_file_name(&flat.to_string_lossy()));
+                (beside != flat).then(|| FlatBeside {
+                    scan: scan.clone(),
+                    flat,
+                    beside,
+                })
+            })
+            .collect();
+        if !flats.is_empty() {
+            tx.effects.push(Effect::FindFlats { flats });
+        }
     }
 
     /// Ask the shell about the flat-field files it hasn't checked yet.

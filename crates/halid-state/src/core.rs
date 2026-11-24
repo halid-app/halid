@@ -31,9 +31,9 @@ use halid_core::edges::Edges;
 use halid_core::geometry::Corners;
 use halid_core::model::{
     ExportPreset, ExportPresetsFile, FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride,
-    LibraryFile, Pick, Preferences, PreferencesFile, Recipe, RecipesFile, RollEntry, RollId,
-    ScanEntry, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, Stock, StocksFile, Variant,
-    VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION,
+    LibraryFile, Pick, Preferences, PreferencesFile, RawFile, Recipe, RecipesFile, RollEntry,
+    RollId, ScanEntry, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, Stock, StocksFile,
+    Variant, VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION,
     PREFERENCES_SCHEMA_VERSION,
 };
 
@@ -224,6 +224,13 @@ struct FolderRead {
     beside: Vec<Neighbour>,
 }
 
+/// What starts over once a folder's state is set aside: an import, or a
+/// library scan made anew.
+enum Aside {
+    Import(Box<FolderImport>),
+    StartOver { scan: ScanId, files: Vec<RawFile> },
+}
+
 /// The import's flat-field, asked to be checked against its folder.
 struct FlatAsked {
     flat: PathBuf,
@@ -385,6 +392,8 @@ pub struct Core {
     /// The import's flat-field as last asked to be checked against its
     /// folder, at a revision, and the shell's answer once it's in.
     flat_check: Option<FlatAsked>,
+    /// What waits for a folder's state to be set aside ([`Effect::SetAside`]).
+    aside: Option<Aside>,
     /// The GPU, as the UI reported it (FR-VIEW-05).
     gpu: GpuStatus,
     /// The flat-field files the shell has checked, and those it is checking.
@@ -459,6 +468,7 @@ impl Core {
             import: ImportSetup::default(),
             last_import: None,
             flat_check: None,
+            aside: None,
             folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
@@ -478,6 +488,29 @@ impl Core {
     /// [`Fact::ScanUnavailable`]), and an export's destination to check,
     /// which it reports with [`Fact::DestinationChecked`].
     pub fn needs(&self, command: &Command) -> Needs {
+        let opening = match command {
+            Command::OpenScan { scan, .. } => Some(scan),
+            _ => None,
+        };
+        let look_for: Vec<ScanToLoad> = opening
+            .into_iter()
+            .chain(self.open.as_ref().map(|(scan, _)| scan))
+            .filter(|scan| !self.offline.contains(*scan))
+            .filter_map(|scan| {
+                Some(ScanToLoad {
+                    scan: scan.clone(),
+                    folder: self.folder(scan)?,
+                })
+            })
+            .collect();
+        Needs {
+            look_for,
+            ..self.needs_files(command)
+        }
+    }
+
+    /// What a command needs read or checked before the core sees it.
+    fn needs_files(&self, command: &Command) -> Needs {
         // The Export tab's preview: where the open scan's files would go.
         if let (Command::NamePreview { .. }, Some((scan, _))) = (command, &self.open) {
             let writable = if self.offline.contains(scan) {
@@ -486,8 +519,8 @@ impl Core {
                 self.export_destination(scan)
             };
             return Needs {
-                scans: Vec::new(),
                 writable,
+                ..Needs::default()
             };
         }
         let scan = match command {
@@ -518,7 +551,11 @@ impl Core {
             }
             _ => None,
         };
-        Needs { scans, writable }
+        Needs {
+            scans,
+            writable,
+            ..Needs::default()
+        }
     }
 
     pub fn handle(&mut self, input: Input) -> Output {
@@ -849,6 +886,7 @@ impl Core {
                 }
                 self.load(&scan, *file, variants, tx);
                 self.take_files(&scan, &files, tx);
+                self.find_flats(tx);
                 Ok(Reply::Done)
             }
             Fact::KeptAt { scan, at } => {
@@ -887,7 +925,11 @@ impl Core {
                 scan,
                 chosen,
                 others,
-            } => self.relink(&scan, *chosen, others, tx),
+            } => {
+                let relinked = self.relink(&scan, *chosen, others, tx);
+                self.find_flats(tx);
+                relinked
+            }
             Fact::ScanUnavailable { scan } => {
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
@@ -898,10 +940,25 @@ impl Core {
                 for FolderCheck { scan, there, files } in folders {
                     self.folder_checked(&scan, there, files.as_deref(), tx);
                 }
+                self.find_flats(tx);
+                Ok(Reply::Done)
+            }
+            Fact::FlatsBeside { flats } => {
+                for FlatBeside { scan, beside, .. } in flats {
+                    // A scan gone, or without a setup, since it was asked about: nothing to point.
+                    let _ = self.relink_flat(&scan, beside, tx);
+                }
                 Ok(Reply::Done)
             }
             Fact::ScanUnreadable { scan, problem } => self.scan_unreadable(scan, problem, tx),
-            Fact::StartedOver { scan, files } => self.started_over(scan, files, tx),
+            Fact::StartingOver { scan, files } => self.start_over(scan, files, tx),
+            Fact::SetAside { folder, problem } => {
+                let done = self.set_aside(folder, problem, tx);
+                if matches!(done, Ok(Reply::Imported { .. })) {
+                    self.find_flats(tx);
+                }
+                done
+            }
             Fact::BroughtBack {
                 scan,
                 path,
@@ -927,7 +984,13 @@ impl Core {
                 self.folder_read(rev, files, tx);
                 Ok(Reply::Done)
             }
-            Fact::Import(f) => self.import(*f, tx),
+            Fact::Import(f) => {
+                let imported = self.import(*f, tx);
+                if matches!(imported, Ok(Reply::Imported { .. })) {
+                    self.find_flats(tx);
+                }
+                imported
+            }
             Fact::ImportFlatChecked { rev, check } => {
                 self.import_flat_checked(rev, check, tx);
                 Ok(Reply::Done)

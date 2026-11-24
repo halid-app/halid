@@ -364,6 +364,7 @@ fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState)
         scan_date: Some("2026-09-22".parse().unwrap()),
         state,
         settings,
+        aside: None,
     })))
 }
 

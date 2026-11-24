@@ -72,6 +72,12 @@ pub fn name_order(name: &str) -> String {
     name.to_lowercase()
 }
 
+/// A saved path's file name, whichever computer wrote it: to
+/// `Path::file_name` on macOS, a Windows path is one name.
+pub fn saved_file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
 /// A name as typed, its runs of whitespace made single spaces.
 pub(crate) fn tidy_name(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")

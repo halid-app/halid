@@ -78,6 +78,10 @@ pub fn listing(
             .as_ref()
             .map(FoundSettings::answers)
             .unwrap_or_default(),
+        set_aside_as: settings
+            .as_ref()
+            .and_then(FoundSettings::set_aside_as)
+            .map(str::to_owned),
         settings,
         beside: neighbours(beside),
     }
