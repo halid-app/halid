@@ -16,6 +16,12 @@
 # updater's manifest, latest.json (NFR-DIST-02). Without it, neither.
 # Windows' installer is unsigned for the beta, until SignPath (#118).
 #
+# The jobs see the signing keys or can write to the repository, so every
+# action they run is pinned to a commit, with its version beside it:
+# Dependabot moves both. A moved tag can't put code before the build. The
+# certificate is imported into a keychain with no copy left beside it, and
+# the keychain goes once the bundles are signed.
+#
 # Runs when Knope's release pull request merges (prepare-release.yml,
 # knope.toml): its version, tagged v<version>, with that version's section of
 # CHANGELOG.md as the release's notes, and the latest releases' as the
@@ -71,14 +77,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: ${{ matrix.targets }}
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v7
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ui/.nvmrc
           cache: npm
@@ -103,10 +109,10 @@ jobs:
             exit 0
           fi
           dir="$RUNNER_TEMP/halid-signing"
+          trap 'rm -f "$RUNNER_TEMP/halid.p12" "$RUNNER_TEMP/halid.p12.password"' EXIT
           printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/halid.p12"
           printf '%s' "$P12_PASSWORD" > "$RUNNER_TEMP/halid.p12.password"
           HALID_SIGNING_DIR="$dir" bash ui/scripts/signing-identity.sh --import "$RUNNER_TEMP/halid.p12" "$RUNNER_TEMP/halid.p12.password"
-          rm "$RUNNER_TEMP/halid.p12" "$RUNNER_TEMP/halid.p12.password"
           { echo "HALID_SIGNING_DIR=$dir"; echo "HALID_SIGN=required"; } >> "$GITHUB_ENV"
       - name: Build the bundles
         working-directory: ui
@@ -118,6 +124,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run app:build -- ${{ matrix.build }}
+      - name: Forget the signing identity
+        if: always() && runner.os == 'macOS' && env.HALID_SIGNING_DIR != ''
+        run: |
+          security delete-keychain "$HALID_SIGNING_DIR/halid-signing.keychain-db" || true
+          rm -rf "$HALID_SIGNING_DIR"
 
       - name: Check the macOS bundle
         if: runner.os == 'macOS'
@@ -183,7 +194,7 @@ jobs:
               cp ${{ matrix.out }}/appimage/*.AppImage.sig dist/ 2>/dev/null || true ;;
           esac
           ls -l dist
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle-${{ runner.os }}
           path: dist/
@@ -196,10 +207,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
