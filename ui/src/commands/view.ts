@@ -13,8 +13,6 @@ const s = () => useApp.getState();
 const nudge = (control: 'rotate' | 'flip', direction: Direction) =>
   void s().control(control, { type: 'nudge', direction, coarse: false });
 
-const inEdit = () => s().screen === 'detail';
-
 /** How far Alt+arrows pan, in pixels: a step, and with Shift. */
 const PAN = { near: 120, far: 400 };
 
@@ -53,13 +51,12 @@ export const viewCommands = defineCommands({
     run: () => sidebarControls().at(-1)?.focus(),
   },
   'edit.toggleClipping': { title: 'Clipping warnings', run: () => s().setClipping(!s().clipping) },
-  'view.zoomIn': { title: 'Zoom in', enabled: inEdit, run: () => s().zoomStep(true) },
-  'view.zoomOut': { title: 'Zoom out', enabled: inEdit, run: () => s().zoomStep(false) },
-  'view.zoomFit': { title: 'Zoom to fit', enabled: inEdit, run: () => s().setZoom('fit') },
-  'view.zoom100': { title: 'Zoom 100%', enabled: inEdit, run: () => s().setZoom(1) },
+  'view.zoomIn': { title: 'Zoom in', run: () => s().zoomStep(true) },
+  'view.zoomOut': { title: 'Zoom out', run: () => s().zoomStep(false) },
+  'view.zoomFit': { title: 'Zoom to fit', run: () => s().setZoom('fit') },
+  'view.zoom100': { title: 'Zoom 100%', run: () => s().setZoom(1) },
   'view.pan': {
     title: 'Pan when zoomed',
-    enabled: inEdit,
     run: (a: { dx: number; dy: number; coarse?: boolean }): void => {
       if (s().zoom === 'fit')
         return s().toast(`Zoom in first — ${keyLabel('view.zoomIn')} or ${keyLabel('view.zoom100')}`);

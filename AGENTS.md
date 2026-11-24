@@ -152,8 +152,9 @@ them:
   `e.code` through the active key map. Elements don't take key handlers of
   their own (a lint rule).
 - A command's `enabled` says whether it can run now, never which page,
-  mode or list is open: that's its scope's job, in the key map. #358 moves
-  the commands that still mix the two.
+  mode or list is open: that's its scope's job, in the key map. A key
+  bound in a scope stays there: when its command can't run, nothing
+  happens, and outer scopes don't get it.
 - Only the design's tokens exist as Tailwind utilities (`bg-app`,
   `text-fg-muted`); Tailwind's default palette is removed. Sizes have tokens
   too (`text-body`, `text-label`, `h-keycap`): where one exists, use it

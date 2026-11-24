@@ -151,6 +151,8 @@ export interface ModeActions {
   modeUndo(): Promise<void>;
   /** Ctrl+⇧+Z: the step undone last, redone. */
   modeRedo(): Promise<void>;
+  /** Whether there's a step to undo (`back`) or redo, or a fit still out may keep one to undo. */
+  modeCanWalk(back: boolean): boolean;
   applyMode(): Promise<void>;
   cancelMode(): void;
 }
@@ -515,6 +517,7 @@ export function modeActions(host: ModeHost): ModeActions {
     },
     modeUndo: () => walk(true),
     modeRedo: () => walk(false),
+    modeCanWalk: (back) => !!mode() && (back ? past.length > 0 || fitting !== null : future.length > 0),
     async applyMode() {
       const m = mode();
       const id = host.frame();
