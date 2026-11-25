@@ -162,8 +162,7 @@ them:
 
 ## Code style
 
-- **Write like the code around it:** its names, its idioms, its comment
-  density.
+- **Write like the code around it:** its names and its idioms.
 - **Rust:** rustfmt (`just format`) at its defaults, and clippy clean with
   `-D warnings`. The libraries' errors are `thiserror` enums; `anyhow` stays
   in the CLI.
@@ -172,18 +171,12 @@ them:
 - **Names** come from the spec's glossary (§15): roll, scan, variant, frame,
   capture, flat-field, pick, recipe, strip, sleeve, the Lab steps. The same
   word in the code, the UI and the docs.
-- **Comments say what the code can't.**
-  - Keep: the why; units, ranges and coordinate spaces; SPEC references
-    (`FR-GEO-03`, `§8`); directives (`SAFETY:`, lint); module docs; the CLI's
-    `--help` text; the issue number in a test that pins down a bug.
-  - Don't write: a restatement of the name or the code below it; the same
-    thing twice; history outside tests (issue and PR numbers, "the
-    prototype", "used to"); lists of a file's contents, which go stale. An
-    old form the code still reads is named by its shape or version
-    (`<look>.jpg`, schema v3), not by time ("as they always were", "the
-    size they had before").
-  - Correct a wrong comment when you see one. The density here is deliberate
-    and mostly earned: don't sweep comments out, and don't pad them in.
+- **Comment only the why the code cannot show, in one line.** A deliberate
+  shortcut with a known limit says so: `shortcut: <the limit>, <when to
+  upgrade>`. Lines that tools read stay: `SAFETY:`, lint directives, clap's
+  `--help` text. Nothing else: no doc comment that restates a name, no
+  module-doc paragraphs, no narration of the code, no history. When you
+  touch code, cut its comments down to this.
 - **Prose** (docs, PR descriptions, issues, UI text, change files): plain words
   and short sentences, British spelling (colour, behaviour, licence). Say what
   changes for the person first, then how. The README is for photographers and
