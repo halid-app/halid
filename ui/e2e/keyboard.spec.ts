@@ -23,7 +23,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   await expect(page.locator('[data-component="StepReadoutLarge"]')).toContainText('+4');
   await expect(page.locator('[data-component="StepReadoutLarge"]')).toContainText('−2');
 
-  // In Edit, accepting moves on to the next frame (FR-LAB-06). Accept every remaining frame.
+  // In Edit, accepting moves on to the next frame (FR-LAB-06).
   await page.keyboard.press('Enter');
   await expect(header(page)).toContainText('15/36 accepted');
   await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME17');
@@ -43,8 +43,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   await expect(page.locator('[data-component="Toast"]')).toHaveText(
     `Exporting 35 frames → …/2026-09 cinestill/export · keep working · ${QUEUE_KEY} shows progress`,
   );
-  // It runs in the background (§10.6): the indicator, then the finished
-  // export's toast. The sample disk is full at frame 22.
+  // It runs in the background (§10.6); the sample disk is full at frame 22.
   await expect(page.locator('[data-component="ExportIndicator"]')).toContainText('EXPORTING');
   await expect(page.locator('[data-component="ExportToast"]')).toContainText(
     '34 of 35 exported · 1 failed → …/2026-09 cinestill/export',
@@ -170,7 +169,6 @@ test.describe(() => {
     await expect(page.getByRole('button', { name: 'Reading…' })).toBeVisible();
     await expect(files).toHaveCount(0);
     await expect(reading).toHaveText(/^Reading [1-9]\d* of 37 RAW files$/);
-    // Read: its frames, and on to the next step.
     await expect(files).toHaveCount(37);
     await expect(reading).toHaveCount(0);
     await page.keyboard.press('Enter');

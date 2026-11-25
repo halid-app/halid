@@ -1,11 +1,4 @@
-//! A roll converted by the app's engine, run headless, for the golden images
-//! (§12) and the tests: imported into a library of its own, its film,
-//! flat-field, levels, corners and steps set by the app's commands, then
-//! every frame that isn't skipped written by the app's export runner, as
-//! 16-bit TIFF with the export settings' defaults.
-//!
-//! The engine saves the scan's state in its folder, as the app does: a roll
-//! converted here is one made for the run, or a copy.
+//! A roll converted by the app's engine, headless; it saves state in the scan, so use a copy.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
@@ -27,26 +20,20 @@ use halid_state::{
 
 use crate::steps::StepSpec;
 
-/// How long the engine may take over its work, or over the export, before
-/// the run gives up.
 const PATIENCE: Duration = Duration::from_secs(600);
 
-/// A roll to convert, and how.
 #[derive(Clone, Debug)]
 pub struct Convert {
-    /// The scan folder: RAW files, one frame per file.
     pub scan_dir: PathBuf,
     pub out_dir: PathBuf,
     /// The variant's film type; `None` keeps its own.
     pub film: Option<FilmType>,
-    /// The flat-field, made the scan's setup's.
     pub flat: Option<PathBuf>,
     /// The variant's levels; `None` keeps its own.
     pub levels: Option<LevelsMode>,
     pub steps: Vec<StepSpec>,
     pub space: OutputSpace,
-    /// Every frame's corners at `[x0, y0, x1, y1]`, in full-resolution
-    /// source pixels (FR-GEO-01).
+    /// Every frame's corners, `[x0, y0, x1, y1]` in full-resolution source pixels.
     pub crop: Option<[f32; 4]>,
 }
 
@@ -65,18 +52,15 @@ impl Convert {
     }
 }
 
-/// A roll converted.
 pub struct Converted {
     pub variant: VariantView,
-    /// Every frame, in order, and the file it was written to: none for a
-    /// skipped frame.
+    /// No file for a skipped frame.
     pub frames: Vec<(FrameView, Option<PathBuf>)>,
 }
 
-/// Convert a roll. The engine's log lines go to the `log` crate's logger.
+/// The engine's log lines go to the `log` crate's logger.
 pub fn convert(c: &Convert) -> Result<Converted> {
-    // The app keeps full paths: a scan finds a flat-field in its folder by
-    // its path from the folder (§9.6).
+    // Full paths, as the app keeps them: a scan finds its flat by its path from the folder (§9.6).
     let full = |p: &Path| std::path::absolute(p).with_context(|| p.display().to_string());
     let scan_dir = full(&c.scan_dir)?;
     let out = full(&c.out_dir)?;
@@ -109,8 +93,7 @@ pub fn convert(c: &Convert) -> Result<Converted> {
         variant: variant.clone(),
     })
     .context("opening the scan")?;
-    // The setup and the variant's settings before the analysis is waited
-    // for, so the roll is analysed once, with them (§9.3).
+    // Set before the wait, so the roll is analysed once, with them (§9.3).
     if let Some(flat) = &c.flat {
         s.set_flat(&scan, full(flat)?)?;
     }
@@ -185,11 +168,10 @@ pub fn convert(c: &Convert) -> Result<Converted> {
     })
 }
 
-/// The engine, headless, and every event it has sent.
 struct Session {
     engine: Engine,
     events: Arc<Events>,
-    /// Its library, config and preview cache: dropped after it.
+    /// Its library, config and preview cache: dropped after the engine.
     _scratch: tempfile::TempDir,
 }
 
@@ -216,7 +198,6 @@ impl Session {
         })
     }
 
-    /// A command, and the core's answer to it.
     fn ask(&self, command: Command) -> Result<std::result::Result<Reply, CommandError>> {
         Ok(match self.engine.dispatch(command)?.outcome {
             Outcome::Ok(reply) => Ok(reply),
@@ -224,7 +205,6 @@ impl Session {
         })
     }
 
-    /// A command the core must take.
     fn send(&self, command: Command) -> Result<Reply> {
         Ok(self.ask(command)??)
     }
@@ -240,12 +220,10 @@ impl Session {
         })
     }
 
-    /// How many events have come.
     fn mark(&self) -> usize {
         self.events.seen.lock().unwrap().len()
     }
 
-    /// The open scan, as the core has it now.
     fn open(&self) -> Result<ScanSnapshot> {
         let from = self.mark();
         self.send(Command::Snapshot)?;
@@ -259,7 +237,6 @@ impl Session {
             .context("no scan is open")
     }
 
-    /// Wait for the engine's work: the analysis, the renders.
     fn wait(&self) -> Result<()> {
         if !self.engine.wait_idle(PATIENCE)? {
             bail!("the engine was still at work after {PATIENCE:?}");
@@ -267,8 +244,6 @@ impl Session {
         Ok(())
     }
 
-    /// The first event from the `from`th on that `pick` takes, giving up
-    /// after [`PATIENCE`].
     fn wait_for<T>(&self, mut from: usize, mut pick: impl FnMut(&Event) -> Option<T>) -> Result<T> {
         let until = Instant::now() + PATIENCE;
         let mut seen = self.events.seen.lock().unwrap();
@@ -284,8 +259,6 @@ impl Session {
         }
     }
 
-    /// The folder imported as a new roll; one that carries its state keeps
-    /// it (FR-LIB-12).
     fn import(&self, folder: &Path) -> Result<ScanId> {
         let name = folder
             .file_name()
@@ -306,7 +279,7 @@ impl Session {
         }
     }
 
-    /// `flat` as the scan's setup's, as "Change setup…" makes it (FR-LENS-02).
+    /// As "Change setup…" makes it (FR-LENS-02).
     fn set_flat(&self, scan: &ScanId, flat: PathBuf) -> Result<()> {
         let Reply::Setup { setup } = self.send(Command::CreateSetup {
             name: "golden".into(),
@@ -327,7 +300,6 @@ impl Session {
         Ok(())
     }
 
-    /// A frame's steps as the user reads them, now.
     fn steps_of(&self, frame: &FrameId) -> Result<LabCorrection> {
         Ok(self
             .open()?
@@ -338,7 +310,7 @@ impl Session {
             .steps)
     }
 
-    /// Step a frame's `control` to `value`, a step at a time, as the keys do.
+    /// A step at a time, as the keys do.
     fn step_to(&self, frame: &FrameId, control: halid_core::LabControl, value: i32) -> Result<()> {
         loop {
             let now = self.steps_of(frame)?.get(control);
@@ -368,8 +340,7 @@ impl Session {
         }
     }
 
-    /// Every frame that isn't skipped, through the app's export runner: each
-    /// frame's file.
+    /// Through the app's own export runner.
     fn export(&self, open: &ScanSnapshot) -> Result<Vec<(FrameId, PathBuf)>> {
         let (scan, variant) = (open.scan.id.clone(), open.variant.meta.id.clone());
         let frames: Vec<FrameId> = open

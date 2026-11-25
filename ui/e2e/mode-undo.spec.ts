@@ -1,7 +1,4 @@
-// Undo in Edit's modes (§10.2), in Chrome with the mouse and the keys: Ctrl Z
-// takes back the mode's own steps, newest first (a drag, a run of one key),
-// Ctrl ⇧Z puts them back, and ↵ applies the result as one change, which
-// Edit's Ctrl Z undoes.
+// Undo in Edit's modes (§10.2): the mode's own steps, newest first; ↵ applies them as one change.
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 

@@ -1,19 +1,4 @@
-//! Frame detection checked on real rolls (FR-GEO-01, FR-CONV-02): the
-//! analysis's own detection path run on each roll a golden manifest lists
-//! (`[[detect]]`), against corners a person has checked.
-//!
-//! The truth is frozen in a file per roll, as the golden images are: frames
-//! whose crop a person has seen to be right are blessed as found, and the
-//! corners of the others are placed by hand in the app, on a copy of the
-//! roll, and read from its saved state. A later detection can't move its
-//! own labels. Each frame is then
-//!
-//! - **right** when every corner lies within the tolerance of the truth's,
-//!   as a share of the frame's short side, and **wrong** otherwise;
-//! - **sure** when detection is (no CHECK CROP), and **unsure** otherwise.
-//!
-//! A frame sure and wrong is the failure: the operator is told nothing.
-//! An unsure frame costs the operator a look, right or not.
+//! Frame detection checked against corners a person has checked (tests/golden/README.md).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -29,33 +14,26 @@ use halid_io::ScanStore;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// The corner error a right frame stays within, as a share of its short
-/// side: about 0.1 mm on 35 mm film. Detection keeps its corners 0.3%
-/// inside the frame's edges, so corners placed on the edges still match.
+/// About 0.1 mm on 35mm film, and wide enough for detection's 0.3% inset from the edges.
 pub const TOLERANCE: f32 = 0.005;
 
-/// A frame's corners on its capture: TL, TR, BR, BL in full-resolution
-/// pixels, as the app keeps them (§9.6).
+/// TL, TR, BR, BL in full-resolution pixels, as the app keeps them (§9.6).
 type Quad = [[f32; 2]; 4];
 
-/// A `[[detect]]` roll in a golden manifest. Its paths are relative to the
-/// manifest, and the roll is only read.
+/// Its paths are relative to the manifest, and the roll is only read.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DetectCase {
     pub name: String,
-    /// The scan folder.
     pub roll: PathBuf,
     /// Its flat-field RAW. Default: its saved setup's, if it has saved state.
     pub flat: Option<PathBuf>,
-    /// Its format (FR-LIB-04), as a scan file names it (`35mm`, `6x6`…).
-    /// Default: its saved state's.
+    /// As a scan file names it (`35mm`, `6x6`…). Default: its saved state's.
     pub format: Option<Format>,
     /// The truth file, which `bless-detect` writes.
     pub truth: PathBuf,
 }
 
-/// A roll to find frames on.
 #[derive(Clone, Debug)]
 pub struct Roll {
     pub name: String,
@@ -64,15 +42,11 @@ pub struct Roll {
     pub format: Format,
 }
 
-/// A `[[detect]]` roll with its paths resolved: the roll, and where its
-/// truth is.
 pub struct Case {
     pub roll: Roll,
     pub truth: PathBuf,
 }
 
-/// The `[[detect]]` rolls of the golden manifest at `path`, or the one
-/// named `only`.
 pub fn cases(path: &Path, only: Option<&str>) -> Result<Vec<Case>> {
     let base = path.parent().unwrap_or(Path::new("."));
     let manifest = crate::golden::load_manifest(path)?;
@@ -89,8 +63,6 @@ pub fn cases(path: &Path, only: Option<&str>) -> Result<Vec<Case>> {
 }
 
 impl DetectCase {
-    /// Its paths taken from `base` (the manifest's folder), and what it
-    /// leaves out from the scan folder's saved state.
     fn resolve(&self, base: &Path) -> Result<Case> {
         let dir = base.join(&self.roll);
         let saved = if self.flat.is_none() || self.format.is_none() {
@@ -131,7 +103,6 @@ impl DetectCase {
 }
 
 impl Roll {
-    /// Its RAW files' names, the flat-field's left out.
     pub fn files(&self) -> Result<Vec<String>> {
         let files = halid_io::folder::list_raw_files(&self.dir, self.flat.as_deref())
             .with_context(|| format!("listing {}", self.dir.display()))?;
@@ -143,8 +114,7 @@ impl Roll {
     }
 }
 
-/// Corners a person has checked, by RAW file name; `None` for a frame that
-/// fills its capture.
+/// By RAW file name; `None` for a frame that fills its capture.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Truth {
@@ -152,7 +122,7 @@ pub struct Truth {
 }
 
 impl Truth {
-    /// The truth file at `path`; empty when there's none yet.
+    /// Empty when there's none yet.
     pub fn load(path: &Path) -> Result<Self> {
         match std::fs::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
@@ -183,14 +153,12 @@ impl Truth {
     }
 }
 
-/// A frame as detection found it on its capture.
 pub struct Found {
     pub file: String,
     /// The capture's size, full-resolution pixels.
     pub size: [f32; 2],
     pub detection: Detection,
-    /// How many detail pixels of the holder or of light reach into its
-    /// crop over one of its sides: none, for a crop detection made.
+    /// Detail pixels of holder or light reaching into its crop over a side: none for detection's.
     pub off_film: usize,
 }
 
@@ -202,7 +170,6 @@ impl Found {
             .is_none_or(|c| c.origin == CornerOrigin::Detected)
     }
 
-    /// Its corners as found, or its capture's when it fills it.
     fn corners(&self) -> Quad {
         self.detection.corners.map_or(
             [
@@ -216,8 +183,7 @@ impl Found {
     }
 }
 
-/// A roll's frames as the analysis sees them: decoded at proxy resolution,
-/// flat-fielded, and made into their detail proxies.
+/// As the analysis sees them: decoded at proxy resolution, flat-fielded, as detail proxies.
 struct Details {
     files: Vec<PathBuf>,
     flat: Option<analysis::Flat>,
@@ -241,8 +207,7 @@ impl Details {
     }
 }
 
-/// Each frame of `roll` found on its capture as the app's analysis finds
-/// it: observed on its detail proxy, then placed in the roll's setup.
+/// As the app's analysis finds them: observed on the detail proxy, placed in the roll's setup.
 pub fn find(roll: &Roll) -> Result<Vec<Found>> {
     let details = Details::of(roll)?;
     let observed: Vec<(String, [f32; 2], Option<Observation>)> = (0..details.files.len())
@@ -262,8 +227,7 @@ pub fn find(roll: &Roll) -> Result<Vec<Found>> {
             ))
         })
         .collect::<Result<_>>()?;
-    // The app reads a frame's detail proxy again from its cache; this
-    // decodes it again rather than keep the whole roll's in memory.
+    // Decoded again, as the app reads it again from its cache, rather than kept in memory.
     let observations: Vec<Option<Observation>> =
         observed.iter().map(|(_, _, o)| o.clone()).collect();
     let off_film = Mutex::new(vec![0; observations.len()]);
@@ -298,30 +262,24 @@ pub fn find(roll: &Roll) -> Result<Vec<Found>> {
 pub enum Verdict {
     Right,
     Wrong,
-    /// No truth for the frame yet.
     Unchecked,
 }
 
-/// One frame, scored.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameResult {
     pub file: String,
     pub sure: bool,
-    /// The corners found; `None` when the frame fills its capture.
+    /// `None` when the frame fills its capture.
     pub corners: Option<Quad>,
-    /// The worst corner's distance from the truth's, as a share of the
-    /// frame's short side.
+    /// The worst corner's distance from the truth's, as a share of the short side.
     pub error: Option<f32>,
     pub verdict: Verdict,
-    /// The frame's film base sample, and its log density.
     pub base: Option<[f32; 3]>,
     pub base_density: Option<f32>,
-    /// See [`Found::off_film`].
     pub off_film: usize,
 }
 
-/// A roll, scored.
 #[derive(Clone, Debug, Serialize)]
 pub struct RollResult {
     pub name: String,
@@ -329,7 +287,6 @@ pub struct RollResult {
 }
 
 impl RollResult {
-    /// Frames detection was sure of and got wrong: the failures.
     pub fn sure_and_wrong(&self) -> usize {
         self.frames
             .iter()
@@ -338,7 +295,6 @@ impl RollResult {
     }
 }
 
-/// Each frame found scored against the truth.
 pub fn score(name: &str, found: &[Found], truth: &Truth, tolerance: f32) -> RollResult {
     let frames = found
         .iter()
@@ -374,8 +330,7 @@ pub fn score(name: &str, found: &[Found], truth: &Truth, tolerance: f32) -> Roll
     }
 }
 
-/// The worst distance between two frames' corners, as a share of the
-/// truth's short side. A frame with no corners fills its capture of `size`.
+/// As a share of the truth's short side; a frame with no corners fills its capture.
 fn corner_error(found: Option<Quad>, truth: Option<Quad>, size: [f32; 2]) -> f32 {
     let whole = [
         [0.0, 0.0],
@@ -394,7 +349,6 @@ fn corner_error(found: Option<Quad>, truth: Option<Quad>, size: [f32; 2]) -> f32
         / short.max(1.0)
 }
 
-/// How many frames got each verdict.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Verdicts {
     pub right: usize,
@@ -412,16 +366,13 @@ impl Verdicts {
     }
 }
 
-/// What a set of scored frames adds up to.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Summary {
     pub frames: usize,
     pub checked: usize,
-    /// The verdicts on the frames detection was sure of, and on those it
-    /// wasn't.
     pub sure: Verdicts,
     pub unsure: Verdicts,
-    /// The corner error at the median and at worst, of the checked frames.
+    /// The checked frames' corner error at the median and at worst.
     pub error: Option<[f32; 2]>,
 }
 
@@ -481,9 +432,7 @@ impl std::fmt::Display for Summary {
     }
 }
 
-/// A roll's report: its summary, the spread of its frames' base samples,
-/// and each frame that isn't sure and right, numbered in file order as on
-/// its sheet.
+/// Frames are numbered in file order, as on the sheets.
 pub fn report(r: &RollResult) -> String {
     let mut out = format!("{}: {}", r.name, Summary::of(&r.frames));
     let mut d: Vec<f32> = r.frames.iter().filter_map(|f| f.base_density).collect();
@@ -526,8 +475,6 @@ pub fn report(r: &RollResult) -> String {
     out
 }
 
-// ---- the sheets ------------------------------------------------------------------
-
 const COLUMNS: usize = 6;
 const TRUTH: [u8; 3] = [60, 140, 255];
 const SURE: [u8; 3] = [40, 220, 40];
@@ -535,20 +482,11 @@ const UNSURE: [u8; 3] = [255, 40, 40];
 const BACKGROUND: u8 = 32;
 /// Long edge of a capture on the overview.
 const THUMB: usize = 480;
-/// Detail pixels either side of a corner in its close-up, and how many
-/// sheet pixels each one takes.
+/// Detail pixels either side of a corner in its close-up, each `ENLARGE` sheet pixels wide.
 const CLOSE: usize = 40;
 const ENLARGE: usize = 3;
 
-/// A roll's two sheets, as JPEGs, each frame decoded again for them:
-///
-/// - the overview, each capture whole;
-/// - the close-ups, each frame's four corners at three times its detail
-///   proxy's size, where a crop can be checked to the pixel.
-///
-/// Both show the negative, in file order, six frames to a row, numbered as
-/// the report numbers them, with the truth's corners in blue and what was
-/// found in green when sure, red when not.
+/// The overview and the corners' close-ups, where a crop can be checked to the pixel.
 pub fn sheets(roll: &Roll, found: &[Found], truth: &Truth) -> Result<[Vec<u8>; 2]> {
     let details = Details::of(roll)?;
     let tiles: Vec<(Canvas, Canvas)> = found
@@ -619,7 +557,6 @@ fn stretch(img: &halid_core::RgbImage) -> [f32; 3] {
     })
 }
 
-/// An 8-bit RGB picture a sheet is drawn on.
 struct Canvas {
     w: usize,
     h: usize,
@@ -635,9 +572,6 @@ impl Canvas {
         }
     }
 
-    /// The part of `img` from `at`, `size` pixels, each `enlarge` times
-    /// over, as the negative stretched to `hi`; past its edges, the
-    /// background.
     fn negative(
         img: &halid_core::RgbImage,
         hi: [f32; 3],
@@ -665,8 +599,7 @@ impl Canvas {
         c
     }
 
-    /// A frame's edges through `quad`, in its own pixels. A line along the
-    /// canvas's edge, as a whole capture's are, stays on it.
+    /// A line along the canvas's edge, as a whole capture's are, stays on it.
     fn quad(&mut self, quad: Quad, colour: [u8; 3]) {
         for k in 0..4 {
             let (a, b) = (quad[k], quad[(k + 1) % 4]);
@@ -693,7 +626,6 @@ impl Canvas {
         }
     }
 
-    /// `number` in white on black in the top left corner.
     fn label(&mut self, number: usize) {
         const CELL: usize = 3;
         let digits: Vec<u16> = number
@@ -716,7 +648,6 @@ impl Canvas {
         }
     }
 
-    /// `tiles` in rows of `columns`, `gap` pixels apart.
     fn grid(tiles: &[Canvas], columns: usize, gap: usize) -> Self {
         let (tw, th) = tiles
             .iter()
@@ -743,15 +674,11 @@ impl Canvas {
     }
 }
 
-/// The digits 0–9, 3 × 5 cells each, a row of three bits at a time from
-/// the top.
+/// 3 × 5 cells each, a row of three bits at a time from the top.
 const DIGITS: [u16; 10] = [
     0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF,
 ];
 
-// ---- blessing --------------------------------------------------------------------
-
-/// Frames to bless as found: by name, or `all` of them, less `except`.
 pub fn bless_found(
     found: &[Found],
     truth: &mut Truth,
@@ -777,9 +704,7 @@ pub fn bless_found(
     Ok(blessed)
 }
 
-/// The corners placed by hand in a scan folder's saved state (a copy of
-/// `roll`, its crops put right in the app), read without writing anything:
-/// by file, from every variant.
+/// From a copy of the roll whose crops were put right in the app, writing nothing.
 pub fn placed(roll: &Roll, scan_dir: &Path) -> Result<BTreeMap<String, Quad>> {
     let store = ScanStore::new(scan_dir, None);
     let Some(scan) = store.peek_scan()? else {
@@ -821,8 +746,7 @@ pub fn placed(roll: &Roll, scan_dir: &Path) -> Result<BTreeMap<String, Quad>> {
     Ok(placed)
 }
 
-/// The synthetic capture rolls (`golden synth --capture`), written to
-/// `work`, with their truth: the corners detection crops each frame to.
+/// Their truth is the corners detection crops each frame to.
 pub fn synthetic(
     work: &Path,
     width: usize,

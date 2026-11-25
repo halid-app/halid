@@ -1,12 +1,4 @@
-// NFR-PERF-02 on the real app: every kind of change in Edit, from the
-// key to the frame on screen at full detail, on a roll of 24 MP RAW files
-// (36 copies of `FC_PERF_RAW`). Report-only: the numbers go in
-// docs/performance.md. `FC_PERF_RAW` is a frame with a picture, from
-// mid-roll: the analysis skips a roll of leader or blank frames whole,
-// and it never gets roll levels.
-//
-//   npm run app:build:e2e
-//   FC_PERF_RAW=path/to/24mp.NEF npm run e2e:app:edit
+// NFR-PERF-02, report-only; `FC_PERF_RAW` must have a picture, or the roll gets no levels.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

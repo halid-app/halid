@@ -1,17 +1,4 @@
-// Builds what the updater's end-to-end test (e2e-app/update.e2e.ts,
-// NFR-DIST-02) installs from, with throwaway keys, never the release's:
-//
-// - an older app, 0.0.1, that looks for updates on a local server;
-// - the newer one, at the workspace's version, its update signed as a
-//   release signs it (`tauri build` with app/tauri.updater.conf.json);
-// - three manifests from ui/scripts/update-manifest.mjs, as the release
-//   makes it: the update as signed, signed with another key, and tampered.
-//
-// Both are `e2e` builds (their WebDriver server) in their own target folder.
-// The keys are made in a temporary folder and deleted once they've signed.
-// macOS for now: its update is the .app.tar.gz the old app's bundle is
-// replaced with.
-//   npm run app:build:update   ->  ../target/update-e2e/{old/Halid.app,server/}
+// What the updater's e2e test installs from, signed with throwaway keys deleted once they've signed.
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';

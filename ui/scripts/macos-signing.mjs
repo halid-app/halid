@@ -1,17 +1,4 @@
-// macOS signing for ui/scripts/build-app.mjs (NFR-DIST-01): the
-// self-signed identity of ui/scripts/signing-identity.sh, the same for every
-// release, so macOS keeps what it allowed the app across updates, and
-// install.sh's pinned requirement holds.
-//
-// - HALID_SIGNING_DIR: where the identity is (~/.halid-signing by default;
-//   the release workflow imports the secrets into one of its own).
-// - HALID_SIGN=required: no identity is an error (the release workflow);
-//   HALID_SIGN=adhoc: signed ad hoc, as without one.
-//
-// Tauri signs with it by its certificate's hash (APPLE_SIGNING_IDENTITY).
-// codesign finds it only while its keychain is on the search list, so the
-// keychain is added for the build and the list is put back as it was, also
-// when the build fails or is stopped.
+// macOS signing for build-app.mjs (NFR-DIST-01): docs/building.md says how and why.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -80,10 +67,7 @@ function pinnedRequirement() {
   return pin || null;
 }
 
-/**
- * A built app signed with the identity: its signature checks, and it meets
- * the requirement install.sh pins, so install.sh and macOS take it as Halid.
- */
+/** Its signature checks, and it meets install.sh's pinned requirement, so macOS takes it as Halid. */
 export function checkSigned(app, identity) {
   execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
   const pin = pinnedRequirement();

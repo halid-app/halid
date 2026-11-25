@@ -1,8 +1,4 @@
-// The bundles' third-party notices: every Rust crate the desktop app
-// links, on any platform, and every npm package the UI ships, each with its
-// licence and the licence files its source carries. Written at bundle time
-// (`npm run app:build`), not kept in the repository.
-//   node scripts/notices.mjs   ->  ../target/notices/THIRD-PARTY-NOTICES.md
+// The bundles' third-party notices, written at bundle time, not kept in the repository.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

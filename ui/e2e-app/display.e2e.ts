@@ -1,7 +1,4 @@
-// The UI's scale on the real app (NFR-ACC-01): Preferences' 200% is the
-// webview's zoom, so the page has twice the pixel ratio and about half the
-// CSS width. Edit's 100% divides by that ratio (domain/zoom.ts), so it stays
-// one image pixel per screen pixel at every scale.
+// NFR-ACC-01 on the real app: 200% is the webview's zoom, which Edit's 100% divides out.
 import { browser, expect } from '@wdio/globals';
 import { MIN_PAGE } from '../src/domain/display';
 import { dispatch } from './app';
@@ -14,9 +11,7 @@ const scale = (value: '100' | '200') =>
 describe('the UI scale', () => {
   let opened: { width: number; height: number };
   before(async () => {
-    // At 200% the window's minimum is twice the page's, as far as the screen allows. A window
-    // already that wide keeps its width, so the page is half as wide; one narrower would grow,
-    // and does whenever the window opens at its minimum.
+    // At 200% the window's minimum doubles; a window already that wide keeps its width.
     opened = await browser.getWindowSize();
     await browser.setWindowSize(MIN_PAGE.width * 2, opened.height);
   });

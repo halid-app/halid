@@ -1,9 +1,4 @@
-// The shortcut sheet (`?`, FR-KEY-03) keeps each key whole (#330): a chord's
-// caps never break across lines, nor reach into the action beside them. In
-// every place the sheet opens, with macOS's key names and the others', at
-// 1440×900 and the smallest page the layout is made for (960×500: a
-// 1920×1080 screen at 200%, as display.spec.ts has it), in both themes; and
-// with a key remapped longer than the keys' column.
+// The shortcut sheet (FR-KEY-03) keeps each chord's caps on one line, clear of its action (#330).
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
@@ -51,12 +46,7 @@ const SIZES = [
   { width: 960, height: 500 },
 ];
 
-/**
- * The open sheet's keys, and those broken, as "GROUP · action: caps": a key
- * whose caps don't sit on one line, or that reaches into its row's action;
- * and a row with a line of keys that ends on a modifier, which a chord split
- * at the line's end leaves behind ("Ctrl Z Ctrl" over "⇧ Z").
- */
+/** Keys as "GROUP · action: caps"; a line of keys ending on a modifier is a chord split. */
 const keysOnSheet = (page: Page) =>
   page.evaluate(() => {
     const MODIFIERS = new Set(['Ctrl', 'Alt', '⇧', '⌘', '⌥', '⌃']);

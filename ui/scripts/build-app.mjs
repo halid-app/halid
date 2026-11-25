@@ -1,13 +1,4 @@
-// Builds the desktop app's bundles (NFR-PLAT-01): the third-party
-// notices first, then `tauri build` with app/tauri.release.conf.json merged
-// in, which puts them and the app's licences in the bundles. With the
-// updater's signing key in the environment (`TAURI_SIGNING_PRIVATE_KEY`, the
-// release workflow's secret), app/tauri.updater.conf.json too: each bundle's
-// update and its signature (NFR-DIST-02). On macOS the app is signed with the
-// self-signed identity when there is one, and checked against install.sh's
-// pin (ui/scripts/macos-signing.mjs, NFR-DIST-01). Arguments go to `tauri
-// build`, e.g. `--target universal-apple-darwin` or `--bundles deb`.
-//   npm run app:build [-- <tauri build options>]
+// The app's bundles (NFR-PLAT-01): `npm run app:build [-- <tauri build options>]`.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

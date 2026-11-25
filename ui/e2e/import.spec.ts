@@ -1,10 +1,4 @@
-// FR-IMP-09 in the browser build: importing a folder Halid has worked on
-// before asks what to do with its settings, before anything changes, and
-// answers from the keyboard; settings set aside by starting over come back
-// (FR-DATA-08). And FR-IMP-10: a roll scanned at different exposures says
-// so before it's imported. The mock's folder picker offers its two sample
-// folders, Portra's exposed by the camera, then CineStill's, which has its
-// settings.
+// FR-IMP-09, FR-IMP-10 and FR-DATA-08 in the browser build, on the mock picker's sample folders.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 

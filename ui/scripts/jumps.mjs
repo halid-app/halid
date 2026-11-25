@@ -1,7 +1,4 @@
-// The design-review states of the Claude Design prototype ("SCREENS" tab):
-// v6's 13 base states and the M2 ones the app has so far, and how to reach
-// each one. The prototype jumps with its own panel; the app has no test UI,
-// so it gets there the way a user would, with keys and clicks.
+// The prototype's design-review states, reached in the app as a user would, with keys and clicks.
 
 export const JUMPS = [
   ['01', 'Library · strips'],

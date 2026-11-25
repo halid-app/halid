@@ -1,10 +1,4 @@
-// The import's folder step on the real app (FR-IMP-01, #339): a folder
-// dropped on the window is read in the background, the step saying so and
-// how far it has got before the frames show, each as its RAW file's own
-// thumbnail. WebDriver can't drive the native folder picker or a native
-// drop, so the drop is the event Tauri sends the webview for one. And a
-// frame imported shows its file's embedded preview (FR-IMP-03). Both come
-// over the engine's previews protocol (SPEC §9.4), a path in the URL.
+// The import's folder step on the real app (FR-IMP-01, -03), over the previews protocol (§9.4).
 import { browser, expect } from '@wdio/globals';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,8 +20,7 @@ describe('the import’s folder step', () => {
   });
 
   it('says a dropped folder is being read, then shows its frames', async () => {
-    // From a new import: the frames of a folder an earlier test left on show
-    // would end the watch before the read is seen.
+    // From a new import: frames an earlier test left on show would end the watch too soon.
     await press('Ctrl+KeyI');
     await browser.waitUntil(async () => (await text('[data-screen-label="Import"]')).includes('No folder chosen'), {
       timeoutMsg: 'the folder still on show',

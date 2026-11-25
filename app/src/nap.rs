@@ -1,8 +1,4 @@
-//! Keeping macOS from napping the app while the engine works. App
-//! Nap puts a background app's threads on the efficiency cores and puts its
-//! timers off, so an export left running behind another app takes three to
-//! five times as long. While the engine has work under way, the app holds
-//! an activity, and it ends with the work: an idle app still naps.
+//! No App Nap while the engine works: it makes an export behind another app 3–5 times slower.
 
 use std::cell::RefCell;
 
@@ -11,11 +7,10 @@ use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2_foundation::{ns_string, NSActivityOptions, NSProcessInfo};
 
 thread_local! {
-    /// The activity held, on the main thread.
     static HELD: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>> = const { RefCell::new(None) };
 }
 
-/// Hold the activity while `busy`; on the main thread.
+/// On the main thread.
 pub fn hold(busy: bool) {
     HELD.with_borrow_mut(|held| match (busy, held.take()) {
         (true, None) => {

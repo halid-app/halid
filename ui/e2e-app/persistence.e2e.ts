@@ -1,7 +1,4 @@
-// SPEC §12's persistence test: edits autosaved, one more edit, the app
-// killed before it can save that one, then relaunched: it comes back to the
-// last autosave, schema v3's settings too (the S step, a locked frame). The
-// log kept both starts and the accept (FR-HELP-04).
+// §12's persistence test: killed before it can save, the app comes back to the last autosave.
 import { browser, expect } from '@wdio/globals';
 import {
   brief,
@@ -18,8 +15,7 @@ import {
 } from './app';
 
 describe('the persistence test', function () {
-  // An import, renders and a relaunch: past mocha's two minutes on a slow runner,
-  // which draws in software. (WebdriverIO's wrapper ignores a test's own this.timeout.)
+  // Past mocha's two minutes on a slow runner; set here, as WebdriverIO ignores a test's own.
   this.timeout(10 * 60_000);
 
   it('comes back to the last autosave after a crash', async () => {

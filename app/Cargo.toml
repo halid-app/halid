@@ -23,16 +23,14 @@ tauri-plugin-opener.workspace = true
 tauri-plugin-updater.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# The real-app tests' hooks (#17), behind `e2e` only.
+# The real-app tests' hooks, behind `e2e` only.
 tauri-plugin-wdio = { version = "1.4", optional = true }
 
-# Their WebDriver server, in the app: macOS's WKWebView has no driver of its
-# own. Windows uses WebView2's (msedgedriver, through tauri-driver).
+# In the app, as macOS's WKWebView has no WebDriver; Windows uses msedgedriver.
 [target.'cfg(not(windows))'.dependencies]
 tauri-plugin-wdio-webdriver = { version = "1.5", optional = true }
 
-# Holding off App Nap while the engine works (#201), and asking before a quit
-# from the Dock: already in the tree through Tauri.
+# App Nap and the Dock's Quit: already in the tree through Tauri.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString"] }
@@ -41,7 +39,5 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 tempfile.workspace = true
 
 [features]
-# A build for the real-app tests (ui/e2e-app): an embedded WebDriver server
-# (not on Windows), and a command that crashes the app. Never in a release
-# build: CI checks.
+# The real-app tests' build (ui/e2e-app); never a release's: CI checks.
 e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]

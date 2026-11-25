@@ -1,33 +1,5 @@
 #!/usr/bin/env bash
-# The self-signed code-signing identity "Halid Signing" that macOS builds are signed with
-# (NFR-DIST-01, #182). No Apple account and no notarization: it's free, and the same for every
-# release.
-#
-#   npm run signing:identity                         # create it, or check the one there
-#   npm run signing:identity -- --print              # its certificate's SHA-1 (exit 1 without one)
-#   npm run signing:identity -- --requirement        # the designated requirement it gives the app
-#   npm run signing:identity -- --import <p12> <password file>
-#                                                    # a keychain from the exported identity (CI)
-#
-# Why not ad hoc: macOS remembers what an app was allowed (its Documents folder, a removable drive)
-# by the app's designated requirement, and an ad-hoc signature's changes with every build, so each
-# update would ask again. A self-signed certificate gives one that stays:
-#   identifier "io.github.halid-app.halid" and certificate root = H"<sha1>"
-# install.sh pins it, so it installs only apps signed with this certificate.
-#
-# In ~/.halid-signing (0700; HALID_SIGNING_DIR overrides it):
-#   halid-signing.key, .crt            the RSA key and its certificate (CN "Halid Signing", code signing, 10 years)
-#   halid-signing.p12, p12.password    the same pair as PKCS#12: the CI secrets
-#   halid-signing.keychain-db          a keychain of its own, holding only this identity
-#   keychain.password                  its random password (ui/scripts/build-app.mjs unlocks it)
-#
-# It never prompts: the login keychain and its trust settings are never touched, and the keychain
-# search list is put back as it was. The certificate isn't trusted by the system: codesign signs
-# with it anyway, by its hash, while its keychain is on the search list.
-#
-# An existing key and certificate are never replaced: a new certificate is a new requirement, so
-# every Mac would ask again for what it allowed, and install.sh would refuse the new builds. Back
-# the folder up.
+# The self-signed identity macOS builds are signed with (NFR-DIST-01): docs/building.md says why.
 set -euo pipefail
 
 NAME="Halid Signing"
@@ -77,8 +49,7 @@ chmod 700 "$dir"
 random_password() { "$openssl" rand -hex 24; }
 
 if [[ ${1:-} == "--import" ]]; then
-  # CI: the identity exported by the owner's Mac, with its password. No new key is ever made here,
-  # and no copy of the two is kept: the keychain is made from them where they are.
+  # CI: the identity the owner's Mac exported; no key is made here, and no copy of it kept.
   [[ -f ${2:-} && -f ${3:-} ]] || { echo "usage: $0 --import <p12> <password file>" >&2; exit 2; }
   p12="$2"
   p12pw="$3"

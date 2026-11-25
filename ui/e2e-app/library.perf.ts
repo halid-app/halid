@@ -1,6 +1,4 @@
-// NFR-PERF-08 on the real app: a library of 500 rolls opens in under a
-// second and scrolls at 60 fps in both views. Report-only, like the
-// benchmarks: the numbers go in docs/performance.md.
+// NFR-PERF-08 on the real app, report-only like the benchmarks (docs/performance.md).
 import { browser, expect } from '@wdio/globals';
 import { crash, percentile, press, relaunch } from './app';
 
@@ -17,10 +15,7 @@ const firstScreen = () =>
     return shown.length > 0 && shown.every((im) => im.complete && im.naturalWidth > 0);
   });
 
-/**
- * Scroll the library `px` pixels a frame for `frames` frames, from the top,
- * and time each frame: what a steady scroll (or a fling) looks like.
- */
+/** `px` a frame for `frames` frames from the top, each timed: a steady scroll, or a fling. */
 const scroll = (px: number, frames: number) =>
   browser.executeAsync(
     (px: number, frames: number, done: (times: number[]) => void) => {

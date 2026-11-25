@@ -1,7 +1,4 @@
-//! Steps as the golden cases give them: `f012:d=2,m=-1`, several frames
-//! separated by `;`. The frame key is a frame id (`f012`), a frame number
-//! (`12`), a file name, or `*` for every frame. Values are absolute step
-//! counts (the readout), not increments.
+//! The golden cases' steps (`f012:d=2,m=-1;*:k=1`): absolute step counts, not increments.
 
 use halid_core::LabControl;
 
