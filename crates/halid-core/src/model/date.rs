@@ -11,6 +11,7 @@ const DATE_TIME: &[BorrowedFormatItem<'_>] =
     format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]");
 const EXIF: &[BorrowedFormatItem<'_>] =
     format_description!("[year]:[month]:[day] [hour]:[minute]:[second]");
+const MONTH_AND_YEAR: &[BorrowedFormatItem<'_>] = format_description!("[month repr:short] [year]");
 
 /// A valid proleptic Gregorian date, stored as `YYYY-MM-DD`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -48,6 +49,11 @@ impl Date {
     pub fn from_unix_days(days: i64) -> Option<Self> {
         let t = OffsetDateTime::from_unix_timestamp(days.checked_mul(86_400)?).ok()?;
         Self::checked(t.date())
+    }
+
+    /// "Aug 2026", in English whatever the system's language.
+    pub fn month_and_year(self) -> String {
+        written(self.0.format(MONTH_AND_YEAR))
     }
 }
 

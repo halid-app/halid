@@ -37,9 +37,6 @@ const KITS: [(&str, &str, Format, usize); 5] = [
 ];
 
 const DRIVES: [&str; 3] = ["photos", "archive-01", "archive-03"];
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
 
 pub struct SynthLibrary {
     /// What `HALID_DIR` names: `data/`, `config/` and `cache/`.
@@ -103,11 +100,7 @@ pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
             .trim_start_matches("Ilford ");
         let mut meta = RollMeta::new(
             RollId::from(format!("r-{i:08x}").as_str()),
-            format!(
-                "{short} · {} {}",
-                MONTHS[day.month() as usize - 1],
-                day.year()
-            ),
+            format!("{short} · {}", day.month_and_year()),
         );
         meta.stock = Some(Stock {
             id: stock_id.into(),
