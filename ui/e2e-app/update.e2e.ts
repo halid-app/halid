@@ -1,6 +1,4 @@
-// The updater end to end (NFR-DIST-02, wdio.update.conf.ts): Help's Check for
-// updates… finds the newer build on a local server, and its update is
-// installed only when its signature is the key's and the bundle is as signed.
+// The updater end to end (NFR-DIST-02): an update installs only when its signature holds.
 import { browser, expect } from '@wdio/globals';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -92,8 +90,7 @@ describe('Updates', () => {
   it('installs a signed update, and starts again as it', async () => {
     release = 'signed';
     await checkAndInstall();
-    // The old app goes, and the new one's WebDriver server comes up on its
-    // port: the new app has the old one's environment.
+    // The new app's WebDriver comes up on the old one's port: it has the old one's environment.
     await browser.waitUntil(
       () =>
         running().then(

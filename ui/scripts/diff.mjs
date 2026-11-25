@@ -1,8 +1,4 @@
-// Pixel-diff the app's screenshots against the prototype's.
-//   node scripts/diff.mjs            compare .shots/app/* with .shots/proto/*
-//   node scripts/diff.mjs 06 07      only these screens
-// Writes .shots/diff/<name>.png: the prototype dimmed, with differing pixels
-// in magenta, and prints the share of pixels that differ per screen.
+// Pixel-diff .shots/app against .shots/proto (or the screens named) into .shots/diff, in magenta.
 import { chromium } from '@playwright/test';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 

@@ -1,9 +1,4 @@
-// Export end to end on the real app (§6.9, §10.6): keys, core, runner,
-// files. On the 36-frame fixture: the accepted frames exported and checked on
-// disk (their names, the offers' counts, 16-bit TIFFs with their profile, no
-// skipped frame), a second export keeping both, a cancel partway leaving
-// whole files and no temporary ones, the question when quitting while it
-// exports (from macOS's Dock too), and the folder offered once it's done.
+// Export end to end on the real app (§6.9, §10.6): keys, core, runner, files.
 import { browser, expect } from '@wdio/globals';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -133,9 +128,7 @@ describe('export, end to end', function () {
     await dispatch({ type: 'cancelAll' });
   });
 
-  // The Dock's Quit, logging out and AppleScript's `quit` don't go through the
-  // app's menu: they reach it as a quit Apple Event, which AppKit turns into
-  // `terminate:`. Sent here as they send it.
+  // The Dock's Quit, logging out and AppleScript reach the app as `terminate:`, sent here so.
   (process.platform === 'darwin' ? it : it.skip)('asks too when quit from outside, as from the Dock', async () => {
     for (let i = 0; i < 3; i++) {
       await openExport();

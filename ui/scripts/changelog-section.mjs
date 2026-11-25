@@ -1,10 +1,4 @@
-// A release's notes from CHANGELOG.md (NFR-DIST-02).
-//   node scripts/changelog-section.mjs <version> [CHANGELOG.md]
-// The GitHub release's: its section as Knope wrote it, the version heading
-// left out and the others one level up, as Knope's own release notes are.
-//   node scripts/changelog-section.mjs --update <version> [CHANGELOG.md]
-// The updater's manifest's: the latest releases up to <version>, headings and
-// all, which the app narrows to the ones after the version it runs.
+// A release's notes from CHANGELOG.md: `<version>` for GitHub's, `--update <version>` the updater's.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

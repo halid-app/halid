@@ -1,10 +1,4 @@
-// GPU previews on the real app (FR-VIEW-05): SPEC §12's parity tests, and
-// NFR-PERF-07's time from a correction keypress to the GPU's draw.
-//
-// Parity: every frame of the fixture roll, drawn by the GPU at step 0 and
-// at each extreme step (D, C, M, Y and S at ±40, K at ±10), then a B&W
-// variant's at D, S and K; each read back and judged by the engine
-// against its own lossless render (the `e2e` build's `e2e_parity`).
+// GPU previews on the real app (FR-VIEW-05): §12's parity tests, and NFR-PERF-07's draw time.
 import { browser, expect } from '@wdio/globals';
 import { importRoll, percentile, press, text } from './app';
 import { slow } from './slow';
@@ -30,11 +24,7 @@ interface Judged {
   max: number;
 }
 
-/**
- * In the app: the active frame reset, these steps applied with the core's
- * actions, then the GPU's drawing of the result judged. Retried while the
- * GPU hasn't drawn the latest revision yet.
- */
+/** Retried while the GPU hasn't drawn the latest revision yet. */
 async function judge(steps: Step[]): Promise<[number, number] | string> {
   return browser.execute(
     async (steps: Step[], wait: number): Promise<[number, number] | string> => {
@@ -113,9 +103,7 @@ async function onGpu() {
 }
 
 describe('GPU previews', function () {
-  // The parity pass's 510 renders take minutes on a runner that draws in
-  // software: past mocha's two-minute default. (WebdriverIO's wrapper
-  // ignores a test's own this.timeout.)
+  // 510 renders take minutes in software; set here, as WebdriverIO ignores a test's own timeout.
   this.timeout(30 * 60_000);
 
   before(async () => {
@@ -164,10 +152,7 @@ describe('GPU previews', function () {
 
   it(`draws a correction keypress within ${MAX_DRAW_MS} ms (NFR-PERF-07)`, async () => {
     await onGpu();
-    // In batches, each well within WebDriver's script timeout. A hidden test
-    // window pauses animation frames, so this times the draw itself: the
-    // frame's commands handed to the GPU, which the browser shows at its
-    // next paint.
+    // A hidden window pauses animation frames, so this times the draw itself, in batches.
     const times: number[] = [];
     // Batches of an even number of presses, so D ends where it began.
     for (let batch = 0; batch < 4; batch++)
@@ -208,8 +193,7 @@ describe('GPU previews', function () {
         const pixels = canvas ? [canvas.width, canvas.height] : [0, 0];
         return { size: g.densitySize(), rev: g.drawnRev(), sharp: g.sharpFrames(), frame, shown, pixels };
       });
-    // Settled: the frame on show from its sharp density, at the screen's size (the fixture's detail,
-    // 600 px across, is narrower than any window), then the next frame's, ahead of time.
+    // Settled: the frame from its sharp density at the screen's size, then the next frame's ahead.
     await browser.waitUntil(
       async () => {
         const g = await gpu();
@@ -218,8 +202,7 @@ describe('GPU previews', function () {
       { timeout: 20_000, timeoutMsg: `no sharp density, or none ahead: ${JSON.stringify(await gpu())}` },
     );
     const on = await gpu();
-    // One to one: the canvas has exactly the sharp density's pixels, and they're the device pixels it covers, or
-    // the frame's own where it has fewer (the fixture's frames are 1200 × 800, a window's often more).
+    // One to one: the canvas's pixels are the device pixels it covers, or the frame's where fewer.
     expect(on.pixels).toEqual(on.size);
     const [[w, h], [sw, sh]] = [on.size, on.shown];
     expect((w === sw && h === sh) || (w < sw && h < sh)).toBe(true);

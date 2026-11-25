@@ -1,7 +1,4 @@
-// The updater's manifest (NFR-DIST-02): `latest.json` for a release, made
-// from the bundles the release workflow built and their signatures. The app
-// looks for it at the latest release's `latest.json` (app/tauri.conf.json).
-//   node scripts/update-manifest.mjs <version> <tag> <dist folder> [notes file]
+// The updater's `latest.json` (NFR-DIST-02): update-manifest.mjs <version> <tag> <dist> [notes].
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -22,8 +19,7 @@ const mac = signed(/\.app\.tar\.gz$/);
 if (mac) for (const target of ['darwin-aarch64', 'darwin-x86_64']) platforms[target] = entry(mac);
 const windows = signed(/-setup\.exe$/);
 if (windows) platforms['windows-x86_64'] = entry(windows);
-// Each Linux install its own: the updater looks for `linux-x86_64-<installer>`
-// before `linux-x86_64`, and installs a .deb with dpkg, through pkexec.
+// Each Linux installer its own: the updater looks for `linux-x86_64-<installer>` first.
 const appImage = signed(/\.AppImage$/);
 if (appImage) platforms['linux-x86_64-appimage'] = entry(appImage);
 const deb = signed(/\.deb$/);

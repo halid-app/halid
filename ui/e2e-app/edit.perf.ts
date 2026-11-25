@@ -1,21 +1,13 @@
-// NFR-PERF-02 on the real app: every kind of change in Edit shows at full
-// detail within 100 ms (p95), on 24 MP files. Timed in the page, from the
-// key event to the frame on screen: the GPU's draw handed to the browser
-// (`fc-drawn`), or on the CPU, the pictures on top decoded. Report-only, like
-// the benchmarks: the numbers go in docs/performance.md.
+// NFR-PERF-02 on the real app, report-only (docs/performance.md): timed in the page, key to screen.
 import { browser, expect } from '@wdio/globals';
 import type { ImportTarget } from '../src/backend/contract.gen';
 import { dispatch, percentile, press, toLibrary } from './app';
 
-/**
- * Keys (or the clipboard's Paste) sent in the page, timed to the frame on screen at a newer revision: the GPU's
- * draw, or on the CPU what lies on top, at `full` detail, or at all (`first`: a tile will do).
- */
+/** Until the frame shows a newer revision: at `full` detail, or at all (`first`, a tile). */
 const timed = (steps: readonly string[], mode: 'gpu' | 'cpu', until: 'first' | 'full' = 'full') =>
   browser.executeAsync(
     (steps: string[], mode: string, until: string, done: (ms: number) => void) => {
-      // A frame newer than any on show: closing a mode (crop) redraws the one before first,
-      // and while the mode is open only its view is (view=frame, at its own size), at the frame's revision.
+      // Newer than any on show: closing a mode redraws the frame before first.
       const table = document.querySelector('[data-component="LightTable"]')!;
       const revOf = (src: string) => Number(/[?&]rev=(\d+)/.exec(src)?.[1] ?? -1);
       const imgs = (selector: string) => [...table.querySelectorAll<HTMLImageElement>(selector)];
@@ -170,8 +162,7 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
     console.log(`import → converted thumbnails on screen: ${imported} ms`);
     await dispatch({ type: 'setPreference', control: 'previewRendering', op: { type: 'set', value: 'cpu' } });
     await settle();
-    // NFR-PERF-01: a step to the frame on screen at its new revision, its tile at least (the CPU's; the GPU draws
-    // the detail itself).
+    // NFR-PERF-01: a step to its tile at the new revision (the CPU's; the GPU draws the detail).
     await press('Digit1');
     const tiles: number[] = [];
     for (let i = 0; i < N; i++) {
@@ -179,8 +170,7 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
       await settle();
     }
     report('cpu', 'step → shown', tiles);
-    // NFR-PERF-03: Review's strip layout, the next strip's frames on screen: converted (their tiles, rendered
-    // ahead), then at their own size (SPEC §9.4: fetched ahead too, from the decoded frame if the proxies are short).
+    // NFR-PERF-03: the next strip's frames converted (their tiles), then at their own size (§9.4).
     await press('KeyZ', 'KeyV');
     await expect(browser.$('[data-component="ReviewFocus"]')).toBeExisting();
     await press('KeyK', 'KeyK', 'KeyK', 'KeyK', 'KeyK', 'KeyK');
@@ -255,8 +245,7 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
       await focusControl('perspective');
       p95.push(await run('perspective', () => ['Space']));
       await press('Escape');
-      // A crop: its left edge in, or back out, then committed. Crop mode must be open, and its box
-      // moved, before ↵ is timed: otherwise ↵ closes the mode with nothing to commit, or accepts the frame.
+      // Crop mode open and its box moved before ↵ is timed, or ↵ would close it or accept the frame.
       p95.push(
         await run(
           'crop commit',

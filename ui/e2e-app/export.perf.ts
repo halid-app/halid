@@ -1,9 +1,4 @@
-// NFR-PERF-05 and FR-EXP-05 on the real app: a roll exported whole at full
-// resolution (16-bit TIFF, the default settings), timed from the key to the
-// finished export's toast; then Edit's keys while a second export runs, each
-// timed from the key event to its tile, and to its detail, on screen (the
-// CPU's previews, as NFR-PERF-01 and -02 are measured). Report-only, like
-// the benchmarks: the numbers go in docs/performance.md.
+// NFR-PERF-05 and FR-EXP-05 on the real app, report-only (docs/performance.md).
 import { browser, expect } from '@wdio/globals';
 import type { ImportTarget } from '../src/backend/contract.gen';
 import { dispatch, percentile, press, toLibrary, waitForExportable } from './app';

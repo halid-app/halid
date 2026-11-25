@@ -1,7 +1,4 @@
-// Drive the prototype and the app through the same interactions and
-// screenshot the result, for states the 13 review states don't cover.
-//   node scripts/scenarios.mjs proto|app [--only name,name]
-// Then: node scripts/diff.mjs --dir scenarios
+// Same steps on the prototype and the app: scenarios.mjs proto|app [--only a,b], then diff.mjs.
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { openJump, settle } from './jumps.mjs';
@@ -37,8 +34,7 @@ const STARTED_OVER = [
   { key: 'Control+BracketLeft', wait: 600 },
 ];
 
-// Each scenario starts from a design-review state (scripts/jumps.mjs), then runs steps.
-// `app`: a scenario only the app has; `query`: the mock's options for it (`?glanceMs=60`).
+// Each starts from a design-review state; `app`: only the app has it; `query`: the mock's options.
 const SCENARIOS = [
   { name: 'review-strip', jump: '06', steps: [{ key: 'KeyV' }] },
   { name: 'review-single', jump: '06', steps: [{ key: 'KeyV' }, { key: 'KeyV' }] },
@@ -91,7 +87,7 @@ const SCENARIOS = [
     jump: '05',
     steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'KeyK' }],
   },
-  // A folder being read, its files a while each (#339); then another while one is on show.
+  // A folder being read, its files a while each; then another while one is on show.
   { name: 'import-folder-reading', app: true, query: '?glanceMs=60', jump: '05', steps: [{ key: 'Enter', wait: 700 }] },
   {
     name: 'import-folder-reading-next',
@@ -108,9 +104,7 @@ const SCENARIOS = [
     jump: '05',
     steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { wait: 5000 }],
   },
-  // FR-IMP-09, which the prototype hasn't: a folder imported before. The
-  // folder picker's third is CineStill's, with its settings; in the library,
-  // or removed from it first.
+  // FR-IMP-09, which the prototype hasn't: CineStill's folder, imported before.
   { name: 'import-settings-library', jump: '05', app: true, steps: [...CINESTILL, { key: 'Enter' }] },
   { name: 'import-settings-notice', jump: '01', app: true, steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL] },
   {
