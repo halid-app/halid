@@ -2,6 +2,16 @@ use std::fmt;
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use time::format_description::BorrowedFormatItem;
+use time::macros::format_description;
+use time::{Month, OffsetDateTime, PrimitiveDateTime, Time};
+
+const DATE: &[BorrowedFormatItem<'_>] = format_description!("[year]-[month]-[day]");
+const DATE_TIME: &[BorrowedFormatItem<'_>] =
+    format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]");
+const EXIF: &[BorrowedFormatItem<'_>] =
+    format_description!("[year]:[month]:[day] [hour]:[minute]:[second]");
+const MONTH_AND_YEAR: &[BorrowedFormatItem<'_>] = format_description!("[month repr:short] [year]");
 
 /// A valid proleptic Gregorian date, stored as `YYYY-MM-DD`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -10,63 +20,56 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
     derive(ts_rs::TS),
     ts(type = "string", rename = "IsoDate")
 )]
-pub struct Date {
-    year: u16,
-    month: u8,
-    day: u8,
-}
+pub struct Date(time::Date);
 
 impl Date {
     pub fn new(year: u16, month: u8, day: u8) -> Option<Self> {
-        let valid = (1..=9999).contains(&year)
-            && (1..=12).contains(&month)
-            && day >= 1
-            && day <= days_in_month(year, month);
-        valid.then_some(Self { year, month, day })
+        let month = Month::try_from(month).ok()?;
+        time::Date::from_calendar_date(year.into(), month, day)
+            .ok()
+            .and_then(Self::checked)
+    }
+
+    fn checked(d: time::Date) -> Option<Self> {
+        (1..=9999).contains(&d.year()).then_some(Self(d))
     }
 
     pub fn year(self) -> u16 {
-        self.year
+        self.0.year() as u16
     }
 
     pub fn month(self) -> u8 {
-        self.month
+        self.0.month().into()
     }
 
     pub fn day(self) -> u8 {
-        self.day
+        self.0.day()
     }
 
-    /// Howard Hinnant's `civil_from_days`.
     pub fn from_unix_days(days: i64) -> Option<Self> {
-        let z = days + 719_468;
-        let era = z.div_euclid(146_097);
-        let doe = z.rem_euclid(146_097);
-        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-        let mp = (5 * doy + 2) / 153;
-        let d = doy - (153 * mp + 2) / 5 + 1;
-        let m = if mp < 10 { mp + 3 } else { mp - 9 };
-        let y = yoe + era * 400 + i64::from(m <= 2);
-        Date::new(u16::try_from(y).ok()?, m as u8, d as u8)
+        let t = OffsetDateTime::from_unix_timestamp(days.checked_mul(86_400)?).ok()?;
+        Self::checked(t.date())
+    }
+
+    /// "Aug 2026", in English whatever the system's language.
+    pub fn month_and_year(self) -> String {
+        written(self.0.format(MONTH_AND_YEAR))
     }
 }
 
-fn days_in_month(year: u16, month: u8) -> u8 {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400) => {
-            29
-        }
-        2 => 28,
-        _ => 0,
-    }
+// time reads a sign before the year; Halid never writes one.
+fn unsigned(s: &str) -> Option<&str> {
+    s.starts_with(|c: char| c.is_ascii_digit()).then_some(s)
+}
+
+// Can't fail: each format asks only for fields its type has, and years have four digits.
+fn written(s: Result<String, time::error::Format>) -> String {
+    s.expect("a format its type can fill")
 }
 
 impl fmt::Display for Date {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+        f.write_str(&written(self.0.format(DATE)))
     }
 }
 
@@ -85,22 +88,10 @@ impl FromStr for Date {
     type Err = DateError;
 
     fn from_str(s: &str) -> Result<Self, DateError> {
-        let err = || DateError(s.to_owned());
-        let b = s.as_bytes();
-        if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-            return Err(err());
-        }
-        let num = |r: std::ops::Range<usize>| {
-            s.get(r)
-                .filter(|t| t.bytes().all(|c| c.is_ascii_digit()))
-                .and_then(|t| t.parse::<u16>().ok())
-        };
-        let (year, month, day) = (
-            num(0..4).ok_or_else(err)?,
-            num(5..7).ok_or_else(err)?,
-            num(8..10).ok_or_else(err)?,
-        );
-        Date::new(year, month as u8, day as u8).ok_or_else(err)
+        unsigned(s)
+            .and_then(|s| time::Date::parse(s, DATE).ok())
+            .and_then(Self::checked)
+            .ok_or_else(|| DateError(s.to_owned()))
     }
 }
 
@@ -124,71 +115,51 @@ impl<'de> Deserialize<'de> for Date {
     derive(ts_rs::TS),
     ts(type = "string", rename = "IsoDateTime")
 )]
-pub struct DateTime {
-    date: Date,
-    hour: u8,
-    minute: u8,
-    second: u8,
-}
+pub struct DateTime(PrimitiveDateTime);
 
 impl DateTime {
     pub fn new(date: Date, hour: u8, minute: u8, second: u8) -> Option<Self> {
-        (hour < 24 && minute < 60 && second < 60).then_some(Self {
-            date,
-            hour,
-            minute,
-            second,
-        })
+        let time = Time::from_hms(hour, minute, second).ok()?;
+        Some(Self(PrimitiveDateTime::new(date.0, time)))
+    }
+
+    fn parse(s: &str, format: &[BorrowedFormatItem<'_>]) -> Option<Self> {
+        let t = PrimitiveDateTime::parse(unsigned(s)?, format).ok()?;
+        Date::checked(t.date()).map(|_| Self(t))
     }
 
     pub fn date(self) -> Date {
-        self.date
+        Date(self.0.date())
     }
 
     pub fn hour(self) -> u8 {
-        self.hour
+        self.0.hour()
     }
 
     pub fn minute(self) -> u8 {
-        self.minute
+        self.0.minute()
     }
 
     pub fn second(self) -> u8 {
-        self.second
+        self.0.second()
     }
 
     /// `None` for anything else, such as the blanks a camera writes when its clock isn't set.
     pub fn from_exif(s: &str) -> Option<Self> {
-        let s = s.trim_matches(|c: char| c == '\0' || c.is_whitespace());
-        let (date, time) = s.split_once(' ')?;
-        let date = date.split(':').collect::<Vec<_>>();
-        let [y, m, d] = date.as_slice() else {
-            return None;
-        };
-        format!("{y}-{m}-{d}T{time}").parse().ok()
+        Self::parse(
+            s.trim_matches(|c: char| c == '\0' || c.is_whitespace()),
+            EXIF,
+        )
     }
 
     pub fn to_exif(self) -> String {
-        let d = self.date;
-        format!(
-            "{:04}:{:02}:{:02} {:02}:{:02}:{:02}",
-            d.year(),
-            d.month(),
-            d.day(),
-            self.hour,
-            self.minute,
-            self.second
-        )
+        written(self.0.format(EXIF))
     }
 }
 
 impl fmt::Display for DateTime {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}T{:02}:{:02}:{:02}",
-            self.date, self.hour, self.minute, self.second
-        )
+        f.write_str(&written(self.0.format(DATE_TIME)))
     }
 }
 
@@ -196,23 +167,7 @@ impl FromStr for DateTime {
     type Err = DateError;
 
     fn from_str(s: &str) -> Result<Self, DateError> {
-        let err = || DateError(s.to_owned());
-        let (date, time) = s.split_once('T').ok_or_else(err)?;
-        let t = time.as_bytes();
-        if t.len() != 8 || t[2] != b':' || t[5] != b':' {
-            return Err(err());
-        }
-        let num = |r: std::ops::Range<usize>| {
-            time.get(r)
-                .filter(|x| x.bytes().all(|c| c.is_ascii_digit()))
-                .and_then(|x| x.parse::<u8>().ok())
-        };
-        let (hour, minute, second) = (
-            num(0..2).ok_or_else(err)?,
-            num(3..5).ok_or_else(err)?,
-            num(6..8).ok_or_else(err)?,
-        );
-        DateTime::new(date.parse().map_err(|_| err())?, hour, minute, second).ok_or_else(err)
+        Self::parse(s, DATE_TIME).ok_or_else(|| DateError(s.to_owned()))
     }
 }
 
@@ -249,6 +204,9 @@ mod tests {
             "2026-09-22",
             "2026-09-22T24:00:00",
             "2026-09-22T14:60:00",
+            "2026-09-22T14:02:60",
+            "2026-09-22T4:02:31",
+            "+2026-09-22T14:02:31",
             "2026-09-22T14:02",
             "2026-02-30T10:00:00",
             "2026-09-22 14:02:31",
@@ -270,6 +228,8 @@ mod tests {
             "    :  :     :  :  ",
             "0000:00:00 00:00:00",
             "2026:09:22",
+            "2026:9:22 14:02:31",
+            "2026:09:22 14:02:60",
             "2026-09-22 14:02:31",
             "",
         ] {
@@ -297,6 +257,7 @@ mod tests {
             "2026-04-31",
             "2026-8-12",
             "26-08-12",
+            "+2026-08-12",
             "2026-08-1x",
             "0000-01-01",
             "",

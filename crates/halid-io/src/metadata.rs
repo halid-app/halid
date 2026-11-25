@@ -41,7 +41,7 @@ impl<'a> Embedded<'a> {
 }
 
 /// The EXIF tags Halid writes that the `tiff` crate has no name for.
-mod tags {
+pub(crate) mod tags {
     pub const EXPOSURE_TIME: u16 = 0x829a;
     pub const F_NUMBER: u16 = 0x829d;
     /// `PhotographicSensitivity`, ISO speed.
@@ -59,7 +59,7 @@ mod tags {
 
 const EXIF_VERSION: &[u8; 4] = b"0232";
 
-fn tag(n: u16) -> Tag {
+pub(crate) fn tag(n: u16) -> Tag {
     Tag::from_u16_exhaustive(n)
 }
 

@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use halid_core::model::Date;
 use log::{Level, LevelFilter, Log, Metadata, Record};
+use time::macros::format_description;
+use time::OffsetDateTime;
 
 const FILE: &str = "halid.log";
 const OLD: &str = "halid.1.log";
@@ -113,21 +114,19 @@ impl Log for FileLog {
     }
 }
 
-/// UTC to the millisecond; a clock past the year 9999 has no date.
 fn timestamp(at: SystemTime) -> String {
     let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let secs = since.as_secs();
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    let date = Date::from_unix_days(days as i64)
-        .map(|d| d.to_string())
-        .unwrap_or_default();
-    format!(
-        "{date}T{:02}:{:02}:{:02}.{:03}Z",
-        rest / 3600,
-        rest / 60 % 60,
-        rest % 60,
-        since.subsec_millis()
-    )
+    // Not `OffsetDateTime::from(SystemTime)`: it panics on a clock past the year 9999.
+    i128::try_from(since.as_nanos())
+        .ok()
+        .and_then(|n| OffsetDateTime::from_unix_timestamp_nanos(n).ok())
+        .and_then(|t| {
+            t.format(format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .ok()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

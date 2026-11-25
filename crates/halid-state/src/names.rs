@@ -5,16 +5,8 @@ use halid_core::model::{Date, RollEntry, RollMeta, ShotDates, Stock};
 
 use crate::contract::CommandError;
 
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-fn month(d: Date) -> String {
-    format!("{} {}", MONTHS[d.month() as usize - 1], d.year())
-}
-
 fn day(d: Date) -> String {
-    format!("{} {}", d.day(), month(d))
+    format!("{} {}", d.day(), d.month_and_year())
 }
 
 fn short_stock(stock: &Stock) -> &str {
@@ -70,7 +62,7 @@ pub fn suggest(
         .filter(|r| r.meta.shot.start == Some(start))
         .count() as u32;
     if same_day == 0 {
-        (format!("{stock} · {}", month(start)), None)
+        (format!("{stock} · {}", start.month_and_year()), None)
     } else {
         (
             format!("{stock} · {} · {}", day(start), same_day + 1),

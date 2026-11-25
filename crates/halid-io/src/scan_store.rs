@@ -730,16 +730,10 @@ fn path_key(folder: &Path) -> String {
     let canonical = folder
         .canonicalize()
         .unwrap_or_else(|_| folder.to_path_buf());
-    format!("{:016x}", fnv1a64(canonical.to_string_lossy().as_bytes()))
-}
-
-fn fnv1a64(bytes: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in bytes {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
+    format!(
+        "{:016x}",
+        halid_core::digest::fnv1a64(canonical.to_string_lossy().as_bytes())
+    )
 }
 
 #[cfg(test)]
@@ -1577,12 +1571,7 @@ mod tests {
 
     #[test]
     fn fallback_key_is_stable() {
-        assert_eq!(fnv1a64(b""), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
-        assert_eq!(
-            path_key(Path::new("/no/such/scan")),
-            path_key(Path::new("/no/such/scan"))
-        );
+        assert_eq!(path_key(Path::new("/no/such/scan")), "491f72e0efa1d483");
         let store = ScanStore::new("/no/such/scan", Some(Path::new("/data")));
         assert_eq!(
             store.fallback_dir().unwrap(),

@@ -1896,6 +1896,7 @@ dependencies = [
  "log",
  "objc2",
  "objc2-foundation",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tauri",
@@ -1937,6 +1938,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "time",
  "ts-rs",
 ]
 
@@ -1964,6 +1966,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "getrandom 0.4.3",
+ "half",
  "halid-core",
  "image",
  "jpeg-encoder",
@@ -1976,6 +1979,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tiff",
+ "time",
  "windows-sys 0.61.2",
 ]
 
