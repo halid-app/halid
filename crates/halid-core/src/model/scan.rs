@@ -173,6 +173,20 @@ impl Scan {
         out
     }
 
+    /// Whether a folder's RAW files are this scan's: every frame's found (FR-DATA-07), none by its name captured at another time.
+    pub fn found_in(&self, files: &[RawFile]) -> bool {
+        let captured = |id: Option<RawIdentity>| id.and_then(|id| id.captured);
+        let another = files.iter().any(|r| {
+            self.frames.iter().any(|f| {
+                f.file == r.name
+                    && captured(f.identity)
+                        .zip(r.identity.captured)
+                        .is_some_and(|(was, is)| was != is)
+            })
+        });
+        !another && self.clone().reconcile(files).missing.is_empty()
+    }
+
     /// A file already in the scan keeps its old ID in the mapping, so its edits follow it.
     pub fn reindex(&mut self, files: &[String]) -> FrameRemap {
         let old = std::mem::replace(&mut self.frames, numbered(files));
@@ -257,6 +271,35 @@ mod tests {
             old.reconcile(&[raw("A2.NEF", 10, 1)]).missing,
             [FrameId::for_index(1)]
         );
+    }
+
+    #[test]
+    fn a_folder_is_a_scans_when_every_frame_is_found_there() {
+        let mut scan = Scan::new("s-1".into(), &files(&["A.NEF", "B.NEF"]));
+        scan.reconcile(&[raw("A.NEF", 10, 1), raw("B.NEF", 20, 2)]);
+        assert!(scan.found_in(&[raw("A.NEF", 10, 1), raw("B.NEF", 20, 2)]));
+        assert!(
+            scan.found_in(&[
+                raw("A.NEF", 11, 1),
+                raw("B2.NEF", 20, 2),
+                raw("C.NEF", 5, 3)
+            ]),
+            "edited in place, renamed, one more"
+        );
+        assert!(!scan.found_in(&[raw("A.NEF", 10, 1)]), "one gone");
+        assert!(
+            !scan.found_in(&[raw("IMG_1.CR3", 15, 5), raw("IMG_2.CR3", 25, 6)]),
+            "another roll's"
+        );
+        assert!(
+            !scan.found_in(&[raw("A.NEF", 12, 7), raw("B.NEF", 22, 8)]),
+            "the same names, captured at other times: another roll's"
+        );
+        // Saved before M4, no identity: by name.
+        let old = Scan::new("s-2".into(), &files(&["A.NEF"]));
+        assert!(old.found_in(&[raw("A.NEF", 12, 7)]));
+        assert!(!old.found_in(&[raw("A2.NEF", 12, 7)]));
+        assert!(Scan::new("s-3".into(), &[]).found_in(&[]));
     }
 
     #[test]

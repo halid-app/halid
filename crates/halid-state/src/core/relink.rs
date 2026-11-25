@@ -89,52 +89,56 @@ impl Core {
         loaded: bool,
         tx: &mut Tx,
     ) -> Result<bool> {
-        match folder.state {
-            FolderState::Saved { scan: e } if &e.file.scan.id == scan => {
-                self.set_folder(scan, folder.path, tx);
-                if loaded {
-                    self.scan_available(scan, tx);
-                } else {
-                    self.load(scan, e.file, e.variants, tx);
-                }
-                self.take_files(scan, &folder.files, tx);
-                Ok(false)
-            }
-            FolderState::Saved { scan: e } => Err(CommandError::NotThisScan {
-                expected: Box::new(self.brief(scan)),
-                found: Box::new(ScanBrief::of(&e.file)),
-            }),
+        let saved = match folder.state {
+            FolderState::Saved { scan } => Some(*scan),
+            FolderState::Fresh if loaded => None,
+            FolderState::Fresh => return Err(CommandError::NoSavedState { scan: scan.clone() }),
             // Whose it is can't be told, and nothing is written over it (NFR-REL-02).
-            FolderState::Unreadable { problem } => Err(CommandError::UnreadableState { problem }),
-            FolderState::Fresh => {
-                let Some(docs) = self.docs.get(scan) else {
-                    return Err(CommandError::NoSavedState { scan: scan.clone() });
-                };
-                // Its RAW files, by name or, renamed, by what they are (FR-DATA-07).
-                if !docs
-                    .file
-                    .scan
-                    .clone()
-                    .reconcile(&folder.files)
-                    .missing
-                    .is_empty()
-                {
-                    let found = ScanBrief {
-                        roll: None,
-                        scan: None,
-                        files: folder.files.len() as u32,
-                        scanned: None,
-                    };
-                    return Err(CommandError::NotThisScan {
-                        expected: Box::new(self.brief(scan)),
-                        found: Box::new(found),
-                    });
-                }
-                self.set_folder(scan, folder.path, tx);
-                self.scan_available(scan, tx);
-                self.take_files(scan, &folder.files, tx);
-                Ok(true)
+            FolderState::Unreadable { problem } => {
+                return Err(CommandError::UnreadableState { problem })
             }
+        };
+        let holds = saved.as_ref().map(|e| &e.file.scan.id);
+        if !self.is_its_folder(scan, holds, Some(&folder.files)) {
+            let found = saved.as_ref().map_or(
+                ScanBrief {
+                    roll: None,
+                    scan: None,
+                    files: folder.files.len() as u32,
+                    scanned: None,
+                },
+                |e| ScanBrief::of(&e.file),
+            );
+            return Err(CommandError::NotThisScan {
+                expected: Box::new(self.brief(scan)),
+                found: Box::new(found),
+            });
+        }
+        self.set_folder(scan, folder.path, tx);
+        let wrote = saved.is_none();
+        match saved {
+            Some(e) if !loaded => self.load(scan, e.file, e.variants, tx),
+            _ => self.scan_available(scan, tx),
+        }
+        self.take_files(scan, &folder.files, tx);
+        Ok(wrote)
+    }
+
+    /// Still this scan's folder (FR-LIB-11): the state it holds names it, or with none, its RAW files are the scan's.
+    pub(super) fn is_its_folder(
+        &self,
+        scan: &ScanId,
+        holds: Option<&ScanId>,
+        files: Option<&[RawFile]>,
+    ) -> bool {
+        match (holds, files) {
+            (Some(holder), _) => holder == scan,
+            (None, Some(files)) => self
+                .docs
+                .get(scan)
+                .is_some_and(|d| d.file.scan.found_in(files)),
+            // Not listed: a scan not read yet, which reading decides.
+            (None, None) => true,
         }
     }
 
@@ -256,7 +260,7 @@ impl Core {
         tx.effects.push(Effect::CheckFolders { folders });
     }
 
-    /// A folder holding another scan's state is gone for this one, and nothing is written over it.
+    /// A folder that isn't this scan's any more is gone for it, and nothing is written there.
     pub(super) fn folder_checked(&mut self, check: FolderCheck, tx: &mut Tx) {
         let FolderCheck {
             scan,
@@ -268,7 +272,7 @@ impl Core {
         let Some(folder) = self.folder(&scan).filter(|f| *f == looked) else {
             return;
         };
-        let there = there && holds.is_none_or(|h| h == scan);
+        let there = there && self.is_its_folder(&scan, holds.as_ref(), files.as_deref());
         match (
             there,
             self.offline.contains(&scan),

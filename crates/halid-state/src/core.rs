@@ -1030,7 +1030,7 @@ impl Core {
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 // Another scan's state: nothing of it is taken or written over (FR-LIB-11).
-                if file.scan.id != scan {
+                if !self.is_its_folder(&scan, Some(&file.scan.id), Some(&files)) {
                     self.set_offline(&scan, true, tx);
                     return Ok(Reply::Done);
                 }
