@@ -8,32 +8,15 @@ use std::time::Duration;
 use halid_engine::{
     Ask, BeforeShows, ClipEnd, Crop, FrameKey, PixelSize, PreviewSize, Previews, Proxy, View,
 };
+use percent_encoding::percent_decode_str;
 use tauri::http::{Request, Response, StatusCode};
 
 /// How long a request waits for a render, or an embedded preview being made.
 const WAIT: Duration = Duration::from_secs(5);
 
-/// As the UI encodes it (`encodeURIComponent`); `None` when it isn't valid.
+/// As the UI encodes it (`encodeURIComponent`); `None` when it isn't UTF-8.
 fn decode(s: &str) -> Option<Cow<'_, str>> {
-    if !s.contains('%') {
-        return Some(Cow::Borrowed(s));
-    }
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let hex = bytes
-                .get(i + 1..i + 3)
-                .filter(|h| h.iter().all(u8::is_ascii_hexdigit))?;
-            out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok().map(Cow::Owned)
+    percent_decode_str(s).decode_utf8().ok()
 }
 
 fn route(path: &str, query: Option<&str>) -> Option<Ask> {
@@ -438,8 +421,9 @@ mod tests {
             "a value's & doesn't end it"
         );
         assert_eq!(decode("%E2%86%92"), Some("→".into()));
-        assert_eq!(decode("100%"), None, "a % with nothing after it");
-        assert_eq!(decode("%+1"), None);
+        // A bad escape stays as written, and names nothing: a 404.
+        assert_eq!(decode("100%"), Some("100%".into()));
+        assert_eq!(decode("%+1"), Some("%+1".into()));
         assert_eq!(decode("%FF"), None, "not UTF-8");
     }
 
