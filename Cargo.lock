@@ -1976,6 +1976,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tiff",
+ "time",
  "windows-sys 0.61.2",
 ]
 
