@@ -12,6 +12,7 @@ lcms2.workspace = true
 tiff.workspace = true
 jpeg-encoder.workspace = true
 flate2.workspace = true
+png.workspace = true
 half.workspace = true
 rayon.workspace = true
 halid-core.workspace = true
