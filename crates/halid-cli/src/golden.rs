@@ -1,17 +1,4 @@
-//! Golden-image regression harness (§12).
-//!
-//! Two kinds of cases:
-//!
-//! * **Synthetic** ([`check_synthetic`]): generated negatives with a known
-//!   expected positive ([`crate::synthroll`]). Compared per pixel over patch
-//!   interiors. Needs no fixtures, so it always runs.
-//! * **Real negatives** ([`check_manifest`]): RAW rolls stored in Git LFS
-//!   under `tests/golden/fixtures/`, converted at fixed settings and compared
-//!   pixel by pixel against reviewed 16-bit TIFF references under
-//!   `tests/golden/reference/`. `bless` writes those references after a
-//!   human has approved the output.
-//!
-//! Both use CIEDE2000 with the §12 limits: mean ≤ 1.0 and max ≤ 3.0.
+//! Golden-image regression harness (§12, tests/golden/README.md).
 
 use std::path::{Path, PathBuf};
 
@@ -31,7 +18,6 @@ use crate::synthroll::{self, SynthSpec};
 pub const MEAN_LIMIT: f64 = 1.0;
 pub const MAX_LIMIT: f64 = 3.0;
 
-/// ΔE2000 statistics of one comparison.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DeltaE {
     pub mean: f64,
@@ -45,8 +31,6 @@ impl DeltaE {
     }
 }
 
-/// Compare two interleaved 16-bit RGB images in `space`, optionally only
-/// where `select(x, y)` is true.
 pub fn compare_u16(
     a: &[u16],
     b: &[u16],
@@ -95,7 +79,6 @@ pub struct CaseResult {
 }
 
 impl CaseResult {
-    /// A frame that couldn't be compared, and why.
     fn failed(case: &str, frame: impl Into<String>, note: impl Into<String>) -> Self {
         CaseResult {
             case: case.to_owned(),
@@ -106,7 +89,6 @@ impl CaseResult {
         }
     }
 
-    /// A frame compared: it passes within the mean's and the max's limits.
     fn compared(case: &str, frame: impl Into<String>, de: DeltaE, (mean, max): (f64, f64)) -> Self {
         CaseResult {
             case: case.to_owned(),
@@ -136,14 +118,9 @@ impl std::fmt::Display for CaseResult {
     }
 }
 
-/// Steps applied in the synthetic check (frame id → steps): the exit
-/// criterion's `f012:d=2,m=-1` plus a K step and a colour step elsewhere.
+/// The exit criterion's `f012:d=2,m=-1`, with a K step and a colour step elsewhere.
 pub const SYNTHETIC_STEPS: &str = "f002:c=3,y=-2;f003:k=4,d=-3;f012:d=2,m=-1";
 
-/// Generate synthetic rolls in `work`, convert them through the app's
-/// engine, and compare every frame against its analytic expectation: every
-/// case, or the one named `only`. Every case is compared: one that can't
-/// be is a failed result with what went wrong, and the others go on.
 pub fn check_synthetic(
     work: &Path,
     width: usize,
@@ -164,7 +141,6 @@ pub fn check_synthetic(
     Ok(results)
 }
 
-/// One synthetic case: its roll converted, each frame compared.
 fn check_case(
     work: &Path,
     name: &str,
@@ -175,8 +151,7 @@ fn check_case(
     {
         let dir = work.join(name);
         let roll = synthroll::write_roll(&dir, spec)?;
-        // A chart fills its whole capture and is no film format's frame: its
-        // scan says "other", so no format's aspect crops it (FR-GEO-02).
+        // A chart fills its capture, so its format is "other": no aspect crops it (FR-GEO-02).
         let names: Vec<String> = roll
             .files
             .iter()
@@ -249,8 +224,6 @@ fn check_case(
     Ok(results)
 }
 
-// --- Real negatives -------------------------------------------------------
-
 /// `tests/golden/manifest.toml`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -259,7 +232,6 @@ pub struct Manifest {
     pub defaults: Defaults,
     #[serde(default, rename = "case")]
     pub cases: Vec<Case>,
-    /// Rolls frame detection is checked on (`golden detect`).
     #[serde(default, rename = "detect")]
     pub detect: Vec<crate::detect_check::DetectCase>,
 }
@@ -280,14 +252,12 @@ impl Default for Defaults {
     }
 }
 
-/// One golden case: a roll folder converted at fixed settings.
+/// Its paths are relative to the manifest.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Case {
     pub name: String,
-    /// Roll folder, relative to the manifest.
     pub roll: PathBuf,
-    /// Flat-field RAW, relative to the manifest.
     pub flat: Option<PathBuf>,
     pub film: String,
     #[serde(default)]
@@ -296,7 +266,6 @@ pub struct Case {
     pub levels: Option<String>,
     #[serde(default)]
     pub space: Option<String>,
-    /// Folder of reviewed 16-bit TIFF references, relative to the manifest.
     pub reference: PathBuf,
     pub mean_de_max: Option<f64>,
     pub max_de_max: Option<f64>,
@@ -308,7 +277,6 @@ pub fn load_manifest(path: &Path) -> Result<Manifest> {
     toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))
 }
 
-/// A Git LFS pointer instead of the real file (fixtures not pulled).
 pub fn is_lfs_pointer(path: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 64];
@@ -319,8 +287,7 @@ pub fn is_lfs_pointer(path: &Path) -> bool {
     head[..n].starts_with(b"version https://git-lfs.github.com/spec/")
 }
 
-/// A case's conversion: a copy of its roll in `work`, written to `out`. The
-/// engine saves a scan's state in its folder, and the fixture is only read.
+/// On a copy of the roll: the engine saves state in its folder, and a fixture is only read.
 fn case_options(case: &Case, base: &Path, work: &Path, out: &Path) -> Result<Convert> {
     let flat = case.flat.as_ref().map(|f| base.join(f));
     let roll = base.join(&case.roll);
@@ -350,9 +317,6 @@ fn case_options(case: &Case, base: &Path, work: &Path, out: &Path) -> Result<Con
     Ok(c)
 }
 
-/// Run every case of a manifest, or the one named `only`. Cases whose
-/// fixtures are missing or are un-pulled LFS pointers are reported as such
-/// (not silently passed).
 pub fn check_manifest(
     manifest_path: &Path,
     work: &Path,
@@ -430,8 +394,7 @@ pub fn check_manifest(
     Ok(results)
 }
 
-/// Convert every case (or one) and store the outputs as the new
-/// references. Only run this after reviewing the outputs.
+/// Only after reviewing the outputs.
 pub fn bless(manifest_path: &Path, only: Option<&str>) -> Result<Vec<PathBuf>> {
     let manifest = load_manifest(manifest_path)?;
     let base = manifest_path.parent().unwrap_or(Path::new("."));
@@ -535,9 +498,6 @@ mod tests {
         assert!(!r[0].passed && r[0].note.as_deref().unwrap().contains("missing"));
     }
 
-    /// A case blessed then checked, through the engine on a copy of its
-    /// roll: the engine saves a scan's state in its folder, and a fixture is
-    /// only read.
     #[test]
     fn a_manifest_case_passes_once_blessed_and_its_fixture_is_only_read() {
         let d = tempfile::tempdir().unwrap();

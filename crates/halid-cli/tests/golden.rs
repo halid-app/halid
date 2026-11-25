@@ -1,7 +1,4 @@
-//! The synthetic golden cases (SPEC §12), in `cargo test`: negatives with
-//! known densities, converted through the app's engine, against positives
-//! from §8's formulas. Smaller than `halid golden check --synthetic`'s, so
-//! it is quick, but every case and frame.
+//! The synthetic golden cases (§12), smaller than `golden check --synthetic`'s but every frame.
 
 use halid_cli::golden;
 use halid_core::OutputSpace;

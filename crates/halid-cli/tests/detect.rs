@@ -1,7 +1,4 @@
-//! Frame detection on whole synthetic captures, through the RAW decoder
-//! (FR-GEO-01, -05, FR-CONV-02): every frame found to within 2 px at detail
-//! size, and a roll with its holder in view converting as the same roll
-//! cropped by hand.
+//! Frame detection on whole synthetic captures, through the RAW decoder.
 
 use halid_cli::detect_check::{self, Verdict};
 use halid_cli::headless::{convert, Convert};
@@ -20,10 +17,7 @@ fn close(a: [f32; 3], b: [f32; 3], within: f32) -> bool {
     a.iter().zip(b).all(|(a, b)| (a / b - 1.0).abs() <= within)
 }
 
-/// How detection is sure of a synthetic roll's frames in their roll: all
-/// sure, but where no capture shows two opposite sides (the holder hides
-/// one, or the capture cuts both off), so that the roll can't measure its
-/// gate that way.
+/// Unsure where no capture shows two opposite sides, so the roll can't measure its gate.
 fn sure_as(roll: &str) -> CornerOrigin {
     match roll {
         "35mm-hidden" | "35mm-tight" | "6x7-hidden" => CornerOrigin::Unsure,
@@ -43,8 +37,7 @@ fn every_capture_is_found_to_within_two_detail_pixels() {
                 .corners
                 .unwrap_or_else(|| panic!("{name} {}: no frame", t.file));
             assert_eq!(corners.origin, sure_as(&name), "{name} {}", t.file);
-            // Alone, an unsure frame has no roll to tell its size: the check
-            // on its roll's crops is below.
+            // Alone, an unsure frame has no roll to tell its size: its crops are checked below.
             if corners.origin == CornerOrigin::Detected {
                 let worst = corners
                     .points
@@ -58,8 +51,7 @@ fn every_capture_is_found_to_within_two_detail_pixels() {
                     t.file
                 );
             }
-            // #433: a narrow strip of rebate inside the holder's window is
-            // read as light, and the base sample is the lip's.
+            // #433: a thin strip of rebate in the window reads as light; the base is the lip's.
             if name == "35mm-rebate" {
                 continue;
             }
@@ -74,9 +66,6 @@ fn every_capture_is_found_to_within_two_detail_pixels() {
     }
 }
 
-/// The detection check (`golden detect`) on the synthetic captures, three
-/// to a roll and placed in the roll's setup, as the app finds them: every
-/// frame right, and sure as [`sure_as`] says.
 #[test]
 fn the_detection_check_finds_the_synthetic_captures_sure_and_right() {
     let d = tempfile::tempdir().unwrap();
@@ -103,8 +92,7 @@ fn the_detection_check_finds_the_synthetic_captures_sure_and_right() {
     }
 }
 
-/// The largest rectangle inside every frame of a roll, shrunk by `margin`
-/// of its size: a crop placed by hand that fits them all.
+/// A crop placed by hand that fits every frame, shrunk by `margin` of its size.
 fn inside_all(frames: &[CaptureTruth], margin: f32) -> [f32; 4] {
     let x0 = frames
         .iter()
@@ -159,7 +147,6 @@ fn a_roll_in_its_holder_converts_as_one_cropped_by_hand() {
         "{base:?} vs {:?}",
         roll.frames[0].base
     );
-    // Every frame was found, and is cropped at the format's aspect.
     assert!(detected.frames.iter().all(|(f, _)| f
         .edit
         .geometry

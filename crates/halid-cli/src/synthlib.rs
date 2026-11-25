@@ -1,12 +1,4 @@
-//! A large library for trying the app at scale (NFR-PERF-08): `library.json`
-//! with hundreds of rolls, as the app keeps it once they're converted. Each
-//! scan's summary is the core's own, and each frame's thumbnail is in the
-//! cache under its look, so the library opens on cached thumbnails.
-//!
-//! Every roll is a few days older than the last, now and then two on a day.
-//! Most scans' folders are under `scans/`, on a few "drives", each with its
-//! state (`.halid`) and its RAW files: links to one synthetic roll, so
-//! any of them opens. One in eight is on a drive that isn't there: offline.
+//! A library of hundreds of rolls for trying the app at scale (NFR-PERF-08).
 
 use std::path::{Path, PathBuf};
 
@@ -23,7 +15,6 @@ use halid_io::{library_store, ScanStore};
 
 use crate::synthroll::{self, SynthSpec};
 
-/// How many frames the synthetic roll has: a 35mm roll's.
 const SOURCE_FRAMES: usize = 36;
 /// Thumbnails' size, as the engine makes them.
 const THUMB: (usize, usize) = (256, 171);
@@ -37,7 +28,6 @@ const STOCKS: [(&str, &str, Process); 6] = [
     ("ilford-hp5-plus", "Ilford HP5 Plus", Process::Bw),
 ];
 
-/// A camera, its lens, the format it shoots and a roll's frames.
 const KITS: [(&str, &str, Format, usize); 5] = [
     ("Nikon FM2", "Nikkor 50mm f/1.8", Format::Mm35, 36),
     ("Leica M6", "Summicron 35mm f/2", Format::Mm35, 36),
@@ -173,7 +163,6 @@ pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
             store.save_variant(&scan.id, &variant)?;
         }
 
-        // The summary the core would keep, and the thumbnails its looks name.
         let optics = ScanOptics {
             aspect: format.aspect(),
             ..Default::default()
@@ -215,7 +204,6 @@ pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
     })
 }
 
-/// A hard link where the file system has them, else a copy.
 fn link(from: &Path, to: &Path) -> std::io::Result<()> {
     if to.exists() {
         return Ok(());
@@ -223,8 +211,7 @@ fn link(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::hard_link(from, to).or_else(|_| std::fs::copy(from, to).map(|_| ()))
 }
 
-/// Thumbnails as the engine saves them (256 px JPEGs), each a different
-/// soft gradient: the library's frames take them in turn.
+/// As the engine saves them; the library's frames take them in turn.
 fn thumbnails() -> Result<Vec<Vec<u8>>> {
     let (w, h) = THUMB;
     (0..12)
@@ -278,7 +265,6 @@ mod tests {
                 roll.meta.name
             );
         }
-        // Online scans carry their state and their frames; the offline one isn't there.
         let online = &file.rolls[0].scans[0];
         assert!(online.path.join(".halid/scan.json").is_file());
         assert!(online.path.join("DSC_0001.dng").is_file());

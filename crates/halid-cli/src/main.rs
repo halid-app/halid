@@ -1,14 +1,4 @@
-//! `halid`: the project's developer tooling (`halid-cli`), never shipped
-//! to users.
-//!
-//! ```text
-//! halid golden synth --out <dir> [--capture]
-//! halid golden library --out <dir> [--rolls 500]
-//! halid golden check [--synthetic] [--manifest tests/golden/manifest.toml] [--case NAME]
-//! halid golden bless --manifest tests/golden/manifest.toml [--case NAME]
-//! halid golden detect [--synthetic] [--manifest <file>] [--sheet <dir>]
-//! halid golden bless-detect --manifest <file> --case NAME (--frames ... | --placed <scan>)
-//! ```
+//! `halid`: the project's developer tooling, never shipped to users.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -152,8 +142,6 @@ enum GoldenCommand {
     },
 }
 
-/// The engine's log lines, on stderr: what it migrated, which frames the
-/// roll's levels left out, what went wrong.
 struct Stderr;
 
 impl log::Log for Stderr {

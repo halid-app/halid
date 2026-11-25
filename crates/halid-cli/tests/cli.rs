@@ -1,5 +1,3 @@
-//! End-to-end tests of the `halid` binary.
-
 use std::path::Path;
 use std::process::Command;
 
@@ -13,10 +11,7 @@ fn run(cmd: &mut Command) -> (bool, String) {
     (out.status.success(), text)
 }
 
-/// The golden harness's command (§12 golden tests): it runs the case it is
-/// given and reports it, and a case it hasn't is an error, never a pass.
-/// Every synthetic case is checked once, by the library's test
-/// (`tests/golden.rs`).
+/// One case only: `tests/golden.rs` checks every synthetic case once.
 #[test]
 fn golden_check_runs_the_case_it_is_given() {
     let d = tempfile::tempdir().unwrap();
