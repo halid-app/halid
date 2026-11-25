@@ -1,16 +1,4 @@
-//! Pipeline benchmarks (SPEC §12 "Performance and CI").
-//!
-//! * `tile_1024`: the keypress path on a ~1024 px grid tile (NFR-PERF-01,
-//!   < 50 ms p95): bake the stages 6–8 LUT and run stages 6–10 to 8-bit.
-//! * `detail_2560`: the same on the detail-view proxy (NFR-PERF-02,
-//!   < 100 ms).
-//! * `full_24mp`: stages 6–10 at 6000×4000 to 16-bit.
-//! * `prepare`: stages 3–5 (cached per frame, not on the keypress path):
-//!   plain, and `warped` at the detail size with perspective, straighten and
-//!   k1, what a geometry change in Edit costs before stages 6–10
-//!   (NFR-PERF-02).
-//! * `detect`: frame detection (FR-GEO-01) on a capture's detail proxy, as
-//!   an import runs it on every frame (NFR-PERF-04).
+//! Pipeline benchmarks (§12 "Performance and CI"; NFR-PERF-01, -02, -04).
 
 use std::hint::black_box;
 
@@ -38,8 +26,7 @@ fn cam() -> color::Mat3 {
 
 fn linear(w: usize, h: usize) -> LinearFrame {
     let film = SyntheticFilm::c41();
-    // Build the scene small and tile it: scene generation is not what we
-    // measure.
+    // Tiled from a small scene: its generation isn't what's measured.
     let (sw, sh) = (w.min(1024), h.min(683));
     let small = textured_scene(sw, sh, 1, 0.5, 0.5);
     let scene: Vec<[f32; 3]> = (0..w * h)
@@ -67,8 +54,6 @@ fn with(film: FilmType, geometry: &Geometry, optics: ScanOptics) -> PrepareParam
     }
 }
 
-/// A frame keystoned and turned by 1.5° on its capture, straightened by
-/// 0.8°, through a lens with some distortion.
 fn warped() -> (Geometry, ScanOptics) {
     let points = [
         [120.0, 90.0],
@@ -158,7 +143,7 @@ fn stages_3_5(c: &mut Criterion) {
     g.bench_function("warped/2560x1707", |b| {
         b.iter(|| black_box(lin.prepare(&with(FilmType::C41, &geometry, optics))))
     });
-    // The same, as a view a third smaller asks for it: the Lanczos window a view minifies with (§9.4).
+    // A view a third smaller: the Lanczos window a view minifies with (§9.4).
     g.bench_function("warped_sized/2560x1707_to_1707x1138", |b| {
         b.iter(|| {
             black_box(lin.prepare_sized(&with(FilmType::C41, &geometry, optics), [1707, 1138]))
@@ -199,7 +184,6 @@ fn full_res(c: &mut Criterion) {
     g.finish();
 }
 
-/// A 35mm frame in its holder, turned and keystoned a little, at the detail size.
 fn detection(c: &mut Criterion) {
     let capture = CaptureSpec {
         angle: 1.2,

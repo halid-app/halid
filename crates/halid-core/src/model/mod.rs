@@ -1,14 +1,4 @@
 //! Data model (§9.6).
-//!
-//! * A **roll** is the physical film: [`RollMeta`].
-//! * A **scan** is one folder of RAW files, one frame per file: [`Scan`].
-//! * A **variant** is one set of corrections on a scan: [`Variant`], with a
-//!   [`FrameEdit`] per frame.
-//! * The **library** indexes the rolls and their scans: [`LibraryFile`].
-//!
-//! [`files`] has the on-disk envelopes. Persistence itself (atomic writes,
-//! migrations, the read-only fallback) lives in `halid-io`; this crate does no
-//! I/O.
 
 mod date;
 mod exif;
@@ -60,31 +50,24 @@ pub use variant::{
     StripState, Variant, VariantLook, VariantMeta,
 };
 
-/// The RAW file types the app reads, by extension: FR-IMP-02's, plus NRW,
-/// Nikon's compact-camera NEF.
+/// FR-IMP-02's, plus NRW: Nikon's compact-camera NEF.
 pub const RAW_EXTENSIONS: &[&str] = &[
     "cr2", "cr3", "nef", "nrw", "arw", "raf", "orf", "rw2", "pef", "dng",
 ];
 
-/// Where a file or folder comes in its folder's name order (FR-IMP-01):
-/// by its name, whatever its case.
 pub fn name_order(name: &str) -> String {
     name.to_lowercase()
 }
 
-/// A saved path's file name, whichever computer wrote it: to
-/// `Path::file_name` on macOS, a Windows path is one name.
+/// Not `Path::file_name`: on macOS a saved Windows path is one name.
 pub fn saved_file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
-/// A name as typed, its runs of whitespace made single spaces.
 pub(crate) fn tidy_name(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The readable part of an ID made from a name: "Copy stand · LED panel"
-/// is `copy-stand-led-panel`.
 pub(crate) fn slug(name: &str) -> String {
     let s: String = name
         .to_lowercase()
@@ -107,8 +90,6 @@ pub enum FilmType {
 }
 
 impl FilmType {
-    /// The channels its density has, and its exports: B&W is greyscale
-    /// (FR-EXP-01).
     pub fn channels(self) -> Channels {
         match self {
             FilmType::C41 => Channels::Rgb,

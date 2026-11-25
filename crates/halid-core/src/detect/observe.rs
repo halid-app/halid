@@ -1,17 +1,4 @@
-//! Stage 1: what one capture shows of its frame's edges, with nothing
-//! decided about the frame.
-//!
-//! A frame's edge is where the density steps up going into the picture,
-//! with a thin band of film just outside it that is even and near the
-//! film's base: the rebate, or the gap to the next frame. The capture is
-//! read in strips across each side's direction, and each strip keeps every
-//! place its profile steps so: a place and a weight. The holder and the
-//! light past the film are no such band, so their edges weigh nothing; a
-//! line in the picture has picture outside it, uneven, and weighs little.
-//!
-//! Positions are in [`UNITS`] of the capture's short side, so that what a
-//! roll's captures show can be compared, and the roll's rules hold at any
-//! proxy size.
+//! Stage 1: what one capture shows of its frame's edges, in [`UNITS`], nothing decided (§9.3).
 
 use serde::{Deserialize, Serialize};
 
@@ -19,40 +6,28 @@ use super::classes::{log_density, Levels};
 use super::sides::{Side, Sides};
 use crate::pipeline::LinearFrame;
 
-/// The capture's short side, in units: one unit is a detail pixel of a
-/// 4:3 capture, about four of its sensor's.
+/// The capture's short side: a unit is a 4:3 capture's detail pixel, about four sensor pixels.
 pub const UNITS: f32 = 972.0;
 
-/// Half a strip's width, pixels: a strip is two halves, and the film
-/// outside an edge reads the same in both.
+/// A strip is two halves, pixels: the film outside an edge reads the same in both.
 const HALF: usize = 6;
-/// The step is the mean of this many pixels inside a place less the mean
-/// of as many outside it.
 const STEP: usize = 2;
-/// The band outside a place: this many pixels, starting `OUT_GAP` out, past
-/// the edge's own ramp.
+/// The band outside a place starts `OUT_GAP` out, past the edge's own ramp.
 const OUT_BAND: usize = 2;
 const OUT_GAP: usize = 1;
-/// The band inside it, which must be denser than the one outside.
 const IN_BAND: usize = 8;
 const IN_GAP: usize = 1;
 /// A step this deep (log density) weighs all it can.
 const DEEP: f32 = 0.08;
 /// The band outside lies this far below the base to this far above it.
 const OUTSIDE: (f32, f32) = (-0.08, 0.35);
-/// How fast the weight falls with the band's distance past [`OUTSIDE`],
-/// with its spread along the profile and with the difference between the
-/// strip's halves (log density).
+/// How fast the weight falls past [`OUTSIDE`], and with the band's unevenness (log density).
 const OFF_LEVEL: f32 = 0.05;
 const UNEVEN: f32 = 0.04;
-/// A place weighing less than this isn't kept.
 const LEAST: f32 = 0.1;
-/// The holder ends where a strip is thinner than a holder for this many
-/// pixels.
 const CLEAR_RUN: usize = 2;
 
-/// Whether the outside of a side is towards the start of its strips'
-/// profiles.
+/// Whether a side's outside is at the start of its strips' profiles.
 pub(super) const OUTSIDE_FIRST: Sides<bool> = Sides {
     top: true,
     right: false,
@@ -60,32 +35,25 @@ pub(super) const OUTSIDE_FIRST: Sides<bool> = Sides {
     left: true,
 };
 
-/// A place on a strip where the density steps as at a frame's edge: where
-/// (units along the strip's profile), and how much it weighs, 0 to 1.
+/// Where along the strip's profile (units), and its weight, 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Step(pub(super) f32, pub(super) f32);
 
-/// What one capture shows that could be its frame's edges.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Observation {
-    /// The capture's size across and down, in units.
+    /// Across and down, units.
     pub(super) extent: [f32; 2],
-    /// A strip's width, units. Strip `i` of a side is centred
-    /// `(i + 0.5) * strip` along it.
+    /// Units; strip `i` of a side is centred `(i + 0.5) * strip` along it.
     pub(super) strip: f32,
-    /// Per side and strip, the steps with that side's outside outside
-    /// them, in order.
+    /// Per side and strip, in order along the profile.
     pub(super) steps: Sides<Vec<Vec<Step>>>,
-    /// Where the holder ends on each side (the top's and bottom's place
-    /// down the capture, the right's and left's across it), on half its
-    /// strips: the capture's border with none.
+    /// Where the holder ends on each side, on half its strips; the capture's border with none.
     pub(super) window: Sides<f32>,
-    /// Its holder is plainly one (see [`Levels::opaque`]).
     pub(super) opaque: bool,
 }
 
 impl Observation {
-    /// How long the profiles of a side's strips are, units.
+    /// How long a side's strips' profiles are, units.
     pub(super) fn depth(&self, side: Side) -> f32 {
         self.extent[side.normal()]
     }
@@ -95,8 +63,7 @@ impl Observation {
         self.extent[side.along()]
     }
 
-    /// The weight of a side's strip at `at`: its heaviest step there,
-    /// falling to nothing `reach` units away.
+    /// The strip's heaviest step at `at`, falling to nothing `reach` units away.
     pub(super) fn weight(&self, side: Side, strip: usize, at: f32, reach: f32) -> f32 {
         self.steps[side][strip]
             .iter()
@@ -106,8 +73,7 @@ impl Observation {
 }
 
 pub(super) fn observe(frame: &LinearFrame, levels: &Levels) -> Option<Observation> {
-    // At about a pixel to the unit, whatever the proxy's size: the bands
-    // either side of a step are so many pixels wide.
+    // About a pixel to the unit, whatever the proxy's size: the bands are so many pixels wide.
     let (w, h) = (frame.image.width, frame.image.height);
     let k = ((w.min(h) as f32 / UNITS).round() as usize).max(1);
     let small;
@@ -122,7 +88,6 @@ pub(super) fn observe(frame: &LinearFrame, levels: &Levels) -> Option<Observatio
         return None;
     }
     let unit = UNITS / w.min(h) as f32;
-    // Light reads as no density at all, and the holder no denser than 3.
     let l: Vec<f32> = frame
         .image
         .data
@@ -130,7 +95,6 @@ pub(super) fn observe(frame: &LinearFrame, levels: &Levels) -> Option<Observatio
         .zip(&frame.clipped.data)
         .map(|(&p, &c)| if c { 0.0 } else { log_density(p).min(3.0) })
         .collect();
-    // Half strips: down the capture, one per HALF columns, and across it.
     let mut down = vec![vec![0f32; h]; w / HALF];
     let mut across = vec![vec![0f32; w]; h / HALF];
     for y in 0..h {
@@ -188,8 +152,7 @@ pub(super) fn median(v: &mut [f32]) -> Option<f32> {
     v.get(v.len() / 2).copied()
 }
 
-/// A strip's profile from the outside in, as running sums: of the mean of
-/// its halves, of that squared, and of the difference between them.
+/// Running sums from the outside in: of the halves' mean, of its square, and of their difference.
 struct Profile {
     sum: Vec<f64>,
     squares: Vec<f64>,
@@ -224,14 +187,10 @@ impl Profile {
         ((of[hi] - of[lo]) / (hi - lo) as f64) as f32
     }
 
-    /// How much denser the profile is just inside `p` than just outside.
     fn step(&self, p: usize) -> f32 {
         Self::mean(&self.sum, p, p + STEP) - Self::mean(&self.sum, p - STEP, p)
     }
 
-    /// How much `p` is a frame's edge, 0 to 1: a step up going in, the
-    /// band inside denser than the band outside, and the band outside
-    /// even and near the base.
     fn weight(&self, p: usize, base: f32) -> f32 {
         let (lo, hi) = (p - OUT_GAP - OUT_BAND, p - OUT_GAP);
         let out = Self::mean(&self.sum, lo, hi);
@@ -256,9 +215,7 @@ impl Profile {
                 .exp()
     }
 
-    /// The profile's steps, in pixels from the capture's near border: each
-    /// place that weighs more than its neighbours, moved to where the step
-    /// is steepest between pixels.
+    /// In pixels from the capture's near border.
     fn steps(&self, base: f32) -> Vec<Step> {
         let n = self.len();
         let (lo, hi) = (OUT_GAP + OUT_BAND, n.saturating_sub(IN_GAP + STEP));
@@ -291,8 +248,7 @@ impl Profile {
         steps
     }
 
-    /// Where the holder ends, pixels in from the outside: the first run
-    /// thinner than a holder.
+    /// Pixels in from the outside.
     fn holder_end(&self, holder: f32) -> Option<f32> {
         (0..self.len().saturating_sub(CLEAR_RUN))
             .find(|&j| (j..j + CLEAR_RUN).all(|k| Self::mean(&self.sum, k, k + 1) < holder))

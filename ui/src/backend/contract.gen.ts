@@ -53,19 +53,15 @@ export type BaseMode = "auto" | "manual";
 
 export type BaseSettings = { mode: BaseMode, 
 /**
- * The scan's base in linear camera RGB (relative to full scale, after
- * flat-field), at the roll's scan exposure. `None` until sampled.
+ * Linear camera RGB after the flat-field, at the roll's scan exposure.
  */
 rgb: [number, number, number] | null, 
 /**
- * The frame a manual base was sampled from with the eyedropper, by its
- * number (FR-CONV-03).
+ * The frame a manual base was sampled from, by number (FR-CONV-03).
  */
 frame?: number | null, 
 /**
- * Each frame's scan exposure, in stops from the roll's, where the
- * scanning camera chose it (FR-CONV-02): what its analysis read of its
- * EXIF. A frame not in it was scanned at the roll's exposure.
+ * Stops from the roll's, from EXIF (FR-CONV-02); a frame not in it was scanned at the roll's.
  */
 exposure?: { [key in FrameId]: number }, };
 
@@ -79,30 +75,17 @@ export type Batch = { seq: number, events: Array<Event>, };
  */
 export type BeforeShows = "auto" | "uncorrected";
 
-/**
- * What the analysis found a frame to be.
- */
 export type Blank = "unexposed" | "leader";
 
-/**
- * B&W source channel (FR-CONV-05).
- */
 export type BwSource = "luminance" | "r" | "g" | "b";
 
 export type CaptureWindow = { first: IsoDateTime, last: IsoDateTime, };
 
-/**
- * An entry in the built-in catalog.
- */
 export type CatalogStock = { id: string, manufacturer: string, 
 /**
  * The full name, manufacturer included: "Kodak Portra 400".
  */
-name: string, process: Process, iso: number, 
-/**
- * The film sizes it is sold in.
- */
-formats: Array<FilmSize>, };
+name: string, process: Process, iso: number, formats: Array<FilmSize>, };
 
 /**
  * What the UI asks for, the core's commands (SPEC §9.3). One that needs
@@ -168,39 +151,25 @@ steps: LabCorrection,
  */
 groups: Array<PasteGroup>, };
 
-/**
- * Where a frame's corners came from.
- */
 export type CornerOrigin = "detected" | "unsure" | "placed";
 
-/**
- * A frame's four corners on its capture.
- */
 export type Corners = { 
 /**
  * TL, TR, BR, BL as captured, in full-resolution source pixels.
  */
 points: [[number, number], [number, number], [number, number], [number, number]], origin: CornerOrigin, };
 
-/**
- * How corners moved by hand are fitted to the edges found.
- */
 export type CornersFit = { "type": "free" } | { "type": "snap", tolerance: number, } | { "type": "next", outward: boolean, };
 
-/**
- * What the hand moved, which the fit holds on to.
- */
 export type CornersHold = { "type": "corner", corner: number, } | { "type": "side", side: number, };
 
 /**
- * A crop rectangle, normalised to the straightened frame: `x` and `y` are
- * its top-left corner, `w` and `h` its size, all in 0–1.
+ * Normalised to the straightened frame: top-left corner and size, 0–1.
  */
 export type Crop = { x: number, y: number, w: number, h: number, };
 
 /**
- * What a crop drawn by hand holds on to as it is fitted inside the
- * picture at its aspect (FR-GEO-02, crop mode).
+ * What a crop drawn by hand holds on to as it is fitted inside the picture.
  */
 export type CropHold = { "type": "centre" } | { "type": "size" } | { "type": "side", side: CropSide, at: number, } | { "type": "point", at: [number, number], };
 
@@ -209,9 +178,6 @@ export type CropHold = { "type": "centre" } | { "type": "size" } | { "type": "si
  */
 export type CropSide = "left" | "right" | "top" | "bottom";
 
-/**
- * Where the files go (FR-EXP-10).
- */
 export type Destination = "beside" | "folder";
 
 export type Direction = "increase" | "decrease";
@@ -265,9 +231,6 @@ export type ExportBlock = { "type": "offline" } | { "type": "notAnalysed" } | { 
  */
 export type ExportFailure = { "type": "rawGone", file: string, } | { "type": "unreadable", file: string, problem: FileProblem, } | { "type": "notWritten", problem: FileProblem, } | { "type": "internal" };
 
-/**
- * The file format (FR-EXP-01).
- */
 export type ExportFormat = "tiff16" | "jpeg";
 
 /**
@@ -343,8 +306,7 @@ names: Array<string>,
 preview: NamePreview | null, blocked: ExportBlock | null, };
 
 /**
- * A named set of every export setting (FR-EXP-08). Choosing one sets
- * them all; a setting changed afterwards leaves the preset as it was.
+ * Choosing one sets every setting; changing one afterwards leaves the preset as it was.
  */
 export type ExportPreset = { 
 /**
@@ -353,7 +315,7 @@ export type ExportPreset = {
 name: string, settings: ExportSettings, };
 
 /**
- * `export-presets.json` in the app config directory (FR-EXP-08).
+ * `export-presets.json` (FR-EXP-08).
  */
 export type ExportPresetsFile = { schemaVersion: number, presets: Array<ExportPreset>, };
 
@@ -363,10 +325,6 @@ export type ExportPresetsFile = { schemaVersion: number, presets: Array<ExportPr
  */
 export type ExportScope = { "type": "roll" } | { "type": "frame", frame: FrameId, } | { "type": "frames", frames: Array<FrameId>, };
 
-/**
- * The export settings. A field `preferences.json` leaves out keeps its
- * default.
- */
 export type ExportSettings = { format: ExportFormat, 
 /**
  * A TIFF's.
@@ -381,8 +339,7 @@ quality: number, space: OutputSpace, size: ExportSize,
  */
 longEdge: number, 
 /**
- * Whether the files carry the roll's details and the scanning
- * camera's (FR-EXP-07).
+ * The roll's details and the scanning camera's (FR-EXP-07).
  */
 metadata: boolean, destination: Destination, 
 /**
@@ -390,35 +347,24 @@ metadata: boolean, destination: Destination,
  */
 folder: string | null, 
 /**
- * The file name template. It keeps what is typed; its errors are
- * reported where it's used.
+ * Kept as typed; its errors are reported where it's used.
  */
 template: string, ifExists: IfExists, };
 
-/**
- * The output size (FR-EXP-06).
- */
 export type ExportSize = "full" | "longEdge";
 
 /**
- * What the scanning camera let in for a capture, as its EXIF records it:
- * the settings an import compares across a roll's frames (FR-IMP-10). An
- * export copies the exact rationals instead ([`ScanExif`]).
+ * A capture's exposure, as an import compares it across a roll (FR-IMP-10).
  */
 export type Exposure = { 
 /**
- * The exposure time, in seconds.
+ * Seconds.
  */
 time: number, 
 /**
- * The f-number; none when the lens doesn't tell the camera, as a
- * manual or adapted one doesn't.
+ * None when the lens doesn't tell the camera, as a manual or adapted one doesn't.
  */
-aperture: number | null, 
-/**
- * The ISO speed, when recorded.
- */
-iso: number | null, };
+aperture: number | null, iso: number | null, };
 
 /**
  * The least and most of each setting the frames of a folder were exposed
@@ -449,9 +395,6 @@ export type FailedFrame = { number: number, name: string, reason: ExportFailure,
  */
 export type FileProblem = "notFound" | "noPermission" | "diskFull" | "readOnly" | "notRaw" | "other";
 
-/**
- * The film a format is shot on.
- */
 export type FilmSize = "35mm" | "120";
 
 export type FilmType = "c41" | "bw";
@@ -494,8 +437,7 @@ camera: string | null,
 year: number | null, };
 
 /**
- * The black and white points set by hand (FR-ADJ-03, Edit's Levels tab):
- * density offsets per channel (R, G, B) added to the frame's Lo and Hi.
+ * Density offsets per channel added to the frame's Lo and Hi by hand (FR-ADJ-03).
  */
 export type FineTune = { black: [number, number, number], white: [number, number, number], 
 /**
@@ -533,7 +475,7 @@ export type FlatReport = { "type": "checked", warnings: Array<FlatWarning>, peak
 export type FlatState = { "type": "found" } | { "type": "ok" } | { "type": "warned", warnings: Array<FlatWarning>, } | { "type": "missing" };
 
 /**
- * FR-LENS-03 warnings. They never block conversion.
+ * FR-LENS-03's warnings: they never block conversion.
  */
 export type FlatWarning = { "type": "clipped", fraction: number, } | { "type": "underexposed", brightest: number, } | { "type": "cameraMismatch", flat: string, roll: string, } | { "type": "orientationMismatch", flat: [number, number], roll: [number, number], } | { "type": "sizeMismatch", flat: [number, number], roll: [number, number], };
 
@@ -676,10 +618,6 @@ export type FolderToCheck = { scan: ScanId, folder: string,
  */
 frames: Array<ScanFrame> | null, };
 
-/**
- * Stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`,
- * or `{"other": n}` with the frames per strip.
- */
 export type Format = "35mm" | "half-frame" | "6x4.5" | "6x6" | "6x7" | "6x9" | { "other": number };
 
 /**
@@ -718,35 +656,23 @@ export type FoundScan = { scan: ScanId, folder: FoundFolder, };
  */
 export type FoundSettings = { "type": "saved", scan: ScanBrief, saved: number | null, } | { "type": "inLibrary", roll: RollId, scan: ScanId, } | { "type": "damaged", problem: StateProblem, } | { "type": "blocked", problem: StateProblem, };
 
-/**
- * One frame's settings in a variant (§9.6 `frames`).
- */
 export type FrameEdit = { state: FrameState, lab: LabCorrection, 
 /**
- * The frame's levels (FR-LVL-03): `None` is Auto, from the whole roll
- * or from this frame as the variant's levels mode says (FR-LVL-02);
- * `Some` is Locked at these.
+ * `None` is Auto, as the variant's levels mode says; `Some` is Locked (FR-LVL-03).
  */
-levels: Levels | null, 
-/**
- * Black and white points set by hand, on top of the levels (FR-ADJ-03).
- */
-fineTune: FineTune, geometry: Geometry, skipBy: SkipBy, };
+levels: Levels | null, fineTune: FineTune, geometry: Geometry, skipBy: SkipBy, };
 
 /**
- * A frame, unique within its scan: `f` and its 1-based file-order
- * index, zero-padded to 3 digits (`f012`).
+ * Unique within its scan: `f` and its 1-based index in file order (`f012`).
  */
 export type FrameId = string;
 
 /**
- * Where a frame's overlays sit in the images the UI shows (§9.4 views), in
- * normalised 0–1 coordinates of each image.
+ * Where a frame's overlays sit in the UI's images (§9.4), normalised 0–1 to each.
  */
 export type FrameLayout = { 
 /**
- * The capture view (the RAW as captured): its size in full-resolution
- * pixels.
+ * The capture view's size, in full-resolution pixels.
  */
 captureSize: [number, number], 
 /**
@@ -754,26 +680,19 @@ captureSize: [number, number],
  */
 corners: [[number, number], [number, number], [number, number], [number, number]], 
 /**
- * Where the base eyedropper starts (FR-CONV-03), in the capture view:
- * on the film's edge above the frame.
+ * Where the base eyedropper starts, in the capture view (FR-CONV-03).
  */
 baseProbe: Crop, 
 /**
- * Where detection found the frame, in the capture view: what "Detect
- * frame again" goes back to. None before detection has run, or when it
- * found no film.
+ * Detection's corners, for "Detect frame again"; `None` before it ran or with no film.
  */
 detected: [[number, number], [number, number], [number, number], [number, number]] | null, 
 /**
- * The lines detection found on the capture that could be the frame's
- * sides, in the capture view, per side (top, right, bottom, left): what
- * corners moved by hand are fitted to (FR-GEO-09). Empty before
- * detection has run.
+ * Detection's candidate sides, which corners moved by hand snap to (FR-GEO-09).
  */
 edges: [Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>], 
 /**
- * The frame view (the straightened frame, uncropped, turned and
- * flipped as the output is): its size in full-resolution pixels.
+ * The frame view's size: straightened, uncropped, turned; in full-resolution pixels.
  */
 frameSize: [number, number], 
 /**
@@ -781,19 +700,13 @@ frameSize: [number, number],
  */
 crop: Crop, 
 /**
- * The picture's outline in the frame view, TL, TR, BR, BL of the frame
- * as straightened: a crop stays inside it.
+ * The straightened frame's outline, TL, TR, BR, BL: a crop stays inside it.
  */
 picture: [[number, number], [number, number], [number, number], [number, number]], 
 /**
  * The output's size in full-resolution pixels.
  */
-outputSize: [number, number], 
-/**
- * How the frame view is turned and flipped: the frame's quarter turns,
- * and its flip on top of its scan's mirror.
- */
-turn: ViewTurn, };
+outputSize: [number, number], turn: ViewTurn, };
 
 /**
  * How a frame's export ended, as the shell reports it.
@@ -859,43 +772,27 @@ problem: FrameProblem | null, };
  */
 export type Geometry = { 
 /**
- * Where the frame lies on the capture (FR-GEO-01). `None` until it has
- * been detected or placed: the whole capture.
+ * On the capture; `None`: the whole capture, until detected or placed (FR-GEO-01).
  */
-corners: Corners | null, 
+corners: Corners | null, perspective: Perspective, 
 /**
- * Rectify the frame from its corners (FR-LENS-04).
- */
-perspective: Perspective, 
-/**
- * Degrees, clockwise positive, ±10 (FR-GEO-04), in the frame's own
- * orientation: before the flip, so a flip mirrors the frame and never
- * tilts it. On a flipped output it shows the other way
- * ([`Self::shown_straighten`]).
+ * Degrees clockwise, ±10, before the flip, so a flip never tilts it (FR-GEO-04).
  */
 straighten: number, 
 /**
- * The crop in the straightened frame (FR-GEO-02). `None`: the largest
- * one at the format's aspect.
+ * In the straightened frame; `None`: the largest at the format's aspect (FR-GEO-02).
  */
 crop: Crop | null, 
 /**
- * Quarter turns clockwise (FR-GEO-03), before the flip, like
- * `straighten`: on a flipped output they show the other way
- * ([`Self::shown_turns`]). Any integer; taken mod 4.
+ * Quarter turns clockwise, before the flip; taken mod 4 (FR-GEO-03).
  */
 rotate90: number, 
 /**
- * Horizontal flip (FR-GEO-03), applied after `rotate90`: it mirrors
- * the output left to right as it is shown, portrait or landscape. On a
- * mirrored scan ([`ScanOptics::mirrored`]) it undoes the scan's flip.
+ * Left to right as shown, after `rotate90`; on a mirrored scan it undoes the scan's flip.
  */
 flip: boolean, 
 /**
- * Its corners, placed by hand, teach the run of its roll they lie in
- * the frame's size: detection places the frames of the run it isn't
- * sure of by them (FR-GEO-11). One frame of a variant at most; left
- * out when off.
+ * Its placed corners teach its run of the roll the frame's size (FR-GEO-11).
  */
 teaches?: boolean, };
 
@@ -916,8 +813,7 @@ export type GpuReport = { "type": "unavailable", reason: string, } | { "type": "
 export type GpuStatus = { "type": "untested" } | { "type": "unavailable", reason: string, } | { "type": "tested", renderer: string, ms: number, mean: number, max: number, passed: boolean, } | { "type": "lost" };
 
 /**
- * What happens to a file that's already there (FR-EXP-04): never
- * overwritten silently.
+ * A file already there is never overwritten silently (FR-EXP-04).
  */
 export type IfExists = "keepBoth" | "skip" | "replace";
 
@@ -1027,14 +923,12 @@ keymap: Array<KeyOverride>, };
 export type Input = { "kind": "command", "input": Command } | { "kind": "fact", "input": Fact };
 
 /**
- * A valid proleptic Gregorian date. Orders chronologically.
+ * A valid proleptic Gregorian date, stored as `YYYY-MM-DD`.
  */
 export type IsoDate = string;
 
 /**
- * A local date and time to the second, as cameras record capture times
- * (EXIF `DateTimeOriginal` has no time zone). Stored as
- * `YYYY-MM-DDTHH:MM:SS`; orders chronologically.
+ * Local time, as cameras record it (EXIF has no time zone); stored as `YYYY-MM-DDTHH:MM:SS`.
  */
 export type IsoDateTime = string;
 
@@ -1073,14 +967,12 @@ written: number, keptBoth: number, replaced: number, skipped: number, cancelled:
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
 
 /**
- * `keymap.json`: the user's overrides, in the config directory
- * (FR-DATA-06), and a key map exported or imported.
+ * `keymap.json` (FR-DATA-06), and the format of a key map exported or imported.
  */
 export type KeyMapFile = { schemaVersion: number, overrides: Array<KeyOverride>, };
 
 /**
- * One action of a preset bound to other keys: an action is a command, its
- * arguments, and the scope its keys work in.
+ * One of a preset's actions (command, arguments, scope) bound to other keys.
  */
 export type KeyOverride = { preset: KeyPreset, scope: string, command: string, args?: JsonValue, 
 /**
@@ -1094,50 +986,39 @@ keys: Array<string>, };
 export type KeyPreset = "letters" | "numpad";
 
 /**
- * What a step is worth in the render (FR-LAB-04, §5.2): a user
- * preference (FR-DATA-06), not per-roll state. D and C/M/Y steps are
- * print density at mid-grey, so a step looks the same on every roll.
+ * What a step is worth in the render: a user preference (FR-DATA-06), not per-roll state.
  */
 export type LabConfig = { 
 /**
- * Print density per D step at mid-grey, `s_D` (default 0.05 ≈ ⅙ stop).
+ * Print density per D step at mid-grey, `s_D`.
  */
 stepDensity: number, 
 /**
- * Print density per C/M/Y step at mid-grey, in its channel, `s_col`
- * (default 0.02, CC2).
+ * Print density per C/M/Y step at mid-grey, in its channel, `s_col`.
  */
 stepColor: number, 
 /**
- * Contrast factor per K step: the print curve's slope at mid-grey
- * (default ×1.05).
+ * Factor on the print curve's slope at mid-grey per K step.
  */
 stepContrast: number, 
 /**
- * Saturation per S step, `s_S` (default 0.025, so −40 is greyscale).
+ * Saturation per S step, `s_S`.
  */
 stepSaturation: number, };
 
-/**
- * One of the six Lab-mode controls.
- */
 export type LabControl = "d" | "c" | "m" | "y" | "k" | "s";
 
 /**
- * Integer step offsets from the auto result. Step 0 means "as
- * auto-corrected".
+ * Steps from the auto result: 0 is as auto-corrected.
  */
 export type LabCorrection = { d: number, c: number, m: number, y: number, k: number, 
 /**
- * Saturation (§5.2). Files from before it have none: 0.
+ * Files from before saturation have none: 0.
  */
 s: number, };
 
 /**
- * Per-channel black (`lo`) and white (`hi`) points in negative density.
- *
- * Always three: B&W rolls store their single channel's value in all three
- * slots, keeping one schema.
+ * Black and white points in negative density; B&W stores its one channel in all three.
  */
 export type Levels = { lo: [number, number, number], hi: [number, number, number], };
 
@@ -1150,13 +1031,11 @@ export type LevelsSettings = { mode: LevelsMode, clipLow: number, clipHigh: numb
 roll: Levels | null, };
 
 /**
- * `library.json` in the app data directory (FR-LIB-02).
+ * `library.json` (FR-LIB-02).
  */
 export type LibraryFile = { schemaVersion: number, rolls: Array<RollEntry>, 
 /**
- * Flat-field files "Locate…" found elsewhere on this computer: the
- * path a setup names, and where the file is. A scan read later that
- * names one takes its new place (FR-LIB-11).
+ * Flats "Locate…" found elsewhere: the path a setup names → where the file is (FR-LIB-11).
  */
 locatedFlats?: { [key in string]: string }, };
 
@@ -1265,12 +1144,11 @@ export type Output = { response: Response, batch: Batch, effects: Array<Effect>,
 export type OutputSpace = "srgb" | "adobergb" | "prophoto";
 
 /**
- * What an export writes (FR-EXP-01, -02, -06): the part of the settings
- * the files depend on. A job keeps the one it was started with.
+ * The part of the settings the files depend on: a job keeps the one it started with.
  */
 export type OutputSpec = { format: ExportFormat, compression: TiffCompression, quality: number, space: OutputSpace, 
 /**
- * The long edge in pixels; none for full size. Never enlarged.
+ * None for full size; never enlarged.
  */
 longEdge: number | null, };
 
@@ -1296,41 +1174,27 @@ export type Preferences = {
  */
 lab: LabConfig, 
 /**
- * How keys and readouts express steps: Shift's multiplier and the
- * sign conventions (FR-LAB-04, -05).
+ * Shift's multiplier and the sign conventions (FR-LAB-04, -05).
  */
-steps: StepConvention, keys: KeyPreset, preview: PreviewRendering, before: BeforeShows, theme: Theme, uiScale: UiScale, 
+steps: StepConvention, keys: KeyPreset, preview: PreviewRendering, before: BeforeShows, theme: Theme, uiScale: UiScale, export: ExportSettings, 
 /**
- * The export settings (§6.9).
+ * Chosen last, by name (FR-EXP-08); the settings may have changed since.
  */
-export: ExportSettings, 
+exportPreset: string | null, welcomeSeen: boolean, 
 /**
- * The export preset chosen last, by name (FR-EXP-08): the settings
- * may have changed since.
- */
-exportPreset: string | null, 
-/**
- * The first-run welcome has shown (FR-HELP-01): Help reopens it.
- */
-welcomeSeen: boolean, 
-/**
- * The analysis starts blank frames and fogged leader as skipped
- * (FR-LAB-19): on unless turned off.
+ * Blank frames and fogged leader start as skipped (FR-LAB-19).
  */
 skipBlanks: boolean, 
 /**
- * Corners placed by hand teach their run of the roll as they're
- * placed (FR-GEO-11): off unless turned on.
+ * Corners placed by hand teach their run of the roll (FR-GEO-11).
  */
 teachFromPlaced: boolean, 
 /**
- * Look for a newer release at start, at most once a day (NFR-DIST-02).
- * Off unless turned on: off, the app makes no requests (NFR-PRIV-01).
+ * Off by default: off, the app makes no requests (NFR-PRIV-01).
  */
 checkUpdates: boolean, 
 /**
- * The version that ran last: a newer one shows what's new in it, once
- * (NFR-DIST-02). None until a version records itself.
+ * A newer version shows what's new in it, once (NFR-DIST-02).
  */
 lastVersion: string | null, };
 
@@ -1350,19 +1214,10 @@ export type PreviewMode = { gpu: boolean,
  */
 fallback: boolean, status: GpuStatus, };
 
-/**
- * How previews are rendered (FR-VIEW-05).
- */
 export type PreviewRendering = "auto" | "gpu" | "cpu";
 
-/**
- * How a stock is developed.
- */
 export type Process = "c41" | "bw" | "e6" | "ecn2";
 
-/**
- * A RAW file in a scan's folder, as the shell found it.
- */
 export type RawFile = { name: string, identity: RawIdentity, };
 
 /**
@@ -1391,8 +1246,7 @@ exposure: Exposure | null,
 unevenness: number | null, };
 
 /**
- * What tells a RAW file apart from the others, whatever it's called: its
- * size and its EXIF capture time (FR-DATA-07).
+ * Tells a RAW file apart from the others, whatever it's called (FR-DATA-07).
  */
 export type RawIdentity = { size: number, captured: IsoDateTime | null, };
 
@@ -1408,12 +1262,11 @@ name: string, steps: LabCorrection, };
 export type RecipePatch = { name?: string, steps?: LabCorrection, };
 
 /**
- * `recipes.json` in the app config directory (FR-ADJ-06).
+ * `recipes.json` (FR-ADJ-06).
  */
 export type RecipesFile = { schemaVersion: number, recipes: Array<Recipe>, 
 /**
- * The recipe last used with each stock, by the stock's ID: what an
- * import of that stock starts with.
+ * Stock ID → the recipe last used with it, which an import of that stock starts with.
  */
 byStock: { [key in string]: string }, };
 
@@ -1486,14 +1339,11 @@ export type Response = {
 seq: number, outcome: Outcome, };
 
 /**
- * A roll in the library. Its metadata here is the working copy: when it
- * changes while a scan is offline, it is written back to the scan's
- * `scan.json` when the folder returns (§9.6).
+ * Its metadata is the working copy, written back to an offline scan when it returns (§9.6).
  */
 export type RollEntry = { scans: Array<ScanEntry>, pick: Pick | null, id: RollId, 
 /**
- * Defaults to the stock plus the shot date, e.g. "Portra 400 · Aug 2026"
- * (FR-LIB-06); editable.
+ * Defaults to the stock and shot date, e.g. "Portra 400 · Aug 2026" (FR-LIB-06).
  */
 name: string, stock: Stock | null, format: Format, shot: ShotDates, 
 /**
@@ -1501,23 +1351,18 @@ name: string, stock: Stock | null, format: Format, shot: ShotDates,
  */
 seq?: number, 
 /**
- * The film camera and lens (FR-LIB-06), not the scanning camera.
+ * The film camera (FR-LIB-06), not the scanning one.
  */
 camera: string, lens: string, notes: string, };
 
-/**
- * A roll: `r-` and 12 hex digits.
- */
 export type RollId = string;
 
 /**
- * A roll's metadata. The library index holds the working copy, and every
- * scan folder carries a copy in its `scan.json` (FR-LIB-12).
+ * The library index holds the working copy; every scan's `scan.json` a copy (FR-LIB-12).
  */
 export type RollMeta = { id: RollId, 
 /**
- * Defaults to the stock plus the shot date, e.g. "Portra 400 · Aug 2026"
- * (FR-LIB-06); editable.
+ * Defaults to the stock and shot date, e.g. "Portra 400 · Aug 2026" (FR-LIB-06).
  */
 name: string, stock: Stock | null, format: Format, shot: ShotDates, 
 /**
@@ -1525,7 +1370,7 @@ name: string, stock: Stock | null, format: Format, shot: ShotDates,
  */
 seq?: number, 
 /**
- * The film camera and lens (FR-LIB-06), not the scanning camera.
+ * The film camera (FR-LIB-06), not the scanning one.
  */
 camera: string, lens: string, notes: string, };
 
@@ -1569,11 +1414,7 @@ scanDate: IsoDate | null,
  */
 scanSetupId: string | null, 
 /**
- * A copy of that setup as it was when the scan was made or last given
- * a setup (FR-LENS-02): its flat-field, lens, k1 and mirror
- * are the ones the scan renders with. Editing the library's setup never changes
- * it, and the folder still describes itself in another library
- * (FR-LIB-12).
+ * What the scan renders with: editing the library's setup never changes it (FR-LENS-02).
  */
 setup: ScanSetup | null, 
 /**
@@ -1589,29 +1430,22 @@ frames: Array<ScanFrame>, };
 export type ScanBrief = { roll: string | null, scan: ScanId | null, files: number, scanned: IsoDate | null, };
 
 /**
- * A scan of a roll: where its folder was last seen, and what it held then.
+ * Where a scan's folder was last seen, and what it held then.
  */
 export type ScanEntry = { id: ScanId, path: string, 
 /**
- * A cache of the scan folder's files, so the library opens without
- * reading every folder and offline scans still show their progress
- * (FR-LIB-11). The folder stays the source of truth: the summary is
- * rebuilt whenever its files are read.
+ * A cache, so offline scans still show their progress (FR-LIB-11); the folder stays the truth.
  */
 summary?: ScanSummary, };
 
 /**
- * `<scan>/.halid/scan.json`: the scan, and a copy of its roll's
- * metadata, so the folder describes itself (FR-LIB-12).
+ * `<scan>/.halid/scan.json`, with its roll's metadata so the folder describes itself (FR-LIB-12).
  */
 export type ScanFile = { schemaVersion: number, scan: Scan, roll: RollMeta, };
 
-/**
- * A frame of a scan: one RAW file.
- */
 export type ScanFrame = { id: FrameId, 
 /**
- * The RAW file's name inside the scan folder.
+ * The RAW file's name, inside the scan folder.
  */
 file: string, 
 /**
@@ -1619,46 +1453,31 @@ file: string,
  */
 index: number, 
 /**
- * What the file was when it was last seen: how it is found again
- * after it's renamed (FR-DATA-07). Scans saved before M4 have none
- * until they are next read.
+ * How the file is found again after it's renamed (FR-DATA-07).
  */
 identity?: RawIdentity, };
 
-/**
- * A scan: `s-` and 12 hex digits.
- */
 export type ScanId = string;
 
 /**
- * What stage 3 needs from the scan rather than the frame: the lens's
- * distortion and the format's aspect.
+ * What stage 3 needs from the scan rather than the frame.
  */
 export type ScanOptics = { 
 /**
- * The lens's radial distortion, from the scan's copy of its setup
- * (FR-LENS-05): a point at radius `r` from the capture's centre (as a
- * fraction of its half-diagonal) is captured at `r·(1 + k1·r²)`.
- * Positive is pincushion, negative barrel.
+ * `r` (of the half-diagonal) is captured at `r·(1 + k1·r²)`; + is pincushion (FR-LENS-05).
  */
 k1: number, 
 /**
- * The format's frame, width over height as it lies in the strip
- * (FR-LIB-04). `None` for other formats: the frame's own.
+ * Width over height as it lies in the strip; `None`: the frame's own (FR-LIB-04).
  */
 aspect: number | null, 
 /**
- * The captures are mirror images of the film, from the scan's copy of
- * its setup: every frame's output is flipped back (FR-GEO-03). Left out
- * when off, so the looks of scans that aren't keep their digests
- * (§9.4).
+ * Captures mirror the film, so outputs flip back; left out when off, keeping digests (§9.4).
  */
 mirrored?: boolean, };
 
 /**
- * A reusable scanning setup, stored in the app config directory; scans
- * reference it by `id` (§9.6), which is random, as a scan's is: it travels
- * with their folders.
+ * Its `id` is random, as a scan's is, because it travels with their folders (§9.6).
  */
 export type ScanSetup = { id: string, name: string, 
 /**
@@ -1666,19 +1485,15 @@ export type ScanSetup = { id: string, name: string,
  */
 flatField: string | null, lens: string | null, magnification: number | null, 
 /**
- * The lens's radial distortion (FR-LENS-05). 0 is none.
+ * Radial distortion (FR-LENS-05); 0 is none.
  */
 k1: number, 
 /**
- * Its captures are mirror images of the film: film loaded emulsion side
- * to the camera. Every frame is flipped back (FR-GEO-03).
+ * Film loaded emulsion side to the camera: every frame is flipped back (FR-GEO-03).
  */
 mirrored: boolean, 
 /**
- * How many times its flat-field, k1 or mirror was corrected (FR-LENS-02):
- * the film side an import picks counts, the new flat-field it brings
- * doesn't. A scan's copy has the count of the setup it took, or last
- * chose to keep its own over.
+ * Times its flat-field, k1 or mirror was changed (FR-LENS-02); a scan's copy has its setup's.
  */
 edits: number, };
 
@@ -1701,14 +1516,9 @@ keptAt: string | null, };
 
 export type ScanSummary = { scanDate: IsoDate | null, scanSetupId: string | null, 
 /**
- * The scan's own copy of its setup (FR-LENS-02): what the roll page
- * shows, offline too.
+ * The scan's own copy (FR-LENS-02), shown offline too.
  */
-setup?: ScanSetup, 
-/**
- * The scan's frames, in order.
- */
-frames: Array<FrameId>, variants: Array<VariantSummary>, };
+setup?: ScanSetup, frames: Array<FrameId>, variants: Array<VariantSummary>, };
 
 export type ScanToLoad = { scan: ScanId, folder: string, };
 
@@ -1772,30 +1582,25 @@ folder: string | null, id: string, name: string,
  */
 flatField: string | null, lens: string | null, magnification: number | null, 
 /**
- * The lens's radial distortion (FR-LENS-05). 0 is none.
+ * Radial distortion (FR-LENS-05); 0 is none.
  */
 k1: number, 
 /**
- * Its captures are mirror images of the film: film loaded emulsion side
- * to the camera. Every frame is flipped back (FR-GEO-03).
+ * Film loaded emulsion side to the camera: every frame is flipped back (FR-GEO-03).
  */
 mirrored: boolean, 
 /**
- * How many times its flat-field, k1 or mirror was corrected (FR-LENS-02):
- * the film side an import picks counts, the new flat-field it brings
- * doesn't. A scan's copy has the count of the setup it took, or last
- * chose to keep its own over.
+ * Times its flat-field, k1 or mirror was changed (FR-LENS-02); a scan's copy has its setup's.
  */
 edits: number, };
 
 /**
- * `setups.json` in the app config directory (FR-LENS-02).
+ * `setups.json` (FR-LENS-02).
  */
 export type SetupsFile = { schemaVersion: number, setups: Array<ScanSetup>, };
 
 /**
- * When the roll was shot (FR-LIB-05): a single day (`start` only) or a
- * range. Both are optional.
+ * A single day (`start` only) or a range (FR-LIB-05).
  */
 export type ShotDates = { start?: IsoDate, end?: IsoDate, };
 
@@ -1841,14 +1646,11 @@ export type StateProblem = { "type": "newer", file: string, found: number, suppo
 export type Status = "inProgress" | "done" | "offline";
 
 /**
- * How keys and readouts express steps (FR-LAB-04, -05). Steps are stored
- * in the print-density convention (`+D` darker, `+C` more cyan); the
- * convention only changes what a key does and how a step reads, never a
- * render, so a scan looks the same to everyone who opens it.
+ * How keys and readouts show steps; never the render, so a scan looks the same to all.
  */
 export type StepConvention = { 
 /**
- * Steps per keypress with Shift (default ×4).
+ * Steps per keypress with Shift.
  */
 coarseMultiplier: number, 
 /**
@@ -1861,8 +1663,7 @@ invertDensity: boolean,
 invertColor: boolean, };
 
 /**
- * A roll's stock: a copy of a catalog entry or a custom stock, so a scan
- * folder still describes itself in another library (§9.6).
+ * A roll's copy, so its scan folders still describe themselves in another library (§9.6).
  */
 export type Stock = { 
 /**
@@ -1873,8 +1674,7 @@ id: string, name: string, process: Process, iso?: number, };
 export type StockValue = { id: string, name: string, };
 
 /**
- * `stocks.json` in the app config directory: custom stocks, saved for
- * reuse (FR-LIB-03).
+ * `stocks.json`: custom stocks (FR-LIB-03).
  */
 export type StocksFile = { schemaVersion: number, stocks: Array<Stock>, };
 
@@ -1883,7 +1683,7 @@ export type StocksFile = { schemaVersion: number, stocks: Array<Stock>, };
  */
 export type StripState = { 
 /**
- * The active frame's number (file order, from 1).
+ * File order, from 1.
  */
 activeFrame: number, };
 
@@ -1898,8 +1698,7 @@ export type SuggestedFlat = { path: string, from: FlatFrom, };
 export type Suggestion = { "type": "flipScan", scan: ScanId, };
 
 /**
- * What a region of a capture lies on (FR-GEO-05; the base eyedropper,
- * FR-CONV-03).
+ * What a region of a capture lies on (FR-GEO-05, FR-CONV-03).
  */
 export type Surface = "rebate" | "image" | "hole" | "holder";
 
@@ -1910,17 +1709,10 @@ export type TemplateError = { problem: TemplateProblem, start: number, end: numb
 
 export type TemplateProblem = { "type": "unknownToken", name: string, suggestion: Token | null, } | { "type": "unclosed" } | { "type": "strayClose" } | { "type": "widthOnText", token: Token, } | { "type": "badWidth", token: Token, } | { "type": "empty" };
 
-/**
- * The UI's colours (NFR-ACC-01). High contrast is a brighter variant of
- * the same dark palette (§10).
- */
 export type Theme = "auto" | "standard" | "highContrast";
 
 export type Thing = "roll" | "scan" | "variant" | "frame" | "setup" | "recipe" | "exportPreset" | "job" | "earlierSettings";
 
-/**
- * A TIFF's compression (FR-EXP-01).
- */
 export type TiffCompression = "deflate" | "none";
 
 /**
@@ -1945,7 +1737,7 @@ name: string, kind: TokenKind, };
 export type TokenValue = { token: Token, value: string, };
 
 /**
- * The UI's scale, in percent: 100 to 200 (NFR-ACC-01).
+ * Percent, 100 to 200 (NFR-ACC-01).
  */
 export type UiScale = number;
 
@@ -1959,27 +1751,19 @@ export type Unit = "density" | "percent" | "degrees" | "times" | "pixels" | "num
  */
 export type UnreadableScan = { scan: ScanId, problem: StateProblem, };
 
-export type Variant = { variant: VariantMeta, base: BaseSettings, levels: LevelsSettings, strip: StripState, 
-/**
- * Every frame of the scan, by ID.
- */
-frames: { [key in FrameId]: FrameEdit }, 
+export type Variant = { variant: VariantMeta, base: BaseSettings, levels: LevelsSettings, strip: StripState, frames: { [key in FrameId]: FrameEdit }, 
 /**
  * The variant's copy of the recipe it uses (FR-ADJ-06).
  */
 recipe?: Recipe, };
 
 /**
- * A variant, unique within its scan: `default` for a scan's first
- * variant, `v-` and 8 hex digits for the others.
+ * Unique within its scan.
  */
 export type VariantId = string;
 
 /**
- * A variant's settings that apply to every frame: its film type, B&W
- * source, base and levels. With a frame's own settings, they are
- * everything its render depends on (besides the source files and the
- * preferences).
+ * With a frame's own settings, all its render depends on besides the files and preferences.
  */
 export type VariantLook = { filmType: FilmType, bwSource: BwSource, base: BaseSettings, levels: LevelsSettings, 
 /**
@@ -1989,8 +1773,7 @@ recipe?: Recipe, };
 
 export type VariantMeta = { id: VariantId, name: string, 
 /**
- * Set from the stock's process at import, changeable per variant
- * (FR-IMP-05).
+ * Set from the stock's process at import (FR-IMP-05).
  */
 filmType: FilmType, 
 /**
@@ -2002,13 +1785,11 @@ export type VariantSource = { "type": "duplicate", variant: VariantId, } | { "ty
 
 export type VariantSummary = { id: VariantId, name: string, filmType: FilmType, 
 /**
- * Each frame's state, in frame order: the library and roll page show
- * them on strips of rolls that aren't open.
+ * In frame order, for the strips of rolls that aren't open.
  */
 states: Array<FrameState>, 
 /**
- * Each frame's rendered look ([`VariantLook::digest`]), in frame
- * order: what names its cached thumbnail, offline too (FR-LIB-11).
+ * Each frame's [`super::variant::VariantLook::digest`]: its thumbnail's name, offline too.
  */
 looks: Array<string>, };
 
@@ -2030,8 +1811,7 @@ problem: AnalysisProblem | null,
 recipe: Recipe | null, };
 
 /**
- * How the frame view is turned and flipped: a box drawn in it is in its
- * coordinates (FR-GEO-03, -04).
+ * How the frame view is turned and flipped: a box drawn in it is in its coordinates.
  */
 export type ViewTurn = { rotate90: number, flip: boolean, };
 

@@ -1,5 +1,4 @@
-//! A frame's edges as lines, in detail pixels, and the corners where they
-//! meet.
+//! A frame's edges as lines, in detail pixels.
 
 use super::sides::Sides;
 use crate::pipeline::LinearFrame;
@@ -26,12 +25,10 @@ impl Line {
         }
     }
 
-    /// How far `p` is inside.
     pub(super) fn inside(&self, p: [f32; 2]) -> f32 {
         self.n[0] * p[0] + self.n[1] * p[1] - self.d
     }
 
-    /// Moved inwards by `by`.
     pub(super) fn moved(self, by: f32) -> Self {
         Self {
             d: self.d + by,
@@ -51,7 +48,7 @@ fn intersect(a: Line, b: Line) -> [f32; 2] {
     ]
 }
 
-/// TL, TR, BR, BL from the lines of the sides.
+/// TL, TR, BR, BL.
 pub(super) fn corners_of(lines: &Sides<Line>) -> [[f32; 2]; 4] {
     let Sides {
         top,
@@ -67,7 +64,7 @@ pub(super) fn corners_of(lines: &Sides<Line>) -> [[f32; 2]; 4] {
     ]
 }
 
-/// Each side of a quad (TL, TR, BR, BL) from corner to corner, clockwise.
+/// From corner to corner, clockwise.
 pub(super) fn sides_of(q: [[f32; 2]; 4]) -> Sides<[[f32; 2]; 2]> {
     let [tl, tr, br, bl] = q;
     Sides {
@@ -78,7 +75,6 @@ pub(super) fn sides_of(q: [[f32; 2]; 4]) -> Sides<[[f32; 2]; 2]> {
     }
 }
 
-/// The lines of a quad's sides (TL, TR, BR, BL), the frame inside them.
 pub(super) fn lines_of(q: [[f32; 2]; 4]) -> Sides<Line> {
     let centre = [
         (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0,
@@ -87,7 +83,6 @@ pub(super) fn lines_of(q: [[f32; 2]; 4]) -> Sides<Line> {
     sides_of(q).map(|[a, b]| Line::through(a, b, centre))
 }
 
-/// The shortest side of the frame whose edges are `lines`.
 pub(super) fn short_side(lines: &Sides<Line>) -> f32 {
     let c = corners_of(lines);
     let len = |a: [f32; 2], b: [f32; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
@@ -97,7 +92,6 @@ pub(super) fn short_side(lines: &Sides<Line>) -> f32 {
         .fold(f32::INFINITY, f32::min)
 }
 
-/// The capture's own border, in detail pixels.
 pub(super) fn capture_lines(frame: &LinearFrame) -> Sides<Line> {
     let (w, h) = (frame.image.width as f32, frame.image.height as f32);
     Sides {

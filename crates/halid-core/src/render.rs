@@ -1,17 +1,4 @@
-//! Stages 9 and 10: working-space colour and the output transform.
-//!
-//! ```text
-//!  9  RGB = sat(M_cam→2020 · P)                (linear Rec.2020)
-//! 10  out = OETF(M_2020→export · RGB)
-//! ```
-//!
-//! Every step of stage 9 is linear, so stages 9–10 fold into one 3×3 matrix
-//! followed by clipping and the export OETF. B&W skips stage 9.
-//!
-//! Renders for files ([`render_u16`], [`render_rows_u16`], [`render_u8`])
-//! write the frame's own channels: one for B&W, which is exported as
-//! greyscale (FR-EXP-01), three for colour. Renders for the screen
-//! ([`render_encoded`]) are always RGB, a B&W frame as equal R, G and B.
+//! Stages 9 and 10, folded into one 3×3 matrix before the OETF: stage 9 is linear (§8).
 
 use rayon::prelude::*;
 
@@ -21,12 +8,11 @@ use crate::image::RgbImage;
 use crate::lut::Lut;
 use crate::model::FilmType;
 
-/// Stage 9 parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColorParams {
     /// `M_cam→2020`, white-preserving (see [`color::camera_to_rec2020`]).
     pub cam_to_2020: Mat3,
-    /// Saturation factor; 1 leaves colours unchanged, 0 is greyscale.
+    /// 1 leaves colours as they are, 0 is greyscale.
     pub saturation: f32,
 }
 
@@ -39,7 +25,6 @@ impl Default for ColorParams {
     }
 }
 
-/// Stages 9–10 resolved to a matrix and an OETF.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OutputTransform {
     pub matrix: [[f32; 3]; 3],
@@ -75,7 +60,6 @@ impl OutputTransform {
         }
     }
 
-    /// Stages 9–10 for a film: B&W skips stage 9, and `saturation` with it.
     pub fn for_film(
         film: FilmType,
         cam_to_2020: &Mat3,
@@ -107,14 +91,7 @@ impl OutputTransform {
     }
 }
 
-/// A capture as the negative it is, for §9.4's capture view (the base
-/// eyedropper and the frame's corners, FR-CONV-03, FR-LENS-04): stage 2's
-/// linear camera RGB, balanced on its brightest light (the light through
-/// sprocket holes, or the film base where none shows), through the camera
-/// matrix to sRGB. Nothing is inverted: the rebate shows as the film's base
-/// colour, the holder as black. A flat-field's picture is drawn the same
-/// way, from its stage 1: the bare light, white where it's brightest
-/// (FR-IMP-06).
+/// For the capture view: stage 2's camera RGB balanced on its brightest light, not inverted.
 pub fn negative_preview(
     img: &RgbImage,
     clipped: &crate::image::Mask,
@@ -123,9 +100,6 @@ pub fn negative_preview(
     negative_preview_on(img, negative_white(img, clipped), cam_to_2020)
 }
 
-/// The brightest light of a capture's stage 2, which [`negative_preview`]
-/// balances on: each channel's 99.9th percentile of unclipped pixels, on a
-/// subsample.
 pub fn negative_white(img: &RgbImage, clipped: &crate::image::Mask) -> [f32; 3] {
     let step = (img.data.len() / 200_000).max(1);
     let mut white = [1f32; 3];
@@ -150,8 +124,7 @@ pub fn negative_white(img: &RgbImage, clipped: &crate::image::Mask) -> [f32; 3] 
     white
 }
 
-/// Part of a capture as the negative it is, balanced on `white`, the whole
-/// capture's ([`negative_white`]): it looks as it does in the whole.
+/// Balanced on the whole capture's white, so a part looks as it does in the whole.
 pub fn negative_preview_on(img: &RgbImage, white: [f32; 3], cam_to_2020: &Mat3) -> RgbImage {
     let xf = OutputTransform::color(
         &ColorParams {
@@ -168,7 +141,6 @@ pub fn negative_preview_on(img: &RgbImage, white: [f32; 3], cam_to_2020: &Mat3) 
     RgbImage::from_vec(img.width, img.height, data)
 }
 
-/// Run stages 6–10 on one pixel of a density frame.
 #[inline]
 fn pixel(density: &DensityImage, lut: &Lut, xf: &OutputTransform, i: usize) -> [f32; 3] {
     match density {
@@ -188,7 +160,7 @@ fn pixel(density: &DensityImage, lut: &Lut, xf: &OutputTransform, i: usize) -> [
     }
 }
 
-/// Stages 6–10, output as encoded `f32` RGB in [0, 1].
+/// For the screen: always RGB, a B&W frame as equal R, G and B.
 pub fn render_encoded(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -> RgbImage {
     let (w, h) = density.dims();
     let data = (0..w * h)
@@ -198,9 +170,7 @@ pub fn render_encoded(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -
     RgbImage::from_vec(w, h, data)
 }
 
-/// Stages 6–10 straight to interleaved 16-bit samples, the frame's own
-/// channels ([`DensityImage::layout`]), with no f32 intermediate image,
-/// which keeps full-resolution export memory down.
+/// The frame's own channels, with no `f32` image between: it keeps export's memory down.
 pub fn render_u16(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -> Vec<u16> {
     let (w, h) = density.dims();
     let mut out = vec![0u16; w * h * density.channels()];
@@ -210,9 +180,7 @@ pub fn render_u16(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -> Ve
     out
 }
 
-/// Stages 6–10 for rows `row0..` into `out`: interleaved 16-bit samples of
-/// the frame's own channels, a whole number of rows. Lets an encoder render
-/// strip by strip without a full-frame output buffer.
+/// Whole rows from `row0`, so an encoder renders strip by strip without a full-frame buffer.
 pub fn render_rows_u16(
     density: &DensityImage,
     lut: &Lut,
@@ -231,9 +199,7 @@ pub fn render_rows_u16(
     }
 }
 
-/// Stages 6–10 to interleaved 8-bit samples of the frame's own channels,
-/// with TPDF dither (NFR-QUAL-01). The dither is a deterministic function
-/// of position and `seed`.
+/// Dithered (NFR-QUAL-01), deterministically from position and `seed`.
 pub fn render_u8(density: &DensityImage, lut: &Lut, xf: &OutputTransform, seed: u32) -> Vec<u8> {
     let (w, h) = density.dims();
     let n = density.channels();
@@ -249,9 +215,7 @@ pub fn render_u8(density: &DensityImage, lut: &Lut, xf: &OutputTransform, seed: 
     out
 }
 
-/// Encoded `f32` RGB to interleaved 8-bit RGB with the same dither as
-/// [`render_u8`]: `quantize_u8(&render_encoded(..), seed)` equals
-/// `render_u8(.., seed)`.
+/// The same dither as [`render_u8`], so quantising [`render_encoded`] gives its bytes.
 pub fn quantize_u8(encoded: &RgbImage, seed: u32) -> Vec<u8> {
     let w = encoded.width;
     let mut out = vec![0u8; encoded.len() * 3];
@@ -266,15 +230,11 @@ pub fn quantize_u8(encoded: &RgbImage, seed: u32) -> Vec<u8> {
     out
 }
 
-/// Bins per channel in [`OutputStats::histogram`].
 pub const HISTOGRAM_BINS: usize = 64;
 
-/// What a render shows (§9.4): the histogram, the clipping and the mean
-/// tone, from its encoded output.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutputStats {
-    /// One histogram per channel (R, G and B, or one for B&W) of the
-    /// encoded values in equal bins; clipped pixels are left out.
+    /// Per channel, clipped pixels left out.
     pub histogram: Vec<Vec<f32>>,
     /// Share of pixels clipped at black and at white (a channel at 0 or 1).
     pub clip_low: f32,
@@ -283,22 +243,18 @@ pub struct OutputStats {
     pub ev: f32,
 }
 
-/// Whether an encoded pixel clips at black and at white: a channel at 0 or
-/// at 1. What the statistics count and the clipping warnings mark.
+/// The one test of clipping: what the statistics count and the warnings mark.
 #[inline]
 pub fn clips(p: [f32; 3]) -> (bool, bool) {
     (p.iter().any(|&v| v <= 0.0), p.iter().any(|&v| v >= 1.0))
 }
 
-/// Which end a clipping mask marks (FR-VIEW-04).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ClipEnd {
     Shadows,
     Highlights,
 }
 
-/// A mask of the pixels that clip at one end, one byte per pixel: 255
-/// where they clip, 0 elsewhere.
 pub fn clip_mask(encoded: &RgbImage, end: ClipEnd) -> Vec<u8> {
     encoded
         .data
@@ -314,9 +270,7 @@ pub fn clip_mask(encoded: &RgbImage, end: ClipEnd) -> Vec<u8> {
         .collect()
 }
 
-/// [`OutputStats`] of an encoded render, from every `step`th pixel in each
-/// direction (a subsample, §9.4). `mono`: one channel (B&W renders write
-/// equal R, G and B).
+/// `mono`: one channel, as B&W renders write equal R, G and B.
 pub fn output_stats(
     encoded: &RgbImage,
     space: OutputSpace,
@@ -363,10 +317,7 @@ pub fn output_stats(
 /// The densities a levels view draws (§9.4): 0 to this, above the base.
 pub const DENSITY_HISTOGRAM_MAX: f32 = 2.2;
 
-/// A histogram per channel of a frame's stage-5 density (its uncorrected
-/// `D`, what levels are taken from), from every `step`th pixel in each
-/// direction, leaving out excluded pixels: `HISTOGRAM_BINS` bins from 0 to
-/// [`DENSITY_HISTOGRAM_MAX`], the ends taking what lies beyond.
+/// Of the uncorrected `D` levels are taken from; the end bins take what lies beyond.
 pub fn density_histogram(
     density: &DensityImage,
     excluded: &crate::image::Mask,
@@ -447,8 +398,7 @@ mod tests {
 
     #[test]
     fn a_negative_shows_the_brightest_light_as_white_and_keeps_the_base_colour() {
-        // Light through a hole (a few pixels), the orange base and the black
-        // holder.
+        // Light through a hole, the orange base and the black holder.
         let light = [0.5, 0.9, 0.6];
         let base = [0.45, 0.4, 0.15];
         let px: Vec<[f32; 3]> = (0..2000)
@@ -554,7 +504,6 @@ mod tests {
     #[test]
     fn output_stats_count_clipping_and_place_middle_grey_at_zero_ev() {
         let grey = OutputSpace::Srgb.encode(0.18);
-        // 2×2: one black, one white, two middle grey.
         let img = RgbImage::from_vec(2, 2, vec![[0.0; 3], [1.0; 3], [grey; 3], [grey; 3]]);
         let s = output_stats(&img, OutputSpace::Srgb, false, 1);
         assert_eq!((s.clip_low, s.clip_high), (0.25, 0.25));
@@ -583,9 +532,6 @@ mod tests {
         assert_eq!(quantize_u16(0.5), 32768);
     }
 
-    /// A B&W frame is written with one channel (FR-EXP-01). A slow ramp
-    /// keeps its levels in 16 bits, and in 8 bits is dithered rather than
-    /// cut into bands (NFR-QUAL-01).
     #[test]
     fn a_bw_render_has_one_channel_and_a_ramp_survives_both_depths() {
         let (w, h) = (1024usize, 64usize);
@@ -620,8 +566,7 @@ mod tests {
         assert_eq!(rows, u16s[3 * w..5 * w], "strips render the same samples");
         let u8s = render_u8(&density, &lut, &xf, 1);
         assert_eq!(u8s.len(), w * h);
-        // Each column's mean over the rows follows the ramp to well under
-        // half a level, where plain rounding would step by up to half.
+        // Plain rounding would step by up to half a level.
         let worst = (0..w)
             .map(|x| {
                 let mean = (0..h).map(|y| u8s[y * w + x] as f32).sum::<f32>() / h as f32;
@@ -648,12 +593,10 @@ mod tests {
         let mean = sum as f64 / n as f64;
         assert!((mean - 100.5).abs() < 0.02, "mean {mean}");
         assert!(distinct.len() >= 2 && distinct.len() <= 3);
-        // Noise stays within ±1 LSB.
         for i in 0..10_000u32 {
             let t = tpdf_noise(i, i * 7, 1, 3);
             assert!(t > -1.0 && t < 1.0);
         }
-        // Deterministic.
         assert_eq!(
             quantize_u8_dither(0.3, 5, 9, 2, 1),
             quantize_u8_dither(0.3, 5, 9, 2, 1)

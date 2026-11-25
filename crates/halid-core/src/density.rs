@@ -1,20 +1,13 @@
-//! Stages 4 and 5: base normalisation and negative density.
-//!
-//! ```text
-//! T_c = I''_c / B_c
-//! D_c = −log10(max(T_c, ε))
-//! ```
+//! Stages 4 and 5: base normalisation and negative density (§8).
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::image::{GrayImage, RgbImage};
 
-/// Floor for transmittance before the log. SPEC: §8 does not give ε; 1e-6
-/// caps density at 6.0, well past any real negative.
+/// SPEC: §8 does not give ε; 1e-6 caps density at 6.0, well past any real negative.
 pub const EPSILON_T: f32 = 1e-6;
 
-/// Stage-5 output: RGB density for C-41, one channel for B&W.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DensityImage {
     Rgb(RgbImage),
@@ -33,7 +26,6 @@ impl DensityImage {
         self.layout().count()
     }
 
-    /// The channels it renders to: an export of a B&W frame is greyscale.
     pub fn layout(&self) -> crate::image::Channels {
         match self {
             DensityImage::Rgb(_) => crate::image::Channels::Rgb,
@@ -41,7 +33,6 @@ impl DensityImage {
         }
     }
 
-    /// Pixel `i`'s densities, one per channel.
     pub fn samples(&self, i: usize) -> &[f32] {
         match self {
             DensityImage::Rgb(img) => &img.data[i][..],
@@ -50,7 +41,6 @@ impl DensityImage {
     }
 }
 
-/// B&W source channel (FR-CONV-05).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -62,14 +52,12 @@ pub enum BwSource {
     B,
 }
 
-/// Stage 5 for one transmittance. A NaN (0 · ∞, say) reads as ε, as 0
-/// does: `max` takes the number over a NaN.
+/// A NaN (0 · ∞, say) reads as ε, as 0 does: `max` takes the number over a NaN.
 #[inline]
 pub fn transmittance_to_density(t: f32) -> f32 {
     -(t.max(EPSILON_T)).log10()
 }
 
-/// Stages 4–5 for colour: in place, `I''` becomes `D`.
 pub fn rgb_to_density(mut img: RgbImage, base: [f32; 3]) -> RgbImage {
     let inv = base.map(|b| 1.0 / b.max(EPSILON_T));
     img.data.par_iter_mut().for_each(|p| {
@@ -80,14 +68,7 @@ pub fn rgb_to_density(mut img: RgbImage, base: [f32; 3]) -> RgbImage {
     img
 }
 
-/// Stages 4–5 for B&W: base-normalise each channel, collapse to one
-/// transmittance, then take density.
-///
-/// SPEC: §8 says stages 1–5 run on RGB "then collapse to one channel" without
-/// saying whether the collapse is done on transmittance or on density. We
-/// collapse in transmittance (linear light), which is what "luminance"
-/// means; `luma` are the camera-RGB luminance weights (see
-/// [`crate::color::camera_luma_weights`]).
+/// SPEC: §8 doesn't say where B&W collapses; here in transmittance, linear light, as luminance is.
 pub fn rgb_to_density_bw(
     img: &RgbImage,
     base: [f32; 3],

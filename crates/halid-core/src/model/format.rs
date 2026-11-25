@@ -1,10 +1,7 @@
-//! Film formats (FR-LIB-04): how many frames a strip holds (§5.1), the
-//! film they are on, and the frame's shape, which sets the default crop
-//! aspect (FR-GEO-02) and the sleeve layout (FR-LIB-08).
+//! Film formats (FR-LIB-04).
 
 use serde::{Deserialize, Serialize};
 
-/// The film a format is shot on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum FilmSize {
@@ -14,8 +11,6 @@ pub enum FilmSize {
     Mm120,
 }
 
-/// Stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`,
-/// or `{"other": n}` with the frames per strip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Format {
@@ -32,13 +27,13 @@ pub enum Format {
     M67,
     #[serde(rename = "6x9")]
     M69,
-    /// Any other format, with the frames per strip (§5.1: 6 unless set).
+    /// Frames per strip (§5.1).
     #[serde(rename = "other")]
     Other(u32),
 }
 
 impl Format {
-    /// Every named format, in the order the UI lists them.
+    /// In the order the UI lists them.
     pub const NAMED: [Format; 6] = [
         Format::Mm35,
         Format::HalfFrame,
@@ -68,9 +63,7 @@ impl Format {
         }
     }
 
-    /// Nominal frame size in mm, `[across, along]` the strip as it lies in
-    /// a horizontal strip: 36 × 24 for 35mm, and 41.5 × 56 for 6×4.5,
-    /// whose frames stand upright on 120 film.
+    /// Nominal mm, `[across, along]` a horizontal strip: 6×4.5 frames stand upright on 120.
     pub fn frame_mm(self) -> Option<[f32; 2]> {
         match self {
             Format::Mm35 => Some([36.0, 24.0]),
@@ -83,12 +76,10 @@ impl Format {
         }
     }
 
-    /// Width over height of a frame in a horizontal strip.
     pub fn aspect(self) -> Option<f32> {
         self.frame_mm().map(|[w, h]| w / h)
     }
 
-    /// 35mm film has sprocket holes along both edges; 120 has a plain edge.
     pub fn has_sprockets(self) -> bool {
         self.film_size() == Some(FilmSize::Mm35)
     }

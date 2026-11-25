@@ -1,18 +1,4 @@
-//! Orchestration of the pipeline stages for one frame.
-//!
-//! Stages 1–5 depend only on the source, the flat, the geometry and the base,
-//! and are cached by callers ([`PreparedFrame`]). Stages 6–10 run on every
-//! change ([`crate::model::ConversionSettings::lut`] and
-//! [`crate::render`]).
-//!
-//! ```text
-//! LinearFrame (stage 1, from halid-raw)
-//!   └─ apply_flat            stage 2
-//!   └─ detect::detect        the frame's corners and film base (uncropped)
-//!   └─ prepare               stages 3–5 → PreparedFrame (cached density)
-//!        └─ stats            FrameStats for auto levels (uncorrected D)
-//!        └─ render_*         stages 6–10
-//! ```
+//! One frame through the stages: 1–5 cached by callers, 6–10 on every change (§8).
 
 use crate::density::{self, BwSource, DensityImage};
 use crate::flatfield::FlatField;
@@ -24,31 +10,26 @@ use crate::levels::{
 };
 use crate::model::FilmType;
 
-/// Bumped when the same settings render differently, so renders cached by
-/// their look's digest are made again (§9.4).
+/// Bumped when the same settings render differently, so cached renders are made again (§9.4).
 pub const VERSION: u32 = 2;
 
-/// Stage-1 output: linear camera-native RGB with unity white balance, plus
-/// the mask of pixels clipped in the RAW.
+/// Stage 1: linear camera RGB at unity white balance, and what clipped in the RAW.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinearFrame {
     pub image: RgbImage,
     pub clipped: Mask,
-    /// Working pixels per full-resolution pixel (1 for full resolution,
-    /// 1/2 for a Bayer superpixel proxy, 1/3 for X-Trans).
+    /// Working pixels per full-resolution pixel: 1/2 for a Bayer superpixel proxy, 1/3 for X-Trans.
     pub scale: f32,
 }
 
-/// Stage-5 output, cached per frame.
+/// Stage 5, cached per frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreparedFrame {
     pub density: DensityImage,
-    /// Pixels excluded from statistics (clipped in the RAW or outside the
-    /// source after geometry).
+    /// Left out of statistics: clipped in the RAW, or outside the source after geometry.
     pub excluded: Mask,
 }
 
-/// Parameters of stages 3–5.
 #[derive(Clone, Copy, Debug)]
 pub struct PrepareParams<'a> {
     pub stage3: Stage3<'a>,
@@ -69,10 +50,6 @@ impl LinearFrame {
         }
     }
 
-    /// Box-downsample by the smallest integer factor that brings the long
-    /// edge to at most `max_long_edge` (e.g. the ~1024 px tile proxy, §9.4,
-    /// used for roll statistics). A reduced pixel is excluded if any of its
-    /// source pixels is.
     pub fn downsample(&self, max_long_edge: usize) -> LinearFrame {
         let (w, h) = (self.image.width, self.image.height);
         let k = w.max(h).div_ceil(max_long_edge.max(1)).max(1);
@@ -108,7 +85,6 @@ impl LinearFrame {
         }
     }
 
-    /// Stage 2.
     pub fn apply_flat(&mut self, flat: &FlatField) {
         flat.apply(&mut self.image);
     }
@@ -119,26 +95,21 @@ impl LinearFrame {
         Self::to_density(img, excluded, p)
     }
 
-    /// Stages 3–5 with the output at `scale` output pixels per
-    /// full-resolution pixel, whatever this frame's own scale: a zoomed
-    /// view's region from a full-resolution frame.
+    /// `scale`: output pixels per full-resolution pixel, whatever this frame's own.
     pub fn prepare_at(&self, p: &PrepareParams, scale: f32) -> PreparedFrame {
         let (img, excluded) =
             geometry::apply_at(&p.stage3, &self.image, &self.clipped, self.scale, scale);
         Self::to_density(img, excluded, p)
     }
 
-    /// Stages 3–5 for a view (§9.4): the output at exactly `size` pixels as
-    /// shown, from as many of this frame's pixels as it needs
-    /// ([`geometry::apply_sized`]).
+    /// For a view (§9.4): exactly `size` pixels, from as many of this frame's as it needs.
     pub fn prepare_sized(&self, p: &PrepareParams, size: [usize; 2]) -> PreparedFrame {
         let (img, excluded) =
             geometry::apply_sized(&p.stage3, &self.image, &self.clipped, self.scale, size);
         Self::to_density(img, excluded, p)
     }
 
-    /// Stages 3–5, consuming the frame: with identity geometry the linear
-    /// buffer becomes the density buffer in place (full-resolution exports).
+    /// With identity geometry the linear buffer becomes the density in place, for export's memory.
     pub fn into_prepared(self, p: &PrepareParams) -> PreparedFrame {
         let (img, excluded) =
             geometry::apply_owned(&p.stage3, self.image, self.clipped, self.scale);
@@ -160,15 +131,12 @@ impl LinearFrame {
 }
 
 impl PreparedFrame {
-    /// Statistics for auto levels, from the **uncorrected** density.
     pub fn stats(&self, has_flat: bool) -> FrameStats {
         FrameStats::from_density(&self.density, &self.excluded, &StatsOptions::new(has_flat))
     }
 }
 
-/// Roll-wide levels (FR-LVL-01) from cached per-frame statistics, one entry
-/// per frame in scan order (None = not analysed), with the default
-/// outlier-frame rejection. See [`roll_levels_detailed`].
+/// One entry per frame in scan order, `None` when not analysed; with the default outlier rejection.
 pub fn roll_levels(
     stats: &[Option<FrameStats>],
     skipped: &[bool],
@@ -177,11 +145,7 @@ pub fn roll_levels(
     roll_levels_detailed(stats, skipped, clip, Some(OutlierRejection::default())).map(|r| r.levels)
 }
 
-/// Roll-wide levels and the frames left out of each tail, as indices into
-/// the frames. Frames flagged in `skipped` are left out entirely
-/// (FR-LAB-08, [`crate::model::Variant::skipped`]). The Lab steps are
-/// deliberately not an input (FR-LVL-06). `rejection: None` gives plain
-/// FR-LVL-01 pooling.
+/// The Lab steps are deliberately not an input (FR-LVL-06); `rejection: None` pools plainly.
 pub fn roll_levels_detailed(
     stats: &[Option<FrameStats>],
     skipped: &[bool],
@@ -212,8 +176,7 @@ mod tests {
     const W: usize = 320;
     const H: usize = 214;
 
-    /// A Nikon-like camera matrix, so colour tests are not trivially
-    /// diagonal.
+    /// Nikon-like, so colour tests are not trivially diagonal.
     fn cam_matrix() -> color::Mat3 {
         let cm = [
             [0.9376, -0.3276, -0.0386],
@@ -261,7 +224,6 @@ mod tests {
         render::render_u16(&p.density, &lut, &xf)
     }
 
-    /// Mean linear value per channel of a 16-bit sRGB render.
     fn mean_linear(out: &[u16]) -> [f64; 3] {
         let mut acc = [0f64; 3];
         for px in out.as_chunks::<3>().0 {
@@ -314,11 +276,7 @@ mod tests {
         );
     }
 
-    /// §5.2: a step moves mid-grey on the print by its size, in print
-    /// density, in every channel and whatever the levels: here three
-    /// channels with different density ranges, as a real roll has. Measured
-    /// from −1 to +1 step: the curve's bend makes one side a little more
-    /// than the other (±2.4% for a D step).
+    /// Measured from −1 to +1 step: the curve's bend makes one side a little more than the other.
     #[test]
     fn a_step_moves_mid_grey_on_the_print_by_its_size_in_every_channel() {
         let lv = Levels {
@@ -367,9 +325,7 @@ mod tests {
                 );
             }
         };
-        // D moves every channel alike: no colour shift, whatever their ranges.
         step(LabControl::D, cfg.step_density, [1.0; 3]);
-        // C, M and Y move their own channel only.
         step(LabControl::C, cfg.step_color, [1.0, 0.0, 0.0]);
         step(LabControl::M, cfg.step_color, [0.0, 1.0, 0.0]);
         step(LabControl::Y, cfg.step_color, [0.0, 0.0, 1.0]);
@@ -397,7 +353,6 @@ mod tests {
                     "+{control:?} lowers channel {ch} relative to {o}: {before} → {after}"
                 );
             }
-            // And the opposite step does the opposite.
             let m = mean_linear(&render_u16(&p, &lv, with(control, -1), cfg, FilmType::C41));
             for &o in &others {
                 assert!(m[ch] / m[o] > base[ch] / base[o]);
@@ -405,7 +360,6 @@ mod tests {
         }
     }
 
-    /// §12: "+S raises chroma at mid-grey, and S at −40 gives greyscale".
     #[test]
     fn saturation_steps_raise_chroma_and_minus_40_is_grey() {
         let (p, lv) = prepared(FilmType::C41, 4);
@@ -490,7 +444,6 @@ mod tests {
             lab.step(c, -n, FilmType::C41);
         }
         assert_eq!(render_u16(&p, &lv, lab, cfg, FilmType::C41), reference);
-        // Steps add up: +2 then +3 equals +5.
         let mut a = LabCorrection::default();
         a.step(LabControl::D, 2, FilmType::C41);
         a.step(LabControl::D, 3, FilmType::C41);
@@ -573,7 +526,6 @@ mod tests {
             render_u16(&p, &lv, with(LabControl::K, 1), cfg, FilmType::Bw),
             reference
         );
-        // Grey out: one sample per pixel (FR-EXP-01).
         let (w, h) = p.density.dims();
         assert_eq!(reference.len(), w * h);
         // B&W skips stage 9: the camera matrix doesn't apply.
@@ -618,8 +570,7 @@ mod tests {
         };
         let good = run(f.base);
         let off = run([f.base[0] * 1.3, f.base[1] * 0.8, f.base[2] * 1.1]);
-        // Mathematically identical; numerically the percentiles differ by up
-        // to one histogram bin (0.0006 density), far below one Lab step.
+        // Identical in maths; the percentiles differ by up to one histogram bin.
         let lab = |px: &[u16]| {
             color::encoded_to_lab(OutputSpace::Srgb, [0, 1, 2].map(|c| px[c] as f32 / 65535.0))
         };
@@ -633,9 +584,7 @@ mod tests {
         assert!(max_de < 0.25, "max ΔE2000 {max_de}");
     }
 
-    /// Statistics of twelve ordinary frames of varying content. Their deepest
-    /// shadows reach base + fog and their highlights the top of the range,
-    /// like real photographs with a shadow and a specular.
+    /// Twelve frames whose shadows reach base + fog and highlights the top, as real photographs do.
     fn ordinary_roll_stats() -> Vec<Option<FrameStats>> {
         (0..12)
             .map(|i| {
@@ -669,7 +618,7 @@ mod tests {
     struct OutlierCase {
         /// Roll levels of the twelve ordinary frames alone.
         without: Levels,
-        /// With the outlier added: plain pooling (FR-LVL-01 as written).
+        /// With the outlier added: plain pooling.
         plain: Levels,
         /// With the outlier added: outlier-frame rejection.
         robust: RollLevels,
@@ -722,7 +671,6 @@ mod tests {
             .fold(0.0, f32::max)
     }
 
-    /// A night shot: mostly fog-level shadows plus 0.6% overexposed lamps.
     fn night(rng: &mut crate::synth::SplitMix64) -> [f32; 3] {
         if rng.next_f32() < 0.006 {
             [1.1 + 0.1 * rng.next_f32(); 3]
@@ -731,7 +679,6 @@ mod tests {
         }
     }
 
-    /// An overexposed snow scene: 5% of pixels above every other highlight.
     fn snow(rng: &mut crate::synth::SplitMix64) -> [f32; 3] {
         let r = rng.next_f32();
         if r < 0.05 {
@@ -743,7 +690,6 @@ mod tests {
         }
     }
 
-    /// Outlier rejection must not change the levels of an ordinary roll.
     #[test]
     fn rejection_is_a_no_op_on_an_ordinary_roll() {
         let stats = ordinary_roll_stats();
@@ -763,11 +709,7 @@ mod tests {
         );
     }
 
-    /// §12 synthetic test: roll-wide levels barely move when an extreme
-    /// outlier is added, and are restored exactly when it is skipped.
-    ///
-    /// SPEC: §12 says "less than a set threshold" without a value. We use 3%
-    /// of the level range (≈ 0.035 density here, under one D step).
+    /// SPEC: §12 sets no threshold; 3% of the range, under one D step here.
     #[test]
     fn roll_levels_are_stable_against_a_night_shot() {
         let case = outlier_case(night);
@@ -779,18 +721,14 @@ mod tests {
             robust * 100.0
         );
         assert!(plain < 0.03 && robust < 0.03);
-        // The lamps put its white point outward; its shadows are fog, like
-        // every other frame's, so it stays in the black-point pool.
+        // Its shadows are fog like every other frame's, so it stays in the black-point pool.
         assert_eq!(case.robust.excluded_high, vec![12]);
         assert!(case.robust.excluded_low.is_empty());
-        // The frame's own auto levels differ far more, which is why roll-wide
-        // levels are the default (§6.5).
+        // Its own levels differ far more: why roll levels are the default (§6.5).
         assert!(max_shift(&case.without, &case.own) > 5.0 * plain.max(0.01));
     }
 
-    /// The case plain pooling (FR-LVL-01 as written) fails: an overexposed
-    /// snow scene moves the pooled Hi by ≈ 12% of the range (≈ 2.7 D steps).
-    /// Outlier-frame rejection keeps it under the §12 threshold.
+    /// The case plain pooling fails: snow moves its Hi by about 12% of the range.
     #[test]
     fn roll_levels_are_stable_against_a_snow_scene() {
         let case = outlier_case(snow);

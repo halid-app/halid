@@ -7,8 +7,7 @@ use super::format::Format;
 use super::ids::{RollId, ScanId, VariantId};
 use super::stock::Stock;
 
-/// When the roll was shot (FR-LIB-05): a single day (`start` only) or a
-/// range. Both are optional.
+/// A single day (`start` only) or a range (FR-LIB-05).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ShotDates {
@@ -21,8 +20,6 @@ pub struct ShotDates {
 }
 
 impl ShotDates {
-    /// Shot dates from two optional days, put in order: an end before the
-    /// start swaps the two, and an end alone becomes the start.
     pub fn new(start: Option<Date>, end: Option<Date>) -> Self {
         match (start, end) {
             (Some(s), Some(e)) if e < s => Self {
@@ -41,21 +38,18 @@ impl ShotDates {
         }
     }
 
-    /// Shot on one day (or not dated at all).
     pub fn is_single_day(&self) -> bool {
         self.end.is_none()
     }
 }
 
-/// A roll's metadata. The library index holds the working copy, and every
-/// scan folder carries a copy in its `scan.json` (FR-LIB-12).
+/// The library index holds the working copy; every scan's `scan.json` a copy (FR-LIB-12).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct RollMeta {
     pub id: RollId,
-    /// Defaults to the stock plus the shot date, e.g. "Portra 400 · Aug 2026"
-    /// (FR-LIB-06); editable.
+    /// Defaults to the stock and shot date, e.g. "Portra 400 · Aug 2026" (FR-LIB-06).
     pub name: String,
     #[serde(default)]
     pub stock: Option<Stock>,
@@ -67,7 +61,7 @@ pub struct RollMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub seq: Option<u32>,
-    /// The film camera and lens (FR-LIB-06), not the scanning camera.
+    /// The film camera (FR-LIB-06), not the scanning one.
     #[serde(default)]
     pub camera: String,
     #[serde(default)]

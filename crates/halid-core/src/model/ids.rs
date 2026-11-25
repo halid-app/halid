@@ -1,10 +1,4 @@
-//! Identifiers of rolls, scans, variants and frames (§9.6).
-//!
-//! Roll and scan IDs travel with the scan folders (FR-LIB-12), and so does
-//! the ID of a scan's setup ([`super::ScanSetup`]), so they must stay unique
-//! across libraries: they carry 48 random bits. A setup's is never given
-//! again once the setup is deleted, as its scans still name it. Variant and
-//! frame IDs only need to be unique within their scan.
+//! Roll, scan and setup IDs travel with the scan folders (FR-LIB-12), so they carry 48 random bits.
 
 use std::fmt;
 
@@ -38,29 +32,20 @@ macro_rules! id_type {
     };
 }
 
+id_type!(RollId);
+id_type!(ScanId);
 id_type!(
-    /// A roll: `r-` and 12 hex digits.
-    RollId
-);
-id_type!(
-    /// A scan: `s-` and 12 hex digits.
-    ScanId
-);
-id_type!(
-    /// A variant, unique within its scan: `default` for a scan's first
-    /// variant, `v-` and 8 hex digits for the others.
+    /// Unique within its scan.
     VariantId
 );
 id_type!(
-    /// A frame, unique within its scan: `f` and its 1-based file-order
-    /// index, zero-padded to 3 digits (`f012`).
+    /// Unique within its scan: `f` and its 1-based index in file order (`f012`).
     FrameId
 );
 
-/// Where new IDs come from: random in the app, deterministic in tests and in
-/// the browser build's mock backend.
+/// Random in the app; deterministic in tests and the browser build's mock backend.
 pub trait IdSource {
-    /// `digits` random lower-case hex digits.
+    /// `digits` lower-case hex digits.
     fn hex(&mut self, digits: usize) -> String;
 }
 
@@ -77,7 +62,6 @@ impl ScanId {
 }
 
 impl VariantId {
-    /// A scan's first variant.
     pub fn first() -> Self {
         Self("default".to_owned())
     }
@@ -88,14 +72,13 @@ impl VariantId {
 }
 
 impl FrameId {
-    /// The ID of the frame at 1-based file-order `index`. SPEC: §9.6 shows
-    /// `"id": "f012"` for index 12; rolls over 999 frames get more digits.
+    /// SPEC: §9.6 shows `f012` for index 12; rolls over 999 frames get more digits.
     pub fn for_index(index: u32) -> Self {
         Self(format!("f{index:03}"))
     }
 }
 
-/// Deterministic IDs: a counter, as hex. For tests and the mock backend.
+/// For tests and the mock backend.
 #[derive(Clone, Debug, Default)]
 pub struct CountingIds(pub u64);
 

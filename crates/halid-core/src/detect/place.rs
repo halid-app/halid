@@ -1,16 +1,4 @@
-//! Stage 3: a capture's frame placed, and its crop.
-//!
-//! The frame is the roll's gate where it lies on this capture (see
-//! [`gate`](super::gate)); with no gate, what the holder's window shows.
-//! The crop is that quad itself, a little inside its sides; inside the
-//! capture; and off the holder and the light where they reach in over a
-//! side ([`Mask`]).
-//!
-//! The frame is sure when every side of it is seen, on a roll that
-//! measured its gate: shown by the capture, a line of its own where the
-//! gate lies, or hidden under the holder or past the border. A side the
-//! gate alone puts there is the roll's word and not the capture's: the
-//! frame is unsure, and needs a check (CHECK CROP).
+//! Stage 3: a capture's frame placed in its roll's gate, its crop, and whether it is sure (§9.3).
 
 use super::classes::log_density;
 use super::classes::Levels;
@@ -24,14 +12,9 @@ use super::Detection;
 use crate::geometry::{CornerOrigin, Corners};
 use crate::pipeline::LinearFrame;
 
-/// The holder or light that reaches in over a side ends within this of it,
-/// as a fraction of the crop's short side: what goes on further in is the
-/// picture's, a highlight as dense as the holder that touches it.
+/// Of the crop's short side: what reaches in further is a highlight touching the holder.
 const REACH: f32 = 0.03;
-/// A holder's lip, out of focus just inside its opening, reads as film far
-/// denser than the picture beside it: the density falls by this much where
-/// it ends, at the same depth (give or take [`LIP_EVEN`] pixels) on
-/// [`LIP_SHARE`] of the places along the side.
+/// A holder's lip reads as film far denser than the picture, falling by this where it ends.
 const LIP_STEP: f32 = 0.2;
 const LIP_EVEN: f32 = 2.0;
 const LIP_SHARE: f32 = 0.75;
@@ -56,8 +39,7 @@ pub(super) fn place(
         })
         .into();
     let (mut corners, mut base) = place_in(frame, levels, obs, setup);
-    // A frame the roll's gate doesn't place surely, in a run a frame placed
-    // by hand taught (FR-GEO-11): by the taught gate, and still to check.
+    // FR-GEO-11: a frame the gate isn't sure of, in a taught run, is placed by the taught gate.
     if let Some(taught) = setup
         .as_taught()
         .filter(|_| corners.is_none_or(|c| c.origin != CornerOrigin::Detected))
@@ -74,7 +56,6 @@ pub(super) fn place(
     }
 }
 
-/// The frame placed on a capture in a setup: its corners, and its base.
 fn place_in(
     frame: &LinearFrame,
     levels: &Levels,
@@ -97,7 +78,6 @@ fn place_in(
     let quad = quad.map(|p| [p[0] * px, p[1] * px]);
     let lines = lines_of(quad);
     let base = super::base::rebate_base(frame, &levels, &lines).or_else(|| levels.thinnest(frame));
-    // The frame fills the capture: every side at its border, or past it.
     let capture = capture_lines(frame);
     if sides_of(quad)
         .zip(capture)
@@ -110,8 +90,6 @@ fn place_in(
     let inset = lines.map(|l| l.moved(INSET * short));
     let placed = within(inset, &capture);
     let crop = placed;
-    // A side under the holder, or out on the light past the film, comes
-    // back to where the film starts; and off what still reaches in over it.
     let mask = Mask::of(frame, &levels);
     let Sides {
         top: t,
@@ -120,8 +98,7 @@ fn place_in(
         left: l,
     } = mask.window();
     let window = lines_of([[l, t], [r, t], [r, b], [l, b]]);
-    // By its middle: a holder turned on the capture is cleared row by row
-    // below, as far in as the side's ends still lie under it.
+    // By its middle: a turned holder is cleared row by row below, as far as the ends lie under it.
     let mut turned = 0f32;
     let crop = crop
         .zip(sides_of(corners_of(&crop)))
@@ -134,11 +111,9 @@ fn place_in(
             line.moved(out.max(0.0))
         });
     let guard = (INSET * short).max(GUARD);
-    // Again where a side moved in: that brings what lay along it within
-    // reach.
+    // Again where a side moved in: that brings what lay along it within reach.
     let clear = |crop| mask.clear(crop, guard, REACH * short + turned);
     let crop = clear(crop).map_or(crop, |moved| clear(moved).unwrap_or(moved));
-    // A side that came in off the holder may lie on its lip.
     let ends = sides_of(corners_of(&crop));
     let crop = crop.zip(placed).zip(ends).map(|((line, placed), [a, b])| {
         if line.d - placed.d > AT_BORDER {
@@ -148,10 +123,6 @@ fn place_in(
         }
     });
     let points = corners_of(&crop).map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
-    // Sure with every side seen, on a roll that measured its gate: shown
-    // by the capture itself; or hidden, the crop's side come in off the
-    // holder, the light or the border, with no line further in that could
-    // be the frame's.
     let hidden = crop
         .zip(inset)
         .map(|(line, gate)| line.d - gate.d > AT_BORDER);
@@ -170,10 +141,7 @@ fn place_in(
     (Some(Corners { points, origin }), base)
 }
 
-/// How far in from `line`, a side of the crop from `a` to `b` that the
-/// holder hides, the holder's lip ends, within `reach` pixels: 0 with no
-/// lip. A picture that thins beside the holder does so at a depth of its
-/// own from place to place; a lip ends at one depth all along the side.
+/// A picture thins beside the holder at a depth of its own from place to place; a lip at one.
 fn past_lip(frame: &LinearFrame, line: Line, a: [f32; 2], b: [f32; 2], reach: f32) -> f32 {
     let (w, h) = (frame.image.width, frame.image.height);
     let density = |p: [f32; 2]| {
@@ -190,7 +158,6 @@ fn past_lip(frame: &LinearFrame, line: Line, a: [f32; 2], b: [f32; 2], reach: f3
             };
             let lip = at(0)?;
             let fell = (1..reach).find(|&d| at(d).is_some_and(|l| l <= lip - LIP_STEP))?;
-            // On down the ramp, to where it levels.
             (fell..reach)
                 .find(|&d| {
                     !at(d + 1)

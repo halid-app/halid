@@ -1,12 +1,9 @@
-//! Calendar dates for shot and scan dates (FR-LIB-05), stored as
-//! `YYYY-MM-DD`.
-
 use std::fmt;
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// A valid proleptic Gregorian date. Orders chronologically.
+/// A valid proleptic Gregorian date, stored as `YYYY-MM-DD`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(
     feature = "ts",
@@ -20,7 +17,6 @@ pub struct Date {
 }
 
 impl Date {
-    /// `None` unless `year`-`month`-`day` is a real day (years 1–9999).
     pub fn new(year: u16, month: u8, day: u8) -> Option<Self> {
         let valid = (1..=9999).contains(&year)
             && (1..=12).contains(&month)
@@ -41,9 +37,7 @@ impl Date {
         self.day
     }
 
-    /// The day `days` after 1 January 1970, in the proleptic Gregorian
-    /// calendar (Howard Hinnant's `civil_from_days`). `None` outside years
-    /// 1–9999.
+    /// Howard Hinnant's `civil_from_days`.
     pub fn from_unix_days(days: i64) -> Option<Self> {
         let z = days + 719_468;
         let era = z.div_euclid(146_097);
@@ -123,9 +117,7 @@ impl<'de> Deserialize<'de> for Date {
     }
 }
 
-/// A local date and time to the second, as cameras record capture times
-/// (EXIF `DateTimeOriginal` has no time zone). Stored as
-/// `YYYY-MM-DDTHH:MM:SS`; orders chronologically.
+/// Local time, as cameras record it (EXIF has no time zone); stored as `YYYY-MM-DDTHH:MM:SS`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(
     feature = "ts",
@@ -140,7 +132,6 @@ pub struct DateTime {
 }
 
 impl DateTime {
-    /// `None` unless the time is a real one (seconds 0–59).
     pub fn new(date: Date, hour: u8, minute: u8, second: u8) -> Option<Self> {
         (hour < 24 && minute < 60 && second < 60).then_some(Self {
             date,
@@ -166,8 +157,7 @@ impl DateTime {
         self.second
     }
 
-    /// An EXIF date and time, `YYYY:MM:DD HH:MM:SS`. `None` for anything
-    /// else, such as the blanks a camera writes when its clock isn't set.
+    /// `None` for anything else, such as the blanks a camera writes when its clock isn't set.
     pub fn from_exif(s: &str) -> Option<Self> {
         let s = s.trim_matches(|c: char| c == '\0' || c.is_whitespace());
         let (date, time) = s.split_once(' ')?;
@@ -178,7 +168,6 @@ impl DateTime {
         format!("{y}-{m}-{d}T{time}").parse().ok()
     }
 
-    /// As EXIF writes it, `YYYY:MM:DD HH:MM:SS`.
     pub fn to_exif(self) -> String {
         let d = self.date;
         format!(
