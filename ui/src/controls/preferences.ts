@@ -16,12 +16,20 @@ const keysOf = (group: readonly LabControl[]) => group.map(pair).join(' · ');
 
 const names = (group: readonly LabControl[]) => group.map((k) => k.toUpperCase()).join(' · ');
 
+/** "3 setups · the rig you scan with: …"; none until one is made. */
+const setupsText = (n: number) =>
+  n
+    ? `${n} setup${n === 1 ? '' : 's'} · the rig you scan with: light, lens, flat-field and film side`
+    : 'None yet · make one here, or when you import a roll';
+
 export interface PreferenceActions {
   set(control: Control, op: Op): void;
   /** Run the GPU self-test again. */
   selfTest(): void;
   /** Open Keys, to change an action's keys. */
   changeKeys(): void;
+  /** Open the scan-setup library (FR-LENS-02). */
+  openSetups(): void;
 }
 
 export interface PreferenceInput {
@@ -30,10 +38,12 @@ export interface PreferenceInput {
   preview: PreviewMode;
   /** How many of the preset's actions have the user's keys. */
   keysChanged: number;
+  /** How many scan setups the library has. */
+  setups: number;
 }
 
 export function preferenceRows(
-  { specs, values, preview, keysChanged }: PreferenceInput,
+  { specs, values, preview, keysChanged, setups }: PreferenceInput,
   act: PreferenceActions,
 ): Row[] {
   const setting = settingRows(specs, () => values, act.set);
@@ -57,6 +67,10 @@ export function preferenceRows(
     ...setting('stepContrast'),
     ...setting('stepSaturation'),
     ...setting('coarseMultiplier'),
+    // FR-LENS-02: the rig's home, besides the import and the palette.
+    group('SCAN SETUPS'),
+    { type: 'buttons', key: 'setups', buttons: [{ id: 'openSetups', label: 'Scan setups…', run: act.openSetups }] },
+    note('setupsNote', '', setupsText(setups), 'soft'),
     // FR-LAB-19.
     group('ANALYSIS'),
     ...setting('skipBlanks'),
