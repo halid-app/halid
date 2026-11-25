@@ -1,5 +1,4 @@
-//! Variants: made, renamed and deleted, the roll page's undo, the pick, and
-//! a variant's own settings from Edit or the roll page (FR-LIB-13).
+//! Variants, the roll page's undo, the pick, and a variant's own settings (FR-LIB-13).
 
 use super::*;
 
@@ -155,8 +154,7 @@ fn a_scan_keeps_its_last_variant() {
     assert!(out.effects.is_empty() && out.batch.events.is_empty());
 }
 
-/// An offline scan's variant files are out of reach (FR-LIB-11): deleted
-/// then, a variant's file would stay on the drive, to come back.
+/// An offline scan's variant files are out of reach: a deleted one would come back (FR-LIB-11).
 #[test]
 fn an_offline_scans_variant_isnt_deleted() {
     let mut core = opened(2);
@@ -208,8 +206,7 @@ fn an_offline_scans_variant_isnt_deleted() {
     );
 }
 
-/// A variant whose file the shell couldn't delete (a read-only folder) is
-/// still there, and would come back: it's put back, and the user told.
+/// A variant whose file the shell couldn't delete is put back, and the user told.
 #[test]
 fn a_variant_that_couldnt_be_deleted_comes_back() {
     let mut core = opened(2);

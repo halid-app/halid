@@ -1,10 +1,4 @@
-//! The recipe library (FR-ADJ-06): named offsets of the Lab steps, carried
-//! from roll to roll.
-//!
-//! A recipe in the library is a template, as a setup is: each variant keeps
-//! its own copy of the one it uses, so renaming, changing or deleting a
-//! recipe never changes a variant. The library remembers the recipe last
-//! used with each stock, which an import of that stock starts with.
+//! The recipe library (FR-ADJ-06): each variant keeps its own copy, so a change here changes none.
 
 use halid_core::model::{Recipe, ScanId, Stock, VariantId, VariantLook};
 use halid_core::LabCorrection;
@@ -36,7 +30,6 @@ impl Core {
             .ok_or_else(|| not_found(Thing::Recipe, name))
     }
 
-    /// The recipes changed: saved, and the UI told.
     fn recipes_changed(&mut self, tx: &mut Tx) {
         tx.dirty.insert(DocRef::Recipes);
     }
@@ -50,7 +43,6 @@ impl Core {
         }
     }
 
-    /// A new recipe, last, its name made unique.
     pub(super) fn create_recipe(
         &mut self,
         name: &str,
@@ -68,8 +60,6 @@ impl Core {
         Ok(Reply::Recipe { recipe })
     }
 
-    /// A recipe's name or steps. The variants that use it keep their copies;
-    /// the stocks it was last used with keep it under its new name.
     pub(super) fn update_recipe(
         &mut self,
         name: &str,
@@ -101,8 +91,6 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// A recipe gone from the library, and from the stocks it was last used
-    /// with; its variants keep their copies.
     pub(super) fn delete_recipe(&mut self, name: &str, tx: &mut Tx) -> Result<Reply> {
         let i = self.recipe_index(name)?;
         self.recipes.remove(i);
@@ -111,15 +99,11 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// The library's recipe of this name, or none, for a variant to copy.
     pub(super) fn recipe(&self, name: Option<&str>) -> Result<Option<Recipe>> {
         name.map(|n| self.recipe_index(n).map(|i| self.recipes[i].clone()))
             .transpose()
     }
 
-    /// A variant's recipe chosen (on the roll page): a change to its own
-    /// settings, as its controls make, so every frame renders again and
-    /// keeps its state. It becomes the recipe last used with the roll's stock.
     pub(super) fn set_variant_recipe(
         &mut self,
         scan: &ScanId,
@@ -145,8 +129,7 @@ impl Core {
             })
     }
 
-    /// The recipe chosen with a stock, or none: what the next import of it
-    /// starts with.
+    /// What the next import of this stock starts with.
     pub(super) fn recipe_used(&mut self, stock: Option<&Stock>, name: Option<&str>, tx: &mut Tx) {
         let Some(stock) = stock else { return };
         let was = match name {

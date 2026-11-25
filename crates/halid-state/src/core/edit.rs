@@ -1,9 +1,4 @@
-//! The open scan (§5.3): its frames' actions, copy and paste, crop mode's
-//! draft, the samplers, undo and redo, and the frames as the UI gets them.
-//!
-//! Every change to frames goes through `change_frames`, which
-//! records it in the variant's history, gives the frames new revisions,
-//! and asks for their renders.
+//! The open scan (§5.3): every change to frames goes through `change_frames`.
 
 use std::collections::BTreeSet;
 
@@ -21,19 +16,14 @@ use crate::contract::*;
 use crate::controls::{self, PasteGroup, Scope};
 use crate::history::Step;
 
-/// How many frames of a variant flipped by hand make the core offer to
-/// flip the whole scan (FR-GEO-03): two, as one is a frame loaded the
-/// other way.
+/// Two, as one alone is a frame loaded the other way (FR-GEO-03).
 const FLIPS_TO_OFFER: usize = 2;
 
-/// A variant's frames flipped by hand: against their scan's mirror.
 fn flipped_by_hand(v: &Variant) -> usize {
     v.frames.values().filter(|e| e.geometry.flip).count()
 }
 
 impl Core {
-    /// Open a variant of a loaded scan: its frames render, and are found
-    /// on their captures again.
     pub(super) fn open_variant(
         &mut self,
         scan: ScanId,
@@ -59,8 +49,7 @@ impl Core {
             &variant,
             snapshot.frames.iter().map(|f| f.id.clone()),
         );
-        // Detection again, from the engine's cache: where each frame
-        // was found, which corners placed by hand can go back to.
+        // Detection again, from the engine's cache: corners placed by hand can go back to it.
         tx.analyse(&scan, &variant);
         tx.events.push(Event::ScanOpened {
             snapshot: Box::new(snapshot),
@@ -136,7 +125,6 @@ impl Core {
         })
     }
 
-    /// Frames of a variant to the UI again, if it is the one open.
     pub(super) fn show_frames(
         &mut self,
         scan: &ScanId,
@@ -156,7 +144,6 @@ impl Core {
         }
     }
 
-    /// A frame's layout, once its capture's size is known.
     fn layout(
         &self,
         scan: &ScanId,
@@ -171,7 +158,6 @@ impl Core {
         )
     }
 
-    /// A frame's geometry resolved against its capture, once its size is known.
     fn resolve(
         &self,
         scan: &ScanId,
@@ -182,8 +168,7 @@ impl Core {
         Some(geometry.resolve([w as f64, h as f64], self.source(scan)?.optics))
     }
 
-    /// A frame's revision in a variant, given it the first time it's asked
-    /// for.
+    /// A frame's revision, given the first time it's asked for.
     fn rev(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<u64> {
         let next = &mut self.next_rev;
         let revs = &mut self.docs.get_mut(scan)?.session(variant)?.revs;
@@ -193,8 +178,6 @@ impl Core {
         }))
     }
 
-    /// A new revision of a frame in a variant: its settings or its look
-    /// changed, and its next render carries it.
     pub(super) fn new_rev(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId) {
         let Some(session) = self.docs.get_mut(scan).and_then(|d| d.session(variant)) else {
             return;
@@ -211,8 +194,6 @@ impl Core {
     ) -> Result<Reply> {
         let (scan, docs, v) = self.editing()?;
         let (scan, variant) = (scan.clone(), v.meta.id.clone());
-        // A variant's setting changes the variant; a preference isn't an action.
-        // A run's steps amend the change it made.
         let run = action.run();
         if let Action::Control { control, op, .. } = &action {
             match control.spec().scope {
@@ -278,8 +259,7 @@ impl Core {
         })
     }
 
-    /// The corners mode's draft fitted to the edges detection found on the
-    /// frame's capture (FR-GEO-09).
+    /// The corners mode's draft fitted to the edges found on the capture (FR-GEO-09).
     pub(super) fn fit_corners(
         &self,
         frame: &FrameId,
@@ -321,7 +301,6 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// What "Copy" kept, as the UI shows it.
     pub(super) fn clipboard_event(&self) -> Option<Event> {
         let (frame, index, edit, read) = self.clipboard.as_ref()?;
         Some(Event::Clipboard {
@@ -336,8 +315,7 @@ impl Core {
         })
     }
 
-    /// The copied settings pasted onto frames of the open variant
-    /// (FR-ROLL-02), in the groups given or the last ones.
+    /// In the groups given, or the last ones (FR-ROLL-02).
     pub(super) fn paste(
         &mut self,
         frames: &[FrameId],
@@ -354,8 +332,7 @@ impl Core {
         Ok(Reply::Changed { frames: n })
     }
 
-    /// Sync selection (FR-ROLL-03): `from`'s settings, as a paste takes
-    /// them, onto `frames`; the clipboard and its groups stay as they are.
+    /// As a paste takes them (FR-ROLL-03); the clipboard and its groups stay as they are.
     pub(super) fn sync(
         &mut self,
         from: &FrameId,
@@ -379,8 +356,7 @@ impl Core {
         })
     }
 
-    /// `from`'s crop and rotation onto `frames` (FR-GEO-08); their corners
-    /// stay their own.
+    /// Crop and rotation only (FR-GEO-08): the frames' corners stay their own.
     pub(super) fn apply_geometry(
         &mut self,
         from: &FrameId,
@@ -408,10 +384,7 @@ impl Core {
         })
     }
 
-    /// Each of `frames` of the open variant made `next` of what it is, as
-    /// one change (FR-LAB-11): how many changed. It is recorded on the frame
-    /// it was made from too (the first of them, unless said), so an undo
-    /// there takes it back.
+    /// One change, recorded on the frame it was made from too, so an undo there takes it back.
     fn onto(
         &mut self,
         frames: &[FrameId],
@@ -441,8 +414,7 @@ impl Core {
         Ok(self.change_frames(&scan, &variant, changes, record, tx))
     }
 
-    /// Frames of the open variant back on their detected corners (FR-GEO-01):
-    /// placed corners go, and `change_frames` gives them the detection's.
+    /// Placed corners go; `change_frames` gives the frames the detection's (FR-GEO-01).
     pub(super) fn detect_again(&mut self, frames: &[FrameId], tx: &mut Tx) -> Result<Reply> {
         let (scan, _, v) = self.editing()?;
         let mut changes = Vec::new();
@@ -467,14 +439,7 @@ impl Core {
         Ok(Reply::Changed { frames: n })
     }
 
-    /// "Flip the whole scan" (FR-GEO-03): the scan's copy of its setup
-    /// mirrored the other way, and the library's setup it was made with
-    /// too, as the side the next import starts from. Every frame's flip, in
-    /// every variant and in their histories, is first put in terms of the
-    /// new mirror, which changes no frame's look; then the frames that
-    /// aren't flipped by hand flip, each variant's in one change made from
-    /// `frame`, which an undo takes back. A frame keeps its state, as with
-    /// "Change setup…".
+    /// The library's setup flips too, as the side the next import starts from (FR-GEO-03).
     pub(super) fn flip_scan(&mut self, frame: &FrameId, tx: &mut Tx) -> Result<Reply> {
         let (scan, docs, v) = self.editing()?;
         docs.frame(frame)?;
@@ -487,9 +452,7 @@ impl Core {
         let used = docs.file.scan.scan_setup_id.clone();
         let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
-        // An edit of the setup: the other scans made with it ask about it
-        // when they're opened (FR-LENS-02). This one has it, unless it
-        // hadn't the edit before.
+        // A setup edit, which other scans ask about (FR-LENS-02); this one, if current, has it.
         if let Some(setup) = self
             .setups
             .iter_mut()
@@ -536,10 +499,7 @@ impl Core {
         Ok(Reply::Changed { frames: changed })
     }
 
-    /// Every variant's frames put in the terms of the scan's mirror turned
-    /// the other way (FR-GEO-03): a frame `keep` picks looks as it did, its
-    /// flip and its history turned too; the others turn with the mirror.
-    /// The scan's copy of its setup is the caller's to change.
+    /// A frame `keep` picks looks as it did; the others turn with the mirror (FR-GEO-03).
     pub(super) fn turn_frames(
         &mut self,
         scan: &ScanId,
@@ -574,8 +534,7 @@ impl Core {
         }
     }
 
-    /// Pick neutral's sample (FR-LAB-18): whole C, M and Y steps that make
-    /// it neutral, set or only said.
+    /// Pick neutral's whole C, M and Y steps (FR-LAB-18), set or only said.
     pub(super) fn neutral_sampled(
         &mut self,
         scan: &ScanId,
@@ -616,8 +575,7 @@ impl Core {
         })
     }
 
-    /// The base eyedropper's sample set (FR-CONV-03): only on the rebate,
-    /// and then the base is manual, sampled from that frame, for every frame.
+    /// Only on the rebate; the base is then manual, from that frame, for every frame (FR-CONV-03).
     pub(super) fn base_sampled(
         &mut self,
         scan: &ScanId,
@@ -688,10 +646,7 @@ impl Core {
         }
     }
 
-    /// Write new settings for frames of the open variant, and everything that
-    /// follows: the history, revisions, events, saving, rendering, and the
-    /// roll levels when skips changed. `record` says how the history takes
-    /// the change.
+    /// The one way frames change: history, revisions, events, saving, renders and roll levels.
     fn change_frames(
         &mut self,
         scan: &ScanId,
@@ -703,8 +658,7 @@ impl Core {
         if changes.is_empty() {
             return 0;
         }
-        // Corners not placed by hand are the detection's, whatever an undo
-        // brings back (FR-GEO-01).
+        // Corners not placed by hand are the detection's, whatever an undo brings back (FR-GEO-01).
         let changes: Vec<(FrameId, FrameEdit)> = changes
             .into_iter()
             .map(|(id, mut edit)| {
@@ -721,15 +675,12 @@ impl Core {
             .find(|v| &v.meta.id == variant)
             .expect("open");
         let mut recorded = Vec::with_capacity(changes.len());
-        // Skipping, and where a frame lies on its capture, change the base
-        // and the roll levels; how it's framed doesn't (FR-LVL-05).
+        // Skips and where a frame lies change the base and levels; framing doesn't (FR-LVL-05).
         let mut reanalyse = false;
         for (id, mut edit) in changes {
             let slot = v.frame_mut(&id).expect("conformed");
             let skip = slot.is_skipped() != edit.is_skipped();
-            // The operator's skip, or unskip, is theirs from then on: the
-            // analysis never changes it again (FR-LAB-19). An undo puts back
-            // whoever decided before.
+            // The operator's skip is theirs from then on (FR-LAB-19); an undo restores who decided.
             if skip && !matches!(record, Record::Not) {
                 edit.skip_by = SkipBy::Operator;
             }
@@ -747,8 +698,7 @@ impl Core {
         let before = after + turned(false) - turned(true);
         let offer =
             !matches!(record, Record::Not) && before < FLIPS_TO_OFFER && after >= FLIPS_TO_OFFER;
-        // A frame that begins teaching its run, or is placed again while it
-        // does: the analysis that follows says what it placed (FR-GEO-11).
+        // A frame teaching its run: the analysis that follows says what it placed (FR-GEO-11).
         let taught = recorded
             .iter()
             .find(|(_, b, a)| {
@@ -779,8 +729,7 @@ impl Core {
                 suggestion: Suggestion::FlipScan { scan: scan.clone() },
             });
         }
-        // The UI shows the open variant's frames only: a pick neutral on
-        // another one changes it without a word to the view.
+        // Only the open variant's frames are on show; others change without a word to the view.
         self.show_frames(scan, variant, &ids, tx);
         tx.render(scan, variant, ids);
         if reanalyse {
@@ -794,8 +743,7 @@ impl Core {
         recorded.len() as u32
     }
 
-    /// The UI's cursor, written through so reopening restores it
-    /// (FR-DATA-04).
+    /// Written through, so reopening restores it (FR-DATA-04).
     pub(super) fn set_active_frame(&mut self, frame: &FrameId, tx: &mut Tx) -> Result<Reply> {
         let (scan, docs, v) = self.opened()?;
         let index = docs.frame(frame)?.index;

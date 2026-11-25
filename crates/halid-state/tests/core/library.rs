@@ -1,5 +1,4 @@
-//! The library: roll metadata, custom stocks, the library query, the
-//! preferences and the key map, and removing rolls and scans.
+//! The library: roll metadata, custom stocks, the query, preferences, key map and removal.
 
 use super::*;
 
@@ -403,8 +402,7 @@ fn removing_a_roll_never_deletes_files() {
 
 #[test]
 fn a_scan_removed_and_added_back_starts_afresh() {
-    // What the core learned of its frames goes with the scan: their undo
-    // histories, their renders and their captures' sizes.
+    // What the core learned of its frames goes with the scan: undo, renders, capture sizes.
     let mut core = opened(2);
     let out = ok(act(&mut core, 1, step(LabControl::D, true)));
     let rev = changed_frames(&out)[0].rev;

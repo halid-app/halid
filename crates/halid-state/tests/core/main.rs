@@ -1,8 +1,4 @@
-//! The core end to end, through [`Core::handle`] as a backend drives it:
-//! the rules, and the events and effects that come out of them.
-//!
-//! The tests are in modules by area, as the core's rules are; the fixtures
-//! here are theirs to share.
+//! The core end to end, through [`Core::handle`] as a backend drives it.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -30,8 +26,6 @@ mod recipes;
 mod relink;
 mod setups;
 mod variants;
-
-// ---- fixtures ----------------------------------------------------------------
 
 const ROLL: &str = "r-000000000aaa";
 const SCAN: &str = "s-000000000bbb";
@@ -82,8 +76,7 @@ fn raws<S: AsRef<str>>(names: impl IntoIterator<Item = S>) -> Vec<RawFile> {
         .collect()
 }
 
-/// A folder to import that carries `existing`, its RAW files there and
-/// known to it, as the person keeps it (FR-IMP-09).
+/// A folder carrying `existing`, its RAW files there, as the person keeps it (FR-IMP-09).
 fn carrying(path: &str, target: ImportTarget, mut existing: ExistingScan) -> Input {
     let files = present(&existing.file);
     for (frame, file) in existing.file.scan.frames.iter_mut().zip(&files) {
@@ -96,7 +89,6 @@ fn carrying(path: &str, target: ImportTarget, mut existing: ExistingScan) -> Inp
     Input::Fact(Fact::Import(f))
 }
 
-/// A scan's folder with all of its RAW files there.
 fn present(file: &ScanFile) -> Vec<RawFile> {
     raws(file.scan.frames.iter().map(|f| f.file.as_str()))
 }
@@ -128,18 +120,15 @@ fn unloaded() -> Core {
     )
 }
 
-/// [`opened`], with `edit` made to the variant first.
 fn opened_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> Core {
     opening_with(frames, edit).0
 }
 
-/// [`opened`], and the revision of the analysis opening it asked for: what
-/// that analysis's facts carry.
+/// [`opened`], and the revision of the analysis opening it asked for.
 fn opening(frames: u32) -> (Core, u64) {
     opening_with(frames, |_| {})
 }
 
-/// [`opened_with`], and its opening's analysis's revision.
 fn opening_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> (Core, u64) {
     let mut core = unloaded();
     let file = scan_file(frames);
@@ -162,7 +151,6 @@ fn opening_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> (Core, u64) {
     (core, analysis(&out))
 }
 
-/// The revision of the analysis `out` asks for.
 fn analysis(out: &Output) -> u64 {
     out.effects
         .iter()
@@ -176,17 +164,12 @@ fn analysis(out: &Output) -> u64 {
         .expect("an analysis")
 }
 
-/// A command, as a shell sends it: what it waits for first answered, every
-/// folder there and every destination writable. A scan to read is left to
-/// the test.
+/// As a shell sends it: what it waits for answered, folders there, destinations writable.
 fn command(core: &mut Core, c: Command) -> Output {
     let out = core.handle(Input::Command(c));
     answer_first(core, out, true)
 }
 
-/// The shell's answers to what a held command waits for: its folders
-/// looked for, all there; an export's destination, `writable` or not; and
-/// what was to save, saved.
 fn answer_first(core: &mut Core, mut out: Output, writable: bool) -> Output {
     while out.response.outcome == Outcome::Ok(Reply::Pending) {
         let answers: Vec<Fact> = out
@@ -251,7 +234,6 @@ fn step(control: LabControl, up: bool) -> Action {
     }
 }
 
-/// Every frame's settings, from a full snapshot.
 fn frames(core: &mut Core) -> Vec<FrameEdit> {
     let out = command(core, Command::Snapshot);
     out.batch
@@ -281,8 +263,7 @@ fn changed_frames(out: &Output) -> Vec<FrameView> {
         .collect()
 }
 
-/// What `pick` takes from the first of `out`'s events it takes anything
-/// from.
+/// What `pick` takes from the first event it takes anything from.
 fn event_of<'a, T>(out: &'a Output, pick: impl FnMut(&'a Event) -> Option<T>) -> Option<T> {
     out.batch.events.iter().find_map(pick)
 }
@@ -342,7 +323,6 @@ fn nudge(up: bool) -> Op {
     }
 }
 
-/// The open variant's own settings, from a full snapshot.
 fn variant_view(core: &mut Core) -> VariantView {
     let out = command(core, Command::Snapshot);
     out.batch
@@ -372,8 +352,7 @@ fn folder(path: &str, target: ImportTarget, files: u32, existing: Option<Existin
 /// The flat-field file of the setup the folders to import come with.
 const FLAT: &str = "/flats/flat.NEF";
 
-/// The shell found flat-field files there, before reading them: the
-/// analyses and renders of scans that waited to hear of them go out.
+/// Found before being read: the work that waited on them goes out.
 fn flats_found(core: &mut Core, flats: &[&str]) -> Output {
     ok(core.handle(Input::Fact(Fact::FlatsChecked {
         flats: flats
@@ -386,8 +365,7 @@ fn flats_found(core: &mut Core, flats: &[&str]) -> Output {
     })))
 }
 
-/// A folder to import, as the shell found it. One that carries its state is
-/// kept, as the person would have chosen when the import asked (FR-IMP-09).
+/// One carrying its state is kept, as the person would choose when asked (FR-IMP-09).
 fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState) -> Input {
     let settings = matches!(state, FolderState::Saved { .. }).then_some(SettingsChoice::Keep);
     Input::Fact(Fact::Import(Box::new(FolderImport {
@@ -403,7 +381,6 @@ fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState)
     })))
 }
 
-/// A folder's state: its scan's, or none.
 fn saved(existing: Option<ExistingScan>) -> FolderState {
     existing.map_or(FolderState::Fresh, |scan| FolderState::Saved {
         scan: Box::new(scan),
@@ -471,7 +448,6 @@ fn detected(core: &mut Core, rev: u64, frame: u32, corners: Corners) -> Output {
     detected_with(core, rev, frame, corners, Default::default())
 }
 
-/// [`detected`], with the edges it found on the capture (FR-GEO-09).
 fn detected_with(core: &mut Core, rev: u64, frame: u32, corners: Corners, edges: Edges) -> Output {
     ok(core.handle(Input::Fact(Fact::FrameDetected {
         scan: SCAN.into(),
@@ -483,7 +459,6 @@ fn detected_with(core: &mut Core, rev: u64, frame: u32, corners: Corners, edges:
     })))
 }
 
-/// The open scan's frames as the UI gets them.
 fn frame_views(core: &mut Core) -> Vec<FrameView> {
     let out = command(core, Command::Snapshot);
     out.batch
@@ -511,8 +486,7 @@ fn stats(ev: f32) -> RenderStats {
     }
 }
 
-/// Whether each frame of the open variant shows flipped: its own flip on
-/// top of the scan's mirror (FR-GEO-03).
+/// Each frame's own flip on top of the scan's mirror (FR-GEO-03).
 fn shown_flipped(core: &mut Core) -> Vec<bool> {
     let out = command(core, Command::Snapshot);
     let snapshot = event_of(&out, |e| {

@@ -1,11 +1,4 @@
-//! Importing a folder (FR-IMP-01…06), and taking a scan's files as the
-//! shell read them. The folder to import is read in the background first,
-//! the latest chosen superseding the one before, and summed up. A folder
-//! that carries its own state is adopted when the person keeps it
-//! (FR-IMP-09): the scan keeps its ID, frames and variants (FR-LIB-12). A
-//! scan whose state is damaged with no good copy can start over: made anew
-//! like an import, keeping its ID and roll. An import's progress is counted
-//! by stage, as its frames are read, found and rendered (FR-IMP-04).
+//! Importing a folder (FR-IMP-01…06, -09), and taking a scan's files as the shell read them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -26,8 +19,7 @@ impl Core {
         if f.files.is_empty() {
             return Err(CommandError::EmptyFolder);
         }
-        // Start over: the folder's settings set aside first, once the import
-        // is known to go ahead without them (#349); imported as new then.
+        // Start over: set aside only once the import is known to go ahead without them.
         if let Some(found) = f.aside.take() {
             let name = self.importing_over(&found, &f)?;
             tx.effects.push(Effect::SetAside {
@@ -112,10 +104,7 @@ impl Core {
         })
     }
 
-    /// What a folder imported as new is made from, or why it can't be:
-    /// its frames, the roll it joins and the recipe it starts with. It's
-    /// checked before anything changes, and so before start over sets the
-    /// folder's settings aside (#349).
+    /// Checked before anything changes, so before start over sets the folder's settings aside.
     fn new_import(&self, f: &FolderImport) -> Result<NewImport> {
         let frames = import_frames(f);
         if frames.is_empty() {
@@ -132,10 +121,7 @@ impl Core {
         })
     }
 
-    /// A new scan's files, the core's from now on: its first variant,
-    /// `default`, with its roll's film type and `recipe` under every frame's
-    /// steps from the start (FR-ADJ-06). It is saved, and analysed as an
-    /// import's progress counts (FR-IMP-04).
+    /// The first variant, `default`, has `recipe` under every frame's steps (FR-ADJ-06).
     fn begin(&mut self, scan: Scan, meta: RollMeta, recipe: Option<Recipe>, tx: &mut Tx) {
         let id = scan.id.clone();
         let film = meta
@@ -169,10 +155,7 @@ impl Core {
         self.track_import(&id, tx);
     }
 
-    /// Whether `scan` can start over from `files`, its folder's RAW files
-    /// now: its folder, or why not. Only a scan whose saved state is
-    /// damaged with no good copy can; one saved by a newer version needs
-    /// that version, and one that can't be read needs its permissions.
+    /// Only a scan whose saved state is damaged with no good copy can start over.
     pub(crate) fn starting_over(&self, scan: &ScanId, files: &[RawFile]) -> Result<PathBuf> {
         let (_, entry) = self
             .scan_entry(scan)
@@ -196,9 +179,6 @@ impl Core {
         Ok(entry.path.clone())
     }
 
-    /// A folder to import, found ([`Fact::FolderFound`]): its files are
-    /// read next, and a folder being read is superseded. One without RAW
-    /// files can't be imported.
     pub(super) fn folder_found(
         &mut self,
         path: PathBuf,
@@ -230,9 +210,7 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// How far the folder being read has got. What a superseded read
-    /// reports is dropped, and a count that went back (the shell's threads
-    /// report in any order).
+    /// A count that went back is dropped: the shell's threads report in any order.
     pub(super) fn folder_progress(&mut self, rev: u64, read: u32, tx: &mut Tx) {
         let Some(r) = self
             .folder
@@ -248,8 +226,6 @@ impl Core {
         });
     }
 
-    /// The folder being read, read: summed up, it's the one the import
-    /// shows. A superseded read's files are dropped.
     pub(super) fn folder_read(&mut self, rev: u64, files: Vec<RawGlance>, tx: &mut Tx) {
         let Some(FolderRead {
             view,
@@ -278,8 +254,6 @@ impl Core {
         tx.import = true;
     }
 
-    /// A new import lets the last one's folder go: one being read stops. Its
-    /// scan setup starts from the last used setup's again.
     pub(super) fn close_folder(&mut self, tx: &mut Tx) {
         self.import = ImportSetup::default();
         tx.import = true;
@@ -292,9 +266,7 @@ impl Core {
         }
     }
 
-    /// The import's scan setup as its setup step changes it (FR-IMP-06).
-    /// Another of the library's setups brings its film side with it; a
-    /// new setup's name, as it's typed, leaves the side chosen as it is.
+    /// A setup chosen brings its film side; a new setup's name, as typed, leaves the side alone.
     pub(super) fn change_import(&mut self, patch: ImportPatch, tx: &mut Tx) {
         let ImportPatch {
             setup,
@@ -321,8 +293,6 @@ impl Core {
         tx.import = true;
     }
 
-    /// The import being set up, as its steps show it (FR-IMP-06): what
-    /// follows from its scan setup as chosen, the setups and the folder.
     pub(super) fn import_view(&self) -> ImportView {
         let chosen = self.import.clone();
         let name = chosen
@@ -386,8 +356,6 @@ impl Core {
         }
     }
 
-    /// Have the import's flat-field checked against its folder, unless it
-    /// has been (FR-LENS-03). Without a flat-field or a folder, nothing.
     pub(super) fn check_import_flat(&mut self, tx: &mut Tx) {
         let (Some(flat), Some(l)) = (self.import_view().flat, self.folder.listing.as_ref()) else {
             return;
@@ -414,7 +382,6 @@ impl Core {
         self.flat_check = Some(asked);
     }
 
-    /// The import's flat-field checked: kept, unless another was asked for since.
     pub(super) fn import_flat_checked(&mut self, rev: u64, check: FlatReport, tx: &mut Tx) {
         if let Some(asked) = self.flat_check.as_mut().filter(|a| a.rev == rev) {
             asked.check = Some(check);
@@ -422,7 +389,6 @@ impl Core {
         }
     }
 
-    /// The folder the import is choosing, as the UI is told of it.
     pub(super) fn folder_events(&self) -> [Event; 2] {
         [
             Event::FolderReading {
@@ -434,10 +400,7 @@ impl Core {
         ]
     }
 
-    /// What a folder's settings are to an import, and so what it asks
-    /// (FR-IMP-09): a library scan's are the one to work on, and damaged ones
-    /// can only be set aside; ones saved by a newer version or that can't be
-    /// read aren't the app's to import or move (NFR-REL-02).
+    /// What an import asks of a folder's settings (FR-IMP-09); some aren't the app's (NFR-REL-02).
     pub(crate) fn found_settings(&self, settings: FolderSettings) -> FoundSettings {
         match settings {
             FolderSettings::Saved { scan, saved } => {
@@ -456,12 +419,7 @@ impl Core {
         }
     }
 
-    /// Whether an import may set aside the settings a folder has and import
-    /// it as new ([`SettingsChoice::StartOver`]), and what they're set aside
-    /// as; or why not: they must be the app's to move, and `import`, the
-    /// folder as it will be without them, must go ahead. Asked before
-    /// anything is moved, so a refused import leaves the settings where they
-    /// were (#349).
+    /// Asked before anything moves, so a refused import leaves the settings where they were.
     pub(crate) fn importing_over(
         &self,
         settings: &FolderSettings,
@@ -485,9 +443,6 @@ impl Core {
         Ok(name)
     }
 
-    /// A damaged scan to start over, with its folder's RAW files: its state
-    /// set aside first ([`Effect::SetAside`]), once the core knows it can
-    /// start over ([`Self::starting_over`]), then made anew.
     pub(super) fn start_over(
         &mut self,
         scan: ScanId,
@@ -503,8 +458,6 @@ impl Core {
         Ok(Reply::Pending)
     }
 
-    /// A folder's state set aside, or not ([`Effect::SetAside`]): what
-    /// waited for it goes on, or is refused, nothing moved.
     pub(super) fn set_aside(
         &mut self,
         folder: PathBuf,
@@ -526,11 +479,7 @@ impl Core {
         }
     }
 
-    /// A damaged scan made anew, its saved state set aside: the same
-    /// scan of the same roll, from its folder's RAW files, with the scan
-    /// date and setup the library's summary of it keeps. Its frames start
-    /// from auto, with the recipe last used with the roll's stock, as an
-    /// import of it would.
+    /// The same scan of the same roll, from its RAW files, as an import of it would make it.
     pub(super) fn started_over(
         &mut self,
         scan: ScanId,
@@ -559,11 +508,6 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// Whether `scan` can take back earlier settings set aside in its folder
-    /// (FR-DATA-08), `settings` as the shell read them, `files` the RAW
-    /// files in it: its folder, or why not. The scan must be online;
-    /// settings that can't be read can't come back, nor another library
-    /// scan's, nor into a folder without RAW files.
     pub(crate) fn bringing_back(
         &self,
         scan: &ScanId,
@@ -590,10 +534,7 @@ impl Core {
         }
     }
 
-    /// Earlier settings brought back to `scan`'s folder: the scan they are
-    /// takes its place in the library, with its frames and variants, in its
-    /// own roll, as an import that keeps a folder's settings does. A roll
-    /// the scan leaves with no scans goes.
+    /// As an import that keeps a folder's settings; a roll left with no scans goes.
     pub(super) fn brought_back(
         &mut self,
         scan: ScanId,
@@ -618,9 +559,7 @@ impl Core {
         })
     }
 
-    /// Where a loaded scan's state is kept when its folder can't take it
-    /// (FR-DATA-02), or `None` once it's in the folder again: the UI hears
-    /// when that changes.
+    /// `None` once the folder can take the scan's state again (FR-DATA-02).
     pub(super) fn kept_in(&mut self, scan: ScanId, at: Option<PathBuf>, tx: &mut Tx) {
         if let Some(docs) = self.docs.get_mut(&scan).filter(|d| d.kept_at != at) {
             docs.kept_at = at.clone();
@@ -628,8 +567,7 @@ impl Core {
         }
     }
 
-    /// The setup a scan's summary keeps a copy of, or the library's of its
-    /// ID for a summary from before the copy.
+    /// A summary from before the copy takes the library's setup of its ID.
     fn kept_setup(&self, summary: Option<&ScanSummary>) -> Option<ScanSetup> {
         let summary = summary?;
         summary.setup.clone().or_else(|| {
@@ -641,10 +579,7 @@ impl Core {
         })
     }
 
-    /// Import a folder that carries its own state (FR-LIB-12): the scan
-    /// keeps its ID, frames and variants, and joins its roll, which comes
-    /// back with the folder's copy of its metadata if the library doesn't
-    /// have it. The import's target doesn't apply: the folder knows its roll.
+    /// The import's target doesn't apply: the folder knows its roll (FR-LIB-12).
     fn adopt(
         &mut self,
         path: PathBuf,
@@ -689,16 +624,13 @@ impl Core {
                 variant: first,
             });
         }
-        // Its previews are made at import too (§9.4). Analysing reads every
-        // frame, which the import's progress counts.
+        // Previews are made at import too (§9.4); the progress counts the frames analysing reads.
         self.render_scan_again(&scan, tx);
         tx.roll(&roll);
         self.track_import(&scan, tx);
         Ok((roll, scan))
     }
 
-    /// Take a scan's files as read from its folder: its variants in display
-    /// order, conformed to its frames, with a first one if it has none.
     pub(super) fn load(
         &mut self,
         scan: &ScanId,
@@ -706,8 +638,7 @@ impl Core {
         variants: Vec<Variant>,
         tx: &mut Tx,
     ) {
-        // A scan from before schema v3 has no copy of its setup: it takes the
-        // library's setup of that ID, as it is now.
+        // Before schema v3 a scan kept no copy of its setup: it takes the library's as it is now.
         if file.scan.setup.is_none() {
             if let Some(setup) = file
                 .scan
@@ -772,9 +703,7 @@ impl Core {
         self.refresh_summary(scan, tx);
     }
 
-    /// A roll's pick names a variant its scan has (FR-VER-03). One naming a
-    /// variant the folder no longer holds moves to the scan's first,
-    /// as deleting the picked variant would have moved it.
+    /// A pick of a variant the folder no longer holds moves to the scan's first (FR-VER-03).
     fn pick_one_there(&mut self, scan: &ScanId, tx: &mut Tx) {
         let Some(docs) = self.docs.get(scan) else {
             return;
@@ -798,9 +727,7 @@ impl Core {
         tx.roll(&id);
     }
 
-    /// Match a loaded scan's frames to the RAW files its folder holds now
-    /// (FR-DATA-07): a renamed file is found again, and its frame renders
-    /// from it; a gone one leaves its frame, shown as missing.
+    /// A renamed file is found again (FR-DATA-07); a gone one leaves its frame, shown missing.
     pub(super) fn take_files(&mut self, scan: &ScanId, files: &[RawFile], tx: &mut Tx) {
         let Some(docs) = self.docs.get_mut(scan) else {
             return;
@@ -818,7 +745,6 @@ impl Core {
         self.render_scan_again(scan, tx);
     }
 
-    /// Count an imported scan's frames as they are read (FR-IMP-04).
     fn track_import(&mut self, scan: &ScanId, tx: &mut Tx) {
         let frames: BTreeSet<FrameId> = self
             .docs
@@ -835,8 +761,6 @@ impl Core {
         self.import_progress(scan, tx);
     }
 
-    /// An import's progress, after a stage moved on; a finished import is
-    /// no longer tracked.
     pub(super) fn import_progress(&mut self, scan: &ScanId, tx: &mut Tx) {
         let Some(imp) = self.importing.get(scan) else {
             return;
@@ -848,7 +772,6 @@ impl Core {
         }
     }
 
-    /// An imported frame read, or not (FR-IMP-04).
     pub(super) fn frame_read(
         &mut self,
         scan: &ScanId,
@@ -879,8 +802,7 @@ impl Core {
         self.import_progress(scan, tx);
     }
 
-    /// An imported frame that can't be read or rendered: it counts in every
-    /// stage, and its file is named (FR-IMP-04). Whether it's news.
+    /// An unreadable frame counts in every stage (FR-IMP-04); whether that's news.
     pub(super) fn import_failed(&mut self, scan: &ScanId, frame: &FrameId) -> bool {
         let file = self
             .docs
@@ -913,8 +835,7 @@ impl Importing {
         self.frames.contains(frame) && at.insert(frame.clone())
     }
 
-    /// Its progress (FR-IMP-04), and whether its reporting is over: every
-    /// frame rendered.
+    /// Its progress, and whether reporting is over: every frame rendered.
     fn progress(&self, scan: &ScanId) -> (Event, bool) {
         let count = |stage: &BTreeSet<FrameId>| {
             self.frames
@@ -941,9 +862,7 @@ impl Importing {
     }
 }
 
-/// A new scan's frames, one per file in frame order (FR-IMP-01), each with
-/// what its file is, to find it again if it's renamed (FR-DATA-07), and its
-/// date. It keeps its own copy of its setup (FR-LENS-02).
+/// One frame per file in frame order, each with what it is, to find it again renamed (FR-DATA-07).
 fn new_scan(
     id: ScanId,
     files: &[RawFile],
@@ -963,7 +882,6 @@ fn new_scan(
     scan
 }
 
-/// A new scan, as [`Core::new_import`] finds it can be made.
 struct NewImport {
     frames: Vec<RawFile>,
     /// The roll it joins, by index; none for a new roll.
@@ -971,8 +889,6 @@ struct NewImport {
     recipe: Option<Recipe>,
 }
 
-/// `files` without the setup's flat-field, when it is in the folder: it
-/// is not a frame (FR-IMP-06).
 fn frames_of(folder: &Path, files: &[RawFile], flat: Option<&Path>) -> Vec<RawFile> {
     files
         .iter()
@@ -981,13 +897,11 @@ fn frames_of(folder: &Path, files: &[RawFile], flat: Option<&Path>) -> Vec<RawFi
         .collect()
 }
 
-/// Whether a RAW file of a folder is a frame of its import: any but the
-/// flat-field of its setup (FR-IMP-06).
+/// Any but its setup's flat-field (FR-IMP-06).
 fn is_frame(folder: &Path, name: &str, flat: Option<&Path>) -> bool {
     flat.is_none_or(|flat| folder.join(name) != flat)
 }
 
-/// An import's frames: its folder's RAW files but its setup's flat-field.
 fn import_frames(f: &FolderImport) -> Vec<RawFile> {
     frames_of(
         &f.path,
@@ -996,13 +910,11 @@ fn import_frames(f: &FolderImport) -> Vec<RawFile> {
     )
 }
 
-/// The flat-field a scan's setup names.
 fn flat_of(setup: Option<&ScanSetup>) -> Option<&Path> {
     setup.and_then(|s| s.flat_field.as_deref()).map(Path::new)
 }
 
-/// A scan's variants in display order: the library's order when it knows
-/// them, then `default`, then the rest by ID.
+/// The library's order when it knows them, then `default`, then the rest by ID.
 fn order_variants(mut variants: Vec<Variant>, summary: Option<&ScanSummary>) -> Vec<Variant> {
     let known: BTreeMap<VariantId, usize> = summary
         .map(|s| {

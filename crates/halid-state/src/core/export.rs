@@ -1,9 +1,4 @@
-//! Exporting a variant (§6.9, §9.3): its plan, which the export dialog
-//! shows, and what a frame's file name is made from.
-//!
-//! Whether the destination can be written to is the shell's to find out: it
-//! checks the folder [`Core::needs`] names before the command, as it loads
-//! the scans a command needs, and reports [`Fact::DestinationChecked`].
+//! Exporting a variant (§6.9, §9.3).
 
 use std::path::PathBuf;
 
@@ -16,9 +11,7 @@ use crate::jobs::{ExportFrame, ExportJob, JobTitle, Next};
 use crate::template::{self, NamePreview, Naming, Template};
 
 impl Core {
-    /// What a frame's file name is made from (FR-EXP-04): its roll, its
-    /// scan's number in the roll, the variant and the frame; `n` is its
-    /// place in the export.
+    /// What a frame's file name is made from (FR-EXP-04); `n` is its place in the export.
     pub(super) fn naming(
         &self,
         scan: &ScanId,
@@ -48,8 +41,6 @@ impl Core {
         })
     }
 
-    /// A frame's file name, as the file name field shows it, with where it
-    /// goes.
     pub(super) fn name_preview(
         &self,
         scan: &ScanId,
@@ -67,8 +58,6 @@ impl Core {
         Some(preview)
     }
 
-    /// Where a scan's export goes (FR-EXP-10): a folder `export` in the
-    /// scan's folder, or the folder chosen; none while none is chosen.
     pub(super) fn export_destination(&self, scan: &ScanId) -> Option<PathBuf> {
         let export = &self.prefs.export;
         match export.destination {
@@ -77,7 +66,6 @@ impl Core {
         }
     }
 
-    /// The frames of a loaded variant and their states, in order.
     fn states(&self, scan: &ScanId, variant: &VariantId) -> Result<Vec<(FrameId, FrameState)>> {
         let docs = self.docs(scan)?;
         let v = docs
@@ -89,8 +77,6 @@ impl Core {
             .collect())
     }
 
-    /// The file names of these frames, by the template, in order (folders
-    /// and extension included); clashes numbered.
     pub(super) fn file_names(
         &self,
         scan: &ScanId,
@@ -115,9 +101,6 @@ impl Core {
             .collect())
     }
 
-    /// What exporting the whole roll, or some of its frames, would do (`plan_export`):
-    /// the guard's offers (FR-LAB-12), the destination and the file names,
-    /// or what stops it.
     pub(super) fn plan_export(
         &self,
         scan: &ScanId,
@@ -217,9 +200,7 @@ impl Core {
         })
     }
 
-    /// Export an offer of a variant's plan (FR-EXP-05): the job takes its
-    /// frames, their names, what renders each and the settings now, and
-    /// waits its turn.
+    /// The job takes the settings as they are now, and waits its turn (FR-EXP-05).
     pub(super) fn export(
         &mut self,
         scan: &ScanId,
@@ -293,7 +274,6 @@ impl Core {
         Ok(Reply::ExportStarted { job })
     }
 
-    /// Carry out what the queue decided, and show it.
     pub(super) fn queue_changed(&mut self, next: Next, tx: &mut Tx) {
         tx.effects.extend(
             next.cancel

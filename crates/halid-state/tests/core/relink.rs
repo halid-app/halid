@@ -64,10 +64,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     );
 }
 
-/// The window's focus has the folders looked for off the shell's thread,
-/// one look at a time: on a share that doesn't answer each waits for its
-/// timeout. Focus again meanwhile, and once more after it, however often:
-/// a drive may have come or gone since the look started (FR-LIB-11).
+/// One look at a time on focus, and once more after it however often (FR-LIB-11).
 #[test]
 fn the_folders_are_looked_for_one_look_at_a_time_and_once_more_after() {
     let mut core = unloaded();
@@ -101,9 +98,7 @@ fn the_folders_are_looked_for_one_look_at_a_time_and_once_more_after() {
     assert_eq!(looks(&core.handle(Input::Command(Command::CheckScans))), 1);
 }
 
-/// A scan relinked while its old folder was being looked at isn't put
-/// offline by that folder's answer, nor one removed from the library
-/// (FR-LIB-11).
+/// A scan relinked or removed while its old folder was looked at isn't put offline by it.
 #[test]
 fn an_answer_about_a_folder_a_scan_has_left_is_dropped() {
     let mut core = opened(2);
@@ -165,10 +160,7 @@ fn an_answer_about_a_folder_a_scan_has_left_is_dropped() {
     }));
 }
 
-/// A folder holding another scan's state isn't this scan's folder any more
-/// (folders reorganised, or another drive of the same name): nothing of it
-/// is taken, and nothing written over it. The scan is offline, for
-/// "Locate…" to find (FR-LIB-11).
+/// A folder holding another scan's state isn't this scan's: nothing taken or written (FR-LIB-11).
 #[test]
 fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
     let mut core = unloaded();
@@ -206,10 +198,7 @@ fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
     );
 }
 
-/// A loaded scan's folder that holds another scan's state when it's looked
-/// for (another drive of the same name, folders swapped) is gone, for this
-/// scan: it goes offline, or stays so, nothing of the folder is taken and
-/// nothing is written there (#480).
+/// #480: a loaded scan's folder holding another scan's state is gone for this scan.
 #[test]
 fn a_loaded_scans_folder_holding_another_scans_state_is_gone_for_it() {
     let check = |files| {
@@ -280,8 +269,7 @@ fn the_other_offline_scans_are_looked_for_where_they_would_have_moved() {
     for s in [SCAN, "s-000000000ccc", "s-000000000ddd"] {
         ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: s.into() })));
     }
-    // "Locate…" has the folders read where they would be, as the shell
-    // finds them: none read here.
+    // "Locate…" has the folders read where they'd be, as the shell finds them: none here.
     let looked = |core: &mut Core, path: &str| -> Vec<(ScanId, std::path::PathBuf)> {
         let out = core.handle(Input::Command(Command::RelinkScan {
             scan: SCAN.into(),

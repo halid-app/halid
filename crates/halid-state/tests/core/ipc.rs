@@ -1,6 +1,4 @@
-//! How the core takes its inputs (§9.3): a command on the wire, what a
-//! command waits for first, sequence numbers, the snapshot and the
-//! catalog.
+//! How the core takes its inputs (§9.3).
 
 use super::*;
 
@@ -64,8 +62,7 @@ fn a_command_waits_for_its_folder_looked_for_and_its_scan_read() {
         variants: vec![v],
     })));
     assert!(opened(&out));
-    // Read, its folder is still looked for: gone, the scan is offline
-    // before the command.
+    // Read, its folder is still looked for: gone, the scan is offline before the command.
     ok(command(&mut core, Command::CloseScan));
     let out = core.handle(Input::Command(open.clone()));
     assert_eq!(
@@ -92,9 +89,7 @@ fn a_command_waits_for_its_folder_looked_for_and_its_scan_read() {
     assert!(opened(&out));
 }
 
-/// At start, the core has every scan's folder looked for, and the
-/// thumbnails of the library's scans kept (FR-LIB-11, §9.4): a scan whose
-/// folder is gone is offline.
+/// At start every folder is looked for and the library's thumbnails kept (FR-LIB-11).
 #[test]
 fn start_up_looks_for_every_scans_folder() {
     let mut core = unloaded();
@@ -219,8 +214,7 @@ fn the_catalog_declares_every_control() {
     );
 }
 
-/// #356: a command that needs the shell's I/O asks for it as an effect,
-/// and its reply is the core's to the shell's answer.
+/// #356: a command needing the shell's I/O replies with the core's answer to the shell's.
 #[test]
 fn a_command_that_needs_io_asks_the_shell_and_replies_with_its_answer() {
     let mut core = opened(1);

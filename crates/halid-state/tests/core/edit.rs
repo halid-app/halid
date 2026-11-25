@@ -1,5 +1,4 @@
-//! The open scan: actions, undo, the settings registry's frame controls,
-//! crop mode, copy and paste, and the samplers.
+//! The open scan: actions, undo, frame controls, crop mode, copy and paste, the samplers.
 
 use super::*;
 
@@ -175,11 +174,7 @@ fn a_strip_accept_undoes_as_one() {
     assert_eq!(states(&frames(&mut core)), [O, S, O, O, O, O, O]);
 }
 
-/// §12: steps add up and undo each other; undo then redo gives back the same
-/// state; a batch undo restores every frame. Over random action sequences,
-/// the variant's settings among them: undoing every change in reverse
-/// order, each from a frame it touched, returns to the start, and redoing
-/// them in order returns to the end.
+/// §12: over random actions, undoing every change returns to the start; redoing, to the end.
 #[test]
 fn random_sessions_undo_to_where_they_started() {
     let actions = [
@@ -455,9 +450,7 @@ fn a_run_of_steps_is_one_step_to_undo() {
     );
 }
 
-/// #358: a run's first step that changes nothing (a value already set, a
-/// key at the end of its range) leaves it no change to amend: the run's next
-/// step is a change of its own, never one more step of the change before.
+/// #358: a run's first step that changes nothing leaves its next step a change of its own.
 #[test]
 fn a_run_amends_only_the_change_it_made() {
     let mut core = opened(1);
@@ -483,8 +476,7 @@ fn a_run_amends_only_the_change_it_made() {
     assert_eq!((f.fine_tune.black[0], f.lab.c), (0.0, 1));
 }
 
-/// #358: one of Edit's modes undoes its own step by its run, and never a
-/// change made outside it since (the sidebar's): that one stays.
+/// #358: Edit's modes undo their own step by its run, never a sidebar change made since.
 #[test]
 fn an_undo_by_run_takes_only_that_runs_change() {
     let mut core = opened(1);
@@ -630,9 +622,7 @@ fn analyses(out: &Output) -> bool {
         .any(|e| matches!(e, Effect::Analyse { .. }))
 }
 
-/// Framing a frame by hand renders that frame alone: the roll's statistics
-/// see where it lies on its capture, not how it's framed, so the roll's
-/// levels, and the other frames, stay as they are (FR-LVL-05, #470).
+/// #470: framing a frame by hand renders it alone; the roll's levels don't follow it (FR-LVL-05).
 #[test]
 fn framing_a_frame_leaves_the_roll_as_it_is() {
     let mut core = opened(3);
@@ -656,8 +646,7 @@ fn framing_a_frame_leaves_the_roll_as_it_is() {
     }
     let framed = frames(&mut core)[1].geometry.clone();
     assert!(framed.straighten != 0.0 && framed.flip && framed.rotate90 != 0);
-    // Skipping one still analyses the roll, and its analysis sees the
-    // framed frame as it lies on its capture.
+    // Skipping one still analyses the roll, which sees the framed frame as it lies.
     let out = ok(act(&mut core, 3, Action::ToggleSkip));
     let Some(Effect::Analyse { frames, .. }) = out
         .effects
@@ -938,8 +927,7 @@ fn near(a: [[f32; 2]; 4], b: [[f32; 2]; 4]) -> bool {
 #[test]
 fn corners_let_go_near_an_edge_go_onto_it_and_nowhere_else() {
     let (mut core, analysed) = opening(1);
-    // The frame, its sides on 6000 × 4000's lines at 600 and 5400 across,
-    // 400 and 3600 down; the rebate's edge above it, at 200.
+    // The frame's sides on lines at 600 and 5400 across, 400 and 3600 down; the rebate's at 200.
     let frame = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
     let snap = CornersFit::Snap { tolerance: 0.001 };
     let top = CornersHold::Side { side: 0 };
@@ -1010,8 +998,7 @@ fn corners_let_go_near_an_edge_go_onto_it_and_nowhere_else() {
 
 #[test]
 fn corners_fit_in_the_capture_view_however_the_frame_is_turned() {
-    // The capture view shows the RAW as captured: a frame's quarter turns
-    // and flip, and its scan's mirror, change nothing there.
+    // The capture view shows the RAW as captured: turns, flip and mirror change nothing there.
     let (mut core, analysed) = opening(1);
     rendered_capture(&mut core, 1);
     let found = Corners {
@@ -1185,7 +1172,7 @@ fn sync_takes_a_frames_settings_to_others_as_one_change_and_leaves_the_clipboard
 
 #[test]
 fn crop_and_rotation_go_to_the_frames_asked_and_land_on_each_ones_picture() {
-    // Frames 2 and 3 found in other places on their captures; frame 1 cropped, straightened, turned and flipped.
+    // Frames 2 and 3 found elsewhere on their captures; frame 1 cropped, turned and flipped.
     let crop = halid_core::geometry::Crop {
         x: 0.1,
         y: 0.05,
@@ -1465,8 +1452,6 @@ fn the_samplers_can_look_without_changing_anything() {
     assert_eq!(variant_view(&mut core).base.mode, BaseMode::Auto);
 }
 
-/// Whether each frame of the open variant shows flipped against its
-/// capture: its own flip on top of its scan's mirror (FR-GEO-03).
 fn offers_flip(out: &Output) -> bool {
     out.batch.events.iter().any(|e| {
         matches!(
@@ -1482,8 +1467,7 @@ fn offers_flip(out: &Output) -> bool {
 fn flipping_the_whole_scan_keeps_the_frames_flipped_by_hand_and_undoes_as_one() {
     let mut core = opened(4);
     let f = FrameId::for_index;
-    // One frame flipped by hand is one loaded the other way; a second
-    // offers to flip the whole scan (FR-GEO-03).
+    // One frame flipped by hand is one loaded the other way; a second offers to flip the scan.
     assert!(!offers_flip(&ok(act(
         &mut core,
         1,

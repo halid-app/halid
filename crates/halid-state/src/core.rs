@@ -1,16 +1,4 @@
-//! The core: all of the app's state, and the one function that changes it.
-//!
-//! [`Core::handle`] takes an [`Input`] and returns an [`Output`]: the
-//! response, the batch of events for the UI, and the effects for the shell.
-//! It does no I/O. Commands validate before they change anything, so a
-//! refused command leaves the state as it was.
-//!
-//! The rules are split by area: the library, the variants, the open scan
-//! (`edit`), analysis and rendering, import, offline scans and "Locate…"
-//! (`relink`), the scan setups, the recipes, export and its presets, and
-//! what the shell reads of the state between inputs (`queries`). This
-//! module keeps the state, the lookups, the routing of each input, and
-//! what its changes become.
+//! The app's state and the one function that changes it; a refused command changes nothing.
 
 mod analysis;
 mod edit;
@@ -46,36 +34,26 @@ use crate::query::{self, LibraryQuery, LibraryView};
 use crate::suggest;
 use crate::template::Token;
 
-/// A loaded scan folder: `scan.json` and its variants, in display order,
-/// and what the core has learned of its frames this session. All of it is
-/// here, so none of it outlives the scan.
+/// A loaded scan folder; what's learned this session is here, so none of it outlives the scan.
 #[derive(Clone, Debug)]
 struct ScanDocs {
     file: ScanFile,
     variants: Vec<Variant>,
-    /// Frames whose RAW file is gone, as the folder was last read
-    /// (FR-DATA-07).
+    /// Frames whose RAW file is gone, as the folder was last read (FR-DATA-07).
     missing: BTreeSet<FrameId>,
     /// Where its state is kept when its folder can't take it (FR-DATA-02).
     kept_at: Option<PathBuf>,
-    /// Each frame's capture size, from its renders: what lays out its
-    /// overlays.
+    /// Each frame's capture size, from its renders: what lays out its overlays.
     captures: HashMap<FrameId, [u32; 2]>,
-    /// Each frame's latest detection (FR-GEO-01): the corners its frames
-    /// have unless placed by hand.
+    /// Each frame's latest detection: its corners unless placed by hand (FR-GEO-01).
     detections: HashMap<FrameId, Option<Corners>>,
-    /// The edges each frame's latest detection found on its capture, which
-    /// corners moved by hand are fitted to (FR-GEO-09).
+    /// What corners moved by hand are fitted to (FR-GEO-09).
     edges: HashMap<FrameId, Edges>,
-    /// Frames whose RAW file couldn't be read, as the last analysis found
-    /// (NFR-REL-03).
+    /// Frames whose RAW file couldn't be read, as the last analysis found (NFR-REL-03).
     unread: HashMap<FrameId, FileProblem>,
-    /// Each variant's session, which goes with the variant.
     sessions: HashMap<VariantId, Session>,
 }
 
-/// What the core has learned of a variant this session: its undo history
-/// (FR-LAB-11), and each frame's revision and last render.
 #[derive(Clone, Debug, Default)]
 struct Session {
     history: History,
@@ -85,16 +63,13 @@ struct Session {
     failed: HashMap<FrameId, FileProblem>,
     /// Why the last analysis found no base and levels, if it didn't.
     analysis: Option<AnalysisProblem>,
-    /// The revision of the analysis last asked for: what an older one
-    /// reports is superseded.
+    /// Of the analysis last asked for: what an older one reports is superseded.
     analysis_rev: u64,
-    /// A frame that began teaching its run of the roll, or was placed again
-    /// while it does (FR-GEO-11), until the analysis that follows is done.
+    /// A frame teaching its run (FR-GEO-11), until the analysis that follows is done.
     lesson: Option<Lesson>,
 }
 
-/// What a frame placed by hand taught its run, as the analysis comes in:
-/// the frame's number, and the frames to check placed again by it.
+/// The teaching frame's number, and the frames to check it placed again.
 #[derive(Clone, Copy, Debug)]
 struct Lesson {
     frame: u32,
@@ -116,8 +91,7 @@ impl ScanDocs {
         }
     }
 
-    /// A variant's session; `None` for a variant the scan doesn't have, so
-    /// a late report about a deleted one leaves nothing behind.
+    /// `None` for a variant the scan doesn't have: a late report on a deleted one leaves nothing.
     fn session(&mut self, variant: &VariantId) -> Option<&mut Session> {
         self.variants
             .iter()
@@ -129,8 +103,6 @@ impl ScanDocs {
         self.sessions.get(variant)?.stats.get(frame)
     }
 
-    /// Why a frame shows no picture in a variant: its RAW file unread, or
-    /// its render failed.
     fn problem(&self, variant: &VariantId, frame: &FrameId) -> Option<FrameProblem> {
         if let Some(&problem) = self.unread.get(frame) {
             return Some(FrameProblem::Unreadable { problem });
@@ -147,7 +119,7 @@ impl ScanDocs {
         self.variants.iter().find(|v| &v.meta.id == id)
     }
 
-    /// The flat-field file of its own copy of its setup.
+    /// From the scan's own copy of its setup.
     fn flat_field(&self) -> Option<PathBuf> {
         self.file
             .scan
@@ -165,9 +137,6 @@ impl ScanDocs {
             .ok_or_else(|| not_found(Thing::Frame, id))
     }
 
-    /// What a frame's settings read and change by in one of the scan's
-    /// variants: its film, the levels of the frame's last render, and the
-    /// scan's optics.
     fn rules(&self, v: &Variant, frame: &FrameId) -> controls::Context {
         controls::Context {
             film: v.meta.film_type,
@@ -176,9 +145,7 @@ impl ScanDocs {
         }
     }
 
-    /// Each of the scan's frames with a variant's settings of it, in frame
-    /// order. A variant is conformed to its scan's frames when it is loaded
-    /// or made, so it has settings for every one.
+    /// Conformed to its scan's frames when loaded or made, a variant has settings for every one.
     fn edits<'a>(&'a self, v: &'a Variant) -> impl Iterator<Item = (&'a ScanFrame, &'a FrameEdit)> {
         self.file
             .scan
@@ -188,8 +155,7 @@ impl ScanDocs {
     }
 }
 
-/// A deleted variant, kept so the roll page's undo can bring it back, with
-/// its session: its frames can be undone again as they could before.
+/// Kept with its session, so the roll page's undo brings it back with its frames' undo.
 #[derive(Clone, Debug)]
 struct Deleted {
     scan: ScanId,
@@ -200,23 +166,19 @@ struct Deleted {
     pick: Option<Pick>,
 }
 
-/// The deletes the roll page can undo, and those it can redo.
 #[derive(Clone, Debug, Default)]
 struct Deletions {
     undo: Vec<Deleted>,
     redo: Vec<Deleted>,
 }
 
-/// The folder an import is choosing (FR-IMP-01): the one being read, the
-/// latest asked for, and the one last summed up, shown until another is.
+/// The folder being read, the latest asked for, and the last summed up, shown until another is.
 #[derive(Default)]
 struct ImportFolder {
     reading: Option<FolderRead>,
     listing: Option<FolderListing>,
 }
 
-/// A folder being read to import ([`Effect::ReadFolder`]), and what the
-/// shell found of it before: what its listing is summed up with.
 struct FolderRead {
     rev: u64,
     view: FolderReading,
@@ -224,8 +186,7 @@ struct FolderRead {
     beside: Vec<Neighbour>,
 }
 
-/// What starts over once a folder's state is set aside: an import, or a
-/// library scan made anew.
+/// What goes on once a folder's state is set aside.
 enum Aside {
     Import(Box<FolderImport>),
     StartOver { scan: ScanId, files: Vec<RawFile> },
@@ -234,15 +195,11 @@ enum Aside {
 /// A command held until the shell has answered what it needs first.
 struct Held {
     command: Command,
-    /// Its folders are being looked for ([`Effect::LookFor`]): what it
-    /// needs next is asked for once they are, as it depends on which are
-    /// there.
+    /// Its folders are being looked for; what it needs next depends on which are there.
     looking: bool,
     /// What it needs next has been asked for.
     asked: bool,
-    /// The scans being read for it.
     reads: BTreeSet<ScanId>,
-    /// Its export destination, being checked.
     destination: Option<PathBuf>,
     /// What was still to save, being saved.
     saving: bool,
@@ -257,8 +214,7 @@ impl Held {
             && !self.saving
     }
 
-    /// Takes what `fact` answers off what the command waits for: whether
-    /// it answered any of it.
+    /// Takes what `fact` answers off what the command waits for; whether it answered any.
     fn answered(&mut self, fact: &Fact) -> bool {
         match fact {
             Fact::LookedFor { .. } => std::mem::take(&mut self.looking),
@@ -277,18 +233,13 @@ impl Held {
     }
 }
 
-/// What a command needs read or checked before it runs, once its folders
-/// are looked for.
 #[derive(Default)]
 struct Needs {
     scans: Vec<ScanToLoad>,
     writable: Option<PathBuf>,
 }
 
-/// Whether the scans' folders are being looked for (FR-LIB-11): one look at
-/// a time, as on a share that doesn't answer each waits for its timeout,
-/// and, asked for meanwhile, one more after it, as a drive may have come or
-/// gone since it started.
+/// One look at a time: on a share that doesn't answer each waits for its timeout (FR-LIB-11).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum FolderLook {
     #[default]
@@ -297,7 +248,6 @@ enum FolderLook {
     Again,
 }
 
-/// The import's flat-field, asked to be checked against its folder.
 struct FlatAsked {
     flat: PathBuf,
     folder: PathBuf,
@@ -305,22 +255,19 @@ struct FlatAsked {
     check: Option<FlatReport>,
 }
 
-/// An import whose frames are still being read (FR-IMP-04).
 #[derive(Clone, Debug, Default)]
 struct Importing {
     frames: BTreeSet<FrameId>,
     read: BTreeSet<FrameId>,
     detected: BTreeSet<FrameId>,
     rendered: BTreeSet<FrameId>,
-    /// The frames whose files couldn't be read, which count in every stage,
-    /// and the files.
+    /// Frames whose files couldn't be read, which count in every stage.
     unreadable: BTreeSet<FrameId>,
     failed: Vec<String>,
     /// The frames detection was unsure of.
     check: BTreeSet<FrameId>,
 }
 
-/// What an import's progress counts its frames through (FR-IMP-04).
 #[derive(Clone, Copy, Debug)]
 enum Stage {
     Read,
@@ -333,8 +280,7 @@ enum Stage {
 struct Tx {
     events: Vec<Event>,
     effects: Vec<Effect>,
-    /// The documents to save; the setups and the recipes among them are
-    /// sent to the UI too.
+    /// Documents to save; setups and recipes among them go to the UI too.
     dirty: BTreeSet<DocRef>,
     rolls: BTreeSet<RollId>,
     removed: Vec<RollId>,
@@ -370,8 +316,7 @@ impl Tx {
     }
 }
 
-/// Variants to analyse, and frames to render, with the settings they have
-/// when they're sent.
+/// Analyses and renders, with the settings they have when they're sent.
 #[derive(Default)]
 struct Work {
     analyses: BTreeSet<(ScanId, VariantId)>,
@@ -386,7 +331,6 @@ impl Work {
         }
     }
 
-    /// The scans it's for.
     fn scans(&self) -> BTreeSet<&ScanId> {
         self.analyses
             .iter()
@@ -413,9 +357,8 @@ impl Work {
     }
 }
 
-/// How a change to frames goes into their history.
 enum Record {
-    /// It doesn't: an undo or redo.
+    /// An undo or redo.
     Not,
     /// A change of its own, made from this frame, with its settings before.
     From((FrameId, FrameEdit)),
@@ -427,13 +370,11 @@ pub struct Core {
     rolls: Vec<RollEntry>,
     docs: HashMap<ScanId, ScanDocs>,
     offline: BTreeSet<ScanId>,
-    /// Scans whose folders are there but whose saved state can't be read
-    /// (NFR-REL-02): they don't open until it can.
+    /// Scans whose saved state can't be read (NFR-REL-02): they don't open until it can.
     unreadable: BTreeMap<ScanId, StateProblem>,
     custom_stocks: Vec<Stock>,
     setups: Vec<ScanSetup>,
-    /// Flat-field files "Locate…" found elsewhere: the library's
-    /// `locatedFlats`.
+    /// Flat-field files "Locate…" found elsewhere: the library's `locatedFlats`.
     located_flats: BTreeMap<String, String>,
     recipes: Vec<Recipe>,
     recipe_by_stock: BTreeMap<String, String>,
@@ -444,24 +385,18 @@ pub struct Core {
     last_view: Option<LibraryView>,
     open: Option<(ScanId, VariantId)>,
     deleted: Deletions,
-    /// The frame "Copy" kept, its number, and its settings then, with how
-    /// its controls read them (FR-ROLL-01); and the groups the last paste
-    /// chose (FR-ROLL-02).
+    /// "Copy"'s frame, its number, and its settings then, as its controls read them (FR-ROLL-01).
     clipboard: Option<(FrameId, u32, FrameEdit, controls::Values)>,
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
     folder: ImportFolder,
-    /// The scan setup of the import being set up, as chosen (FR-IMP-06),
-    /// and what its steps were last told of it.
+    /// As chosen (FR-IMP-06), and what its steps were last told of it.
     import: ImportSetup,
     last_import: Option<ImportView>,
-    /// The import's flat-field as last asked to be checked against its
-    /// folder, at a revision, and the shell's answer once it's in.
     flat_check: Option<FlatAsked>,
     /// What waits for a folder's state to be set aside ([`Effect::SetAside`]).
     aside: Option<Aside>,
-    /// The command waiting for what it needs first: the shell answers
-    /// before its next input.
+    /// The shell answers what it needs before its next input.
     held: Option<Held>,
     folder_look: FolderLook,
     /// The GPU, as the UI reported it (FR-VIEW-05).
@@ -469,15 +404,12 @@ pub struct Core {
     /// The flat-field files the shell has checked, and those it is checking.
     flats: BTreeMap<PathBuf, FlatState>,
     checking: BTreeSet<PathBuf>,
-    /// The analyses and renders of scans whose flat-field file the shell
-    /// has yet to say is there or not, sent once it has.
+    /// Work for scans whose flat-field file the shell has yet to report, sent once it has.
     waiting: Work,
     /// The setups as the UI was last told of them.
     last_setups: Vec<SetupView>,
-    /// Export destinations the shell checked: whether each can be written
-    /// to (FR-EXP-10).
+    /// Export destinations the shell checked, and whether each can be written to (FR-EXP-10).
     writable: BTreeMap<PathBuf, bool>,
-    /// The export queue (FR-EXP-05).
     exports: crate::jobs::Queue,
     next_rev: u64,
     seq: u64,
@@ -486,8 +418,6 @@ pub struct Core {
 
 type Result<T> = std::result::Result<T, CommandError>;
 
-/// What renders frames of a variant (§9.4): its source and look, what a
-/// Lab step is worth, and each frame at its revision, in frame order.
 struct Rendering {
     source: Source,
     look: VariantLook,
@@ -544,8 +474,7 @@ impl Core {
         }
     }
 
-    /// The folders to look for before a command (FR-LIB-11): the scan it
-    /// opens, and the one open, which it may edit, unless offline.
+    /// The scan a command opens, and the one open, which it may edit, unless offline (FR-LIB-11).
     fn look_for(&self, command: &Command) -> Vec<ScanToLoad> {
         let opening = match command {
             Command::OpenScan { scan, .. } => Some(scan),
@@ -564,7 +493,6 @@ impl Core {
             .collect()
     }
 
-    /// What a command needs read or checked before it runs.
     fn needs_files(&self, command: &Command) -> Needs {
         // The Export tab's preview: where the open scan's files would go.
         if let (Command::NamePreview { .. }, Some((scan, _))) = (command, &self.open) {
@@ -609,8 +537,6 @@ impl Core {
         Needs { scans, writable }
     }
 
-    /// A command: run now, or held until the shell has answered what it
-    /// needs first (§9.3).
     fn hold(&mut self, command: Command, tx: &mut Tx) -> Result<Reply> {
         let look_for = self.look_for(&command);
         let looking = !look_for.is_empty();
@@ -628,10 +554,7 @@ impl Core {
         self.go_on(tx)
     }
 
-    /// The held command, as the shell answers: what it needs next is asked
-    /// for once its folders are looked for, and it runs once it has
-    /// everything, its reply the reply to the last answer. Until then each
-    /// answer's is [`Reply::Pending`].
+    /// Its reply is the last answer's; until then each answer's is [`Reply::Pending`].
     fn go_on(&mut self, tx: &mut Tx) -> Result<Reply> {
         let Some(mut held) = self.held.take() else {
             return Ok(Reply::Done);
@@ -646,7 +569,6 @@ impl Core {
         Ok(Reply::Pending)
     }
 
-    /// Ask for what a held command needs once its folders are looked for.
     fn ask_first(&self, held: &mut Held, tx: &mut Tx) {
         held.asked = true;
         let needs = self.needs_files(&held.command);
@@ -664,8 +586,7 @@ impl Core {
             });
             held.destination = Some(folder);
         }
-        // Removed from the library, a scan is forgotten: what it has still
-        // to save goes first.
+        // Removed from the library, a scan is forgotten: what it has to save goes first.
         if matches!(held.command, Command::RemoveFromLibrary { apply: true, .. }) {
             tx.effects.push(Effect::SaveAll);
             held.saving = true;
@@ -705,8 +626,6 @@ impl Core {
         }
     }
 
-    // ---- lookups ------------------------------------------------------------
-
     fn roll_index(&self, roll: &RollId) -> Result<usize> {
         self.rolls
             .iter()
@@ -739,8 +658,6 @@ impl Core {
         self.docs.get(scan).ok_or_else(|| self.not_loaded(scan))
     }
 
-    /// Why a library scan's files aren't loaded: its saved state can't be
-    /// read, or the shell hasn't read them yet.
     fn not_loaded(&self, scan: &ScanId) -> CommandError {
         match self.unreadable.get(scan) {
             Some(problem) => CommandError::UnreadableState {
@@ -756,7 +673,6 @@ impl Core {
             .is_some_and(|(s, v)| s == scan && v == variant)
     }
 
-    /// The open scan, and its open variant.
     fn opened(&self) -> Result<(&ScanId, &ScanDocs, &Variant)> {
         let (scan, variant) = self.open.as_ref().ok_or(CommandError::NoOpenScan)?;
         let docs = self.docs.get(scan).ok_or(CommandError::NoOpenScan)?;
@@ -767,15 +683,13 @@ impl Core {
         ))
     }
 
-    /// The open scan and variant, to change its frames: not while it's
-    /// offline (FR-LIB-11).
+    /// Not while the scan is offline (FR-LIB-11).
     fn editing(&self) -> Result<(&ScanId, &ScanDocs, &Variant)> {
         let (scan, docs, v) = self.opened()?;
         self.ensure_online(scan)?;
         Ok((scan, docs, v))
     }
 
-    /// A scan's frames are out of reach while it's offline (FR-LIB-11).
     fn ensure_online(&self, scan: &ScanId) -> Result<()> {
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
@@ -790,8 +704,6 @@ impl Core {
             .iter_mut()
             .find(|v| &v.meta.id == variant)
     }
-
-    // ---- commands -----------------------------------------------------------
 
     fn command(&mut self, command: Command, tx: &mut Tx) -> Result<Reply> {
         match command {
@@ -1099,8 +1011,6 @@ impl Core {
         }
     }
 
-    // ---- facts --------------------------------------------------------------
-
     fn fact(&mut self, fact: Fact, tx: &mut Tx) -> Result<Reply> {
         match fact {
             Fact::Started => {
@@ -1119,9 +1029,7 @@ impl Core {
             } => {
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
-                // Another scan's state: the folder isn't this scan's any more,
-                // as one with none isn't, and nothing of it is taken or
-                // written over. "Locate…" says whose it is (FR-LIB-11).
+                // Another scan's state: nothing of it is taken or written over (FR-LIB-11).
                 if file.scan.id != scan {
                     self.set_offline(&scan, true, tx);
                     return Ok(Reply::Done);
@@ -1188,8 +1096,7 @@ impl Core {
                     self.folder_checked(check, tx);
                 }
                 self.find_flats(tx);
-                // Their flat-field files too: one gone is left out of the
-                // renders, and says so, rather than failing them.
+                // Their flat-field files too: one gone is left out of renders, not failing them.
                 tx.effects.push(Effect::CheckFlats {
                     flats: self.flats_in_use(),
                 });
@@ -1305,8 +1212,7 @@ impl Core {
                         }
                         Ok(reply)
                     }
-                    // The two change places again: the scan's own settings
-                    // back where they were, the earlier ones aside as before.
+                    // They change places again: the scan's own settings back, the earlier aside.
                     Err(e) => {
                         tx.effects.push(Effect::SwapBack {
                             folder: path,
@@ -1441,8 +1347,6 @@ impl Core {
         }
     }
 
-    // ---- finishing ------------------------------------------------------------
-
     /// Turn what the input changed into events and effects.
     fn finish(&mut self, tx: &mut Tx) {
         let changed: Vec<RollEntry> = tx
@@ -1473,13 +1377,10 @@ impl Core {
                 tx.effects.push(Effect::Write { doc: doc.clone() });
             }
         }
-        // A scan's analyses and renders wait until the shell has said
-        // whether its flat-field file is there: none starts with one that's
-        // gone, to fail (§9.6).
+        // Work waits for word of its flat-field file, so none starts on one that's gone (§9.6).
         let mut work = std::mem::take(&mut self.waiting);
         let asked = std::mem::take(&mut tx.work);
-        // Its frames' files don't wait: their embedded previews need no
-        // flat-field (FR-IMP-03).
+        // Frames' files don't wait: their embedded previews need no flat-field (FR-IMP-03).
         for scan in asked
             .scans()
             .into_iter()
@@ -1522,9 +1423,7 @@ impl Core {
         self.check_new_flats(tx);
     }
 
-    /// A document as the core has it now: what the shell writes for an
-    /// [`Effect::Write`]. `None` once it's gone (a scan removed from the
-    /// library, a variant deleted).
+    /// What the shell writes for an [`Effect::Write`]; `None` once it's gone.
     pub fn document(&self, doc: &DocRef) -> Option<Doc> {
         Some(match doc {
             DocRef::Library => Doc::Library {
