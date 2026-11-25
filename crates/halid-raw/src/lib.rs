@@ -1,28 +1,4 @@
-//! `halid-raw`: RAW decoding to linear camera-native RGB (SPEC §8 stage 1).
-//!
-//! ```text
-//! I_c = demosaic(raw − black) / (white − black)     unity white balance
-//! ```
-//!
-//! Decoding uses [`rawler`] (pure Rust, LGPL-2.1). No camera tone curve and
-//! no as-shot white balance are applied: stage 4 divides by the film base,
-//! which cancels any per-channel gain (§8 note 1).
-//!
-//! * **Proxies** ([`Resolution::Proxy`]) use an n×n superpixel reduction:
-//!   2×2 for Bayer, 3×3 for X-Trans. Each output pixel averages the samples
-//!   of each colour inside its block.
-//! * **Full resolution** ([`Resolution::Full`]) uses rawler's PPG demosaic
-//!   for Bayer and its Markesteijn demosaic for X-Trans.
-//!
-//! Proxy and full-resolution images cover exactly the same sensor area, so
-//! geometry in full-resolution pixels maps onto a proxy by `scale = 1/n`.
-//! Pixels whose RAW value reaches [`DecodeOptions::clip_threshold`] of the
-//! white level are flagged in the clip mask.
-//!
-//! SPEC: the spec does not mention the RAW orientation tag. It is ignored
-//! (rawler does not apply it either): frames stay in sensor orientation, and
-//! turning them is the operator's `rotate90` / `flip` (FR-GEO-03). This also
-//! keeps a flat-field in the same orientation as the roll.
+//! RAW to linear camera RGB (§8 stage 1). SPEC: the orientation tag is ignored, as rawler does.
 
 use std::path::Path;
 
@@ -39,8 +15,6 @@ use rawler::rawimage::{CFAConfig, RawImage, RawImageData, RawPhotometricInterpre
 
 #[derive(Debug, thiserror::Error)]
 pub enum RawError {
-    /// The file couldn't be read: it isn't there, say, may not be read, or
-    /// its share dropped part-way.
     #[error("could not read {path}: {error}")]
     Io { path: String, error: std::io::Error },
     #[error("rawler could not decode {path}: {message}")]
@@ -51,12 +25,10 @@ pub enum RawError {
 
 pub type Result<T> = std::result::Result<T, RawError>;
 
-/// Sensor layout of a decoded RAW.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sensor {
     Bayer,
     XTrans,
-    /// Already demosaiced linear RGB (e.g. linear DNG).
     LinearRgb,
 }
 
@@ -70,35 +42,29 @@ impl Sensor {
     }
 }
 
-/// Metadata of a decoded RAW.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RawInfo {
     pub make: String,
     pub model: String,
     pub sensor: Sensor,
-    /// CFA pattern name as reported by rawler (e.g. `RGGB`, 36 letters for
-    /// X-Trans).
+    /// As rawler names it: `RGGB`, or 36 letters for X-Trans.
     pub cfa: String,
-    /// Full-resolution size of the decoded image (after the default crop).
+    /// Full resolution, after the default crop.
     pub width: usize,
     pub height: usize,
     pub bits_per_sample: usize,
     pub black_levels: Vec<f32>,
     pub white_levels: Vec<f32>,
-    /// XYZ→camera matrix (DNG `ColorMatrix` convention), preferring the D65
-    /// calibration.
+    /// DNG `ColorMatrix` convention, the D65 calibration first.
     pub xyz_to_cam: Option<Mat3>,
     pub matrix_illuminant: Option<String>,
-    /// How it was exposed, when its EXIF records the time at least: each
-    /// frame's base follows it (FR-CONV-02).
+    /// When its EXIF records the time at least: each frame's base follows it (FR-CONV-02).
     pub exposure: Option<halid_core::model::Exposure>,
-    /// Anything worth telling the user (missing matrix, etc.).
     pub notes: Vec<String>,
 }
 
 impl RawInfo {
-    /// Stage-9 camera matrix `M_cam→2020`, or identity (with a note) when
-    /// the file has no usable colour matrix.
+    /// Identity, with a note, when the file has no usable colour matrix.
     pub fn cam_to_rec2020(&self) -> Mat3 {
         self.xyz_to_cam
             .as_ref()
@@ -106,7 +72,7 @@ impl RawInfo {
             .unwrap_or(color::IDENTITY)
     }
 
-    /// Camera-RGB luminance weights for the B&W path.
+    /// In camera RGB, for the B&W path.
     pub fn luma_weights(&self) -> [f32; 3] {
         color::camera_luma_weights(&self.cam_to_rec2020())
     }
@@ -123,20 +89,15 @@ impl RawInfo {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resolution {
-    /// Superpixel proxy (1/2 or 1/3 linear size).
+    /// ½ or ⅓ the linear size.
     Proxy,
-    /// Full resolution, demosaiced.
     Full,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DecodeOptions {
     pub resolution: Resolution,
-    /// Normalised RAW value at or above which a sample counts as clipped.
-    ///
-    /// SPEC: §8 note 1 asks to flag pixels that clip in the RAW but gives no
-    /// threshold. 0.98 of the white level allows for sensors that saturate
-    /// slightly below their nominal white level.
+    /// SPEC: §8 note 1 gives no threshold; 0.98 allows for sensors saturating a little below white.
     pub clip_threshold: f32,
     /// Markesteijn passes for X-Trans (1 or 3).
     pub xtrans_passes: usize,
@@ -165,28 +126,25 @@ impl DecodeOptions {
     }
 }
 
-/// A decoded frame: stage-1 output plus metadata.
 #[derive(Clone, Debug)]
 pub struct Decoded {
     pub frame: LinearFrame,
     pub info: RawInfo,
 }
 
-/// Decode a RAW file (stage 1).
 pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded> {
     let (raw, exposure) = load(path)?;
     // rawler's demosaics can panic too.
     guarded(path, || Ok(decode(path, raw, exposure, opts)))?
 }
 
-/// Decode only far enough to read metadata. (rawler decodes the image data
-/// too; there is no cheaper metadata-only path for every format.)
+/// Decodes the image too: rawler has no metadata-only path for every format.
 pub fn probe_file(path: &Path) -> Result<RawInfo> {
     let (raw, exposure) = load(path)?;
     Ok(info(&raw, &Layout::of(path, &raw)?, exposure))
 }
 
-/// A RAW file's embedded preview: the camera's own JPEG, 8-bit RGB.
+/// The camera's own JPEG, as 8-bit RGB.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preview {
     pub width: usize,
@@ -194,9 +152,7 @@ pub struct Preview {
     pub rgb: Vec<u8>,
 }
 
-/// The embedded preview, at most `max_long_edge` pixels on its long edge
-/// (FR-IMP-03: what shows before a frame is converted). `None` when the
-/// file has none. It is the negative, as the camera saw it.
+/// Shown before a frame is converted (FR-IMP-03); it is the negative, as the camera saw it.
 pub fn embedded_preview(path: &Path, max_long_edge: u32) -> Result<Option<Preview>> {
     let image = with_decoder(path, |source, decoder, params| {
         match decoder.preview_image(source, params)? {
@@ -207,25 +163,21 @@ pub fn embedded_preview(path: &Path, max_long_edge: u32) -> Result<Option<Previe
     Ok(image.map(|image| preview(image, max_long_edge)))
 }
 
-/// What a folder listing needs from a RAW file (FR-IMP-02), read without
-/// decoding its image data.
+/// What a folder listing needs (FR-IMP-02), read without decoding the image.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Glance {
     /// The camera, as "Nikon Z 6II".
     pub camera: Option<String>,
     /// EXIF `DateTimeOriginal`: when the frame was scanned.
     pub captured: Option<halid_core::model::DateTime>,
-    /// How it was exposed, when its EXIF records the time at least.
+    /// When its EXIF records the time at least.
     pub exposure: Option<halid_core::model::Exposure>,
-    /// The smallest embedded image, at most [`GLANCE_LONG_EDGE`] pixels on
-    /// its long edge. `None` when the file has none.
+    /// The smallest embedded image, at most [`GLANCE_LONG_EDGE`] on its long edge.
     pub thumbnail: Option<Preview>,
 }
 
 pub const GLANCE_LONG_EDGE: u32 = 256;
 
-/// A RAW file at a glance: its camera, capture time, exposure and embedded
-/// thumbnail.
 pub fn glance(path: &Path) -> Result<Glance> {
     with_decoder(path, |source, decoder, params| {
         let meta = decoder.raw_metadata(source, params)?;
@@ -259,8 +211,7 @@ pub fn glance(path: &Path) -> Result<Glance> {
     })
 }
 
-/// A RAW file's EXIF `DateTimeOriginal`, read from its metadata alone: what
-/// tells it apart once it's renamed (FR-DATA-07).
+/// From the metadata alone: what tells a renamed file apart (FR-DATA-07).
 pub fn captured(path: &Path) -> Result<Option<halid_core::model::DateTime>> {
     with_decoder(path, |source, decoder, params| {
         let meta = decoder.raw_metadata(source, params)?;
@@ -272,16 +223,14 @@ pub fn captured(path: &Path) -> Result<Option<halid_core::model::DateTime>> {
     })
 }
 
-/// What an export copies into its EXIF (FR-EXP-07), read from the RAW
-/// file's metadata alone.
+/// What an export copies into its EXIF (FR-EXP-07), from the metadata alone.
 pub fn scan_exif(path: &Path) -> Result<halid_core::model::ScanExif> {
     with_decoder(path, |source, decoder, params| {
         Ok(scan_exif_of(decoder.raw_metadata(source, params)?))
     })
 }
 
-/// The scanning camera, its lens and the scan's exposure. The lens is the
-/// one the camera recorded, else the one rawler knows from its ID.
+/// The lens the camera recorded, else the one rawler knows from its ID.
 fn scan_exif_of(meta: rawler::decoders::RawMetadata) -> halid_core::model::ScanExif {
     use halid_core::model::{DateTime, Fraction, ScanExif};
     let fraction =
@@ -314,8 +263,7 @@ fn scan_exif_of(meta: rawler::decoders::RawMetadata) -> halid_core::model::ScanE
     }
 }
 
-/// A capture's exposure from its EXIF: none without a time. A rational
-/// over 0, or a value of 0, isn't one.
+/// None without a time; a rational over 0, or a value of 0, isn't one.
 fn exposure_of(e: &rawler::exif::Exif) -> Option<halid_core::model::Exposure> {
     let value = |r: rawler::formats::tiff::Rational| {
         (r.n != 0 && r.d != 0).then(|| r.n as f32 / r.d as f32)
@@ -332,7 +280,6 @@ fn exposure_of(e: &rawler::exif::Exif) -> Option<halid_core::model::Exposure> {
     })
 }
 
-/// Run `f` on a RAW file's decoder, its panics reported as decode errors.
 fn with_decoder<T: Send + 'static>(
     path: &Path,
     f: impl FnOnce(
@@ -352,9 +299,7 @@ fn with_decoder<T: Send + 'static>(
     })
 }
 
-/// Run rawler on a RAW file, its errors and its panics reported as the
-/// file's decode errors: rawler panics on some malformed or unimplemented
-/// inputs, which mustn't take the whole batch down.
+/// rawler panics on some malformed inputs: one file's mustn't take the whole batch down.
 fn guarded<T>(
     path: &Path,
     f: impl FnOnce() -> std::result::Result<T, String> + std::panic::UnwindSafe,
@@ -382,8 +327,7 @@ fn preview(image: image::DynamicImage, max_long_edge: u32) -> Preview {
     }
 }
 
-/// A RAW file's image, and its exposure from the same read: metadata that
-/// can't be read leaves it out, not the image.
+/// Metadata that can't be read leaves out the exposure, not the image.
 fn load(path: &Path) -> Result<(RawImage, Option<halid_core::model::Exposure>)> {
     let source = open(path)?;
     guarded(path, move || {
@@ -400,12 +344,7 @@ fn load(path: &Path) -> Result<(RawImage, Option<halid_core::model::Exposure>)> 
     })
 }
 
-/// A RAW file, read whole for rawler: one that can't be read says why, where
-/// rawler would say only that it couldn't decode it. Not memory-mapped, as
-/// rawler would: a read that fails under a map (a share that drops, a file
-/// cut short) raises SIGBUS and ends the process, where it should fail one
-/// frame (NFR-REL-03). rawler asks the kernel to read the whole of a map
-/// ahead, so this reads no more.
+/// Read whole, not memory-mapped: a read that fails under a map raises SIGBUS (NFR-REL-03).
 fn open(path: &Path) -> Result<rawler::rawsource::RawSource> {
     let bytes = std::fs::read(path).map_err(|error| RawError::Io {
         path: path.display().to_string(),
@@ -425,24 +364,14 @@ fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
     }
 }
 
-/// Top-left corner of a DNG's ActiveArea, where DNG anchors both the
-/// `CFAPattern` and the `BlackLevel` repeat pattern. `None` for other
-/// formats, whose rawler patterns are anchored at the sensor origin.
+/// Where DNG anchors `CFAPattern` and `BlackLevel`; `None` for formats anchored at the origin.
 fn dng_active_origin(raw: &RawImage) -> Option<(usize, usize)> {
     (raw.camera.mode == "dng")
         .then(|| raw.active_area.map(|a| (a.p.x, a.p.y)))
         .flatten()
 }
 
-/// The CFA with its pattern anchored at the sensor origin.
-///
-/// Works around a rawler 0.8.0 bug: for a DNG with an ActiveArea, rawler
-/// converts the active-area-relative `CFAPattern` with
-/// `cfa.shift(left, top)`, i.e. P(r + top, c + left), where DNG needs
-/// P(r − top, c − left) (`decoders/dng.rs`, `get_cfa`). A 2×2 Bayer
-/// pattern can't tell the difference, but a 6×6 X-Trans pattern with an
-/// offset that isn't a multiple of 6 gets the wrong colours. Shifting
-/// rawler's result by −2 × offset gives P(r − top, c − left).
+/// Works around rawler 0.8.0, which shifts a DNG's `CFAPattern` by +offset where DNG needs −.
 fn sensor_cfa(raw: &RawImage, cfa: &CFA) -> CFA {
     match dng_active_origin(raw) {
         Some((left, top)) => {
@@ -453,12 +382,9 @@ fn sensor_cfa(raw: &RawImage, cfa: &CFA) -> CFA {
     }
 }
 
-/// How a RAW holds its colour.
 enum Mosaic {
-    /// One sample a pixel under a colour filter array, Bayer or X-Trans, its
-    /// pattern anchored at the sensor origin ([`sensor_cfa`]).
+    /// Its pattern anchored at the sensor origin ([`sensor_cfa`]).
     Cfa(Box<CFAConfig>),
-    /// Three samples a pixel: already demosaiced linear RGB.
     LinearRgb,
 }
 
@@ -474,16 +400,13 @@ impl Mosaic {
     }
 }
 
-/// Resolved sensor layout and crop.
 struct Layout {
     mosaic: Mosaic,
-    /// Crop in RAW pixels, aligned to the superpixel grid and a multiple of
-    /// the block size in both dimensions.
+    /// On the superpixel grid in whole blocks: a proxy covers what full resolution does.
     crop: Rect,
 }
 
 impl Layout {
-    /// A RAW file's layout, or why it isn't supported.
     fn of(path: &Path, raw: &RawImage) -> Result<Layout> {
         Self::resolve(raw).map_err(|what| RawError::Unsupported {
             path: path.display().to_string(),
@@ -516,8 +439,7 @@ impl Layout {
                 return Err("monochrome sensors are not supported".into())
             }
         };
-        // A tag the file gives with no values parses, but leaves nothing to
-        // scale by.
+        // A tag with no values parses, but leaves nothing to scale by.
         if raw.blacklevel.levels.is_empty() || raw.whitelevel.0.is_empty() {
             return Err("no black or white level".into());
         }
@@ -529,8 +451,6 @@ impl Layout {
                 .ok_or("no 3×3 X-Trans phase with all three colours in every block")?,
             _ => (0, 0),
         };
-        // Round the origin up onto the superpixel grid, then trim the size to
-        // whole blocks.
         let align = |v: usize, phase: usize| v + (n - (v + n - phase % n) % n) % n;
         let x0 = align(area.p.x, ox);
         let y0 = align(area.p.y, oy);
@@ -548,9 +468,7 @@ impl Layout {
     }
 }
 
-/// For X-Trans, find the offset (ox, oy) of the 3×3 block grid such that
-/// every block of the 6×6 period contains R, G and B, preferring the phase
-/// with the most balanced blocks (2 R, 5 G, 2 B with green in the centre).
+/// The 3×3 grid whose blocks each hold R, G and B, the most balanced (2 R, 5 G, 2 B) first.
 fn xtrans_phase(cfa: &CFA) -> Option<(usize, usize)> {
     let mut best: Option<((usize, usize), usize)> = None;
     for oy in 0..3 {
@@ -618,10 +536,7 @@ fn info(raw: &RawImage, layout: &Layout, exposure: Option<halid_core::model::Exp
     }
 }
 
-/// XYZ→camera matrix, D65 first. SPEC: §8 stage 9 takes "the camera
-/// matrix" from the RAW metadata; when only another calibration illuminant
-/// is present we use it unadapted (the film dyes are not colorimetric
-/// anyway, §8 note 9) and say so.
+/// SPEC: D65 first, else another illuminant's unadapted: film dyes aren't colorimetric (§8 note 9).
 fn pick_matrix(raw: &RawImage) -> Option<(Mat3, String)> {
     let order = [
         Illuminant::D65,
@@ -655,17 +570,14 @@ fn pick_matrix(raw: &RawImage) -> Option<(Mat3, String)> {
     Some((mat, format!("{ill:?}")))
 }
 
-/// Black/white scaling `(raw − black)/(white − black)` and the clip flag,
-/// evaluated per sample straight from the RAW buffer, so proxies never need
-/// a full-size normalised copy of the mosaic. Values are not clamped at 0:
-/// averaging keeps noise in the dense (dark) parts of a negative unbiased.
+/// Per sample from the RAW buffer, no normalised copy; not clamped at 0, so averages stay unbiased.
 struct Scaler<'a> {
     data: &'a RawImageData,
     width: usize,
     cpp: usize,
     black: Vec<f32>,
     black_dim: (usize, usize, usize),
-    /// Where the black-level repeat pattern starts (sensor pixels).
+    /// Where the black-level pattern starts, in sensor pixels.
     black_origin: (usize, usize),
     white: Vec<f32>,
     /// Per-CFA-position white levels, when the file gives them.
@@ -698,7 +610,7 @@ impl<'a> Scaler<'a> {
         }
     }
 
-    /// Normalised value and clip flag of sample `s` at (`row`, `col`).
+    /// Normalised value and clip flag.
     #[inline]
     fn get(&self, row: usize, col: usize, s: usize) -> (f32, bool) {
         let i = (row * self.width + col) * self.cpp + s;
@@ -724,8 +636,7 @@ impl<'a> Scaler<'a> {
     }
 }
 
-/// Decode a RAW file's loaded [`RawImage`]. Takes ownership so the RAW
-/// buffer can be freed before the demosaic allocates its output.
+/// Takes ownership so the RAW buffer is freed before the demosaic allocates.
 fn decode(
     path: &Path,
     mut raw: RawImage,
@@ -755,8 +666,7 @@ fn decode(
             LinearFrame::new(img, Some(mask), 1.0 / n as f32)
         }
         (Mosaic::Cfa(config), Resolution::Full) => {
-            // The demosaic needs the whole normalised sensor; the clip mask
-            // only the crop.
+            // The demosaic needs the whole normalised sensor; the clip mask only the crop.
             let (w, h) = (raw.width, raw.height);
             let mut data = vec![0f32; w * h];
             data.par_chunks_mut(w).enumerate().for_each(|(row, out)| {
@@ -798,8 +708,6 @@ fn decode(
     Ok(Decoded { frame, info })
 }
 
-/// n×n superpixel reduction of a CFA mosaic over `crop`. `get(row, col)`
-/// returns the normalised sample and its clip flag.
 fn superpixel(
     get: impl Fn(usize, usize) -> (f32, bool) + Sync,
     cfa: &CFA,
@@ -843,7 +751,7 @@ fn superpixel(
     (img, mask)
 }
 
-/// n×n box average of already-RGB data (linear DNG, sRAW); n = 1 crops.
+/// For already-RGB data (linear DNG, sRAW); n = 1 crops.
 fn box_reduce_rgb(sc: &Scaler, crop: Rect, n: usize) -> (RgbImage, Mask) {
     use rayon::prelude::*;
     let (ow, oh) = (crop.d.w / n, crop.d.h / n);
@@ -880,9 +788,7 @@ mod tests {
 
     const XTRANS: &str = "GGRGGBGGBGGRBRGRBGGGBGGRGGRGGBRBGBRG";
 
-    /// A file cut short once it's open doesn't change what rawler reads.
-    /// Under a memory map, reading what was gone raised SIGBUS and ended
-    /// the process, as a share that fails a read part-way does (#425).
+    /// Under a memory map this raised SIGBUS and ended the process (#425).
     #[test]
     fn a_file_cut_short_after_opening_is_read_as_it_was() {
         let dir = tempfile::tempdir().unwrap();
@@ -919,7 +825,6 @@ mod tests {
         assert!(xtrans_phase(&cfa.shift(1, 2)).is_some());
     }
 
-    /// A mosaic of `rgb` on `cfa`, as a `get(row, col)` accessor.
     fn mosaic_from<'a>(
         rgb: &'a [[f32; 3]],
         w: usize,

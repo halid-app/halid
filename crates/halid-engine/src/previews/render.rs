@@ -1,5 +1,4 @@
-//! Rendering a frame: its settings, before or after, stages 3–5 at a
-//! size, and the picture as the views and the thumbnails take it.
+//! Rendering a frame: before or after, stages 3–5 at a size, and the picture views take.
 
 use std::sync::{Arc, Mutex};
 
@@ -26,8 +25,7 @@ fn whole_capture() -> Stage3<'static> {
     Stage3::cropped(&WHOLE, ScanOptics::default())
 }
 
-/// A view that converts the frame: every one but the negative, which is
-/// stage 2 as it is and needs none of the frame's settings.
+/// Every view but the negative, which is stage 2 as it is.
 #[derive(Clone, Copy, Debug)]
 enum Converted {
     Final,
@@ -36,7 +34,6 @@ enum Converted {
 }
 
 impl Converted {
-    /// `view`'s, `None` for the negative.
     fn of(view: View) -> Option<Self> {
         match view {
             View::Final => Some(Self::Final),
@@ -47,8 +44,6 @@ impl Converted {
     }
 }
 
-/// What stage 3 does for a view: the frame as it renders, uncropped, or the
-/// whole capture.
 fn stage3_of(view: Converted, settings: &ConversionSettings) -> Stage3<'_> {
     match view {
         Converted::Final => Stage3::cropped(&settings.geometry, settings.optics),
@@ -61,9 +56,7 @@ fn stage3_of(view: Converted, settings: &ConversionSettings) -> Stage3<'_> {
     }
 }
 
-/// What stage 3 does for part of a view, `rect` normalised to it: part of
-/// the frame as it renders (Edit zoomed in) or of the whole capture (the
-/// corners' loupe and zoom). Crop mode's view is always shown whole: it has none.
+/// `rect` normalised to the view; crop mode's is always shown whole, so it has none.
 pub(super) fn region_of(
     view: View,
     settings: &ConversionSettings,
@@ -83,9 +76,7 @@ pub(super) fn region_of(
     }
 }
 
-/// The negative as it is, of what `stage3` shows of `source`, at `px`: the
-/// capture view's picture. Stage 2 balanced on `white`, the whole capture's
-/// brightest light, for part of it; else on its own.
+/// The capture view's picture: balanced on `white` for part of a capture, else on its own.
 pub(super) fn negative(
     stage3: &Stage3,
     source: &LinearFrame,
@@ -108,8 +99,7 @@ pub(super) fn negative(
     shown(negative, false, seed).rgb
 }
 
-/// Stages 3–10 of a frame at a proxy's size, as a view: the PNG and its
-/// statistics; a before's when asked for one.
+/// Stages 3–10 at a proxy's size: the PNG and its statistics, and a before's when asked.
 pub(super) fn render(
     s: &Shared,
     job: &Job,
@@ -156,12 +146,11 @@ pub(super) fn render(
     })
 }
 
-/// A view of a frame at exactly the pixels it's shown at (§9.4): what it
-/// renders with, and the source scale it needs, before a source is chosen.
+/// A view at exactly the pixels it's shown at (§9.4), before a source is chosen.
 pub(super) struct Sized {
     pub(super) key: String,
     meta: FrameMeta,
-    /// The view and the settings it converts with; `None` for the negative.
+    /// `None` for the negative.
     converted: Option<(Converted, ConversionSettings)>,
     /// The pixels, never more than the frame's own.
     pub(super) px: PixelSize,
@@ -170,15 +159,12 @@ pub(super) struct Sized {
     seed: u32,
 }
 
-/// A view's stage-5 density at its own pixels, by its proxies' key, its
-/// pixels and what stages 3–5 depend on.
+/// Proxies' key, pixels, and what stages 3–5 depend on.
 pub(super) type SizedKey = (String, PixelSize, String);
 
-/// Views' stage-5 densities at their own pixels, kept so a correction
-/// re-runs stages 6–10 only ([`Sized::render_kept`]).
+/// Kept so a correction re-runs stages 6–10 only ([`Sized::render_kept`]).
 pub(super) type Densities = Mutex<Lru<SizedKey, Arc<PreparedFrame>>>;
 
-/// The pixels a sized view renders to.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Target {
     /// Exactly these: a view's box.
@@ -188,8 +174,6 @@ pub(super) enum Target {
 }
 
 impl Sized {
-    /// A frame's `view` at `target`'s pixels as shown, a before's when asked
-    /// for.
     pub(super) fn new(
         s: &Shared,
         job: &Job,
@@ -227,8 +211,7 @@ impl Sized {
         })
     }
 
-    /// At most `scale` output pixels per full-resolution pixel: no more
-    /// pixels than a source that has only those.
+    /// No more pixels than a source that has only `scale` per full-resolution pixel.
     pub(super) fn at_most(mut self, scale: f32) -> Self {
         if self.scale > scale {
             let k = scale / self.scale;
@@ -238,7 +221,6 @@ impl Sized {
         self
     }
 
-    /// What its stage-5 density is kept by, through `view` and `settings`.
     fn density_key(&self, view: Converted, settings: &ConversionSettings) -> SizedKey {
         (
             self.key.clone(),
@@ -252,8 +234,7 @@ impl Sized {
         )
     }
 
-    /// Stages 6–10 from its stage-5 density, if `kept` has it: a change to
-    /// the look since it was made re-runs only those, as on the GPU (§9.4).
+    /// A look change since re-runs only stages 6–10, as on the GPU (§9.4).
     pub(super) fn render_kept(&self, kept: &Densities) -> Option<RgbFrame> {
         let (view, settings) = self.converted.as_ref()?;
         let prepared = kept
@@ -263,9 +244,7 @@ impl Sized {
         Some(render_frame(&prepared, &self.meta, settings, self.seed).rgb)
     }
 
-    /// Stages 3–10 from `source`, a frame decoded at any scale with the
-    /// pixels this needs; its stage-5 density kept in `kept`, when given,
-    /// for [`Sized::render_kept`].
+    /// `source` decoded at any scale with the pixels this needs; its density kept in `kept`.
     pub(super) fn render(&self, source: &LinearFrame, kept: Option<&Densities>) -> RgbFrame {
         match &self.converted {
             Some((view, settings)) => {
@@ -292,8 +271,7 @@ impl Sized {
     }
 }
 
-/// What `stage3` shows of a frame, as shown (turned), in full-resolution
-/// pixels.
+/// Turned as shown, in full-resolution pixels.
 pub(super) fn shown_size(meta: &FrameMeta, stage3: &Stage3) -> [f64; 2] {
     stage3
         .geometry
@@ -301,8 +279,7 @@ pub(super) fn shown_size(meta: &FrameMeta, stage3: &Stage3) -> [f64; 2] {
         .shown_size(stage3.extent)
 }
 
-/// A view's pixels for an output `shown` full-resolution pixels across and
-/// down, and their scale: as asked, or the output's own when it has fewer.
+/// As asked, or the output's own when it has fewer; and their scale.
 pub(super) fn fitted(target: Target, shown: [f64; 2]) -> (PixelSize, f32) {
     let px = match target {
         Target::Exactly(px) => px,
@@ -321,8 +298,6 @@ pub(super) fn fitted(target: Target, shown: [f64; 2]) -> (PixelSize, f32) {
     }
 }
 
-/// A render: the PNG, its statistics, and the size of the capture it came
-/// from.
 pub(super) struct Rendering {
     pub(super) png: Vec<u8>,
     pub(super) stats: RenderStats,
@@ -331,22 +306,18 @@ pub(super) struct Rendering {
     pub(super) encoded: RgbImage,
 }
 
-/// A capture's full-resolution size.
 pub(super) fn capture_of(meta: &FrameMeta) -> [u32; 2] {
     [meta.width as u32, meta.height as u32]
 }
 
-/// A frame rendered for the screen: 8-bit sRGB, what it shows, and the
-/// encoded render it was quantised from.
+/// 8-bit sRGB for the screen, and the encoded render it was quantised from.
 pub struct Rendered {
     pub rgb: RgbFrame,
     pub stats: RenderStats,
     pub encoded: RgbImage,
 }
 
-/// Stages 6–10 of a prepared frame (its stage-5 density) with these
-/// settings, to sRGB, dithered with `seed`: what a preview shows, before
-/// JPEG encoding.
+/// Stages 6–10 of a stage-5 density, dithered with `seed`: what a preview shows.
 pub fn render_frame(
     prepared: &PreparedFrame,
     meta: &FrameMeta,
@@ -362,8 +333,7 @@ pub fn render_frame(
     )
 }
 
-/// A render encoded to sRGB as the screen shows it: dithered to 8 bits with
-/// `seed`, and its statistics, a B&W frame's when `bw`.
+/// Dithered to 8 bits with `seed`, with its statistics (a B&W frame's when `bw`).
 fn shown(encoded: RgbImage, bw: bool, seed: u32) -> Rendered {
     let st = output_stats(&encoded, OutputSpace::Srgb, bw, 2);
     let rgb = RgbFrame {
@@ -386,9 +356,7 @@ fn shown(encoded: RgbImage, bw: bool, seed: u32) -> Rendered {
     }
 }
 
-/// Stage 5 of a frame through `stage3`, with the base, film and B&W source
-/// `settings` have (cached: the current strip's and the next, and a few
-/// details apart from them).
+/// Stage 5 through `stage3`, cached for this strip, the next and a few details (§9.4).
 pub(super) fn density(
     s: &Shared,
     key: &str,
@@ -448,8 +416,7 @@ mod tests {
     use super::super::{Previews, DETAIL_DENSITIES};
     use super::*;
 
-    /// Stepping through a roll in Edit keeps only a few detail densities,
-    /// however many frames it shows: the tiles' room isn't theirs (#512).
+    /// Stepping through Edit keeps a few detail densities, out of the tiles' room (#512).
     #[test]
     fn details_keep_to_their_own_few_densities() {
         let dir = tempfile::tempdir().unwrap();

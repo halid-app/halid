@@ -1,9 +1,4 @@
-//! The app's log file (FR-HELP-04): what happened, kept on this machine
-//! (NFR-PRIV-01). Records go through the `log` facade, the app's own and
-//! its libraries' warnings, to `halid.log` in the log directory
-//! ([`crate::dirs::log_dir`]) and to stderr. Past 4 MiB the file is kept as
-//! `halid.1.log` and a new one begun, so two files at most are kept.
-//! Panics are logged too, with their backtrace.
+//! The log file (FR-HELP-04), kept on this machine (NFR-PRIV-01), panics too; two files at most.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -16,12 +11,10 @@ use log::{Level, LevelFilter, Log, Metadata, Record};
 
 const FILE: &str = "halid.log";
 const OLD: &str = "halid.1.log";
-/// The size a file may grow to before it is kept and a new one begun.
+/// Past it the file is kept as `halid.1.log` and a new one begun.
 const LIMIT: u64 = 4 << 20;
 
-/// Log to `dir` from now on, panics too; returns the log file's path. Only
-/// the first logger set takes records: a later call, or one after another
-/// logger was set, is an error.
+/// Returns the log file's path; only the first logger set takes records.
 pub fn start(dir: &Path) -> io::Result<PathBuf> {
     let logger = FileLog::open(dir, LIMIT)?;
     let path = logger.dir.join(FILE);
@@ -120,8 +113,7 @@ impl Log for FileLog {
     }
 }
 
-/// A moment as UTC to the millisecond: `2026-10-20T21:04:05.123Z`. A
-/// clock past the year 9999 has no date.
+/// UTC to the millisecond; a clock past the year 9999 has no date.
 fn timestamp(at: SystemTime) -> String {
     let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
     let secs = since.as_secs();

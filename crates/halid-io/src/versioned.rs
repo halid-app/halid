@@ -1,13 +1,4 @@
-//! Versioned JSON files (FR-DATA-02/03/05): every file carries a
-//! `schemaVersion`; older versions are migrated forward on load, newer ones
-//! are refused rather than silently truncated, and writes are atomic.
-//!
-//! A file the app can't read is never written over (NFR-REL-02):
-//! * Each write keeps the file it replaces as `<name>.bak`, when that one
-//!   is a file of ours, so a damaged file has its last good copy beside it.
-//! * A write over a file of a newer `schemaVersion` is refused.
-//! * A damaged file is read from its `.bak`, which then takes its place;
-//!   the damaged file is kept as `<name>.damaged`.
+//! Versioned JSON files (FR-DATA-05): one the app can't read is never written over (NFR-REL-02).
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -33,16 +24,13 @@ pub enum StoreError {
     },
     #[error("{path}: the folder is read-only")]
     ReadOnly { path: PathBuf },
-    /// A scan's folder isn't there (FR-LIB-11): its state is never written
-    /// to a folder made in its place.
+    /// Its state is never written to a folder made in its place (FR-LIB-11).
     #[error("{path}: the folder is gone")]
     Missing { path: PathBuf },
-    /// A scan's folder holds another scan's state (FR-LIB-11): it isn't
-    /// this scan's folder any more, and the other's isn't written over.
+    /// It isn't this scan's folder any more, and the other's isn't written over (FR-LIB-11).
     #[error("{path}: the folder holds scan {found}'s state")]
     NotThisScan { path: PathBuf, found: ScanId },
-    /// Another copy of Halid holds the data directory
-    /// ([`crate::dirs::hold`]): two would write over each other's changes.
+    /// Another copy of Halid holds the data directory: they'd write over each other.
     #[error("{path}: another copy of Halid has this library open")]
     InUse { path: PathBuf },
 }
@@ -56,12 +44,10 @@ impl StoreError {
     }
 }
 
-/// A file as read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Loaded<T> {
     pub value: T,
-    /// The file, when it was damaged and this came from its `.bak`
-    /// instead: what the user is told (NFR-REL-02).
+    /// The damaged file, when this came from its `.bak`: what the user is told (NFR-REL-02).
     pub restored: Option<PathBuf>,
 }
 
@@ -74,13 +60,12 @@ impl<T> Loaded<T> {
     }
 }
 
-/// `<name>.bak` beside `path`: the file its last write replaced.
+/// The file its last write replaced.
 pub fn backup_path(path: &Path) -> PathBuf {
     beside(path, "bak")
 }
 
-/// `<name>.damaged` beside `path`: a damaged file, kept when its `.bak`
-/// took its place.
+/// A damaged file, kept when its `.bak` took its place.
 pub fn damaged_path(path: &Path) -> PathBuf {
     beside(path, "damaged")
 }
@@ -92,8 +77,7 @@ fn beside(path: &Path, ext: &str) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// A file's `schemaVersion`, if it is a JSON object that has one: one of
-/// ours, readable or not by this build.
+/// One of ours, readable or not by this build.
 fn schema_version(bytes: &[u8]) -> Option<u64> {
     #[derive(Deserialize)]
     struct Versioned {
@@ -105,13 +89,10 @@ fn schema_version(bytes: &[u8]) -> Option<u64> {
         .map(|v| v.schema_version)
 }
 
-/// A forward migration from `from` to `from + 1`, on raw JSON: what changes
-/// between the two, as [`migrate`] then sets its `schemaVersion`. A closure
-/// when it needs more than its file says.
+/// From `from` to `from + 1` on raw JSON; [`migrate`] then sets the `schemaVersion`.
 pub type Migration<'a> = &'a dyn Fn(Value) -> Result<Value, String>;
 
-/// The migration of a version that only gains fields with defaults, or
-/// doesn't change.
+/// For a version that only gains fields with defaults.
 pub const UNCHANGED: Migration<'static> = &|file| Ok(file);
 
 #[derive(Debug, PartialEq)]
@@ -120,8 +101,6 @@ pub enum MigrateError {
     Invalid(String),
 }
 
-/// Run `migrations` until `value` is at `target`, each step's file then
-/// at the version after.
 pub fn migrate(
     mut value: Value,
     migrations: &[(u64, Migration<'_>)],
@@ -151,7 +130,6 @@ pub fn migrate(
     Ok(value)
 }
 
-/// Parse a versioned file's bytes, migrating older schema versions to `target`.
 pub fn parse<T: DeserializeOwned>(
     bytes: &[u8],
     path: &Path,
@@ -174,9 +152,7 @@ pub fn parse<T: DeserializeOwned>(
     serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
 }
 
-/// Read and parse `path`, migrating older schema versions to `target`;
-/// `Ok(None)` when it doesn't exist. A damaged file is read from its `.bak`
-/// ([`load`]).
+/// `Ok(None)` when it doesn't exist; a damaged file is read from its `.bak` ([`load`]).
 pub fn read<T: DeserializeOwned>(
     path: &Path,
     migrations: &[(u64, Migration<'_>)],
@@ -185,13 +161,7 @@ pub fn read<T: DeserializeOwned>(
     load(path, |bytes, path| parse(bytes, path, migrations, target))
 }
 
-/// Read `path` with `parse`; `Ok(None)` when it doesn't exist.
-///
-/// A file `parse` finds damaged ([`StoreError::Invalid`]) is read from its
-/// `.bak` instead, if that one parses: the `.bak` then takes its place and
-/// the damaged file is kept as `.damaged`, as far as the folder lets it.
-/// Anything else is refused as it is: a file that can't be read, or one of
-/// a newer schema version, whose `.bak` is never used in its place.
+/// A damaged file gives way to a `.bak` that parses, kept as `.damaged`; a newer one never does.
 pub fn load<T>(
     path: &Path,
     parse: impl Fn(&[u8], &Path) -> Result<T, StoreError>,
@@ -219,8 +189,7 @@ pub fn load<T>(
     }))
 }
 
-/// What [`load`] would read, without writing anything: a damaged file with
-/// a good `.bak` reads as its `.bak`, and stays as it is.
+/// What [`load`] would read, writing nothing.
 pub fn peek<T>(
     path: &Path,
     parse: impl Fn(&[u8], &Path) -> Result<T, StoreError>,
@@ -228,8 +197,7 @@ pub fn peek<T>(
     Ok(read_or_bak(path, &parse)?.map(|read| read.value))
 }
 
-/// A file as read, and when it was damaged, its bytes and its `.bak`'s,
-/// which it came from.
+/// When damaged, its bytes and its `.bak`'s, which it came from.
 struct ReadOrBak<T> {
     value: T,
     from_bak: Option<(Vec<u8>, Vec<u8>)>,
@@ -274,10 +242,7 @@ pub fn to_json<T: Serialize>(value: &T) -> Vec<u8> {
     v
 }
 
-/// Write a versioned file's `bytes` to `path` atomically, creating its
-/// folder. The file it replaces is kept as `<name>.bak` when it is one of
-/// ours; one of a newer schema version than `bytes` is never replaced
-/// ([`StoreError::TooNew`]).
+/// Keeps the file it replaces as `<name>.bak`; never replaces a newer one ([`StoreError::TooNew`]).
 pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     std::fs::create_dir_all(path.parent().expect("a file path has a parent"))
         .map_err(|e| StoreError::io(path, e))?;
@@ -304,7 +269,6 @@ pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
         .map_err(|e| StoreError::io(path, e))
 }
 
-/// Write `value` to `path` atomically ([`write_bytes`]).
 pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
     write_bytes(path, &to_json(value))
 }
@@ -341,8 +305,7 @@ mod tests {
 
     #[test]
     fn migration_chain_runs_in_order() {
-        // A hypothetical history, to exercise the machinery: v1 stored
-        // `clip` as one number, v2 split it, v3 renamed a key.
+        // A made-up history: v1 stored `clip` as one number, v2 split it, v3 renamed a key.
         fn v1_to_v2(mut v: Value) -> Result<Value, String> {
             let clip = v["levels"]["clip"].take();
             v["levels"]["clipLow"] = clip.clone();

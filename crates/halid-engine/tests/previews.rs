@@ -1,5 +1,4 @@
-//! Previews on synthetic negatives: renders coalesce, an analysis
-//! sets the base and levels, and skipping a frame moves the roll levels.
+//! Previews on synthetic negatives.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -15,8 +14,7 @@ use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, SampleError};
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, FlatState, RenderFrame, Source};
 
-/// A 14-bit RGGB DNG of a synthetic C-41 negative: a horizontal ramp from
-/// shadow to highlight, brighter by `lift`.
+/// A synthetic C-41 negative: a horizontal ramp from shadow to highlight, brighter by `lift`.
 fn write_frame(path: &Path, lift: f32) {
     let (w, h) = (192, 128);
     let film = SyntheticFilm::c41();
@@ -53,8 +51,7 @@ fn lab(frames: usize) -> Lab {
     lab_with(frames, |_| {})
 }
 
-/// [`lab`], `before` called with each fact before it's reported, on the
-/// thread that reports it.
+/// `before` sees each fact before it's reported, on the thread that reports it.
 fn lab_with(frames: usize, before: impl Fn(&Fact) + Send + Sync + 'static) -> Lab {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("roll");
@@ -183,9 +180,7 @@ fn an_analysis_samples_the_base_and_sets_roll_levels_without_the_skipped_frames(
     assert_ne!(Some(all), without);
 }
 
-/// A roll scanned in auto exposure (FR-CONV-02): one negative, the camera
-/// letting a stop less and half a stop more light through, as its EXIF
-/// says. Each frame's base follows its exposure, so all three render alike.
+/// FR-CONV-02: a stop less and half a stop more by EXIF, each frame's base following: all alike.
 #[test]
 fn frames_scanned_at_other_exposures_render_as_at_the_rolls() {
     use halid_core::model::Exposure;
@@ -308,8 +303,7 @@ fn panic_once(this: impl Fn(&Fact) -> bool + Send + Sync) -> impl Fn(&Fact) + Se
     }
 }
 
-/// A panic reading one frame fails that frame, and the roll is analysed
-/// without it (NFR-REL-03).
+/// NFR-REL-03.
 #[test]
 fn a_panic_reading_a_frame_fails_that_frame_not_the_rolls_analysis() {
     let lab = lab_with(
@@ -350,8 +344,7 @@ fn a_panic_reading_a_frame_fails_that_frame_not_the_rolls_analysis() {
     );
 }
 
-/// A panic rendering a frame fails that render, and the worker goes on to
-/// the next (NFR-REL-03).
+/// NFR-REL-03.
 #[test]
 fn a_panic_rendering_fails_that_render_not_the_worker() {
     let lab = lab_with(1, panic_once(|f| matches!(f, Fact::Rendered { .. })));
@@ -384,8 +377,7 @@ fn a_panic_rendering_fails_that_render_not_the_worker() {
     }
 }
 
-/// Stopping the previews, as quitting does, reads no more of the roll
-/// being analysed: only the frames under way finish (#509).
+/// As quitting does: only the frames under way finish (#509).
 #[test]
 fn stopping_the_previews_does_not_wait_for_the_analysis_under_way() {
     const FRAMES: u32 = 200;
@@ -496,8 +488,7 @@ fn a_burst_of_revisions_renders_only_the_latest() {
             .is_none(),
         "nothing coming: no wait"
     );
-    // Its file's embedded preview, as a JPEG: the whole frame, as small as
-    // it is.
+    // Its file's embedded preview, as a JPEG: the whole frame, as small as it is.
     let embedded = lab
         .previews
         .embedded(&"s-1".into(), &FrameId::for_index(1), Duration::ZERO)
@@ -582,8 +573,7 @@ fn the_frame_and_capture_views_render_on_request() {
     let lab = lab(1);
     let (base, roll) = analyse(&lab, &[false]);
     let look = look(base, roll);
-    // A frame turned by 2° keeps a smaller crop; its uncropped frame view
-    // shows the whole frame, and the capture views the whole capture.
+    // Turned 2°: a smaller crop; the frame view shows the whole frame, the capture view all of it.
     let mut job = job(1, 1, 0);
     job.edit.geometry.straighten = 2.0;
     lab.previews.render(
@@ -670,9 +660,7 @@ fn each_frame_is_found_once_and_reported_to_every_analysis() {
 
 #[test]
 fn a_frame_placed_in_its_rolls_setup_is_reported_once() {
-    // A night frame whose left part has nothing on it, on a roll of four
-    // frames detection is sure of: placed in the roll's setup, at the roll's
-    // frame size, and reported once, the same by every analysis.
+    // A part-empty night frame on a sure roll: at the roll's size, reported once, always alike.
     use halid_core::synth::CaptureSpec;
     let lab = lab(0);
     let film = SyntheticFilm {
@@ -751,8 +739,7 @@ fn a_frame_placed_in_its_rolls_setup_is_reported_once() {
 #[test]
 fn blank_frames_and_fogged_leader_start_skipped_and_leave_the_base_and_levels_as_if_skipped_by_hand(
 ) {
-    // FR-LAB-19's acceptance: four pictures, a blank frame, fogged leader
-    // and a night frame mostly sky, on a film whose deepest shadow is its base.
+    // FR-LAB-19: four pictures, a blank frame, fogged leader and a night frame mostly sky.
     use halid_core::blank::Blank;
     use halid_core::synth::CaptureSpec;
     let lab = lab(0);
@@ -968,8 +955,7 @@ fn locked_levels_survive_another_analysis_and_the_fine_tune_goes_on_top() {
     assert_ne!(without, roll);
     assert_eq!(render(2, without, Some(locked), 0.0).0, Some(locked));
     assert_eq!(render(3, without, None, 0.0).0, without, "auto: the roll's");
-    // The levels in use come without the fine-tune: what a lock takes. The
-    // points drawn have it on top.
+    // The levels in use come without the fine-tune, what a lock takes; the points drawn have it.
     let (in_use, points) = render(4, without, None, 0.1);
     assert_eq!(in_use, without);
     let (in_use, points) = (in_use.expect("levels"), points.expect("points"));
@@ -1036,8 +1022,7 @@ fn sample_job(lab: &Lab, look: VariantLook, edit: FrameEdit) -> halid_state::Sam
 #[test]
 fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
     let lab = lab(1);
-    // A ramp, its middle rows cast red (N 0.1 higher in red), with neutral
-    // black and white patches that set the levels, as a chart's do.
+    // A ramp, its middle rows cast red (N 0.1 higher), with neutral patches that set the levels.
     let (w, h) = (192, 128);
     let scene: Vec<[f32; 3]> = (0..w * h)
         .map(|i| {
@@ -1056,8 +1041,7 @@ fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
         &lab.folder.join("DSC_0001.dng"),
         &SyntheticFilm::c41().expose(&scene, w, h, 0.9, 0.0),
     );
-    // The frame fills its capture: its corners placed there, so detection
-    // doesn't take the cast band's straight edges for the frame's.
+    // The frame fills its capture, so detection doesn't take the cast band's edges for the frame's.
     let mut edit = FrameEdit::default();
     edit.geometry.corners = Some(Geometry::placed_rect(0.0, 0.0, w as f32, h as f32));
     let frames = vec![AnalyseFrame {
@@ -1073,8 +1057,7 @@ fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
         w: 0.2,
         h: 0.1,
     };
-    // Before the analysis has found the roll's base and levels, it's
-    // refused as that: the file itself is fine.
+    // Before the analysis has the roll's base and levels, it's refused as that: the file is fine.
     let early = sample_job(&lab, look(None, None), edit.clone());
     assert!(matches!(
         lab.previews.sample_neutral(&early, region(0.1)),
@@ -1179,9 +1162,7 @@ fn a_flat_field_check_is_work_the_previews_wait_for() {
     );
 }
 
-/// A flat-field check says whether each file is there, each on its own as
-/// soon as it knows, before it reads any: the renders of a scan whose file
-/// it is wait for that, not for the read (#342).
+/// Each file as soon as it knows, before reading any: a scan's renders wait for that (#342).
 #[test]
 fn a_flat_field_check_says_which_files_are_there_before_it_reads_them() {
     let lab = lab(1);
@@ -1224,9 +1205,7 @@ fn a_flat_field_check_says_which_files_are_there_before_it_reads_them() {
     );
 }
 
-/// A flat-field's check reads the file only once it has changed: what it
-/// measured is kept in the cache by the file's path, size and date, so a
-/// check at open on a slow share doesn't read a whole RAW file (#387).
+/// Kept by the file's path, size and date, so a check at open on a slow share reads nothing (#387).
 #[test]
 fn a_flat_field_check_reads_the_file_again_only_once_it_has_changed() {
     let lab = lab(1);
@@ -1249,8 +1228,7 @@ fn a_flat_field_check_reads_the_file_again_only_once_it_has_changed() {
         matches!(read, FlatState::Ok | FlatState::Warned { .. }),
         "{read:?}"
     );
-    // Its bytes now unreadable, its size and date the same: a new session
-    // answers from what was kept, so it didn't read them.
+    // Unreadable now, same size and date: a new session answers from what was kept.
     let date = std::fs::metadata(&flat).unwrap().modified().unwrap();
     let size = std::fs::metadata(&flat).unwrap().len() as usize;
     std::fs::write(&flat, vec![0; size]).unwrap();
@@ -1600,7 +1578,7 @@ fn a_region_renders_from_the_full_resolution_frame() {
         (192, 128),
         "never more than the frame's own"
     );
-    // Asked for at the frame's revision it renders; at an older one it's out of date, and nothing renders.
+    // At the frame's revision it renders; at an older one it's out of date: nothing renders.
     assert_eq!(lab.previews.rev(&key), Some(1));
     assert!(lab
         .previews
@@ -1645,10 +1623,7 @@ fn rgb(png: &[u8]) -> (usize, usize, Vec<[u8; 3]>) {
     (w as usize, h as usize, pixels)
 }
 
-/// The corners' loupe looks at the capture at full resolution (#321): a
-/// region of the capture is that part of the whole capture, converted or
-/// as the negative. The negative's is balanced on the whole capture's
-/// light, so it looks as it does round it.
+/// The corners' loupe (#321): converted or negative, balanced on the whole capture's light.
 #[test]
 fn a_region_of_the_capture_is_that_part_of_the_whole_capture() {
     let lab = lab(1);
@@ -1662,8 +1637,7 @@ fn a_region_of_the_capture_is_that_part_of_the_whole_capture() {
         w: 0.5,
         h: 0.5,
     };
-    // Each channel's mean, and the largest difference of one pixel from
-    // the whole capture's.
+    // Each channel's mean, and the largest difference of a pixel from the whole capture's.
     let compare = |view: View| {
         let (w, _, whole) = rgb(&lab
             .previews
@@ -1697,12 +1671,10 @@ fn a_region_of_the_capture_is_that_part_of_the_whole_capture() {
             .unwrap();
         (means, apart)
     };
-    // Converted: the same decode, the same pixels, but for the dither, which
-    // can round each a level the other way.
+    // Converted: the same decode and pixels, but for the dither, which may round a level off.
     let (_, apart) = compare(View::CaptureConverted);
     assert!(apart <= 2, "converted: {apart}");
-    // The negative: balanced on the detail proxy's light, the capture view's,
-    // where the whole at full size has its own: within a few levels.
+    // The negative: lit as the detail proxy, the whole as itself: within a few levels.
     let ((part, whole), _) = compare(View::CaptureNegative);
     for c in 0..3 {
         assert!(
@@ -1734,8 +1706,7 @@ fn a_view_gets_a_frame_at_exactly_the_pixels_it_shows_it_at() {
             .sized(&key, px, 1, None, view)
             .map(|p| png_size(&p))
     };
-    // The synthetic capture is 192 × 128: its proxies are 96 × 64 and the
-    // full-resolution frame 192 × 128.
+    // The capture is 192 × 128: its proxies 96 × 64, the full-resolution frame 192 × 128.
     for px in [
         PixelSize::new(21, 31),
         PixelSize::new(43, 65),
@@ -1759,7 +1730,7 @@ fn a_view_gets_a_frame_at_exactly_the_pixels_it_shows_it_at() {
             "{view:?}"
         );
     }
-    // Asked for at a revision the frame has moved on from: what's kept of it, else out of date, and nothing is rendered.
+    // At a revision the frame has moved on from: what's kept, else out of date: nothing renders.
     tile_with(&lab, look, 2, FrameEdit::default(), None);
     assert!(
         lab.previews
@@ -1793,8 +1764,7 @@ fn a_view_at_its_own_size_is_kept_so_one_fetched_ahead_is_there_at_once() {
     );
     rendered(&lab, 1);
     let key = |i: u32| -> FrameKey { ("s-1".into(), "default".into(), FrameId::for_index(i)) };
-    // More pixels than the proxies have: from the decoded RAW. Then frame 2's
-    // decode takes its place, and the RAW files go.
+    // More pixels than the proxies have: from the RAW; then frame 2's decode replaces it.
     let ahead = lab
         .previews
         .sized(&key(1), PixelSize::new(150, 100), 1, None, View::Final)
@@ -1818,9 +1788,7 @@ fn a_view_at_its_own_size_is_kept_so_one_fetched_ahead_is_there_at_once() {
     );
 }
 
-/// Edit's next frame on the CPU, fetched at the size it will fit at before
-/// it's shown, is kept for the step, and leaves the frame on show its
-/// decode: zoomed in after, it needn't read its RAW again (#333).
+/// Kept for the step, it leaves the frame on show its decode: zoomed in after, no new read (#333).
 #[test]
 fn the_next_frame_made_ahead_is_kept_and_leaves_the_frame_on_show_its_decode() {
     let lab = lab(2);
@@ -1885,8 +1853,7 @@ fn a_correction_redraws_a_view_from_the_density_it_kept_as_rendering_it_again_wo
         .previews
         .sized(&key(1), PixelSize::new(150, 100), 1, None, View::Final)
         .expect("made from the RAW");
-    // Asked for, then corrected with the RAW gone, and frame 2's decode in
-    // the place of frame 1's: drawn from frame 1's density, as it was kept.
+    // Corrected with the RAW gone and frame 2's decode in its place: from frame 1's kept density.
     let lab = lab(2);
     let look = two_frames(&lab, 1, 0);
     assert!(lab
@@ -1941,7 +1908,7 @@ fn a_thumbnail_is_its_long_edge_across_from_the_tile_proxy() {
         .thumb("s-1", "f001", "look1", Duration::from_secs(5))
         .expect("a thumbnail");
     let size = jpeg_size(&thumb);
-    // The synthetic frame is 192 × 128: a thumbnail of it is its tile proxy's 96 × 64, as large as it has.
+    // The frame is 192 × 128: its thumbnail is the tile proxy's 96 × 64, the largest it has.
     assert_eq!(size, (96, 64));
 }
 
@@ -1979,9 +1946,7 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
             .expect("a density"))
     };
     let detail = |i: u32| rgb(lab.previews.density(&key(i)).expect("the detail density"));
-    // How far apart two densities are: the superpixel decode is the detail
-    // proxy's, but for the proxy's rounding; the full-resolution one,
-    // demosaiced and halved, is further off.
+    // The superpixel decode is the detail proxy's but for rounding; a demosaiced one is further.
     let apart = |a: &RgbImage, b: &RgbImage| {
         a.data
             .iter()
@@ -1994,8 +1959,7 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
     // The synthetic captures are 192 × 128, each frame the whole of it.
     let half = sharp(1, PixelSize::new(96, 64), false);
     let full = sharp(1, PixelSize::new(192, 128), false);
-    // The next frame's, made ahead: its decode doesn't take the place of
-    // the frame on show's, which has the pixels for half as well.
+    // The next frame's, made ahead, doesn't replace the decode of the frame on show.
     let ahead = sharp(2, PixelSize::new(96, 64), true);
     let halved = sharp(1, PixelSize::new(96, 64), false);
     assert_eq!(
@@ -2030,8 +1994,7 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
 fn the_clipping_masks_agree_with_the_statistics() {
     let lab = lab(1);
     let (base, roll) = analyse(&lab, &[false]);
-    // Levels locked across the middle of the ramp: both its ends clip, at
-    // black and at white.
+    // Levels locked across the middle of the ramp: both its ends clip, at black and at white.
     let narrow = FrameEdit {
         levels: Some(Levels {
             lo: [0.45; 3],

@@ -1,23 +1,4 @@
-//! `halid-engine`: the app's backend (SPEC §9.3). It runs `halid-state`, the pure
-//! core, on its own thread against real files:
-//!
-//! * the library and config files in the app's directories, and each
-//!   scan's state in its folder (§9.6), read and written through `halid-io`;
-//! * autosave: each document is written 500 ms after its last change,
-//!   atomically, and everything is saved when a scan closes and on quit
-//!   (FR-DATA-03);
-//! * the commands that are file I/O: listing a folder to import, and
-//!   reading its RAW files in the background for the core to sum up;
-//!   checking a flat-field; importing; and looking for an offline folder
-//!   again ([`folder`]);
-//! * previews (§9.4): proxies made at import and cached, the roll's
-//!   analysis, and renders on worker threads ([`previews`]);
-//! * exports (§9.5): the core's export jobs, written in the background
-//!   ([`export`]).
-//!
-//! Every batch of events goes to one callback, in order. The desktop app
-//! (`app/`) sends commands from the UI to [`Engine::dispatch`] and the
-//! batches back over a channel.
+//! The app's backend (§9.3): `halid-state` on its own thread, against real files.
 
 mod activity;
 pub mod analysis;
@@ -39,7 +20,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 pub use autosave::DELAY as AUTOSAVE_DELAY;
-/// Where previews and thumbnails are kept: a large library's are made ahead (`halid golden library`).
+/// Public so `halid golden library` can make a large library's previews ahead.
 pub use cache::Cache;
 pub use files::{state_problem, Dirs, DIR_VAR};
 /// What the previews' requests name: a before, a region, a clipping mask's end.
@@ -51,9 +32,7 @@ use shell::Shell;
 
 enum Msg {
     Dispatch(Box<Command>, mpsc::Sender<Response>),
-    /// A result of background work.
     Fact(Box<Fact>),
-    /// A folder to import, read in the background.
     FolderRead(Box<folder::Read>),
     /// Answered once every message sent before it has been handled.
     Ping(mpsc::Sender<()>),
@@ -68,12 +47,11 @@ enum Msg {
 #[error("the engine has stopped")]
 pub struct Stopped;
 
-/// How an engine runs: [`Options::default`] is the app's.
+/// [`Options::default`] is the app's.
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     /// The preview worker threads.
     pub workers: usize,
-    /// How the export runner is sized.
     pub exports: export::Sizing,
 }
 
@@ -94,10 +72,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Start on the files in `dirs`. `on_batch` gets every batch of events,
-    /// in order, on the engine's thread. It holds the data directory while
-    /// it runs ([`halid_io::dirs::hold`]), and doesn't start while another
-    /// does ([`StoreError::InUse`]).
+    /// Batches go to `on_batch` in order; [`StoreError::InUse`] while another engine holds `dirs`.
     pub fn start(
         dirs: Dirs,
         on_batch: impl FnMut(Batch) + Send + 'static,
@@ -105,7 +80,6 @@ impl Engine {
         Self::start_with(dirs, Options::default(), on_batch)
     }
 
-    /// [`Engine::start`], run as `options` say.
     pub fn start_with(
         dirs: Dirs,
         options: Options,
@@ -114,7 +88,7 @@ impl Engine {
         Self::start_looking(dirs, options, Arc::new(|p: &Path| p.is_dir()), on_batch)
     }
 
-    /// [`Engine::start_with`], a scan's folder looked for with `look`.
+    /// Folders looked for with `look`: a test's.
     fn start_looking(
         dirs: Dirs,
         options: Options,
@@ -171,14 +145,12 @@ impl Engine {
         })
     }
 
-    /// The frames' previews, for the protocol that serves them (§9.4).
+    /// For the protocol that serves them (§9.4).
     pub fn previews(&self) -> Arc<Previews> {
         self.previews.clone()
     }
 
-    /// Hear when the engine starts and stops having work under way: an
-    /// analysis, a render or an export. The app keeps the system from
-    /// napping it meanwhile.
+    /// An analysis, a render or an export: the app keeps the system from napping it meanwhile.
     pub fn on_busy(&self, hook: impl Fn(bool) + Send + Sync + 'static) {
         self.previews.activity().on_change(hook);
     }
@@ -188,17 +160,12 @@ impl Engine {
         self.exports.busy()
     }
 
-    /// Handle one command; returns once the core has, its batch already
-    /// sent. Commands are handled one at a time, in the order they arrive.
+    /// Returns once the core has handled it, its batch already sent; one at a time, in order.
     pub fn dispatch(&self, command: Command) -> Result<Response, Stopped> {
         self.ask(|reply| Msg::Dispatch(Box::new(command), reply))
     }
 
-    /// Wait, at most `at_most`, until the engine has nothing left to do: no
-    /// analysis or render queued or under way, nor the scans' folders being
-    /// looked for, and what they found handed to the core, which set nothing
-    /// new off. False if it never was.
-    /// Exports aren't waited for: their jobs say when they're done.
+    /// Exports aren't waited for: their jobs say when they're done. False if it never was idle.
     pub fn wait_idle(&self, at_most: Duration) -> Result<bool, Stopped> {
         let until = Instant::now() + at_most;
         loop {
@@ -208,8 +175,7 @@ impl Engine {
             {
                 return Ok(false);
             }
-            // What the work found was sent before this: once it's handled,
-            // anything it set off is queued.
+            // What the work found was sent before this: once handled, what it set off is queued.
             self.ask(Msg::Ping)?;
             if self.previews.idle() {
                 return Ok(true);
@@ -217,7 +183,6 @@ impl Engine {
         }
     }
 
-    /// Send a message that has a reply, and wait for it.
     fn ask<T>(&self, msg: impl FnOnce(mpsc::Sender<T>) -> Msg) -> Result<T, Stopped> {
         let (reply, answer) = mpsc::channel();
         self.tx.send(msg(reply)).map_err(|_| Stopped)?;
@@ -253,11 +218,7 @@ fn report_to(tx: mpsc::Sender<Msg>) -> impl Fn(Fact) + Send + Sync + 'static {
     }
 }
 
-/// The engine's loop: commands as they come, saves as they fall due.
-///
-/// A panic ends it (NFR-REL-03), once what was due to be saved is on disk:
-/// the input that panicked gets no reply, and every later one is refused
-/// with [`Stopped`]. The panic is in the log (FR-HELP-04).
+/// A panic ends it (NFR-REL-03) once what was due is saved; later inputs get [`Stopped`].
 fn run(shell: &mut Shell, rx: &mpsc::Receiver<Msg>) {
     loop {
         let msg = match shell.next_save() {
@@ -278,7 +239,7 @@ fn run(shell: &mut Shell, rx: &mpsc::Receiver<Msg>) {
     }
 }
 
-/// One message, then the saves that are due. False once the engine is to stop.
+/// False once the engine is to stop.
 fn step(shell: &mut Shell, msg: Result<Msg, RecvTimeoutError>) -> bool {
     match msg {
         Ok(Msg::Dispatch(command, reply)) => {
@@ -347,8 +308,7 @@ mod tests {
         );
     }
 
-    /// On a share that's mounted but doesn't answer, a look for a scan's
-    /// folder waits for its timeout: no command waits with it (FR-LIB-11).
+    /// On a share that's mounted but doesn't answer, no command waits for a look (FR-LIB-11).
     #[test]
     fn a_look_that_never_answers_holds_up_no_command() {
         use halid_core::model::{LibraryFile, RollEntry, RollMeta, ScanEntry};
@@ -383,8 +343,7 @@ mod tests {
             let mut l = looks.lock().unwrap();
             l.taken += 1;
             changed.notify_all();
-            // Should a command wait for the look, it ends after a while, for
-            // the test to fail rather than hang.
+            // Should a command wait for the look, it ends after a while: the test fails, not hangs.
             let mut l = changed
                 .wait_timeout_while(l, Duration::from_secs(10), |l| !l.go)
                 .unwrap()

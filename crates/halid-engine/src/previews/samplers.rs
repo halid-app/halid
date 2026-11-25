@@ -1,5 +1,4 @@
-//! The samplers (FR-LAB-18, FR-CONV-03): pick neutral's region of a
-//! frame, and the base eyedropper's of its capture.
+//! Pick neutral's sampler (FR-LAB-18) and the base eyedropper's (FR-CONV-03).
 
 use halid_core::geometry::{Crop, Stage3};
 use halid_core::DensityImage;
@@ -10,9 +9,7 @@ use super::{Previews, Proxy, SampleError};
 use crate::frames::{linear, proxies, resolve, Job, Resolved};
 
 impl Previews {
-    /// Pick neutral's sample (FR-LAB-18): a region of a frame's final view,
-    /// normalised, as its mean `N` per channel with the frame's levels and
-    /// no Lab steps (stage 5's density, before stages 6 and 7's steps).
+    /// Mean `N` per channel through the frame's levels, before the Lab steps (§9.4).
     pub fn sample_neutral(&self, job: &SampleJob, region: Crop) -> Result<[f32; 3], SampleError> {
         let s = &self.shared;
         let Resolved {
@@ -56,9 +53,7 @@ impl Previews {
         }))
     }
 
-    /// The base eyedropper's sample (FR-CONV-03): a region of a frame's
-    /// capture, normalised, on its detail proxy: what it lies on, and its
-    /// base when there is film.
+    /// On the capture's detail proxy: what the region lies on, and its base when it's film.
     pub fn sample_base(
         &self,
         job: &SampleJob,

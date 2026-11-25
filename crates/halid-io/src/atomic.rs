@@ -1,5 +1,4 @@
-//! Atomic file writes: write a temporary file in the target directory,
-//! flush it to disk, then rename it into place (FR-DATA-03, §9.5).
+//! Atomic writes: a temp file beside the target, flushed, then renamed (FR-DATA-03).
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -7,18 +6,14 @@ use std::path::{Path, PathBuf};
 use halid_core::model::IfExists;
 use tempfile::{NamedTempFile, PersistError};
 
-/// What to do when the destination already exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overwrite {
-    /// Replace it atomically (roll state).
     Replace,
-    /// Fail with `AlreadyExists` (exports: FR-EXP-04 never overwrites
-    /// silently).
+    /// Fails with `AlreadyExists`: FR-EXP-04 never overwrites silently.
     Refuse,
 }
 
-/// What a writer of a file is given: buffered and seekable (TIFF encoding
-/// seeks back to patch offsets).
+/// Seekable: TIFF encoding seeks back to patch offsets.
 pub type Writer<'a> = io::BufWriter<&'a std::fs::File>;
 
 fn folder_of(path: &Path) -> &Path {
@@ -28,8 +23,7 @@ fn folder_of(path: &Path) -> &Path {
     }
 }
 
-/// The file written, in full and on disk, as a temporary file beside
-/// `path`. Dropped, it's removed.
+/// Beside `path`, in full and on disk; dropped, it's removed.
 fn written(
     path: &Path,
     write: impl FnOnce(&mut Writer) -> io::Result<()>,
@@ -41,9 +35,7 @@ fn written(
     let prefix = format!(".{name}.");
     let mut builder = tempfile::Builder::new();
     builder.prefix(&prefix).suffix(".tmp");
-    // A temporary file is only for its owner (0600); the file it becomes is
-    // made like any new file (0666, less the umask), so an export can be
-    // shared, printed or served like any other.
+    // The temp file is owner-only (0600); the file it becomes is made like any new one.
     #[cfg(unix)]
     builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
     let tmp = builder.tempfile_in(folder_of(path))?;
@@ -82,17 +74,14 @@ pub fn write_atomic(
     Ok(())
 }
 
-/// Where a new file went (FR-EXP-04): never over another silently.
+/// Never over another file silently (FR-EXP-04).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Placed {
-    /// At its path.
     Written(PathBuf),
-    /// A file was at its path, and both were kept: the new one at the next
-    /// free `_2`, `_3`.
+    /// The new one at the next free `_2`, `_3`.
     KeptBoth(PathBuf),
-    /// A file was at its path, and it was replaced.
     Replaced(PathBuf),
-    /// A file was at its path, and stays: nothing was written.
+    /// Nothing was written.
     Skipped(PathBuf),
 }
 
@@ -109,10 +98,7 @@ pub fn numbered(path: &Path, n: u32) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Write a new file at `path`, atomically, doing what `if_exists` says
-/// when one is there: decided at the rename itself, so nothing can appear
-/// between a check and the write. A file to be skipped isn't written at
-/// all.
+/// Decided at the rename itself, so nothing can appear between a check and the write.
 pub fn write_new(
     path: &Path,
     if_exists: IfExists,
@@ -160,16 +146,7 @@ pub fn write_new(
     Ok(placed)
 }
 
-/// `tmp` placed at `target` unless a file is there, which fails with
-/// `AlreadyExists`: decided by the file system, so nothing that appears
-/// meanwhile is written over.
-///
-/// exFAT drives on macOS have neither the exclusive rename nor the hard
-/// link tempfile does this with ("Operation not supported"), and SMB
-/// shares likely haven't either.
-/// There the name is claimed by creating it, which fails if a file is
-/// there, and the rename puts the file over that empty one. A crash
-/// between the two leaves the empty file.
+/// On exFAT, without an exclusive rename, the name is claimed first: a crash leaves it empty.
 fn persist_new(tmp: NamedTempFile, target: &Path) -> Result<(), PersistError> {
     let e = match tmp.persist_noclobber(target) {
         Ok(_) => return Ok(()),
@@ -274,10 +251,7 @@ mod tests {
         assert_eq!(numbered(Path::new("a/b.tif"), 4), Path::new("a/b_4.tif"));
     }
 
-    /// exFAT, the usual format of a drive shared with a PC, has neither the
-    /// exclusive rename nor hard links on macOS: a new file is still placed,
-    /// and still never over another. Skipped where a disk image can't be
-    /// made and mounted.
+    /// exFAT (a drive shared with a PC) has no exclusive rename; skipped without a disk image.
     #[cfg(target_os = "macos")]
     #[test]
     fn a_new_file_never_goes_over_another_on_exfat() {
@@ -340,8 +314,7 @@ mod tests {
         assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
     }
 
-    /// Written atomically, a file gets the permissions a file created in
-    /// place would, not the temporary file's owner-only ones.
+    /// Not the temporary file's owner-only permissions.
     #[cfg(unix)]
     #[test]
     fn a_written_file_gets_the_usual_permissions() {

@@ -13,8 +13,7 @@ pub fn is_raw(path: &Path) -> bool {
         .is_some_and(|e| RAW_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// Whether a folder's entry is one of its RAW files: a file, or a link to
-/// one, with a RAW extension, not hidden. Only a link is followed to look.
+/// A file or a link to one, with a RAW extension, not hidden; only a link is followed.
 fn is_raw_file(e: &std::fs::DirEntry) -> bool {
     !e.file_name().to_string_lossy().starts_with('.')
         && is_raw(&e.path())
@@ -22,13 +21,7 @@ fn is_raw_file(e: &std::fs::DirEntry) -> bool {
             .is_ok_and(|t| t.is_file() || (t.is_symlink() && e.path().is_file()))
 }
 
-/// RAW files in `dir`, one frame per file, sorted by file name
-/// (case-insensitive). `exclude` (e.g. a flat-field frame stored inside the
-/// roll folder) is left out.
-///
-/// SPEC: FR-IMP-01's capture-time fallback, for a camera's file counter
-/// that wrapped during the roll, needs the files' metadata: the core
-/// applies it (`halid_state::folder`).
+/// SPEC: FR-IMP-01's capture-time fallback needs metadata, so the core applies it.
 pub fn list_raw_files(dir: &Path, exclude: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
     let exclude = exclude.and_then(|p| p.canonicalize().ok());
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?
@@ -45,11 +38,7 @@ pub fn list_raw_files(dir: &Path, exclude: Option<&Path>) -> std::io::Result<Vec
     Ok(files)
 }
 
-/// The folders in `dir`, each with how many RAW files it holds, counted
-/// as [`list_raw_files`] lists them but from the folders' entries alone:
-/// no file is opened, and a symbolic link only when it is one. Hidden
-/// folders too: what to show of them is the core's to decide. The folders
-/// are listed side by side: on a network share each is a round trip.
+/// From the folders' entries alone, side by side: on a network share each is a round trip.
 pub fn folders_in(dir: &Path) -> std::io::Result<Vec<(PathBuf, usize)>> {
     let is_dir = |e: &std::fs::DirEntry| {
         e.file_type()

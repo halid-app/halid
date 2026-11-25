@@ -1,6 +1,4 @@
-//! Thumbnails (FR-LIB-11), and the RAW files' own images: their embedded
-//! previews, shown before the frames are converted (FR-IMP-03), and their
-//! embedded thumbnails, shown in the folder listed for import (FR-IMP-01).
+//! Thumbnails (FR-LIB-11), and the RAW files' embedded previews and thumbnails.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,10 +15,7 @@ use crate::budget::{look_bytes, on_threads, DECODES};
 use crate::frames::{linear, Job, RenderError};
 
 impl Previews {
-    /// A thumbnail by its look, from the cache (offline too, FR-LIB-11).
-    /// When a render that makes it is on its way, waits for it, up to
-    /// `timeout`; with none coming, one made at the size thumbnails had
-    /// before serves.
+    /// Offline too (FR-LIB-11); waits for one on its way, else one at an older size serves.
     pub fn thumb(&self, scan: &str, frame: &str, look: &str, timeout: Duration) -> Option<Vec<u8>> {
         let s = &self.shared;
         let coming = || {
@@ -46,9 +41,7 @@ impl Previews {
         }
     }
 
-    /// A frame's embedded preview, as a JPEG (FR-IMP-03), while it has no
-    /// render. One an analysis is making is waited for, up to `timeout`.
-    /// `None` when the frame isn't known yet, or its file has none.
+    /// While it has no render (FR-IMP-03); `None` for an unknown frame or a file without one.
     pub fn embedded(&self, scan: &ScanId, frame: &FrameId, timeout: Duration) -> Option<Vec<u8>> {
         let s = &self.shared;
         let k = (scan.clone(), frame.clone());
@@ -71,14 +64,11 @@ impl Previews {
         made.map(|j| j.as_ref().clone())
     }
 
-    /// The folder listed for import, with its files' embedded thumbnails
-    /// as JPEGs, by name: the folder step shows them (FR-IMP-01). They take
-    /// the place of the folder listed before.
+    /// What the folder step shows (FR-IMP-01); replaces the folder listed before.
     pub fn list_folder(&self, folder: PathBuf, thumbnails: HashMap<String, Vec<u8>>) {
         *self.shared.listed.lock().unwrap() = Some(ListedFolder { folder, thumbnails });
     }
 
-    /// A file's embedded thumbnail, in the folder last listed for import:
     /// `None` in any other folder, or for a file without one.
     pub fn listed(&self, folder: &Path, file: &str) -> Option<Vec<u8>> {
         let listed = self.shared.listed.lock().unwrap();
@@ -91,8 +81,7 @@ impl Previews {
     }
 }
 
-/// A RAW file's embedded preview, ~1024 px, as a JPEG. On a plain thread:
-/// it waits for the budget the whole file takes.
+/// ~1024 px. On a plain thread: it waits for the budget the whole file takes.
 fn embedded_jpeg(raw: &Path) -> Option<Arc<Vec<u8>>> {
     let _held = DECODES.take(look_bytes(raw));
     let p = halid_raw::embedded_preview(raw, analysis::TILE_LONG_EDGE as u32).ok()??;
@@ -106,19 +95,13 @@ fn embedded_jpeg(raw: &Path) -> Option<Arc<Vec<u8>>> {
     .map(Arc::new)
 }
 
-/// The embedded previews of the frames read for the first time, all of them
-/// before any proxy: they are what those frames show meanwhile.
+/// All before any proxy: they are what those frames show meanwhile (NFR-PERF-04).
 pub(super) fn embedded_first(s: &Shared, job: &AnalyseJob) {
     let flat = job.source.flat.as_deref();
     make_embedded(s, job, |raw| s.frames.cache.has_proxies(raw, flat));
 }
 
-/// [`embedded_first`], `cached` saying whether a RAW file's proxies are in
-/// the cache. That takes a look at the file and its flat-field, a round trip
-/// each on a network share: the looks are taken side by side, and not under
-/// the lock [`Previews::embedded`] waits on, so a frame's preview isn't held
-/// up by another's. A request for one of these frames meanwhile waits for
-/// it, rather than make it too.
+/// Looks taken side by side and off the lock [`Previews::embedded`] waits on (§9.4 `embedded`).
 fn make_embedded(s: &Shared, job: &AnalyseJob, cached: impl Fn(&Path) -> bool + Sync) {
     let key = |f: &AnalyseFrame| (job.scan.clone(), f.frame.clone());
     let marked: Vec<&AnalyseFrame> = {
@@ -129,8 +112,7 @@ fn make_embedded(s: &Shared, job: &AnalyseJob, cached: impl Fn(&Path) -> bool + 
             .collect()
     };
     let cached = on_threads(&marked, |f| cached(&job.source.folder.join(&f.file)));
-    // One whose proxies are cached shows them instead: a request for it
-    // makes its preview itself, if it comes.
+    // One whose proxies are cached shows them instead.
     let (new, shown): (Vec<_>, Vec<_>) = marked
         .into_iter()
         .zip(cached)
@@ -164,9 +146,7 @@ fn make_embedded(s: &Shared, job: &AnalyseJob, cached: impl Fn(&Path) -> bool + 
     });
 }
 
-/// A frame's thumbnail as it renders now: [`THUMB_LONG_EDGE`] across its
-/// long edge, or its tile proxy's pixels if fewer, from that proxy as a view
-/// of that size is (§9.4).
+/// [`THUMB_LONG_EDGE`], or the tile's pixels if fewer, from the tile as a view is (§9.4).
 pub(super) fn thumbnail(s: &Shared, job: &Job) -> Result<Vec<u8>, RenderError> {
     let sized = Sized::new(s, job, View::Final, None, Target::LongEdge(THUMB_LONG_EDGE))?;
     let tile = linear(&s.frames, &sized.key, Proxy::Tile)?;
@@ -182,9 +162,7 @@ mod tests {
     use halid_io::dng::{Cfa, Synthetic};
     use halid_state::Source;
 
-    /// A frame the shell was told of by its file alone (`Effect::FrameFiles`),
-    /// with no analysis or render yet, has its embedded preview read from
-    /// that file (#409).
+    /// A frame told of by its file alone (`Effect::FrameFiles`) has its preview read (#409).
     #[test]
     fn a_frame_told_of_by_its_file_alone_has_its_embedded_preview_read() {
         let dir = tempfile::tempdir().unwrap();
@@ -230,10 +208,7 @@ mod tests {
         assert!(read(&previews), "read from its file");
     }
 
-    /// An analysis looking up its frames in the cache, a round trip each on
-    /// a share, holds up no request for an embedded preview, and looks them
-    /// up side by side (#404). Its frames are being made meanwhile, so a
-    /// request for one waits for it rather than read the file too.
+    /// Its cache lookups, a round trip each on a share, hold up no embedded preview (#404).
     #[test]
     fn an_analysis_looking_up_its_frames_holds_up_no_embedded_preview() {
         let dir = tempfile::tempdir().unwrap();
@@ -264,8 +239,7 @@ mod tests {
             look: VariantLook::default(),
             frames,
         };
-        // Each lookup waits, under way, until the test lets it go: how many
-        // are under way, and whether they may go.
+        // Each lookup waits, under way, until the test lets it go.
         let lookups = (Mutex::new((0, false)), Condvar::new());
         let together = rayon::current_num_threads().min(2);
         let (at_once, marked, served) = std::thread::scope(|scope| {

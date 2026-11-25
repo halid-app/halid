@@ -1,36 +1,23 @@
-//! Memory a kind of work may take at once (NFR-MEM-01): each piece waits
-//! until what it will hold fits, unless nothing else holds any, so one too
-//! large for the budget still runs, alone.
-//!
-//! Only plain threads may wait on one ([`on_threads`]). A rayon thread that
-//! waited could be the one the holder's own parallel work needs, or steal
-//! another piece's job while it waits and block on what it holds itself.
+//! Memory a kind of work may hold at once (NFR-MEM-01); a piece too large still runs, alone.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 
-/// What reading RAW files may hold at once, the app's over (NFR-MEM-01):
-/// the analysis's making proxies, the import's listing of files without an
-/// embedded preview, and the looks at a file's metadata or embedded preview
-/// on many files at once. An export's frames have a budget of their own
-/// (`export::Sizing`).
+/// Reading RAW files, the app over (NFR-MEM-01); exports have their own (`export::Sizing`).
 pub(crate) static DECODES: Budget = Budget::new(1 << 30);
 
-/// What decoding a RAW file holds, about: four times its size, for the RAW
-/// data and the half-size image made from it.
+/// About four times the file: the RAW data and the half-size image made from it.
 pub(crate) fn decode_bytes(raw: &Path) -> usize {
     std::fs::metadata(raw).map_or(0, |m| m.len() as usize * 4)
 }
 
-/// What looking at a RAW file's metadata or embedded preview holds, about:
-/// the whole file, which halid-raw reads into memory for rawler.
+/// The whole file, which halid-raw reads into memory for rawler.
 pub(crate) fn look_bytes(raw: &Path) -> usize {
     std::fs::metadata(raw).map_or(0, |m| m.len() as usize)
 }
 
-/// `f` of each item, on as many plain threads as rayon has, so that one
-/// may wait on a budget.
+/// On plain threads, so one may wait: a rayon thread could block on what its own holder needs.
 pub(crate) fn on_threads<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let next = AtomicUsize::new(0);
     let results: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
@@ -75,8 +62,7 @@ impl Budget {
         self.take_unless(bytes, || false).expect("never given up")
     }
 
-    /// [`Budget::take`], unless `give_up` says so, before or while it waits:
-    /// it's asked again each time some is freed, and at [`Budget::wake`].
+    /// `give_up` is asked again each time some is freed, and at [`Budget::wake`].
     pub(crate) fn take_unless(&self, bytes: usize, give_up: impl Fn() -> bool) -> Option<Held<'_>> {
         let mut held = self.held.lock().unwrap();
         while *held > 0 && *held + bytes > self.bytes && !give_up() {

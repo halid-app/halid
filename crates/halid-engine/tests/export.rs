@@ -1,8 +1,4 @@
-//! Exports through the engine, on real files (§9.5): the core's job
-//! written by the runner, named by the template, placed as the existing-file
-//! setting says, greyscale for B&W, at a long edge, with their metadata, a
-//! frame that fails leaving the others, and a cancel leaving no temporary
-//! file.
+//! Exports through the engine on real files (§9.5).
 
 mod common;
 
@@ -44,8 +40,7 @@ fn roll(dir: &Path, frames: u32, w: usize, h: usize) -> PathBuf {
     dir.to_owned()
 }
 
-/// A folder of its own, for the scans too, and the engine on it: in that
-/// order, so the engine stops before the folder goes.
+/// In that order, so the engine stops before the folder goes.
 fn start() -> (tempfile::TempDir, App) {
     let root = tempfile::tempdir().unwrap();
     let app = App::start(Dirs::under(root.path()));
@@ -256,8 +251,7 @@ fn the_engine_says_when_it_has_work_under_way_and_when_it_has_none() {
     );
 }
 
-/// FR-EXP-07: each file carries its RAW file's camera and scan time as
-/// EXIF, and the roll's details as XMP; with the setting off, neither.
+/// FR-EXP-07: the RAW's camera and scan time as EXIF, the roll's details as XMP; off, neither.
 #[test]
 fn the_files_carry_the_scanning_camera_and_the_roll_unless_left_out() {
     let (root, app) = start();

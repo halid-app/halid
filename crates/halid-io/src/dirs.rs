@@ -1,16 +1,4 @@
-//! The app's per-user directories (FR-DATA-02, FR-DATA-06, §9.4).
-//!
-//! | Directory | Holds | macOS | Windows | Linux |
-//! |---|---|---|---|---|
-//! | data | `library.json`, read-only fallbacks | `~/Library/Application Support` | `%APPDATA%` | `$XDG_DATA_HOME` or `~/.local/share` |
-//! | config | custom stocks, scan setups, preferences | `~/Library/Application Support` | `%APPDATA%` | `$XDG_CONFIG_HOME` or `~/.config` |
-//! | cache | proxies and thumbnails | `~/Library/Caches` | `%LOCALAPPDATA%` | `$XDG_CACHE_HOME` or `~/.cache` |
-//! | log | the log file ([`crate::log`]) | `~/Library/Logs` | `%LOCALAPPDATA%` (`halid\logs`) | `$XDG_STATE_HOME` or `~/.local/state` |
-//!
-//! Each is the base above plus `halid`, but the log, which is new in M4. Until M4 it was `film-converter`:
-//! [`move_from_old_name`], which the app runs once at start, moves
-//! a directory only the old name has. Finding the directories never moves
-//! anything: one only the old name has is used where it is.
+//! The app's per-user directories (docs/guide/files.md); finding one never moves it.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
@@ -20,7 +8,6 @@ use crate::StoreError;
 const APP: &str = "halid";
 /// In the data directory, locked by the copy of Halid that writes it.
 const LOCK_FILE: &str = "halid.lock";
-/// The name the app's directories had until M4.
 const OLD_APP: &str = "film-converter";
 
 fn env(key: &str) -> Option<PathBuf> {
@@ -81,12 +68,7 @@ pub fn config_dir() -> Option<PathBuf> {
     config_base().map(|b| renamed(&b).current())
 }
 
-/// Hold the data directory `data` for this process until the returned
-/// file is dropped: two copies of Halid each write the whole library over
-/// the other's changes. Fails with [`StoreError::InUse`] while another
-/// process holds it. Where the file system can't lock at all (some network
-/// shares), it isn't held, and the log says so: refusing to start there
-/// would leave Halid unusable.
+/// Two copies of Halid would write over each other; where locking fails (some shares), it isn't.
 pub fn hold(data: &Path) -> Result<File, StoreError> {
     std::fs::create_dir_all(data).map_err(|e| StoreError::io(data, e))?;
     let path = data.join(LOCK_FILE);
@@ -116,7 +98,6 @@ pub fn cache_dir() -> Option<PathBuf> {
     cache_base().map(|b| renamed(&b).current())
 }
 
-/// The log file (FR-HELP-04), where each system keeps apps' logs.
 pub fn log_dir() -> Option<PathBuf> {
     for_this_os(
         home().map(|h| h.join("Library/Logs").join(APP)),
@@ -127,14 +108,11 @@ pub fn log_dir() -> Option<PathBuf> {
     )
 }
 
-/// `base`'s directory for the app.
 fn renamed(base: &Path) -> Renamed {
     Renamed::new(base, APP, OLD_APP)
 }
 
-/// Move the app's directories that only have their old name to the new one:
-/// what the app does once at start, before it reads them. One that
-/// can't be moved stays where it is, and is used there.
+/// Run once at start; a directory that can't be moved stays, and is used there.
 pub fn move_from_old_name() {
     for base in [data_base(), config_base(), cache_base()]
         .into_iter()
@@ -144,17 +122,13 @@ pub fn move_from_old_name() {
     }
 }
 
-/// A directory renamed in M4: the app's own, and a scan's state
-/// folder. Finding it never moves it: [`Renamed::current`] is the old one
-/// while only that is there. Only the app's start and a scan's save move
-/// it ([`Renamed::settle`]).
+/// Renamed in M4; only the app's start and a scan's save move it ([`Renamed::settle`]).
 pub(crate) struct Renamed {
     pub new: PathBuf,
     pub old: PathBuf,
 }
 
 impl Renamed {
-    /// `parent`'s directory `name`, which was `old_name`.
     pub fn new(parent: &Path, name: &str, old_name: &str) -> Self {
         Self {
             new: parent.join(name),
@@ -162,13 +136,11 @@ impl Renamed {
         }
     }
 
-    /// Whether only the old name is there: what's to be moved.
     fn only_old(&self) -> bool {
         !self.new.exists() && self.old.is_dir()
     }
 
-    /// The directory as it is: the old one while only that is there, the new
-    /// one otherwise. Nothing moves.
+    /// Nothing moves: the old one while only that is there.
     pub fn current(self) -> PathBuf {
         if self.only_old() {
             self.old
@@ -177,8 +149,7 @@ impl Renamed {
         }
     }
 
-    /// The directory, moved to the new name when only the old one is there,
-    /// and whether this moved it. One that can't be moved stays where it is.
+    /// Moved to the new name when only the old is there; true when this moved it.
     pub fn settle(self) -> (PathBuf, bool) {
         if !self.only_old() {
             return (self.new, false);

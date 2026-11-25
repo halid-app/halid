@@ -1,6 +1,4 @@
-//! The engine against real files: what's saved comes back, a killed
-//! engine keeps its last autosave, M0 folders migrate, read-only folders
-//! save to the data directory, and scan folders carry their roll.
+//! The engine against real files: saves, crashes, migrations, read-only and moved folders.
 
 mod common;
 
@@ -101,8 +99,7 @@ fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
         end: None,
     };
     let target = ImportTarget::NewRoll { meta };
-    // Keep: a folder with settings comes back with them, as the person
-    // would choose; one without is imported as new.
+    // Keep: a folder with settings comes back with them, as the person would choose.
     match app.ok(Command::ImportScan {
         settings: Some(SettingsChoice::Keep),
         path: folder.to_owned(),
@@ -116,10 +113,7 @@ fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
     }
 }
 
-/// Move a folder, as a user would: a drive renamed, or a folder moved.
-/// Windows won't while a file in it is open, and the previews' workers read
-/// a scan's RAW files for a moment after it's imported or opened, so try
-/// again until it can.
+/// Windows won't while a file in it is open, and the workers read RAWs for a moment: so retry.
 fn move_folder(from: impl AsRef<Path>, to: impl AsRef<Path>) {
     let (from, to) = (from.as_ref(), to.as_ref());
     let start = Instant::now();
@@ -481,8 +475,7 @@ fn a_save_waits_for_the_last_change() {
     let (_, scan) = import(&app, &folder, None);
     app.open(&scan, "default");
     let variant = folder.join(".halid/variants/default.json");
-    // The import's save, however late a busy machine makes it, and then
-    // quiet: nothing else due.
+    // The import's save, however late a busy machine makes it, then quiet: nothing else due.
     eventually(|| variant.exists().then_some(())).expect("the import's state saved");
     std::thread::sleep(AUTOSAVE_DELAY * 2);
     let saved = std::fs::metadata(&variant).unwrap().modified().unwrap();
@@ -623,8 +616,7 @@ fn an_m0_folder_migrates_without_losing_state() {
     assert!(!folder.join(".filmconv").exists(), "moved to the new name");
 }
 
-/// A scan saved before the rename: its `.filmconv` is read, and its
-/// next save moves it to `.halid`, with everything in it.
+/// Its `.filmconv` is read, and its next save moves it to `.halid`, with everything in it.
 #[test]
 fn a_scan_saved_under_the_old_name_keeps_its_state() {
     let lab = Lab::new();
@@ -684,9 +676,7 @@ fn a_read_only_folder_saves_to_the_data_directory() {
     mode(0o755);
 }
 
-/// Two copies of Halid on one library would each write the whole of it
-/// over the other's changes: the second doesn't start, until the first
-/// has gone.
+/// Two copies would each write the whole library over the other's changes.
 #[test]
 fn a_second_engine_on_the_same_library_doesnt_start() {
     let lab = Lab::new();
@@ -702,9 +692,7 @@ fn a_second_engine_on_the_same_library_doesnt_start() {
     lab.start();
 }
 
-/// A variant whose file a read-only folder keeps can't be deleted: it
-/// would come back when the scan is read again. It stays, and the user is
-/// told, as they're told of a save that failed.
+/// It would come back when the scan is read again: it stays, and the user is told.
 #[cfg(unix)]
 #[test]
 fn a_variant_a_read_only_folder_keeps_stays() {
@@ -893,15 +881,13 @@ impl App {
     }
 }
 
-/// A scan's saved variant, as text, once its autosave is surely done: for
-/// what must *not* have been saved.
+/// Once its autosave is surely done: for what must *not* have been saved.
 fn saved_variant(folder: &Path) -> String {
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     std::fs::read_to_string(folder.join(".halid/variants/default.json")).unwrap_or_default()
 }
 
-/// A file's text once it holds `wanted`, waiting for its autosave as long
-/// as a slow machine may take, and no longer than it does.
+/// Waiting for its autosave as long as a slow machine may take, and no longer.
 fn saved_with(path: &Path, wanted: &str) -> String {
     eventually(|| {
         std::fs::read_to_string(path)
@@ -1167,8 +1153,7 @@ fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_
     saved_with(&folder.join(".halid/variants/default.json"), "\"d\": 1");
 }
 
-/// A scan folder with its saved state, from another library: what another
-/// drive of the same name holds. Returns where it is, and its scan.
+/// Another library's scan folder, saved: what another drive of the same name holds.
 fn another_scan(lab: &Lab, name: &str) -> (PathBuf, ScanId) {
     let other = Lab::new();
     let folder = other.folder(name, 2);
@@ -1202,9 +1187,7 @@ fn came_online(app: &App, from: usize, scan: &ScanId) -> bool {
         .any(|e| matches!(e, Event::ScanStatus { scan: s, offline: false } if s == scan))
 }
 
-/// #480: another drive of the same name is plugged in while the app is
-/// open, its scan where this one's was. This scan stays offline, and
-/// nothing of it is written over the other's.
+/// #480: another drive of the same name comes in: this scan stays offline, the other's untouched.
 #[test]
 fn a_loaded_scans_folder_back_with_another_scan_in_it_is_not_written_over() {
     let lab = Lab::new();
@@ -1232,10 +1215,7 @@ fn a_loaded_scans_folder_back_with_another_scan_in_it_is_not_written_over() {
     );
 }
 
-/// #480: two scans' folders swap names while one is open, its change still
-/// to be saved. The change isn't written over the other scan's state: the
-/// scan goes offline, and the change is saved once "Locate…" finds its
-/// folder.
+/// #480: folders swap while a change is due: it waits offline until "Locate…" finds its folder.
 #[test]
 fn a_change_still_to_save_when_folders_swap_is_not_written_over_the_other_scan() {
     let lab = Lab::new();
@@ -1270,9 +1250,7 @@ fn a_change_still_to_save_when_folders_swap_is_not_written_over_the_other_scan()
     assert_eq!(saved_scan(&b), mine);
 }
 
-/// #480: an offline scan's roll details, edited while another drive of the
-/// same name is in, aren't saved into the other scan's folder: they are
-/// once its own drive is back.
+/// #480: edited offline while the other drive is in, saved only once its own drive is back.
 #[test]
 fn an_offline_scans_save_does_not_go_into_another_scan_found_where_it_was() {
     let lab = Lab::new();
@@ -1305,8 +1283,7 @@ fn an_offline_scans_save_does_not_go_into_another_scan_found_where_it_was() {
     saved_with(&folder.join(".halid/scan.json"), "Back from the lab");
 }
 
-/// A path as a saved JSON file holds it: quoted, with Windows' backslashes
-/// escaped.
+/// Quoted, with Windows' backslashes escaped.
 fn json_path(p: &Path) -> String {
     serde_json::to_string(&p.display().to_string()).unwrap()
 }
@@ -1342,8 +1319,7 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     move_folder(&folder, &moved);
     app.check_scans();
     app.relink(&scan, &moved).unwrap();
-    // The scan's copy of its setup, and the library's setup, point where the
-    // flat-field is now; the scan's file keeps it by its path from the folder.
+    // The setups point where the flat-field is now; the scan's file keeps it from the folder.
     let now = moved.join("flat.dng").display().to_string();
     saved_with(
         &moved.join(".halid/scan.json"),
@@ -1417,10 +1393,7 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
         app.engine.shutdown();
         scan
     };
-    // Renamed while the app was closed, and the library told where it is now,
-    // as a relink before the flat-field moved with one left it: the scan's
-    // folder is right, its setup's flat-field the old one, by its full path
-    // as builds before #338 saved it.
+    // Renamed while closed, the flat-field by its full path, as builds before #338 saved it.
     let renamed = lab.root.join("scans").join("fotos");
     move_folder(&folder, &renamed);
     let library = lab.dirs().data.join("library.json");
@@ -1450,9 +1423,7 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
     );
 }
 
-/// A folder scanned and saved on another computer, with the flat-field
-/// `flat` in it, arrived on this one at another path: a drive mounted
-/// elsewhere.
+/// Saved on another computer with `flat` in it, here at another path: a drive mounted elsewhere.
 fn scanned_on_another_computer(flat: &str, here: &Lab) -> PathBuf {
     let there = Lab::new();
     let folder = there.folder("negatives 2", 2);
@@ -1483,8 +1454,7 @@ fn scanned_on_another_computer(flat: &str, here: &Lab) -> PathBuf {
     arrived
 }
 
-/// `scan` renders with the flat-field `flat`: its setup says so, and the
-/// file was found there and read.
+/// Its setup says so, and the file was found there and read.
 fn renders_with_flat(app: &App, scan: &ScanId, flat: &Path) {
     let opened = app.open(scan, "default");
     assert_eq!(
@@ -1508,8 +1478,7 @@ fn renders_with_flat(app: &App, scan: &ScanId, flat: &Path) {
     );
 }
 
-/// A scan saved on another computer keeps the flat-field in its folder
-/// here (#338).
+/// #338.
 #[test]
 fn a_scan_from_another_computer_keeps_the_flat_field_in_its_folder() {
     let here = Lab::new();
@@ -1519,10 +1488,7 @@ fn a_scan_from_another_computer_keeps_the_flat_field_in_its_folder() {
     renders_with_flat(&app, &scan, &folder.join("_1122942.dng"));
 }
 
-/// A scan saved on another computer by a build before #338 says where its
-/// flat-field was there: on Windows, a path macOS can't take apart.
-/// Imported here, the flat-field is found beside its RAWs by its name, and
-/// saved by its path from the folder.
+/// Saved before #338 by its Windows path, which macOS can't take apart: found by its name here.
 #[test]
 fn a_flat_field_by_another_computers_path_is_found_beside_the_raws() {
     let here = Lab::new();
@@ -1752,8 +1718,7 @@ fn a_scan_a_newer_version_saved_doesnt_open_and_is_left_alone() {
     assert_eq!(contents(&folder), before);
 }
 
-/// "Start over": a scan whose saved state is damaged with no good
-/// copy has it set aside, nothing deleted, and opens anew in its roll.
+/// With no good copy, its state is set aside, nothing deleted, and it opens anew in its roll.
 #[test]
 fn a_damaged_scan_starts_over_and_keeps_what_was_damaged() {
     let lab = Lab::new();
@@ -1817,11 +1782,7 @@ fn a_damaged_scan_starts_over_and_keeps_what_was_damaged() {
     ));
 }
 
-/// Importing a folder that has settings (FR-IMP-09): listing it says whose,
-/// and when they were last saved, and changes nothing. An import that
-/// wasn't told what to do with them is refused, the folder as it was. Start
-/// over sets them aside as `.halid.previous` and imports the folder as new;
-/// a library scan's folder can't be.
+/// FR-IMP-09: a listing says whose and when, changing nothing; an import not told is refused.
 #[test]
 fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
     let lab = Lab::new();
@@ -1893,10 +1854,7 @@ fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
     assert_eq!(contents(&folder), before);
 }
 
-/// One of the app's own files it can't read stops the start and says which,
-/// for the window to say why (NFR-REL-03), and nothing is written: one from
-/// a newer version, as after going back to an older build, or one damaged
-/// with no `.bak`, as after editing it by hand.
+/// For the window to say why (NFR-REL-03): a newer version's file, or a damaged one with no `.bak`.
 #[test]
 fn an_app_file_it_cant_read_stops_the_start_and_says_which() {
     let lab = Lab::new();
@@ -1932,10 +1890,7 @@ fn an_app_file_it_cant_read_stops_the_start_and_says_which() {
     }
 }
 
-/// A folder whose settings are damaged with no good copy is refused as it
-/// is, and imported as new with Start over: they go aside as
-/// `.halid.damaged`. One saved by a newer version is never set aside
-/// (NFR-REL-02).
+/// Damaged with no good copy: set aside as `.halid.damaged`; a newer one never is (NFR-REL-02).
 #[test]
 fn a_damaged_folder_imports_as_new_with_start_over_and_a_newer_one_not_at_all() {
     let lab = Lab::new();
@@ -1997,8 +1952,7 @@ fn a_damaged_folder_imports_as_new_with_start_over_and_a_newer_one_not_at_all() 
     assert_eq!(contents(&newer), before, "never set aside nor written");
 }
 
-/// Start over that the import would refuse moves nothing: the folder's
-/// settings stay where they were (#349).
+/// The folder's settings stay where they were (#349).
 #[test]
 fn a_start_over_the_import_refuses_leaves_the_settings_in_place() {
     let lab = Lab::new();
@@ -2029,10 +1983,7 @@ fn a_start_over_the_import_refuses_leaves_the_settings_in_place() {
     assert!(!folder.join(".halid.previous").exists());
 }
 
-/// Settings set aside by start over come back (FR-DATA-08): the scan they
-/// are takes the library's place of the one that started over, with its
-/// frames, and that one's settings are set aside in turn, nothing deleted,
-/// so it can come back the same way.
+/// Their scan takes the place of the one that started over, whose settings go aside in turn.
 #[test]
 fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
     let lab = Lab::new();

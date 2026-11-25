@@ -1,7 +1,4 @@
-//! A minimal DNG writer for **synthetic** CFA fixtures (golden tests,
-//! decoder tests and benchmarks). It writes one uncompressed 16-bit CFA
-//! image with just the tags a DNG reader needs, and, as a camera does, an
-//! 8-bit preview beside it. It is not an export format.
+//! A minimal DNG writer for synthetic test fixtures, with a camera's preview; not an export format.
 
 use std::io::{self, Write};
 use std::path::Path;
@@ -16,36 +13,28 @@ use crate::atomic::{write_atomic, Overwrite};
 pub struct CfaDng<'a> {
     pub width: u32,
     pub height: u32,
-    /// CFA pattern colours (0 = R, 1 = G, 2 = B), row-major,
-    /// `pattern_dim = (rows, cols)`. As in DNG, the pattern starts at the
-    /// active area's top-left corner.
+    /// 0 = R, 1 = G, 2 = B, row-major, from the active area's top-left, as in DNG.
     pub pattern: &'a [u8],
     pub pattern_dim: (u16, u16),
-    /// Mosaic samples, row-major, `width × height`.
     pub data: &'a [u16],
-    /// Black level repeat pattern, `black_repeat = (rows, cols)`, anchored
-    /// at the active area's top-left corner (DNG `BlackLevelRepeatDim`).
+    /// Repeats over `black_repeat` (rows, cols) from the active area's top-left.
     pub black_levels: &'a [u16],
     pub black_repeat: (u16, u16),
     pub white_level: u16,
-    /// DNG `ActiveArea` (top, left, bottom, right); `None` = whole image.
+    /// (top, left, bottom, right); `None` = the whole image.
     pub active_area: Option<[u32; 4]>,
     pub make: &'a str,
     pub model: &'a str,
-    /// XYZ→camera, D65 (DNG `ColorMatrix1` with `CalibrationIlluminant1` =
-    /// D65).
+    /// XYZ→camera, D65 (`ColorMatrix1`).
     pub color_matrix: [[f64; 3]; 3],
-    /// EXIF `DateTimeOriginal`, "YYYY:MM:DD HH:MM:SS" (TIFF/EP puts it in
-    /// IFD 0).
+    /// "YYYY:MM:DD HH:MM:SS", in IFD 0 as TIFF/EP puts it.
     pub captured: Option<&'a str>,
-    /// EXIF `ExposureTime`, `FNumber` and `ISOSpeedRatings` (in IFD 0 too).
     pub exposure: Option<Exposure>,
-    /// The camera's preview, in a SubIFD marked as one (`NewSubFileType`
-    /// 1), where DNG readers look for it.
+    /// In a SubIFD with `NewSubFileType` 1, where DNG readers look.
     pub preview: Option<Preview<'a>>,
 }
 
-/// An 8-bit RGB picture, row-major: the preview a camera embeds.
+/// 8-bit RGB, row-major.
 #[derive(Clone, Copy, Debug)]
 pub struct Preview<'a> {
     pub width: u32,
@@ -64,7 +53,6 @@ pub const XTRANS: [u8; 36] = [
     0, 2, 1, 2, 0, 1,
 ];
 
-/// The colour filter array a synthetic RAW is mosaicked onto.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cfa {
     Bayer,
@@ -72,7 +60,7 @@ pub enum Cfa {
 }
 
 impl Cfa {
-    /// Its pattern, row-major, and the pattern's size (rows, cols).
+    /// Row-major, and its size (rows, cols).
     pub fn pattern(self) -> (&'static [u8], (u16, u16)) {
         match self {
             Cfa::Bayer => (&BAYER_RGGB, (2, 2)),
@@ -81,15 +69,12 @@ impl Cfa {
     }
 }
 
-/// What a synthetic RAW written by [`write_linear`] says of itself.
 #[derive(Clone, Copy, Debug)]
 pub struct Synthetic<'a> {
     pub cfa: Cfa,
     pub make: &'a str,
     pub model: &'a str,
-    /// EXIF `DateTimeOriginal`, as in [`CfaDng::captured`].
     pub captured: Option<&'a str>,
-    /// How it was exposed, as in [`CfaDng::exposure`].
     pub exposure: Option<Exposure>,
 }
 
@@ -97,8 +82,7 @@ pub struct Synthetic<'a> {
 const BLACK: u16 = 512;
 const WHITE: u16 = 16383;
 
-/// The long edge of the preview [`write_linear`] embeds, at most: a
-/// camera's smallest.
+/// A camera's smallest.
 const PREVIEW_LONG_EDGE: usize = 256;
 
 enum Val {
@@ -238,8 +222,7 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
     }
     entries.sort_by_key(|(t, _)| *t);
 
-    // IFD 0, the RAW image, then the preview's IFD and its image: each
-    // image right after its IFD's values.
+    // IFD 0, the RAW, then the preview's IFD and image: each image after its IFD's values.
     let raw_at = 8 + ifd_len(&entries);
     let sub_at = raw_at + raw.len() as u32;
     set(&mut entries, 273, raw_at);
@@ -261,23 +244,21 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
     out
 }
 
-/// A one-value LONG entry's value, if it has the entry: an offset, known
-/// once the layout is.
+/// An offset, set once the layout is known.
 fn set(entries: &mut [(u16, Val)], tag: u16, value: u32) {
     if let Some((_, v)) = entries.iter_mut().find(|(t, _)| *t == tag) {
         *v = Val::Long(vec![value]);
     }
 }
 
-/// The bytes an IFD takes, with the values that don't fit in its entries.
+/// With the values that don't fit in its entries.
 fn ifd_len(entries: &[(u16, Val)]) -> u32 {
     let mut out = Vec::new();
     write_ifd(&mut out, entries);
     out.len() as u32
 }
 
-/// An IFD at the end of `out`, the last in its chain, then the values that
-/// don't fit in its entries, each at an even offset.
+/// The last in its chain, then the values that don't fit, each at an even offset.
 fn write_ifd(out: &mut Vec<u8>, entries: &[(u16, Val)]) {
     let values_at = out.len() as u32 + 2 + entries.len() as u32 * 12 + 4;
     let mut values: Vec<u8> = Vec::new();
@@ -312,9 +293,7 @@ pub fn write(path: &Path, d: &CfaDng, overwrite: Overwrite) -> io::Result<()> {
     write_atomic(path, overwrite, |w| w.write_all(&bytes))
 }
 
-/// Mosaic a linear image onto its CFA and write it, atomically, as a 14-bit
-/// DNG whose camera primaries are Rec.2020: stage 9's matrix is then the
-/// identity. Its preview is the negative as a camera shows it.
+/// As a 14-bit DNG with Rec.2020 primaries, so stage 9's matrix is the identity.
 pub fn write_linear(path: &Path, img: &RgbImage, synthetic: &Synthetic) -> io::Result<()> {
     let (pattern, pattern_dim) = synthetic.cfa.pattern();
     let (width, height, rgb) = preview(img);
@@ -342,8 +321,7 @@ pub fn write_linear(path: &Path, img: &RgbImage, synthetic: &Synthetic) -> io::R
     write(path, &dng, Overwrite::Replace)
 }
 
-/// A linear image as a camera's preview shows it: small, its values
-/// sRGB-encoded to 8 bits.
+/// Small and sRGB-encoded to 8 bits, as a camera's preview shows it.
 fn preview(img: &RgbImage) -> (u32, u32, Vec<u8>) {
     let small = LinearFrame::new(img.clone(), None, 1.0)
         .downsample(PREVIEW_LONG_EDGE)
@@ -357,8 +335,7 @@ fn preview(img: &RgbImage) -> (u32, u32, Vec<u8>) {
     (small.width as u32, small.height as u32, rgb)
 }
 
-/// Each pixel's channel under the CFA, as a 14-bit value: 1 is the white
-/// level, and what is over it clips.
+/// 14-bit: 1 is the white level, and what's over it clips.
 fn mosaic(img: &RgbImage, cfa: Cfa) -> Vec<u16> {
     let (pattern, (rows, cols)) = cfa.pattern();
     let (rows, cols) = (rows as usize, cols as usize);

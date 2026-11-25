@@ -1,26 +1,4 @@
-//! M1's performance targets (§11), measured on the engine with real
-//! RAW files: a roll of copies of one RAW file, 36 unless `frames` says
-//! otherwise (3 or more).
-//!
-//! ```text
-//! cargo run --release -p halid-engine --example perf -- <RAW file> [frames]
-//! ```
-//!
-//! It times, from a cold preview cache:
-//! - the folder summary (each file's metadata and embedded thumbnail, the
-//!   thumbnails the folder step shows);
-//! - the 36 embedded previews the import shows at once (NFR-PERF-04);
-//! - the import: every frame read, the roll analysed and every tile
-//!   rendered (NFR-PERF-04);
-//! - 300 correction keypresses: from the command to the new tile's JPEG,
-//!   and to the detail's (NFR-PERF-01, -02);
-//! - every other kind of change in Edit, 40 of each, to the detail's JPEG
-//!   (NFR-PERF-02): a level lock, the fine-tune, a crop commit, straighten,
-//!   perspective and a paste;
-//! - the next strip's tiles (NFR-PERF-03).
-//!
-//! The webview's decode and paint come on top: the app's probe measures
-//! those end to end.
+//! M1's targets (§11) on the engine, on copies of a real RAW file (docs/performance.md).
 
 mod common;
 
@@ -163,8 +141,7 @@ fn main() {
     wait("every tile", &|ev| rendered(ev, &frames) == frames.len());
     println!("import, analysis and tiles  {:>8.0} ms", ms(t0.elapsed()));
 
-    // Edit's frame: frame 7, the next strip's first, or the last but one on a
-    // shorter roll, so it has a frame on each side to paste from.
+    // Frame 7, the next strip's first, or the last but one: a frame on each side to paste from.
     let edited = 7.min(n - 1);
     let frame = FrameId::for_index(edited);
     // Keypresses on it, alternating up and down so the steps stay in range.
@@ -356,8 +333,7 @@ fn main() {
         );
     }
 
-    // The next strip's tiles, rendered at open: served from memory. A roll
-    // of 6 frames or fewer has no next strip.
+    // The next strip's tiles, rendered at open: served from memory. 6 frames or fewer have none.
     let next: Vec<&FrameId> = frames.iter().skip(6).take(6).collect();
     let t = Instant::now();
     for f in &next {
