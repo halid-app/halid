@@ -363,7 +363,7 @@ impl Shell {
                         .map(|f| (f.scan, f.folder, None))
                         .collect();
                     self.answers.push(Fact::LookedFor {
-                        gone: files::check_folders(&scans, Path::is_dir)
+                        gone: files::check_folders(&self.dirs, &scans, Path::is_dir)
                             .into_iter()
                             .filter(|c| !c.there)
                             .map(|c| c.scan)
@@ -391,7 +391,7 @@ impl Shell {
                         scan: scan.clone(),
                         variant: variant.clone(),
                     });
-                    if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {
+                    if let Err(e) = files::delete_variant(&self.dirs, &folder, &scan, &variant) {
                         log::warn!(
                             "couldn't delete variant {variant} in {}: {e}",
                             folder.display()
@@ -572,7 +572,7 @@ impl Shell {
                         .iter()
                         .map(|f| (f.scan.clone(), f.folder.clone(), f.frames.as_deref()))
                         .collect();
-                    let folders = files::check_folders(&scans, Path::is_dir);
+                    let folders = files::check_folders(&self.dirs, &scans, Path::is_dir);
                     self.answers.push(Fact::FoldersChecked { folders });
                 }
                 Effect::SaveAgain { scans } => self
@@ -669,15 +669,16 @@ impl Shell {
     }
 
     /// Write documents as the core has them now; one that's gone since
-    /// (a deleted variant) is skipped. A scan whose folder has gone goes
-    /// offline instead: what it has to save waits until it's back.
+    /// (a deleted variant) is skipped. A scan whose folder has gone, or
+    /// holds another scan's state, goes offline instead: what it has to
+    /// save waits until it's back.
     fn save(&mut self, docs: Vec<DocRef>) {
         for key in docs {
             if let Err(e) = self.save_one(&key) {
                 self.autosave.failed(key.clone());
                 match (&e, scan_of(&key)) {
                     // Its folder has gone: the core puts it offline.
-                    (StoreError::Missing { .. }, Some(scan)) => {
+                    (StoreError::Missing { .. } | StoreError::NotThisScan { .. }, Some(scan)) => {
                         let scan = scan.clone();
                         self.run(Input::Fact(Fact::ScanUnavailable { scan }));
                     }
@@ -735,7 +736,7 @@ fn save_problem(e: &StoreError) -> SaveProblem {
             found: *found,
             supported: *supported,
         },
-        StoreError::Missing { .. } => SaveProblem::FolderGone,
+        StoreError::Missing { .. } | StoreError::NotThisScan { .. } => SaveProblem::FolderGone,
         e => SaveProblem::File {
             problem: files::file_problem(e),
         },

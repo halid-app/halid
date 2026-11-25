@@ -30,9 +30,10 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     // The folder carries its state: frame 1 has its black and white points
     // moved by hand (FR-ADJ-03), which both sides read.
     {
+        let store = halid_io::ScanStore::new(&roll.roll_dir, None);
         let names: Vec<String> = roll.frames.iter().map(|f| f.file.clone()).collect();
         let file = halid_core::model::ScanFile::new(
-            halid_core::model::Scan::new("s-parity".into(), &names),
+            halid_core::model::Scan::new(store.holder().unwrap(), &names),
             halid_core::model::RollMeta::new("r-parity".into(), "parity"),
         );
         let mut variant = halid_core::model::Variant::new(
@@ -50,9 +51,8 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
                 white: [-0.05, 0.04, 0.0],
                 linked: false,
             };
-        let store = halid_io::ScanStore::new(&roll.roll_dir, None);
         store.save_scan(&file).unwrap();
-        store.save_variant(&variant).unwrap();
+        store.save_variant(&file.scan.id, &variant).unwrap();
     }
 
     // The CLI, at proxy size, without a flat-field (an import without a setup has none).

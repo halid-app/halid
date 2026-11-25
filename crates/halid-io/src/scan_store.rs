@@ -14,6 +14,8 @@
 //!   fallback copy.
 //! * Writes are atomic (temp file + rename), and only into a folder that's
 //!   there: a scan's folder gone offline is never made again by a save.
+//!   Nor into one whose `scan.json` names another scan: a scan's state is
+//!   written and deleted only where the folder holds its own, or none.
 //! * Each file keeps the one its last save replaced as `<name>.bak`, and a
 //!   damaged file is read from it; a file of a newer schema version is never
 //!   written over ([`crate::versioned`], NFR-REL-02).
@@ -27,7 +29,9 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
-use halid_core::model::{IdSource, ScanFile, Variant, VariantFile, VariantId, SCHEMA_VERSION};
+use halid_core::model::{
+    IdSource, ScanFile, ScanId, Variant, VariantFile, VariantId, SCHEMA_VERSION,
+};
 
 use crate::dirs::Renamed;
 use crate::migrate_v1::{self, RollFileV1};
@@ -213,7 +217,7 @@ impl ScanStore {
         let (file, variant) = migrate_v1::split(v1, ids);
         // The variant first: scan.json is the commit point, so a crash in
         // between leaves the folder to be migrated again.
-        self.save_variant(&variant)?;
+        self.save_variant(&file.scan.id, &variant)?;
         let path = self.save_scan(&file)?;
         self.retire_v1();
         log::info!(
@@ -307,7 +311,36 @@ impl ScanStore {
 
     pub fn save_scan(&self, file: &ScanFile) -> Result<PathBuf, StoreError> {
         let saved = with_flat(file.clone(), |flat| saved_flat(flat, &self.folder));
-        self.write(Path::new(SCAN_FILE), &versioned::to_json(&saved))
+        self.write(
+            &file.scan.id,
+            Path::new(SCAN_FILE),
+            &versioned::to_json(&saved),
+        )
+    }
+
+    /// The scan whose state the folder holds: the one its `scan.json`
+    /// names, read as [`ScanStore::load_scan`] reads it. `None` when it has
+    /// none, or it can't be read.
+    pub fn holder(&self) -> Option<ScanId> {
+        let path = self.locate(Path::new(SCAN_FILE)).ok()??;
+        let file: ScanFile = versioned::peek(&path, |bytes, path| {
+            versioned::parse(bytes, path, SCAN_MIGRATIONS, SCHEMA_VERSION)
+        })
+        .ok()??;
+        Some(file.scan.id)
+    }
+
+    /// Refuse `scan`'s state for a folder that holds another scan's: it
+    /// isn't this scan's folder any more (FR-LIB-11), and the other's
+    /// isn't written over.
+    fn holds(&self, scan: &ScanId) -> Result<(), StoreError> {
+        match self.holder() {
+            Some(found) if &found != scan => Err(StoreError::NotThisScan {
+                path: self.folder.clone(),
+                found,
+            }),
+            _ => Ok(()),
+        }
     }
 
     /// A `scan.json` as read, its flat-field where it is.
@@ -411,24 +444,27 @@ impl ScanStore {
         Ok(out)
     }
 
-    pub fn save_variant(&self, variant: &Variant) -> Result<PathBuf, StoreError> {
+    /// Write a variant of `scan`.
+    pub fn save_variant(&self, scan: &ScanId, variant: &Variant) -> Result<PathBuf, StoreError> {
         let rel = variant_path(&variant.meta.id)?;
         self.write(
+            scan,
             &rel,
             &versioned::to_json(&VariantFile::new(variant.clone())),
         )
     }
 
-    /// Delete a variant's file, and its `.bak`. Fails with
+    /// Delete a variant of `scan`: its file, and its `.bak`. Fails with
     /// [`StoreError::ReadOnly`] when the folder is read-only, and with
     /// [`StoreError::Missing`] when it's gone, rather than leaving a copy
     /// that comes back.
-    pub fn delete_variant(&self, id: &VariantId) -> Result<(), StoreError> {
+    pub fn delete_variant(&self, scan: &ScanId, id: &VariantId) -> Result<(), StoreError> {
         if !self.folder.is_dir() {
             return Err(StoreError::Missing {
                 path: self.folder.clone(),
             });
         }
+        self.holds(scan)?;
         let rel = variant_path(id)?;
         let primary = self.state_dir().join(&rel);
         remove_with_bak(&primary).map_err(|e| {
@@ -468,14 +504,15 @@ impl ScanStore {
         )
     }
 
-    /// Write `rel` into the folder, or into the fallback when the folder is
-    /// read-only. Returns where it went.
-    fn write(&self, rel: &Path, bytes: &[u8]) -> Result<PathBuf, StoreError> {
+    /// Write `rel` of `scan`'s state into the folder, or into the fallback
+    /// when the folder is read-only. Returns where it went.
+    fn write(&self, scan: &ScanId, rel: &Path, bytes: &[u8]) -> Result<PathBuf, StoreError> {
         if !self.folder.is_dir() {
             return Err(StoreError::Missing {
                 path: self.folder.clone(),
             });
         }
+        self.holds(scan)?;
         let state = self.state_dir_to_write();
         let new = !state.exists();
         let primary = state.join(rel);
@@ -805,9 +842,12 @@ mod tests {
     use super::*;
     use crate::migrate_v1::tests::V1_EXAMPLE;
 
+    /// The scan [`sample`] makes.
+    const SCAN: &str = "s-000000000001";
+
     fn sample(folder: &Path) -> (ScanFile, Variant) {
         let files: Vec<String> = (1..=3).map(|i| format!("DSC_{i:04}.NEF")).collect();
-        let scan = Scan::new("s-000000000001".into(), &files);
+        let scan = Scan::new(SCAN.into(), &files);
         let mut v = Variant::new(
             VariantMeta {
                 id: VariantId::first(),
@@ -830,6 +870,39 @@ mod tests {
         (ScanFile::new(scan, roll), v)
     }
 
+    /// A folder that holds another scan's state isn't this scan's (#480):
+    /// none of its state is written or deleted there, and the other's
+    /// stays as it was.
+    #[test]
+    fn another_scans_state_is_never_written_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (file, v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
+        assert_eq!(store.holder(), Some(SCAN.into()));
+        let before = store.load(&mut CountingIds::default()).unwrap();
+        let mut mine = file.clone();
+        mine.scan.id = "s-000000000099".into();
+        let refused = |e: Option<StoreError>| matches!(e, Some(StoreError::NotThisScan { found, .. }) if found == SCAN.into());
+        assert!(refused(store.save_scan(&mine).err()));
+        assert!(refused(store.save_variant(&mine.scan.id, &v).err()));
+        assert!(refused(
+            store
+                .delete_variant(&mine.scan.id, &VariantId::first())
+                .err()
+        ));
+        assert_eq!(store.load(&mut CountingIds::default()).unwrap(), before);
+        assert!(!dir.path().join(".halid/scan.json.bak").exists());
+        // A folder with none takes it.
+        let fresh = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(fresh.path(), None);
+        assert_eq!(store.holder(), None);
+        store.save_variant(&mine.scan.id, &v).unwrap();
+        store.save_scan(&mine).unwrap();
+        assert_eq!(store.holder(), Some(mine.scan.id));
+    }
+
     #[test]
     fn save_then_load_round_trips() {
         let dir = tempfile::tempdir().unwrap();
@@ -840,7 +913,7 @@ mod tests {
             dir.path().join(".halid/scan.json")
         );
         assert_eq!(
-            store.save_variant(&v).unwrap(),
+            store.save_variant(&SCAN.into(), &v).unwrap(),
             dir.path().join(".halid/variants/default.json")
         );
         let text = std::fs::read_to_string(dir.path().join(".halid/scan.json")).unwrap();
@@ -875,10 +948,10 @@ mod tests {
         let (file, mut v) = sample(dir.path());
         store.save_scan(&file).unwrap();
         store.save_scan(&file).unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         let saved = v.clone();
         v.frame_mut(&"f001".into()).unwrap().lab.d = 7;
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         let state = dir.path().join(".halid");
         assert!(
             state.join("scan.json.bak").exists()
@@ -909,7 +982,9 @@ mod tests {
             .restored
             .is_empty());
         // Deleting a variant deletes its .bak too.
-        store.delete_variant(&VariantId::first()).unwrap();
+        store
+            .delete_variant(&SCAN.into(), &VariantId::first())
+            .unwrap();
         assert!(!state.join("variants/default.json.bak").exists());
     }
 
@@ -919,7 +994,7 @@ mod tests {
         let store = ScanStore::new(dir.path(), None);
         let (file, v) = sample(dir.path());
         store.save_scan(&file).unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         let path = dir.path().join(".halid/variants/default.json");
         std::fs::write(&path, b"{").unwrap();
         assert!(matches!(
@@ -939,8 +1014,8 @@ mod tests {
         assert_eq!(store.last_saved(), None);
         let (file, v) = sample(dir.path());
         store.save_scan(&file).unwrap();
-        store.save_variant(&v).unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         let at = |secs: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
         let touch = |rel: &str, secs: u64| {
             std::fs::File::options()
@@ -1086,8 +1161,8 @@ mod tests {
         let (file, v) = sample(dir.path());
         store.save_scan(&file).unwrap();
         assert_eq!(store.peek_variant(&VariantId::first()).unwrap(), None);
-        store.save_variant(&v).unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         let path = dir.path().join(".halid/variants/default.json");
         std::fs::write(&path, b"{").unwrap();
         assert_eq!(
@@ -1106,7 +1181,7 @@ mod tests {
         let store = ScanStore::new(dir.path(), Some(data.path()));
         let (file, v) = sample(dir.path());
         store.save_scan(&file).unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         let fallback = store.fallback_dir().unwrap().to_path_buf();
         std::fs::create_dir_all(&fallback).unwrap();
         std::fs::write(fallback.join("scan.json"), b"{").unwrap();
@@ -1162,7 +1237,7 @@ mod tests {
         let store = ScanStore::new(dir.path(), None);
         let (first, v) = sample(dir.path());
         store.save_scan(&first).unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         assert!(store.earlier_names().is_empty());
         store.set_aside("previous").unwrap();
         let mut second = first.clone();
@@ -1269,7 +1344,7 @@ mod tests {
             Err(StoreError::Missing { .. })
         ));
         assert!(matches!(
-            store.save_variant(&v),
+            store.save_variant(&SCAN.into(), &v),
             Err(StoreError::Missing { .. })
         ));
         // Not made, and nothing in the read-only fallback either.
@@ -1285,7 +1360,7 @@ mod tests {
         let store = ScanStore::new(dir.path(), None);
         let (file, mut v) = sample(dir.path());
         store.save_scan(&file).unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         std::fs::rename(dir.path().join(".halid"), dir.path().join(".filmconv")).unwrap();
         assert_eq!(store.state_dir(), dir.path().join(".filmconv"));
         assert_eq!(
@@ -1298,7 +1373,7 @@ mod tests {
         );
         v.frame_mut(&"f003".into()).unwrap().lab.y = 2;
         assert_eq!(
-            store.save_variant(&v).unwrap(),
+            store.save_variant(&SCAN.into(), &v).unwrap(),
             dir.path().join(".halid/variants/default.json")
         );
         assert!(!dir.path().join(".filmconv").exists());
@@ -1330,14 +1405,14 @@ mod tests {
         let store = ScanStore::new(dir.path(), None);
         let (file, mut v) = sample(dir.path());
         store.save_scan(&file).unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         v.meta = VariantMeta {
             id: "v-0000abcd".into(),
             name: "warm".into(),
             film_type: FilmType::C41,
             bw_source: Default::default(),
         };
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         // Temporary files from an interrupted write are not variants.
         std::fs::write(
             dir.path().join(".halid/variants/.default.json.x1.tmp"),
@@ -1348,9 +1423,13 @@ mod tests {
             store.variant_ids().unwrap(),
             [VariantId::first(), "v-0000abcd".into()]
         );
-        store.delete_variant(&VariantId::first()).unwrap();
+        store
+            .delete_variant(&SCAN.into(), &VariantId::first())
+            .unwrap();
         assert_eq!(store.variant_ids().unwrap(), ["v-0000abcd".into()]);
-        store.delete_variant(&VariantId::first()).unwrap(); // already gone: fine
+        store
+            .delete_variant(&SCAN.into(), &VariantId::first())
+            .unwrap(); // already gone: fine
         assert!(matches!(
             store.load_variant(&"../scan".into()),
             Err(StoreError::Invalid { .. })
@@ -1362,7 +1441,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = ScanStore::new(dir.path(), None);
         let (_, v) = sample(dir.path());
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         std::fs::rename(
             dir.path().join(".halid/variants/default.json"),
             dir.path().join(".halid/variants/v-1.json"),
@@ -1489,7 +1568,7 @@ mod tests {
             "{}",
             path.display()
         );
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         let loaded = store
             .load_scan(&mut CountingIds::default())
             .unwrap()
@@ -1512,7 +1591,9 @@ mod tests {
             Err(StoreError::ReadOnly { .. })
         ));
         // The variant only exists in the fallback, so deleting it works.
-        store.delete_variant(&VariantId::first()).unwrap();
+        store
+            .delete_variant(&SCAN.into(), &VariantId::first())
+            .unwrap();
         assert!(store.variant_ids().unwrap().is_empty());
         writable(folder.path());
     }
@@ -1528,13 +1609,13 @@ mod tests {
         let store = ScanStore::new(folder.path(), Some(data.path()));
         let (file, mut v) = sample(folder.path());
         store.save_scan(&file).unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&SCAN.into(), &v).unwrap();
         let variants = folder.path().join(".halid/variants");
         if !read_only(&variants) {
             return;
         }
         v.frame_mut(&"f001".into()).unwrap().lab.d = 5;
-        let path = store.save_variant(&v).unwrap();
+        let path = store.save_variant(&SCAN.into(), &v).unwrap();
         assert!(path.starts_with(data.path()));
         assert_eq!(
             store
@@ -1549,7 +1630,7 @@ mod tests {
         );
         // The folder's copy can't be deleted, so deleting fails and leaves both.
         assert!(matches!(
-            store.delete_variant(&VariantId::first()),
+            store.delete_variant(&SCAN.into(), &VariantId::first()),
             Err(StoreError::ReadOnly { .. })
         ));
         assert!(path.exists() && variants.join("default.json").exists());
@@ -1557,7 +1638,7 @@ mod tests {
         writable(&variants);
         v.frame_mut(&"f001".into()).unwrap().lab.d = 6;
         assert_eq!(
-            store.save_variant(&v).unwrap(),
+            store.save_variant(&SCAN.into(), &v).unwrap(),
             variants.join("default.json")
         );
         assert!(!path.exists(), "the stale fallback copy is gone");
