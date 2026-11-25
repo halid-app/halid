@@ -177,6 +177,7 @@ fn an_offline_scans_variant_isnt_deleted() {
         Input::Fact(Fact::FoldersChecked {
             folders: vec![FolderCheck {
                 scan: SCAN.into(),
+                folder: "/scans/portra".into(),
                 there,
                 holds: None,
                 files: None,

@@ -126,11 +126,11 @@ pub enum Command {
         path: PathBuf,
     },
     /// Look for every scan's folder again (FR-LIB-11): when the window gets
-    /// focus. The shell says which are there, and the RAW files in those
-    /// of the scans the core has read ([`Effect::CheckFolders`]); the core
-    /// decides which go offline, which come back, which it reads again
-    /// ([`Effect::ReadScan`]), and which RAW files were renamed or have gone
-    /// since (FR-DATA-07).
+    /// focus. Replies at once: the shell looks off its thread, and says
+    /// later which are there, and the RAW files in those of the scans the
+    /// core has read ([`Effect::CheckFolders`]); the core decides which go
+    /// offline, which come back, which it reads again ([`Effect::ReadScan`]),
+    /// and which RAW files were renamed or have gone since (FR-DATA-07).
     CheckScans,
     /// List a folder before importing it (FR-IMP-01, -02): the shell finds
     /// its RAW files ([`Effect::ListFolder`]), and the core has them read in
@@ -751,7 +751,7 @@ pub struct Init {
 )]
 pub enum Fact {
     /// The shell has started, the library read: the core asks for what
-    /// start-up does ([`Effect::KeepThumbs`], [`Effect::LookFor`]).
+    /// start-up does ([`Effect::KeepThumbs`], [`Effect::CheckFolders`]).
     Started,
     /// A scan's files, read from its folder ([`Effect::ReadScan`]), the RAW
     /// files in it now, which its frames are matched to (FR-DATA-07), and
@@ -768,7 +768,7 @@ pub enum Fact {
     /// The folders looked for ([`Effect::LookFor`]): the scans whose
     /// folders are gone.
     LookedFor { gone: Vec<ScanId> },
-    /// Which scans' folders are there, looked for again
+    /// Which scans' folders are there, looked for
     /// ([`Effect::CheckFolders`]): the core decides what follows.
     FoldersChecked { folders: Vec<FolderCheck> },
     /// A scan's folder is there, but its saved state can't be read: the
@@ -1213,15 +1213,18 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 #[serde(rename_all = "camelCase")]
 pub struct FolderCheck {
     pub scan: ScanId,
+    /// The folder looked at: one the scan has left since, relinked, says
+    /// nothing of it.
+    pub folder: PathBuf,
     pub there: bool,
     /// The scan whose saved state the folder holds, for a scan the core has
-    /// read ([`crate::Core::is_loaded`]) whose folder is there: another
-    /// scan's means it isn't this scan's folder any more (FR-LIB-11).
-    /// `None` when it holds none, it can't be read, or it wasn't read.
+    /// read whose folder is there: another scan's means it isn't this
+    /// scan's folder any more (FR-LIB-11). `None` when it holds none, it
+    /// can't be read, or it wasn't read.
     pub holds: Option<ScanId>,
-    /// The RAW files in it now, for a scan the core has read
-    /// ([`crate::Core::is_loaded`]) whose folder is there: what its frames
-    /// are matched to again (FR-DATA-07). `None` when they weren't listed.
+    /// The RAW files in it now, for a scan the core has read whose folder
+    /// is there: what its frames are matched to again (FR-DATA-07). `None`
+    /// when they weren't listed.
     pub files: Option<Vec<RawFile>>,
 }
 
@@ -2642,11 +2645,11 @@ pub enum Effect {
         folder: PathBuf,
         unreadable: Option<StateProblem>,
     },
-    /// Look for scans' folders (FR-LIB-11): every library scan's at start;
-    /// before a command, the one it opens and the one open, which it may
-    /// edit, so a folder gone since it was last looked for is offline
-    /// before the command, which never waits for the window's focus to
-    /// find out. The shell reports [`Fact::LookedFor`] at once.
+    /// Look for scans' folders before a command (FR-LIB-11): the one it
+    /// opens and the one open, which it may edit, so a folder gone since it
+    /// was last looked for is offline before the command, which never waits
+    /// for the window's focus to find out. The shell reports
+    /// [`Fact::LookedFor`] at once.
     LookFor { folders: Vec<ScanToLoad> },
     /// Check whether an export's destination can be written to
     /// (FR-EXP-10), creating nothing. The shell reports
@@ -2778,8 +2781,10 @@ pub enum Effect {
     },
     /// Look for scans' folders (FR-LIB-11): whether each is there, and the
     /// RAW files now in those of the scans the core has read, matched to
-    /// their frames (FR-DATA-07). The shell reports
-    /// [`Fact::FoldersChecked`] at once.
+    /// their frames (FR-DATA-07). The shell looks off its thread, as on a
+    /// share that doesn't answer a look waits for its timeout, and reports
+    /// [`Fact::FoldersChecked`] once it has: the core asks for one look at
+    /// a time.
     CheckFolders { folders: Vec<FolderToCheck> },
     /// Scans whose folders are there: what the shell couldn't save of them
     /// while they were gone is saved now.

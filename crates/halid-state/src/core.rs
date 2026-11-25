@@ -285,6 +285,18 @@ struct Needs {
     writable: Option<PathBuf>,
 }
 
+/// Whether the scans' folders are being looked for (FR-LIB-11): one look at
+/// a time, as on a share that doesn't answer each waits for its timeout,
+/// and, asked for meanwhile, one more after it, as a drive may have come or
+/// gone since it started.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum FolderLook {
+    #[default]
+    Idle,
+    UnderWay,
+    Again,
+}
+
 /// The import's flat-field, asked to be checked against its folder.
 struct FlatAsked {
     flat: PathBuf,
@@ -451,6 +463,7 @@ pub struct Core {
     /// The command waiting for what it needs first: the shell answers
     /// before its next input.
     held: Option<Held>,
+    folder_look: FolderLook,
     /// The GPU, as the UI reported it (FR-VIEW-05).
     gpu: GpuStatus,
     /// The flat-field files the shell has checked, and those it is checking.
@@ -516,6 +529,7 @@ impl Core {
             flat_check: None,
             aside: None,
             held: None,
+            folder_look: FolderLook::Idle,
             folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
@@ -915,17 +929,8 @@ impl Core {
                 Ok(Reply::Pending)
             }
             Command::CheckScans => {
-                let folders = self
-                    .scans()
-                    .into_iter()
-                    .map(|(scan, folder)| FolderToCheck {
-                        frames: self.docs.get(&scan).map(|d| d.file.scan.frames.clone()),
-                        scan,
-                        folder,
-                    })
-                    .collect();
-                tx.effects.push(Effect::CheckFolders { folders });
-                Ok(Reply::Pending)
+                self.check_folders(tx);
+                Ok(Reply::Done)
             }
             Command::ScanFolder { path } => {
                 tx.effects.push(Effect::ListFolder { path });
@@ -1099,16 +1104,10 @@ impl Core {
     fn fact(&mut self, fact: Fact, tx: &mut Tx) -> Result<Reply> {
         match fact {
             Fact::Started => {
-                let scans = self.scans();
                 tx.effects.push(Effect::KeepThumbs {
-                    scans: scans.iter().map(|(scan, _)| scan.clone()).collect(),
+                    scans: self.scans().into_iter().map(|(scan, _)| scan).collect(),
                 });
-                tx.effects.push(Effect::LookFor {
-                    folders: scans
-                        .into_iter()
-                        .map(|(scan, folder)| ScanToLoad { scan, folder })
-                        .collect(),
-                });
+                self.check_folders(tx);
                 Ok(Reply::Done)
             }
             Fact::ScanLoaded {
@@ -1189,6 +1188,7 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::FoldersChecked { folders } => {
+                let again = std::mem::take(&mut self.folder_look) == FolderLook::Again;
                 for check in folders {
                     self.folder_checked(check, tx);
                 }
@@ -1199,6 +1199,9 @@ impl Core {
                     flats: self.flats_in_use(),
                 });
                 self.save_again(tx);
+                if again {
+                    self.check_folders(tx);
+                }
                 Ok(Reply::Done)
             }
             Fact::FlatsBeside { flats } => {

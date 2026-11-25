@@ -298,7 +298,7 @@ class MockShell implements Transport {
           folders: folders.map(({ scan, folder, frames }) => {
             const there = this.disk.exists(folder);
             const holds = frames && there ? (this.disk.read(folder)?.file.scan.id ?? null) : null;
-            return { scan, there, holds, files: null };
+            return { scan, folder, there, holds, files: null };
           }),
         }),
     },

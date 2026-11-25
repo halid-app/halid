@@ -70,28 +70,8 @@ export async function startSession(make?: () => Promise<Backend>) {
   const stopData = b.subscribe(applyBatch);
   const stopWarnings = b.subscribe(tell);
   const stopDrops = b.platform.onDropFolder((path) => void useApp.getState().dropFolder(path));
-  // Back in the window: drives may have come and gone (FR-LIB-11). One check at a time, as on a network share
-  // it takes a while, and one more after it if the window got focus again meanwhile.
-  let checking = false;
-  let again = false;
-  const checkScans = (): void => {
-    if (checking) {
-      again = true;
-      return;
-    }
-    checking = true;
-    void b
-      .call({ type: 'checkScans' })
-      .catch(() => {})
-      .finally(() => {
-        checking = false;
-        if (again) {
-          again = false;
-          checkScans();
-        }
-      });
-  };
-  const stopFocus = b.platform.onFocus(checkScans);
+  // Back in the window: drives may have come and gone (FR-LIB-11).
+  const stopFocus = b.platform.onFocus(() => void b.call({ type: 'checkScans' }).catch(() => {}));
   // Quitting would stop an export: ask first (§10.6).
   const stopQuit = b.platform.onQuitRequested(() => useApp.getState().askQuit());
   // The theme and the UI's scale, from the preferences (NFR-ACC-01).
