@@ -96,7 +96,7 @@ impl Core {
             .map(|(f, edit)| AnalyseFrame {
                 frame: f.id.clone(),
                 file: f.file.clone(),
-                geometry: edit.geometry.clone(),
+                geometry: edit.geometry.for_roll(),
                 skipped: edit.is_skipped(),
                 find_blank: self.prefs.skip_blanks && finds_blank(edit),
             })

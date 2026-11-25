@@ -2882,6 +2882,8 @@ pub struct Source {
 pub struct AnalyseFrame {
     pub frame: FrameId,
     pub file: String,
+    /// Where it lies on its capture ([`Geometry::for_roll`]): not how it's
+    /// framed, which the roll's statistics don't follow (FR-LVL-05).
     pub geometry: Geometry,
     /// Skipped frames are left out of the base and the roll levels (FR-LAB-08).
     pub skipped: bool,
