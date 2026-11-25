@@ -420,6 +420,46 @@ describe('the frame’s corners', () => {
     expect(cornersMode().zoom).toBe(1);
   });
 
+  it('zoomed, the capture in sight comes from its full resolution once the zoom settles (#469)', async () => {
+    const region = vi.spyOn(backend().previews, 'region');
+    const sharp = () => document.querySelector('[data-role="zoom-full-res"]');
+    const asked = () => region.mock.calls.at(-1)!;
+    await openEdit('Frame');
+    runCommand('edit.corners');
+    await settle();
+    expect(sharp()).toBeNull();
+    // The enlarged capture at once, its full resolution once the zoom has stayed put.
+    await press('Ctrl+Equal');
+    expect(sharp()).toBeNull();
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(sharp()).not.toBeNull();
+    // Half the capture each way, round the selected corner, at the device pixels of the light table's box.
+    const [ref, rev, rect, px, before, view] = asked();
+    expect([ref.frame, rev, before, view]).toEqual([frame().id, frame().rev, null, 'negative']);
+    expect([rect.w, rect.h].map((v) => v.toFixed(6))).toEqual(['0.500000', '0.500000']);
+    const [x, y] = cornersMode().draft[0];
+    expect(x > rect.x && x < rect.x + rect.w && y > rect.y && y < rect.y + rect.h).toBe(true);
+    const box = document.querySelector<HTMLElement>('[data-component="CaptureView"]')!;
+    expect(px).toEqual({
+      w: Math.round(parseFloat(box.style.width) * devicePixelRatio),
+      h: Math.round(parseFloat(box.style.height) * devicePixelRatio),
+    });
+    // A corner moved in sight: the view, and the part asked for, stay.
+    const calls = region.mock.calls.length;
+    await press('ArrowRight');
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(sharp()).not.toBeNull();
+    for (const c of region.mock.calls.slice(calls)) expect(c[2]).toEqual(rect);
+    // The converted capture (N), the same part of it.
+    await press('KeyN');
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(asked()[5]).toBe('capture');
+    // Back to 1×: the loupe's region, none of the zoom's.
+    await press('Ctrl+Minus');
+    expect(sharp()).toBeNull();
+    region.mockRestore();
+  });
+
   it('Ctrl+Z undoes in the mode, newest first: a drag, a run of one key, ⌫; Ctrl+⇧+Z redoes; ↵ is one change', async () => {
     await openEdit('Frame', 21);
     holdClock();

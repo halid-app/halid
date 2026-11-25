@@ -63,7 +63,7 @@ fn stage3_of(view: Converted, settings: &ConversionSettings) -> Stage3<'_> {
 
 /// What stage 3 does for part of a view, `rect` normalised to it: part of
 /// the frame as it renders (Edit zoomed in) or of the whole capture (the
-/// corners' loupe). Crop mode's view is always shown whole: it has none.
+/// corners' loupe and zoom). Crop mode's view is always shown whole: it has none.
 pub(super) fn region_of(
     view: View,
     settings: &ConversionSettings,
