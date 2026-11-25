@@ -1,6 +1,4 @@
-// The command palette (FR-KEY-09): every command a key reaches where you are
-// is in it, with its title and its key, as every key is on the shortcut sheet,
-// and nothing that wouldn't run.
+// The palette has every command a key reaches here, with its title and key, and nothing that wouldn't run (FR-KEY-09).
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
@@ -14,7 +12,6 @@ import { d, openEdit, press, s, settle } from '../test/edit';
 import { isEnabled, releaseOf } from './index';
 import { paletteContext, paletteItems } from './palette';
 
-/** Not the palette's to offer: its own key, Esc's, focus and scrolling. */
 const NOT_OFFERED = new Set([
   'palette.open',
   'nav.back',
@@ -32,7 +29,7 @@ const refused = () =>
     .filter((i) => !isEnabled(i.command, i.args))
     .map((i) => i.label);
 
-/** The commands a key reaches here without arguments, as the dispatcher finds them, that the palette lacks. */
+/** What a key reaches here without arguments that the palette lacks. */
 function missing(): string[] {
   const offered = new Set(items().map((i) => i.command));
   const scopes = stateScopes({ ...s(), overlay: null });

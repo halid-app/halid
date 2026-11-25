@@ -23,13 +23,10 @@ const damagedScan = (): ScanId | undefined => {
   return roll?.scans.find((e) => unreadable[e.id]?.type === 'damaged')?.id;
 };
 
-/** Import: whether the step has options to choose between. */
 const choosable = () => !!stepChoice(s().imp);
 
-/** Import: the folder chosen, summed up. */
 const listed = () => useData.getState().importFolder.listing;
 
-/** Import: an answer to what to do with the folder's settings, when they take it (FR-IMP-09). */
 const answering = (answer: SettingsAnswer) => ({
   enabled: () => settingsAnswers(listed()).includes(answer),
   run: () => void s().answerSettings(answer),
@@ -40,7 +37,6 @@ export const rollCommands = defineCommands({
   'roll.down': { title: 'Next scan or variant', run: () => s().moveRow(1) },
   'roll.openVariant': { title: 'Open the selected variant', run: () => s().openSelVariant() },
   'roll.setPick': { title: 'Set as pick', run: () => void s().setPick() },
-  // FR-VER-02: a duplicate of the selected variant, or one from auto.
   'roll.newVariant': { title: 'Duplicate variant', run: () => onRollPage(() => void s().newVariant('duplicate')) },
   'roll.newVariantFromAuto': {
     title: 'New variant from auto',
@@ -112,7 +108,6 @@ export const rollCommands = defineCommands({
     enabled: () => s().imp.step === 'folder',
     run: () => void s().chooseFolder(),
   },
-  // The folders beside it, from the keyboard (FR-IMP-01).
   'import.previousFolder': {
     title: 'Previous folder',
     enabled: () => s().imp.step === 'folder' && !!besideFolder(useData.getState().importFolder, -1),
@@ -136,8 +131,7 @@ export const rollCommands = defineCommands({
   },
   'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => s().impChoose(-1) },
   'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => s().impChoose(1) },
-  // FR-IMP-09: what to do with the settings a folder already has. ↵ gives
-  // the main answer, the dialog's highlighted button.
+  // FR-IMP-09: ↵ gives the main answer, the dialog's highlighted button.
   'importSettings.main': {
     title: 'The highlighted answer',
     enabled: () => settingsAnswers(listed()).length > 0,

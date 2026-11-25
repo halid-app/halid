@@ -1,8 +1,4 @@
-// The export settings as rows (§6.9): Edit's Export tab, and the export
-// dialog's Settings. The settings are the user's, declared in the registry;
-// which apply (a TIFF's compression, a JPEG's quality, the long edge, the
-// folder) is the registry's `applies`. A preset (FR-EXP-08) sets them all,
-// and is saved from them.
+// The export settings as rows (§6.9): Edit's Export tab, and the export dialog's Settings.
 import type { Control, ExportPreset, NamePreview, Op, TokenSpec } from '../backend/contract.gen';
 import { CONTROLS, tipOf } from '../domain/controls';
 import { keyLabel } from '../keys/describe';
@@ -14,9 +10,7 @@ export interface ExportInput {
   specs: Specs;
   values: Values;
   tokens: TokenSpec[];
-  /** The frame on show's name and destination, when there is one. */
   preview: NamePreview | null;
-  /** The presets, the one chosen, and whether the settings have changed since it was. */
   presets: { list: readonly ExportPreset[]; chosen: string | null; changed: boolean };
 }
 
@@ -31,10 +25,7 @@ export interface ExportActions {
   openPresets(): void;
 }
 
-/**
- * The preset (FR-EXP-08): None or one of them, and what was changed since
- * it was chosen. Choosing one sets every setting below; saving keeps them.
- */
+/** Choosing a preset sets every setting below; saving keeps them (FR-EXP-08). */
 function presetRows({ list, chosen, changed }: ExportInput['presets'], act: ExportActions): Row[] {
   const saveAs: RowButton = { id: 'presetSaveAs', label: 'Save as new…', run: act.savePresetAs };
   if (!list.length)

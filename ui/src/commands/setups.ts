@@ -1,6 +1,4 @@
-// The scan-setup library's commands (FR-LENS-02): open it, move and pick in
-// it, a new setup; "Change setup…" on the roll page, and its confirmation;
-// an opened scan's answer about its setup, edited since.
+// The scan-setup library's commands (FR-LENS-02).
 import { scansOf } from '../domain/rolls';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';

@@ -8,7 +8,6 @@ import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 
-/** Review or Edit the roll on show, opening it first unless it's open already. */
 const showScan = async (screen: 'scan' | 'detail') => {
   if (s().screen !== 'scan' && s().screen !== 'detail') {
     const r = curRoll(s());
@@ -20,8 +19,7 @@ const showScan = async (screen: 'scan' | 'detail') => {
 };
 
 export const appCommands = defineCommands({
-  // Esc outside any overlay: back to the page you came from. With nowhere
-  // to go back to, the key is left alone.
+  // With nowhere to go back to, the key is left alone.
   'nav.back': { title: 'Previous page', run: () => (s().goPrev() ? undefined : 'pass') },
   'nav.up': { title: 'Back one level', run: () => s().back() },
   'nav.library': { title: 'Library', run: () => s().goLibrary() },

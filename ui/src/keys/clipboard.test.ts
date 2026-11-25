@@ -1,5 +1,4 @@
-// In Review and Edit, Copy copies the frame's settings (FR-ROLL-01), unless
-// the user selected text: a CopyableText's path or error (NFR-PLAT-02).
+// Copy copies the frame's settings (FR-ROLL-01), unless the user selected text (NFR-PLAT-02).
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { d, s, settle } from '../test/edit';

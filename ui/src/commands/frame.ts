@@ -1,8 +1,4 @@
-// Frame commands for Review and Edit: corrections, accepting, moving, undo.
-// The backend applies them (halid-state); the step sizes, and what Shift
-// multiplies them by, are its preferences. Review accepts, skips and moves;
-// a change to a frame's settings, or an undo, is Edit's alone (FR-LAB-20):
-// their keys are the `edit` scope's, and the palette offers them there.
+// Review accepts, skips and moves; a change to a frame's settings, or an undo, is Edit's alone (FR-LAB-20).
 import type { LabControl, PasteGroup } from '../backend/contract.gen';
 import { correctionCommand, STEP_KEYS, STEP_NAMES, type CorrectionId } from '../domain/steps';
 import { keyLabel } from '../keys/describe';
@@ -12,7 +8,6 @@ import { defineCommands, type CommandSpec } from './define';
 
 const s = () => useApp.getState();
 const selecting = () => !!s().selection;
-/** The active frame's corners were placed by hand. */
 const placed = () => {
   const d = useData.getState();
   const id = d.open?.frameIds[s().active];
@@ -73,7 +68,7 @@ export const frameCommands = defineCommands({
   'strip.previous': { title: 'Previous strip', run: () => s().strip(-1) },
   'strip.next': { title: 'Next strip', run: () => s().strip(1) },
 
-  // Several frames (FR-ROLL-03): Shift extends from the active frame.
+  // Shift extends from the active frame (FR-ROLL-03).
   'select.previous': { title: 'Select the previous frame too', run: () => s().selectBy(-1) },
   'select.next': { title: 'Select the next frame too', run: () => s().selectBy(1) },
   'select.previousStrip': { title: 'Select a strip back', run: () => s().selectStrips(-1) },

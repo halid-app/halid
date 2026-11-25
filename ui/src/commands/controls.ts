@@ -1,8 +1,4 @@
-// Keys for the focused control in Edit's sidebar and the Preferences sheet
-// (FR-KEY-05, -07): ↑ ↓ adjust (⇧ coarse), ↵ or Space picks the next option
-// and ⇧↵ the previous, ↵ on a slider types a value, ⌫ resets, Tab moves on,
-// Esc goes back to the image. What a control is and does comes from its
-// model (controls/).
+// Keys for the focused control (FR-KEY-05, -07); what a control is and does comes from its model (controls/).
 import type { Direction, Op } from '../backend/contract.gen';
 import { liveControl } from '../controls/live';
 import type { ControlModel } from '../controls/model';
@@ -32,13 +28,12 @@ const nudge = (direction: Direction, coarse = false): Op => ({ type: 'nudge', di
 
 type Coarse = { coarse?: boolean } | undefined;
 
-/** The value field being typed in, if any. */
 const field = () => {
   const el = document.activeElement;
   return el instanceof HTMLInputElement && el.dataset.ctlInput ? el : null;
 };
 
-/** A value typed into a slider's field, set when it's a number and differs. */
+/** Set when it's a number and differs. */
 export function commitField(el: HTMLInputElement) {
   const c = liveControl(el.dataset.ctlInput ?? '');
   const n = parseNumber(el.value);
@@ -47,7 +42,6 @@ export function commitField(el: HTMLInputElement) {
   else el.value = c.text;
 }
 
-/** A slider's value field, to type in. */
 function typeValue() {
   const id = focusedId();
   const input = id ? document.querySelector<HTMLInputElement>(`[data-ctl-input="${cssEscape(id)}"]`) : null;
@@ -55,7 +49,6 @@ function typeValue() {
   input?.select();
 }
 
-/** The panel's controls in order: Tab moves round them. */
 function cycle(by: 1 | -1) {
   const here = document.activeElement?.closest('[data-ctl]');
   const panel = here?.closest('[data-ctl-panel]');
@@ -76,8 +69,7 @@ export const controlCommands = defineCommands({
     enabled: () => !!usable(),
     run: (a: Coarse) => usable()?.change(nudge('decrease', !!a?.coarse)),
   },
-  // ↵, Space and ⇧↵ never reach accepting the frame; on a panel's button
-  // they press it. An open mode takes them (keys/scopes.ts).
+  // Never accepting the frame: on a panel's button they press it; an open mode takes them (keys/scopes.ts).
   'control.enter': {
     title: 'Next option · type a value (sliders)',
     run: () => {
@@ -108,7 +100,6 @@ export const controlCommands = defineCommands({
   // While a control has focus the correction keys do nothing: Esc first.
   'control.ignore': { title: 'Correction keys are off while a control has focus', run: () => {} },
 
-  // Their keys are the value field's own scope (`controlField`).
   'control.commit': {
     title: 'Use the typed value',
     run: () => {

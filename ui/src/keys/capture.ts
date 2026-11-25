@@ -1,14 +1,9 @@
-// Taking the next key pressed as an action's new key (FR-KEY-06) instead of
-// running it. The Keys dialog waits; the dispatcher hands the key over.
+// The next key pressed as an action's new key (FR-KEY-06): the Keys dialog waits, the dispatcher hands it over.
 import type { Chord } from './chord';
 
 let waiting: ((chord: Chord | null) => void) | null = null;
 
-/**
- * Take the next key pressed, a modifier on its own aside, instead of
- * running it: `take` gets its chord, or null for Esc, which cancels.
- * Returns the way to stop waiting.
- */
+/** `take` gets the chord, or null for Esc, which cancels. */
 export function captureNextKey(take: (chord: Chord | null) => void): () => void {
   waiting = take;
   return () => {
@@ -16,7 +11,7 @@ export function captureNextKey(take: (chord: Chord | null) => void): () => void 
   };
 }
 
-/** Give a key to what waits for one. False when nothing waits, so the key runs. */
+/** False when nothing waits, so the key runs. */
 export function handOver(chord: Chord): boolean {
   const take = waiting;
   if (!take) return false;

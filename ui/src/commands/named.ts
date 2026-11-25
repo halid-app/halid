@@ -1,12 +1,10 @@
-// The named libraries' commands (recipes, export presets): move in the
-// open one, edit the selected item's name, and delete it.
+// The named libraries' commands: recipes and export presets.
 import { useApp } from '../store/app';
 import { IDS, resetField } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 
-/** The selected item's name field, if it has focus. */
 function nameField(): HTMLInputElement | null {
   const el = document.activeElement;
   return el instanceof HTMLInputElement && el.id === IDS.namedName ? el : null;

@@ -1,10 +1,4 @@
-// Copy and Paste are the clipboard's keys, not key-map bindings: on macOS
-// they're the native menu's (app/menu.json), elsewhere the browser's. In
-// Review and Edit Copy keeps a frame's settings, and in Edit Paste gives
-// them to the frame (FR-ROLL-01). Review changes no frame (FR-LAB-20), so
-// there Paste points to Edit, as the keys that change a frame do. Text
-// fields keep their own, and Copy copies text the user selected
-// (CopyableText, NFR-PLAT-02).
+// Copy and Paste are the clipboard's keys, not bindings: the native menu's on macOS, elsewhere the browser's.
 import { runRef, type CommandId } from '../commands';
 import { useApp } from '../store/app';
 import { activeScopes, type Scope } from './scopes';

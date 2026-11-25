@@ -1,6 +1,4 @@
-// Edit's sidebar tabs as rows (SPEC §10.2): what each tab holds, from the
-// active frame, its variant and the view. Lab is drawn by its own component
-// (the steps); every other tab is rows.
+// Edit's sidebar tabs as rows (SPEC §10.2); Lab draws its own steps.
 import type {
   Control,
   CornerOrigin,
@@ -28,14 +26,12 @@ export interface SidebarInput {
   clipping: boolean;
   fineTune: boolean;
   mode: EditMode | null;
-  /** The user's settings (the Export tab's), and the template's tokens. */
+  /** The user's settings: the Export tab's. */
   preferences: Values;
   tokens: TokenSpec[];
-  /** The Export tab's preview of the frame on show. */
   namePreview: NamePreview | null;
-  /** How many frames are selected in Review: 1 without a selection (FR-ROLL-03). */
+  /** In Review: 1 without a selection (FR-ROLL-03). */
   selected: number;
-  /** The export presets (FR-EXP-08). */
   presets: ExportInput['presets'];
 }
 
@@ -51,7 +47,6 @@ export interface SidebarActions {
   resetCrop(): void;
   /** The frame's crop and rotation to the selection, or to every frame (FR-GEO-08). */
   geometryTo(to: 'selection' | 'roll'): void;
-  /** The Export tab's: the export settings'. */
   export: ExportActions;
 }
 
@@ -74,7 +69,6 @@ const STOP_REFERENCE_TIP = 'The roll’s frames marked CHECK CROP go back to whe
 function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[] {
   const { specs, frame, variant } = input;
 
-  /** A setting's row, with its value from the frame or the variant. */
   const setting = settingRows(
     specs,
     (spec) => (spec.scope === 'variant' ? variant.controls : frame.controls),
@@ -91,8 +85,7 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
       const sampling = input.mode?.kind === 'base';
       const shown = sampling || manual ? 'manual' : 'auto';
       const spec = specs.baseMode;
-      // Manual with nothing sampled yet starts the eyedropper; the backend
-      // is told once there is a sample.
+      // Manual with nothing sampled yet starts the eyedropper; the backend is told once there is a sample.
       const baseMode = (op: Op) => {
         const to = op.type === 'set' ? op.value : op.type === 'reset' ? 'auto' : shown === 'auto' ? 'manual' : 'auto';
         if (to === 'manual' && !manual && base.frame == null) return act.startMode('base');
@@ -284,7 +277,6 @@ export interface SidebarTabView {
   diff: string;
 }
 
-/** Every tab, with its rows and what has changed on it. */
 export function sidebarTabs(tabs: readonly DetailTab[], input: SidebarInput, act: SidebarActions): SidebarTabView[] {
   return tabs.map((tab) => {
     const rows = rowsOf(tab, input, act);

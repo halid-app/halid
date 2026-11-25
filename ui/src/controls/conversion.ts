@@ -1,25 +1,17 @@
-// The roll page's Conversion section (FR-LIB-13) as rows: the selected
-// variant's own settings, from the registry: process, the B&W source with
-// a line on what it does, where auto levels come from, and its recipe
-// (FR-ADJ-06). An offline scan's are in its folder, out of reach.
+// The roll page's Conversion section as rows (FR-LIB-13, FR-ADJ-06).
 import type { Control, ControlValue, Op, Recipe, StepConvention, VariantView } from '../backend/contract.gen';
 import { noteOf } from '../domain/controls';
 import { copyState, recipeSteps } from '../domain/recipes';
 import { viewChoice, type Specs } from './model';
 import { controlRow, group, note, settingRows, type Row } from './rows';
 
-/** The recipes to choose from, and choosing one. */
 export interface RecipeInput {
   recipes: readonly Recipe[];
   convention: Pick<StepConvention, 'invertDensity' | 'invertColor'>;
   set(recipe: string | null): void;
 }
 
-/**
- * The variant's recipe: None or one of the library's, and its copy when
- * the library no longer has it. Choosing one copies it into the variant;
- * choosing the same again takes the library's steps as they are now.
- */
+/** Choosing one copies it into the variant; the same again takes the library's steps as they are now. */
 function recipeRows(view: VariantView, input: RecipeInput): Row[] {
   const copy = view.recipe ?? null;
   if (!copy && !input.recipes.length) return [];
@@ -64,7 +56,7 @@ export function conversionRows(
     const text = noteOf(control, value);
     return text ? [note(`${control}Note`, '', text, 'tertiary', true)] : [];
   };
-  // The B&W source applies on B&W only (the registry says so), with a line on what it does.
+  // On B&W only, as the registry says.
   const bwSource = setting('bwSource');
   return [
     heading(frames),
@@ -75,7 +67,6 @@ export function conversionRows(
   ];
 }
 
-/** An offline scan's variant (FR-LIB-11): its settings are kept in its folder. */
 export function offlineConversionRows(frames: number): Row[] {
   return [
     heading(frames),
