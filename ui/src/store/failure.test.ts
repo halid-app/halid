@@ -1,5 +1,4 @@
-// When something goes wrong (NFR-REL-03): what nothing else caught goes in
-// the log and the user hears of it; the engine stopping takes the window.
+// NFR-REL-03: what nothing else caught goes in the log and a toast; the engine stopping takes the window.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineStopped } from '../backend';
 import { recorded } from '../backend/mock';

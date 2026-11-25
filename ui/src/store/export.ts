@@ -1,6 +1,4 @@
-// Export (§6.9), a slice of the app store: the dialog with the core's
-// plan (FR-LAB-12), the file name field (FR-EXP-04), the queue (FR-EXP-05),
-// a finished export's toast, and quitting while an export runs.
+// Export (§6.9): the dialog shows the core's plan (FR-LAB-12).
 import { backend } from '../backend';
 import type {
   Control,
@@ -24,9 +22,7 @@ import type { Overlay, OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
 
 export interface ExportState {
-  /** What the export dialog shows: the core's plan (FR-LAB-12). */
   exportPlan: ExportPlan | null;
-  /** The export dialog's settings are open (Settings ▸, `S`). */
   exportSettingsOpen: boolean;
   /** The export queue's chosen job, by its place in the list. */
   queueSel: number;
@@ -34,10 +30,7 @@ export interface ExportState {
   exportToast: JobView | null;
   /** The Export tab's preview of the frame on show: its file name, and where it goes. */
   namePreview: NamePreview | null;
-  /**
-   * The file name field being typed in (TemplateField): its text and
-   * caret, the token list's choice, and whether Esc closed the list.
-   */
+  /** The file name field being typed in: `hi` is the token list's choice, `closed` that Esc closed the list. */
   templateEdit: { text: string; caret: number; hi: number; closed: boolean };
 }
 
@@ -59,11 +52,7 @@ export const initialExport = (): ExportState => ({
 });
 
 export interface ExportActions {
-  /**
-   * The export dialog for the whole roll, or the frame on show
-   * (`Ctrl+Shift+E`); `settings`, with its settings open (the palette's
-   * "Export settings…").
-   */
+  /** `settings`: with its settings open (the palette's "Export settings…"). */
   openExport(scope?: 'roll' | 'frame', settings?: boolean): Promise<void>;
   doExport(all: boolean): void;
   /** The name the template gives the frame on show, and where it would go (the Export tab). */
@@ -87,7 +76,6 @@ export interface ExportActions {
   toggleExportSettings(): void;
   /** What a blocked export's button does: fix the file name, or choose a folder. */
   exportBlockAction(): Promise<void>;
-  /** The export queue (`Ctrl J`), open or closed. */
   toggleQueue(): void;
   queueMove(delta: number): void;
   /** Cancel a job, the queue's chosen one or `job`: the frames written stay. */
@@ -106,34 +94,25 @@ export interface ExportHost
   extends
     SliceHost<ExportState & FailureState & { overlay: Overlay }, Partial<ExportState>>,
     OverlayHost<'export' | 'queue' | 'quit', Partial<ExportState>> {
-  /**
-   * What the dialog exports: the open variant in Review and Edit, else the
-   * roll on show's pick. On the library, its selected roll is on show then.
-   */
+  /** The open variant in Review and Edit, else the pick of the roll on show (on the library, its selected roll). */
   subject(): VariantRef | null;
-  /** Whether Review or Edit is on show. */
   onScan(): boolean;
-  /** The active frame of the open scan. */
   frame(): FrameId | undefined;
-  /** The selected frames of the open scan, the active one alone without a selection (FR-ROLL-03). */
+  /** The active frame alone without a selection (FR-ROLL-03). */
   selected(): FrameId[];
 }
 
-/** How long a finished export's toast stays. */
 const EXPORT_TOAST_MS = 9000;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** The finished export's toast, gone: a new session's. */
 export const stopExportToast = () => clearTimeout(toastTimer);
 
-/** Whether any export is running or waiting. */
 const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
 
 const data = () => useData.getState();
 
 export function watchExport(app: typeof useApp) {
-  // A job that has just finished says so (ExportToast); a cancelled one,
-  // in a plain toast.
+  // A job that has just finished says so (ExportToast); a cancelled one, in a plain toast.
   useData.subscribe((d, prev) => {
     if (d.exports === prev.exports) return;
     const before = new Map(prev.exports.map((j) => [j.job, j.state.type]));

@@ -1,7 +1,4 @@
-// Help (§6.13), a slice of the app store: the Help list and its pages, each
-// going back to where it was opened; the welcome on a first start, and
-// what's new after an update; and Report a problem. Help's entries are
-// commands (domain/help.ts), which `help.run` runs.
+// Help (§6.13): its entries are commands (domain/help.ts), which `help.run` runs.
 import { backend } from '../backend';
 import type { Preferences } from '../backend/contract.gen';
 import { compareVersions } from '../domain/changelog';
@@ -12,7 +9,6 @@ import type { Overlay, OverlayHost, Page } from './overlays';
 import type { SliceHost } from './slice';
 
 export interface HelpState {
-  /** The Help list's chosen entry. */
   helpHi: number;
   /** The licences, once read; null in a build without them. */
   notices: string | null | undefined;
@@ -36,21 +32,12 @@ export interface HelpActions {
   openHelp(): void;
   moveHelp(by: number): void;
   chooseHelp(hi: number): void;
-  /** Open a page over what's open now. */
   openHelpPage(page: Page): void;
   /** The new-issue page in the browser, with the diagnostics in it. */
   reportProblem(): Promise<void>;
-  /**
-   * On a first start (an empty library, never welcomed): the welcome, shown
-   * once (FR-HELP-01). It records `version` as the one that ran last. Says
-   * whether it showed.
-   */
+  /** On a first start (an empty library, never welcomed), once (FR-HELP-01); records `version` as the one that ran last. */
   welcomeIfFirst(version: string): boolean;
-  /**
-   * After an update: what's new since the version that ran last, once
-   * (NFR-DIST-02). The running `version` is recorded either way; the first
-   * time one records itself shows nothing.
-   */
+  /** Once (NFR-DIST-02); the running `version` is recorded either way, and the first to record itself shows nothing. */
   whatsNewIfUpdated(version: string): void;
 }
 
@@ -58,7 +45,6 @@ export interface HelpHost
   extends
     SliceHost<HelpState & { overlay: Overlay }, Partial<HelpState>>,
     OverlayHost<'help' | Page, Partial<HelpState>> {
-  /** The library's rolls and the preferences, as the backend sent them. */
   data(): { rolls: number; preferences: Preferences | null };
 }
 

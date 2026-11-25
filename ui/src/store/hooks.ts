@@ -1,6 +1,4 @@
-// Hooks over the two stores. Zustand selectors must return stable
-// references, so anything computed (lists, counts) is memoised from the raw
-// slices here, or selected with `useShallow`.
+// Zustand selectors must return stable references: anything computed is memoised here, or selected with `useShallow`.
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { BeforeShows, FrameId, FrameState, RollEntry, RollId } from '../backend/contract.gen';
@@ -10,7 +8,6 @@ import { clampIndex } from '../lib/lists';
 import { useApp } from './app';
 import { frameAt, libraryRolls, openStates, preferences, rollOnShow, useData } from './data';
 
-/** The roll on show: the roll page's or the open scan's, else the library's first. */
 export const useCurRoll = (): RollEntry | undefined => {
   const id = useApp((s) => s.rollId);
   return useData((d) => rollOnShow(d, id));
@@ -34,7 +31,6 @@ export const usePick = (roll: RollEntry | undefined) => {
   }, [scans, roll]);
 };
 
-/** The rolls the library shows, in order. */
 export function useLibList(): RollEntry[] {
   const view = useData((d) => d.view);
   const rolls = useData((d) => d.rolls);

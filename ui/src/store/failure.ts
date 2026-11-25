@@ -1,7 +1,4 @@
-// When something goes wrong (NFR-REL-03), a slice of the app store: what
-// the UI caught goes in the log (FR-HELP-04) and the user hears of it; a
-// failure the app can't go on from takes the whole window, and says what
-// to do. Copy diagnostics (FR-HELP-05) is here too, for the report.
+// When something goes wrong (NFR-REL-03): the log (FR-HELP-04) and a toast, or the whole window when the app can't go on.
 import { backend, EngineStopped } from '../backend';
 import { diagnosticsText } from '../domain/diagnostics';
 import { useData } from './data';
@@ -49,15 +46,9 @@ export function failureActions(host: FailureHost): FailureActions {
   };
 }
 
-/** An error's words for the log, with its stack when it has one. */
 export const errorLine = (e: unknown) => (e instanceof Error ? (e.stack ?? `${e.name}: ${e.message}`) : String(e));
 
-/**
- * Catch what nothing else did: an error thrown outside React, or a promise
- * rejected with nothing to handle it. It goes in the log, and the user
- * hears of it; the engine stopping takes the window. `fail` and `toast`
- * are the store's.
- */
+/** An error thrown outside React, or a promise rejected unhandled: logged and told; the engine stopping takes the window. */
 export function catchFailures(fail: (f: Failure) => void, toast: (msg: string) => void) {
   const caught = (e: unknown) => {
     if (e instanceof EngineStopped) return fail({ kind: 'stopped' });

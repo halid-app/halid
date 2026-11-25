@@ -1,12 +1,4 @@
-// Half-page scrolling (`Ctrl+D` / `Ctrl+U`, SPEC §7.4), with the selection
-// following the way nvim's does: it stays while it is still on screen, and
-// otherwise jumps to the top row (scrolling down) or the bottom row (up),
-// in the same column.
-//
-// A scroller says which list it holds with `data-scroller`, and each item in
-// it carries its index in an attribute; FOLLOWERS says which attribute, and
-// how that list reads and sets its selection. A scroller without a follower
-// (a dialog, say) just scrolls.
+// Half-page scrolling (SPEC §7.4): the selection stays while on screen, else jumps to the top (down) or bottom (up) row, as nvim's does.
 import { useApp } from './app';
 import { useData } from './data';
 
@@ -18,11 +10,7 @@ export interface ItemBox {
   left: number;
 }
 
-/**
- * The item the selection moves to once the view is `height` tall, or null to
- * keep it: `selected` while it is fully on screen, else the top (down) or
- * bottom (up) row's item nearest its column.
- */
+/** Null keeps `selected`, fully on screen; else the top (down) or bottom (up) row's item nearest its column. */
 export function followTarget(
   items: readonly ItemBox[],
   height: number,
@@ -69,7 +57,6 @@ function scroller(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-scroller]');
 }
 
-/** Scroll half a page and let the selection follow. */
 export function halfPage(direction: 1 | -1) {
   const sc = scroller();
   if (!sc) return;

@@ -1,10 +1,9 @@
-// The one tooltip on show (`InfoTipPopover`): a label's
-// explanation, while the pointer is on it.
+// The one tooltip on show (`InfoTipPopover`), while the pointer is on its label.
 import { create } from 'zustand';
 
 export interface Tip {
   text: string;
-  /** The label it explains, in the viewport. */
+  /** The label's box, in the viewport. */
   at: { left: number; top: number; bottom: number };
 }
 

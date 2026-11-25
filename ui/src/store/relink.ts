@@ -1,6 +1,4 @@
-// "Locate…" (FR-LIB-11), a slice of the app store: an offline scan, a folder
-// picked for it, and what the core made of it — back online (and the other
-// scans found with it), or refused, with what it expected and found.
+// "Locate…" (FR-LIB-11): the core says whether the folder picked brings an offline scan back, or why not.
 import { backend, CommandFailure } from '../backend';
 import type { RollId, ScanBrief, ScanId } from '../backend/contract.gen';
 import { backOnlineText, stateWrittenText } from '../domain/relink';
@@ -13,7 +11,6 @@ import type { SliceHost } from './slice';
 export interface Relink {
   roll: RollId;
   scan: ScanId;
-  /** The folder last picked. */
   path: string;
   /** Refused: the scan expected, and what the folder holds. */
   refused: { expected: ScanBrief; found: ScanBrief } | null;
@@ -28,9 +25,7 @@ export interface RelinkState {
 export const initialRelink = (): RelinkState => ({ relink: null });
 
 export interface RelinkActions {
-  /** Locate…: the roll's offline scan, in a folder picked for it. */
   locate(roll: RollId): Promise<void>;
-  /** Choose another folder…, after a refusal. */
   locateAgain(): Promise<void>;
   /** Import as a new scan instead: the refused folder, into the roll. */
   importInstead(): void;
@@ -38,7 +33,6 @@ export interface RelinkActions {
 
 export interface RelinkHost
   extends SliceHost<RelinkState>, OverlayHost<'relinkNotice' | 'relinkError', Partial<RelinkState>> {
-  /** Import `path` as a new scan of `roll`. */
   importInto(roll: RollId, path: string): void;
 }
 

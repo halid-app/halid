@@ -1,5 +1,4 @@
-// What the UI says when the backend refuses a command. The backend says why
-// (a `CommandError`); the words are the UI's.
+// The backend says why it refused a command (a `CommandError`); the words are the UI's.
 import type { CommandError, StateProblem, Thing } from '../backend/contract.gen';
 import { CONTROLS, SCOPES, SURFACES } from '../domain/controls';
 import { blockText } from '../domain/exportPlan';
@@ -27,7 +26,6 @@ export const OFFLINE = {
   export: 'Roll is offline — locate the drive to export',
 } as const;
 
-/** A thing a command named that's gone, as the UI says it. */
 const GONE: Record<Thing, string> = {
   roll: 'That roll is no longer in the library',
   scan: 'That scan is no longer in the library',

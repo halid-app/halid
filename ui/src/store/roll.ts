@@ -1,8 +1,4 @@
-// The roll page (§6.11, §6.12), a slice of the app store: its metadata, its
-// scans and variants as rows, the selected variant's own settings
-// (FR-LIB-13), renaming in place, the pick, removing a scan or the roll,
-// which never deletes files, starting a damaged scan over, and bringing back
-// a scan's earlier settings.
+// The roll page (§6.11, §6.12); removing a scan or the roll never deletes files.
 import { backend } from '../backend';
 import { ASIDE_DAMAGED } from '../backend/contract.gen';
 import type {
@@ -27,7 +23,6 @@ import type { OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
 
 export interface RollState {
-  /** The roll page's selected scan and variant. */
   rowSel: VariantRef | null;
   /** The selected variant's own settings: the roll page's Conversion section (FR-LIB-13). */
   rollVariant: VariantView | null;
@@ -76,7 +71,6 @@ export interface RollActions {
   rollControl(control: Control, op: Op): Promise<void>;
   /** The selected variant's recipe, by name, or none (FR-ADJ-06). */
   rollRecipe(recipe: string | null): Promise<void>;
-  /** Rename the selected variant in place (R, F2). */
   startRename(): void;
   setRenameText(text: string): void;
   commitRename(): Promise<void>;
@@ -87,10 +81,7 @@ export interface RollActions {
   /** Start over a scan whose settings are damaged with no good copy: asks first. */
   askStartOver(scan: ScanId): void;
   startOver(): Promise<void>;
-  /**
-   * Bring back a scan's earlier settings, set aside by start over
-   * (FR-DATA-08): asks first. Without `name`, the newest that can come back.
-   */
+  /** Set aside by start over (FR-DATA-08): asks first; without `name`, the newest that can come back. */
   askBringBack(scan: ScanId, name?: string): Promise<void>;
   bringBack(): Promise<void>;
   /** Show a scan's settings that can't be read in the file manager. */
@@ -107,10 +98,8 @@ export interface RollHost
       'delVar' | 'removeScan' | 'remove' | 'startOver' | 'bringBack',
       Partial<RollState> & { screen?: 'library' }
     > {
-  /** The roll on show. */
   roll(): RollEntry | undefined;
   openVariant(roll: RollId, ref: VariantRef): Promise<void>;
-  /** A roll's page, with `row` selected. */
   openRoll(roll: RollId, row: VariantRef): void;
 }
 

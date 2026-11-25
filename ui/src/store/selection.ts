@@ -1,8 +1,4 @@
-// Several frames selected in Review (FR-ROLL-03), a slice of the app store:
-// where the selection began. The active frame is its other end, so moving
-// it with Shift extends the selection; a move without Shift, or Esc, leaves
-// one frame selected again. A paste, Sync selection, export's "these frames"
-// and the Frame tab's crop and rotation go to every frame of it.
+// Several frames selected (FR-ROLL-03): the active frame is the end away from the anchor, so a move with Shift extends it.
 import type { FrameId } from '../backend/contract.gen';
 import { clampIndex } from '../lib/lists';
 import { useData } from './data';
@@ -27,7 +23,6 @@ export function selectedCount(s: SelectionState & { active: number }): number {
   return hi - lo + 1;
 }
 
-/** The selected frames of the open scan, in order. */
 export function selectedFrames(s: SelectionState & { active: number }): FrameId[] {
   const [lo, hi] = selectedRange(s);
   return useData.getState().open?.frameIds.slice(lo, hi + 1) ?? [];

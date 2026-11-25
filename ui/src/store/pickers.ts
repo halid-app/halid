@@ -1,7 +1,4 @@
-// The stock and date pickers, a slice of the app store: for the roll page's
-// metadata and the import's. The stock picker searches the catalog and the
-// custom stocks, and adds one (FR-LIB-03); the date picker sets the shot
-// dates, a single day or a range.
+// The stock and date pickers, for the roll page's metadata and the import's (FR-LIB-03).
 import type { Process, RollEntry, RollId, RollPatch, ShotDates, Stock } from '../backend/contract.gen';
 import { addDays, addMonths, formatDay, parseDay, showDay, toIso } from '../domain/dates';
 import { PROCESS_NOTICES } from '../domain/stocks';
@@ -58,12 +55,10 @@ export interface PickerActions {
   stockMove(delta: number, count: number): void;
   stockClose(): void;
   stockPick(st: Stock): void;
-  /** "+ Add custom stock": a form for its name, process and ISO. */
   stockCustom(): void;
   stockCustomSet(p: Partial<CustomStockDraft>): void;
   /** Save the custom stock (the backend gives it its ID) and pick it. */
   stockCustomAdd(): Promise<void>;
-  /** Back to the list. */
   stockCustomCancel(): void;
 
   dpOpen(target: PickerTarget, field: DateField): void;
@@ -77,20 +72,16 @@ export interface PickerActions {
 }
 
 export interface PickerHost extends SliceHost<PickerState & { imp: ImportState }, Partial<PickerState>> {
-  /** The roll on show. */
   roll(): RollEntry | undefined;
-  /** Whether the roll on show was shot on a single day, as the roll page has it. */
   singleDay(r: RollEntry | undefined): boolean;
   setRoll(id: RollId, patch: RollPatch): void;
   impSet(p: Partial<ImportState>): void;
 }
 
-/** What the pickers read and set of a target. */
 interface Target {
   /** The shot dates as its fields show them, and whether it's shot on a single day. */
   dates(): { from: string; to: string; single: boolean };
   setStock(st: Stock): void;
-  /** Both shot dates ("" for none), as typed. */
   setDates(from: string, to: string): void;
   /** A date half typed: kept as typed, or nothing yet. */
   draft(field: DateField, value: string): void;

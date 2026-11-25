@@ -1,7 +1,4 @@
-// Opt-in updates (NFR-DIST-02), a slice of the app store: the release a
-// check found, offered in a dialog. A check at start happens only when
-// Preferences' Check for updates is on (NFR-PRIV-01); Help checks now. The
-// app installs an update only when told to, never during an export.
+// Opt-in updates (NFR-DIST-02): checked at start only when Check for updates is on (NFR-PRIV-01); never installed during an export.
 import { backend } from '../backend';
 import type { UpdateCheck } from '../backend/client';
 import type { Screen } from '../domain/types';
@@ -9,7 +6,6 @@ import { keyLabel } from '../keys/describe';
 import type { Overlay, OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
 
-/** A newer release, as the dialog offers it. */
 export interface UpdateOffer {
   version: string;
   notes: string | null;
@@ -26,7 +22,6 @@ export interface UpdatesActions {
   checkUpdatesAtStart(): Promise<void>;
   /** Help's Check for updates…: now, and say what it found. */
   checkUpdatesNow(): Promise<void>;
-  /** The dialog's Install and restart. */
   installUpdate(): Promise<void>;
 }
 
@@ -34,9 +29,7 @@ export interface UpdatesHost
   extends
     Pick<SliceHost<{ screen: Screen; overlay: Overlay }>, 'state' | 'toast'>,
     OverlayHost<'update', Partial<UpdatesState>> {
-  /** Whether Preferences' Check for updates is on. */
   wanted(): boolean;
-  /** Whether an export is being written. */
   exporting(): boolean;
 }
 
@@ -66,8 +59,7 @@ export function updatesActions(host: UpdatesHost): UpdatesActions {
       if (!host.wanted()) return;
       const from = host.state().screen;
       const found = await backend().platform.checkUpdate(false);
-      // Begun meanwhile: a dialog would take a key meant for the work (Enter
-      // accepts a frame). The check counts for the day, so a toast says where it is.
+      // Begun meanwhile, a dialog would take a key meant for the work (↵ accepts a frame): a toast says where the update is.
       const { screen, overlay } = host.state();
       if (found.type === 'available' && (overlay || screen !== from))
         return host.toast(
