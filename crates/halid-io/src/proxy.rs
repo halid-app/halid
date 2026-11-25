@@ -1,13 +1,4 @@
-//! Preview proxies on disk (§9.4): a frame's stage 1–2 output (linear camera
-//! RGB, flat-fielded, and the mask of pixels clipped in the RAW) at one
-//! preview size, so a preview never decodes the RAW again.
-//!
-//! The file is `FCPX`, a version byte, then, little-endian: width and height
-//! (`u32`), scale (`f32`), every sample as a half float (IEEE 754 binary16:
-//! 0.05% relative precision at any level, which is what densities need,
-//! dense negatives included), and the mask, a bit per pixel. Uncompressed:
-//! the samples carry the sensor's noise, so zlib saved 18% and took longer
-//! than everything else in making a proxy.
+//! Preview proxies (§9.4): `FCPX`, a version, size and scale, half-float samples, then the mask.
 
 use std::io::{self, Write};
 use std::path::Path;
@@ -19,7 +10,7 @@ use crate::atomic::{write_atomic, Overwrite};
 const MAGIC: &[u8; 4] = b"FCPX";
 const VERSION: u8 = 3;
 
-/// `f32` to binary16, rounding to nearest even. Negatives become 0.
+/// Rounding to nearest even; negatives become 0.
 pub fn to_half(v: f32) -> u16 {
     let b = v.max(0.0).to_bits();
     let exp = ((b >> 23) & 0xff) as i32;
@@ -71,8 +62,7 @@ pub fn from_half(h: u16) -> f32 {
     f32::from_bits(bits)
 }
 
-/// Round every sample as the file stores it, so a frame kept in memory
-/// renders exactly as one read back from disk.
+/// So a frame kept in memory renders exactly as one read back from disk.
 pub fn quantize(frame: &mut LinearFrame) {
     for p in &mut frame.image.data {
         for v in p.iter_mut() {

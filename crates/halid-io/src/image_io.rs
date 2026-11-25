@@ -1,6 +1,4 @@
-//! 16-bit TIFF and 8-bit JPEG output with an embedded ICC profile, EXIF and
-//! XMP (FR-EXP-01, -02, -07; [`crate::metadata`]), in RGB or, for B&W
-//! frames, greyscale; plus a TIFF reader for golden comparisons.
+//! 16-bit TIFF and 8-bit JPEG output with ICC, EXIF and XMP (FR-EXP-01, -02, -07); a TIFF reader.
 
 use std::io::{self, Seek, Write};
 use std::path::Path;
@@ -15,7 +13,6 @@ use tiff::TiffResult;
 
 use crate::metadata::{self, Embedded};
 
-/// A TIFF's compression: the export settings' own (FR-EXP-01).
 pub use halid_core::model::TiffCompression;
 
 pub(crate) fn to_io(e: tiff::TiffError) -> io::Error {
@@ -25,7 +22,6 @@ pub(crate) fn to_io(e: tiff::TiffError) -> io::Error {
     }
 }
 
-/// A picture's size, and the samples each pixel has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
     pub width: u32,
@@ -51,11 +47,9 @@ impl Layout {
     }
 }
 
-/// Target uncompressed strip size. Strips are compressed independently and
-/// in parallel, so this also sets the parallelism (≈ 140 strips for 24 MP).
+/// Strips compress in parallel, so this sets the parallelism too (≈ 140 strips for 24 MP).
 const STRIP_BYTES: usize = 1 << 20;
 
-/// Encode interleaved 16-bit samples as TIFF into `w`.
 pub fn encode_tiff16<W: Write + Seek>(
     w: W,
     layout: Layout,
@@ -71,21 +65,10 @@ pub fn encode_tiff16<W: Write + Seek>(
     })
 }
 
-/// The TIFFs' Deflate level. Film scans are grainy, so their 16-bit
-/// samples hardly compress at any level: on a real roll, level 1 writes the
-/// same size as level 6 in 60% of the time (docs/performance.md).
+/// Grain hardly compresses: level 1 is level 6's size in 60% of the time (docs/performance.md).
 const DEFLATE_LEVEL: u32 = 1;
 
-/// Encode a 16-bit TIFF, RGB or greyscale, whose pixels are produced strip
-/// by strip: `fill(row0, out)` writes interleaved samples for rows `row0..`
-/// into `out` (a whole number of rows). No full-frame 16-bit buffer is ever
-/// held. An error from `fill` (a cancelled export, say) stops the encoding.
-///
-/// Strips are filled and Deflate-compressed in parallel (with the horizontal
-/// differencing predictor), then laid out by the `tiff` crate's directory
-/// writer. The `tiff` crate's own image encoder compresses strip by strip on
-/// one thread, which took ≈ 2–4 s for a 24 MP frame and alone would miss
-/// NFR-PERF-05 (< 2 s per export).
+/// Strip by strip, in parallel: no full-frame buffer, and the tiff crate's one thread took 2–4 s.
 pub fn encode_tiff16_with<W: Write + Seek>(
     w: W,
     layout: Layout,
@@ -111,9 +94,7 @@ pub fn encode_tiff16_with<W: Write + Seek>(
     write_directory(w, layout, embedded, compression, rows_per_strip, &strips).map_err(to_io)
 }
 
-/// A strip's interleaved samples as the file holds them, `n` per pixel:
-/// little-endian, as the encoder writes an "II" file, and for Deflate
-/// through the predictor first.
+/// Little-endian, as an "II" file, and through the predictor first for Deflate.
 fn encode_strip(
     chunk: &[u16],
     row_samples: usize,
@@ -130,8 +111,7 @@ fn encode_strip(
         }
         TiffCompression::Deflate => {
             for row in chunk.chunks_exact(row_samples) {
-                // Predictor 2: each sample minus the same channel of the
-                // previous pixel, modulo 2^16.
+                // Predictor 2: minus the same channel of the previous pixel, modulo 2^16.
                 for (i, v) in row.iter().enumerate() {
                     let d = if i >= n {
                         v.wrapping_sub(row[i - n])
@@ -151,8 +131,6 @@ fn encode_strip(
     }
 }
 
-/// The tags that say how a TIFF's strips are compressed: the method, and
-/// the predictor its samples went through, if any.
 fn compression_tags(compression: TiffCompression) -> (CompressionMethod, Option<Predictor>) {
     match compression {
         TiffCompression::None => (CompressionMethod::None, None),
@@ -160,8 +138,6 @@ fn compression_tags(compression: TiffCompression) -> (CompressionMethod, Option<
     }
 }
 
-/// The file around its encoded `strips`: the EXIF IFD, the strips, and the
-/// image's IFD with what [`Embedded`] has.
 fn write_directory<W: Write + Seek>(
     w: W,
     layout: Layout,
@@ -209,8 +185,7 @@ fn write_directory<W: Write + Seek>(
         Tag::PlanarConfiguration,
         PlanarConfiguration::Chunky.to_u16(),
     )?;
-    // Required for baseline RGB by TIFF 6.0. Scans have no meaningful print
-    // size; 300 dpi is the usual placeholder.
+    // TIFF 6.0 requires it for baseline RGB; scans have no print size, so the usual 300 dpi.
     dir.write_tag(Tag::XResolution, tiff::encoder::Rational { n: 300, d: 1 })?;
     dir.write_tag(Tag::YResolution, tiff::encoder::Rational { n: 300, d: 1 })?;
     dir.write_tag(
@@ -238,8 +213,7 @@ fn write_directory<W: Write + Seek>(
     dir.finish()
 }
 
-/// Encode a mask as a PNG in memory: white, `alpha` its coverage, one byte
-/// per pixel (the clipping warnings' masks, §9.4).
+/// White, `alpha` its coverage: the clipping warnings' masks (§9.4).
 pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<u8>> {
     use std::io::Write;
     assert_eq!(
@@ -260,9 +234,7 @@ pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<
     Ok(png(width, height, PNG_GREY_ALPHA, &z.finish()?))
 }
 
-/// Encode 8-bit RGB, interleaved, as a PNG in memory, stored rather than
-/// compressed: a preview goes to this machine's webview, every sample as
-/// rendered, in about the time a copy takes (§9.4).
+/// Stored, not compressed: the webview is on this machine, and a copy is fastest (§9.4).
 pub fn encode_png_rgb(width: u32, height: u32, rgb: &[u8]) -> io::Result<Vec<u8>> {
     assert_eq!(
         rgb.len(),
@@ -277,9 +249,7 @@ pub fn encode_png_rgb(width: u32, height: u32, rgb: &[u8]) -> io::Result<Vec<u8>
     Ok(png(width, height, PNG_RGB, &stored(&raw)))
 }
 
-/// `raw` as a zlib stream that stores it (RFC 1950, and RFC 1951's stored
-/// blocks): copied in blocks of up to 64 KB, then its Adler-32. `flate2`'s
-/// level 0 makes the same stream five times slower.
+/// `flate2`'s level 0 makes the same stream five times slower.
 fn stored(raw: &[u8]) -> Vec<u8> {
     const BLOCK: usize = 65535;
     let mut out = Vec::with_capacity(raw.len() + raw.len() / BLOCK * 5 + 11);
@@ -301,8 +271,7 @@ fn stored(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-/// RFC 1950's checksum. 5552 bytes is the most `b` can sum before it must
-/// be reduced to stay within 32 bits.
+/// 5552 bytes is the most `b` sums before it must be reduced to stay within 32 bits.
 fn adler32(data: &[u8]) -> u32 {
     const MOD: u32 = 65521;
     let (mut a, mut b) = (1u32, 0u32);
@@ -320,8 +289,7 @@ fn adler32(data: &[u8]) -> u32 {
 const PNG_RGB: u8 = 2;
 const PNG_GREY_ALPHA: u8 = 4;
 
-/// A PNG of 8-bit samples of `colour` type: `idat` is its rows, each after
-/// its filter byte, as a zlib stream.
+/// `idat` is its rows, each after its filter byte, as a zlib stream.
 fn png(width: u32, height: u32, colour: u8, idat: &[u8]) -> Vec<u8> {
     fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
         out.extend_from_slice(&(data.len() as u32).to_be_bytes());
@@ -343,9 +311,7 @@ fn png(width: u32, height: u32, colour: u8, idat: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Encode 8-bit samples, RGB or greyscale, as a JPEG in memory: the EXIF
-/// first, then the ICC profile and the XMP, each in its APP segment. An XMP
-/// packet too long for one segment (about 64 KB) is left out and logged.
+/// EXIF, ICC, then XMP; an XMP packet over one segment (about 64 KB) is left out, and logged.
 pub fn encode_jpeg(
     layout: Layout,
     samples: &[u8],
@@ -389,17 +355,16 @@ pub fn encode_jpeg(
     Ok(out)
 }
 
-/// A decoded 16-bit TIFF, RGB or greyscale.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tiff16 {
     pub layout: Layout,
-    /// Interleaved samples, `layout.channels` per pixel.
+    /// `layout.channels` per pixel.
     pub samples: Vec<u16>,
     pub icc: Option<Vec<u8>>,
 }
 
 impl Tiff16 {
-    /// Its pixels as RGB: a greyscale file's as equal R, G and B.
+    /// A greyscale file's as equal R, G and B.
     pub fn rgb(&self) -> Vec<u16> {
         match self.layout.channels {
             Channels::Rgb => self.samples.clone(),
@@ -408,8 +373,7 @@ impl Tiff16 {
     }
 }
 
-/// Read a 16-bit TIFF, RGB or greyscale (golden references and round-trip
-/// tests).
+/// For golden references and round-trip tests.
 pub fn read_tiff16(path: &Path) -> io::Result<Tiff16> {
     let file = io::BufReader::new(std::fs::File::open(path)?);
     let mut dec = tiff::decoder::Decoder::new(file).map_err(to_io)?;
@@ -457,7 +421,6 @@ mod tests {
     use halid_core::OutputSpace;
     use lcms2::{CIExyY, GlobalContext, Intent, PixelFormat, Profile, Transform};
 
-    /// A 16-bit TIFF written atomically, as the export writes it.
     fn write_tiff16(
         path: &Path,
         layout: Layout,
@@ -480,7 +443,6 @@ mod tests {
         })
     }
 
-    /// An 8-bit JPEG written atomically.
     fn write_jpeg(
         path: &Path,
         layout: Layout,
@@ -668,7 +630,7 @@ mod tests {
         }
     }
 
-    /// The APP segments of a JPEG, in order, up to its first scan.
+    /// In order, up to its first scan.
     fn app_segments(jpeg: &[u8]) -> Vec<(u8, &[u8])> {
         let mut out = Vec::new();
         let mut i = 2;
@@ -682,8 +644,7 @@ mod tests {
         out
     }
 
-    /// FR-EXP-07: the camera's EXIF and the roll's XMP are in the file, and
-    /// it still reads as the same picture.
+    /// FR-EXP-07: the EXIF and the XMP are in the file, and it reads as the same picture.
     #[test]
     fn a_tiff_carries_the_exif_and_the_xmp() {
         use crate::metadata::tests::{check_exif, first_ifd, ifd, roll, scan_exif};
@@ -833,8 +794,7 @@ mod tests {
         out
     }
 
-    /// A 16-bit file, read back and decoded through the profile it embeds,
-    /// is the working-space render it was written from (FR-EXP-02).
+    /// Decoded through its profile, it is the render it was written from (FR-EXP-02).
     #[test]
     fn a_16_bit_tiff_means_what_its_profile_says() {
         let dir = tempfile::tempdir().unwrap();
@@ -913,8 +873,7 @@ mod tests {
         }
     }
 
-    /// An 8-bit JPEG at quality 100, decoded through its profile: flat
-    /// patches keep their colour (FR-EXP-02).
+    /// At quality 100, decoded through its profile, flat patches keep their colour (FR-EXP-02).
     #[test]
     fn a_jpeg_means_what_its_profile_says() {
         const PATCH: u32 = 16;

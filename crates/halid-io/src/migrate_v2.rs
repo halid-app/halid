@@ -1,37 +1,13 @@
-//! Migrating a scan folder's files from schema v2 (M1) to v3 (M2, §9.6).
-//!
-//! Unlike v1→v2, each file migrates on its own, as raw JSON, through
-//! [`crate::scan_store::SCAN_MIGRATIONS`] and
-//! [`crate::scan_store::parse_variant`].
-//!
-//! * `scan.json` only gains fields with defaults: the scan's copy of its
-//!   setup is filled in by the core when it loads the scan, from the
-//!   library's setup of the same ID (a migration sees one file).
-//! * In a variant file, each frame's geometry changes shape. `quad` becomes
-//!   corners placed by hand, and `fineRotate` becomes `straighten`. `k1`
-//!   leaves the frame for the scan's setup, and `adjust` goes (FR-ADJ-01,
-//!   -02 and -04 were retired). M1 has no way to set `k1` or `adjust`, so
-//!   nothing is lost in practice. A v2 crop could have any aspect; from v3
-//!   on, the crop inside the corners keeps the format's (FR-GEO-02).
-//! * A frame's flip comes after its quarter turns, mirroring the output as
-//!   shown; M1 flipped first. A flipped frame turned an odd number of
-//!   times gains a half turn, which looks the same.
-//! * A frame's Lab steps change unit. M1's were negative density, so what
-//!   they did on the print grew as a channel's levels narrowed; v3's are
-//!   print density at mid-grey (§5.2). They are converted through the
-//!   levels the frame rendered with, so it keeps its look, to the nearest
-//!   step.
+//! Schema v2 (M1) to v3 (M2), file by file (§9.6).
 
 use halid_core::lab::{LabConfig, LabControl};
 use halid_core::print::PrintCurve;
 use serde_json::{json, Map, Value};
 
-/// M1's step sizes, in negative density: per D step and per C/M/Y step
-/// (§5.2 then). A file doesn't say whether its user had changed them.
+/// M1's, in negative density (§5.2 then); a file doesn't say if its user changed them.
 const M1_STEP_DENSITY: f64 = 0.05;
 const M1_STEP_COLOR: f64 = 0.025;
 
-/// `variants/<id>.json`, v2 → v3.
 pub(crate) fn variant_v2_to_v3(mut file: Value) -> Result<Value, String> {
     let bw = file.pointer("/variant/filmType").and_then(Value::as_str) == Some("bw");
     let roll_span = file.pointer("/levels/roll").and_then(span);
@@ -56,7 +32,7 @@ pub(crate) fn variant_v2_to_v3(mut file: Value) -> Result<Value, String> {
     Ok(file)
 }
 
-/// Each channel's levels span, `hi − lo`.
+/// `hi − lo`, per channel.
 fn span(levels: &Value) -> Option<[f64; 3]> {
     let channel = |key: &str, c: usize| levels.get(key)?.get(c)?.as_f64();
     let spans: Option<Vec<f64>> = (0..3)
@@ -68,9 +44,7 @@ fn span(levels: &Value) -> Option<[f64; 3]> {
         .filter(|s: &[f64; 3]| s.iter().all(|v| *v > 0.0))
 }
 
-/// A frame's D, C, M and Y steps from M1's unit to v3's. Each channel's
-/// shift of `N`, `Δ/span`, is what the print sees as `Δ/span·g` at
-/// mid-grey: the neutral part of that becomes D steps, the rest C, M and Y.
+/// `Δ/span` is `Δ/span·g` on the print at mid-grey: the neutral part D, the rest C, M and Y.
 fn migrate_steps(lab: &mut Map<String, Value>, span: [f64; 3], bw: bool) {
     let step = |key: &str| lab.get(key).and_then(Value::as_i64).unwrap_or(0) as f64;
     let (d, color) = (
@@ -202,8 +176,7 @@ mod tests {
             )
         );
         let g = &f12.geometry;
-        // Flipped, then turned once, in M1: turned three times, then flipped,
-        // now; and −0.4° as shown is 0.4° before the flip (v4).
+        // Flipped, turned once in M1: three turns, then a flip; −0.4° shown is 0.4° before it.
         assert_eq!((g.rotate90, g.flip, g.straighten), (3, true, 0.4));
         let corners = g.corners.unwrap();
         assert_eq!(
@@ -221,8 +194,7 @@ mod tests {
         assert!(f13.fine_tune.is_zero());
     }
 
-    /// What a frame's D, C, M and Y steps do to mid-grey on the print, per
-    /// channel: M1's through its levels' spans, v3's as they are (§5.2).
+    /// The steps on the print's mid-grey: M1's through the levels' spans, v3's as they are.
     fn m1_print(lab: [i64; 4], span: [f64; 3]) -> [f64; 3] {
         let gain = PrintCurve::default().mid_grey_gain();
         std::array::from_fn(|c| (0.05 * lab[0] as f64 + 0.025 * lab[1 + c] as f64) / span[c] * gain)

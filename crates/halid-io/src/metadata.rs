@@ -1,15 +1,4 @@
-//! What an exported file carries besides its pixels: its ICC profile
-//! (FR-EXP-02), the scanning camera's EXIF and the roll's details as XMP
-//! (FR-EXP-07). All of it is inside the file, in a TIFF's own tags or a
-//! JPEG's APP segments; there's no sidecar.
-//!
-//! - **EXIF** describes the scanning camera, copied from the frame's RAW
-//!   file: its make, model and lens, the scan's exposure, and when it was
-//!   scanned (`DateTimeOriginal`, and `DateTimeDigitized`). Photo apps file
-//!   a picture by that date. The film camera is never written there.
-//! - **XMP** holds the roll's details: the stock, also as a keyword
-//!   (`dc:subject`) so other apps can search by it, and the rest in Halid's
-//!   namespace, [`XMP_NAMESPACE`].
+//! An export's ICC, EXIF and XMP, inside the file (FR-EXP-02, -07).
 
 use std::io::{self, Cursor, Seek, Write};
 
@@ -23,30 +12,26 @@ use crate::image_io::to_io;
 /// The `Software` tag, and XMP's `CreatorTool`.
 pub(crate) const SOFTWARE: &str = concat!("Halid ", env!("CARGO_PKG_VERSION"));
 
-/// Halid's XMP namespace, for the roll's details no standard property has.
 /// Fixed once files carry it.
 pub const XMP_NAMESPACE: &str = "https://github.com/halid-app/halid/xmp/1.0/";
 
-/// What a file embeds besides its pixels.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Embedded<'a> {
-    /// Its ICC profile (FR-EXP-02).
     pub icc: Option<&'a [u8]>,
-    /// The scanning camera's EXIF, from the frame's RAW file.
+    /// From the frame's RAW file.
     pub exif: Option<&'a ScanExif>,
-    /// The roll's details, as [`xmp`] writes them.
+    /// As [`xmp`] writes it.
     pub xmp: Option<&'a str>,
 }
 
 impl<'a> Embedded<'a> {
-    /// Nothing: previews and thumbnails.
+    /// Previews and thumbnails.
     pub const NONE: Self = Self {
         icc: None,
         exif: None,
         xmp: None,
     };
 
-    /// Only a profile.
     pub fn icc(icc: &'a [u8]) -> Self {
         Self {
             icc: Some(icc),
@@ -72,15 +57,13 @@ mod tags {
     pub const XMP: u16 = 700;
 }
 
-/// EXIF 2.32.
 const EXIF_VERSION: &[u8; 4] = b"0232";
 
 fn tag(n: u16) -> Tag {
     Tag::from_u16_exhaustive(n)
 }
 
-/// An ASCII tag. Left out when empty, or when it isn't ASCII, which EXIF's
-/// ASCII type can't hold.
+/// Left out when empty, or not ASCII, which EXIF's ASCII type can't hold.
 fn ascii<W: Write + Seek>(
     dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
     tag: Tag,
@@ -97,7 +80,6 @@ fn rational(f: Fraction) -> Rational {
     Rational { n: f.num, d: f.den }
 }
 
-/// The main IFD's tags for the scanning camera: its make and model.
 pub(crate) fn write_camera<W: Write + Seek>(
     dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
     exif: &ScanExif,
@@ -106,8 +88,7 @@ pub(crate) fn write_camera<W: Write + Seek>(
     ascii(dir, Tag::Model, &exif.model)
 }
 
-/// The EXIF IFD, written apart from the main IFD; the main IFD points to
-/// it with the returned offset (`ExifDirectory`).
+/// Apart from the main IFD, which points to it at the returned offset.
 pub(crate) fn write_exif_ifd<W: Write + Seek>(
     enc: &mut TiffEncoder<W>,
     exif: &ScanExif,
@@ -150,7 +131,6 @@ pub(crate) fn write_exif_ifd<W: Write + Seek>(
     Ok(dir.finish_with_offsets()?.offset)
 }
 
-/// The main IFD's tag holding an XMP packet.
 pub(crate) fn write_xmp<W: Write + Seek>(
     dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
     xmp: &str,
@@ -160,8 +140,7 @@ pub(crate) fn write_xmp<W: Write + Seek>(
     Ok(())
 }
 
-/// The EXIF a JPEG's APP1 segment carries: a TIFF structure whose first IFD
-/// is the camera's, pointing to the EXIF IFD. Offsets count from its start.
+/// A TIFF structure: the camera's IFD pointing to the EXIF IFD, offsets from its start.
 pub(crate) fn exif_block(exif: &ScanExif) -> io::Result<Vec<u8>> {
     let mut out = Cursor::new(Vec::new());
     let mut enc = TiffEncoder::new(&mut out).map_err(to_io)?;
@@ -177,8 +156,7 @@ pub(crate) fn exif_block(exif: &ScanExif) -> io::Result<Vec<u8>> {
 /// The namespace a JPEG's XMP APP1 segment starts with.
 pub(crate) const XMP_JPEG_HEADER: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
-/// The roll's details as an XMP packet (FR-EXP-07), for its frame `frame`.
-/// The stock is also a keyword. Details the roll doesn't have are left out.
+/// The stock is a keyword too; details the roll doesn't have are left out.
 pub fn xmp(roll: &RollMeta, frame: u32) -> String {
     let mut props = String::new();
     let mut prop = |name: &str, value: &str| {
@@ -252,8 +230,7 @@ fn format(f: Format) -> &'static str {
     }
 }
 
-/// Text as XML element content: its markup escaped, and the control
-/// characters XML can't hold left out.
+/// As XML content: markup escaped, the control characters XML can't hold left out.
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -324,7 +301,6 @@ pub(crate) mod tests {
             .collect()
     }
 
-    /// The first IFD's offset.
     pub(crate) fn first_ifd(tiff: &[u8]) -> usize {
         assert_eq!(&tiff[..4], b"II*\0");
         u32::from_le_bytes(tiff[4..8].try_into().unwrap()) as usize
