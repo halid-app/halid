@@ -1,9 +1,4 @@
-//! Quitting from outside the app on macOS: the Dock's Quit, logging out or
-//! shutting down, AppleScript's `quit` (install.sh's). AppKit asks the app's
-//! delegate first (`applicationShouldTerminate:`), but tao's delegate doesn't
-//! answer, so the app ended at once, stopping an export (FR-EXP-05). Answered
-//! here as the app's own Quit is: while an export runs, the UI asks, and the
-//! app stays until it's told.
+//! Quitting from outside asks first too: tao's delegate lacks `applicationShouldTerminate:`.
 
 use std::sync::OnceLock;
 
@@ -20,9 +15,7 @@ type Reply = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> usi
 
 static ASKS_FIRST: OnceLock<Box<dyn Fn() -> bool + Send + Sync>> = OnceLock::new();
 
-/// Answer AppKit's "may the app quit?" with `asks_first`: true when the UI
-/// asks first, and the app stays. On the main thread, once the app's
-/// delegate is set (the app's setup).
+/// On the main thread, once the app's delegate is set; `asks_first` true keeps the app open.
 pub fn ask_first(asks_first: impl Fn() -> bool + Send + Sync + 'static) {
     if ASKS_FIRST.set(Box::new(asks_first)).is_err() {
         return;

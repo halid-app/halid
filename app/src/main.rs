@@ -1,7 +1,4 @@
-//! Halid, the desktop app (SPEC §9.1, §9.2): the Tauri shell around
-//! the React UI in `ui/`, on the engine (`halid-engine`). The UI sends every
-//! command to `dispatch`, and gets every batch of events, in order, over the
-//! channel it gives `subscribe` (§9.3); frames come over `fc://` (§9.4).
+//! Halid, the desktop app: the Tauri shell around the UI in `ui/` and the engine (§9.1–§9.4).
 
 // Release builds on Windows are GUI apps, without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -22,9 +19,7 @@ use halid_state::{Batch, Command, Response, StateProblem};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 
-/// Where the engine's batches go: the UI's channel, once it has subscribed.
-/// Batches before that (the engine's start) are covered by the UI's first
-/// command, `snapshot`.
+/// The UI's channel once it subscribes; its first command, `snapshot`, covers the batches before.
 #[derive(Clone, Default)]
 struct Events(Arc<Mutex<Option<Channel<Batch>>>>);
 
@@ -43,16 +38,12 @@ fn subscribe(events: tauri::State<'_, Events>, on_batch: Channel<Batch>) {
 enum Refused {
     /// It stopped, after a panic.
     Stopped,
-    /// It never started: one of the app's own files can't be read, and
-    /// nothing was written. Every command gets this, so the window says why
-    /// instead of the app closing at once.
+    /// One of the app's own files can't be read: every command gets this, so the window says why.
     NotStarted { problem: StateProblem },
-    /// It never started: another copy of Halid has the library open, and
-    /// the two would write over each other's changes.
+    /// Another copy of Halid has the library open, and the two would write over each other.
     AlreadyOpen,
 }
 
-/// One command; resolves once the engine has handled it.
 #[tauri::command(async)]
 fn dispatch<R: Runtime>(app: AppHandle<R>, command: Command) -> Result<Response, Refused> {
     match app.try_state::<Engine>() {
@@ -64,7 +55,6 @@ fn dispatch<R: Runtime>(app: AppHandle<R>, command: Command) -> Result<Response,
 /// Where the log is (FR-HELP-04): none when it couldn't be started.
 struct LogFile(Option<PathBuf>);
 
-/// What the UI caught going wrong, for the log (NFR-REL-03).
 #[tauri::command]
 fn log_ui(message: String) {
     log::error!(target: "halid::ui", "{message}");
@@ -79,8 +69,7 @@ struct AppInfo {
     log_path: Option<PathBuf>,
 }
 
-/// The app's version as its bundle and the updater know it (NFR-DIST-02): the
-/// workspace's, unless the build's config says another.
+/// As the bundle and the updater know it: the build's config may override the workspace's.
 #[tauri::command]
 fn app_info<R: Runtime>(app: AppHandle<R>, log: tauri::State<'_, LogFile>) -> AppInfo {
     let version = app.package_info().version.to_string();
@@ -91,8 +80,7 @@ fn app_info<R: Runtime>(app: AppHandle<R>, log: tauri::State<'_, LogFile>) -> Ap
     }
 }
 
-/// The third-party notices the bundle carries, for Help's licences
-/// (FR-HELP-03); none in a build without them (development, e2e).
+/// For Help's licences (FR-HELP-03); none in development and e2e builds.
 #[tauri::command]
 fn third_party_notices<R: Runtime>(app: AppHandle<R>) -> Option<String> {
     std::fs::read_to_string(
@@ -104,19 +92,15 @@ fn third_party_notices<R: Runtime>(app: AppHandle<R>) -> Option<String> {
     .ok()
 }
 
-/// The changelog the bundle carries, for Help's What's new and the first
-/// start after an update (NFR-DIST-02); none in a build without it.
+/// For What's new (NFR-DIST-02); none in a build without it.
 #[tauri::command]
 fn changelog<R: Runtime>(app: AppHandle<R>) -> Option<String> {
     std::fs::read_to_string(app.path().resource_dir().ok()?.join("CHANGELOG.md")).ok()
 }
 
-/// What the UI hears when quitting would stop an export: it asks first
-/// (§10.6), and quits with `quit`.
+/// Quitting would stop an export: the UI asks first (§10.6), then calls `quit`.
 const QUIT_REQUESTED: &str = "quit-requested";
 
-/// Whether quitting asks the UI first: while an export runs, it's told
-/// so, and the app quits once the UI says (`quit`).
 fn asks_first<R: Runtime>(app: &AppHandle<R>) -> bool {
     let exporting = app.try_state::<Engine>().is_some_and(|e| e.exporting());
     if exporting {
@@ -131,25 +115,19 @@ fn quit_or_ask<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Quit: what the UI does once it has cancelled the exports, or was asked to.
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
 }
 
-/// End the process at once, with no chance to save: the real-app tests'
-/// crash (SPEC §12). Only in `e2e` builds.
+/// The real-app tests' crash (§12), with no chance to save.
 #[cfg(feature = "e2e")]
 #[tauri::command]
 fn e2e_crash() {
     std::process::abort();
 }
 
-/// The GPU parity tests' judge (SPEC §12): the ΔE2000 mean and max
-/// between the renderer's read-back of a frame (the raw body: 8-bit RGBA,
-/// rows top first) and the CPU's lossless render of it. The headers name
-/// the frame and the revision drawn: "stale" while the frame is at a later
-/// one. Only in `e2e` builds.
+/// GPU parity's judge (§12): the RGBA read-back, top row first, against the CPU's render.
 #[cfg(feature = "e2e")]
 #[tauri::command(async)]
 fn e2e_parity(
@@ -200,8 +178,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
 }
 
 fn main() {
-    // The log first, before a plugin can take the logger (FR-HELP-04); the
-    // app goes on without one it can't write.
+    // The log first, before a plugin can take the logger; the app goes on without one.
     let context = tauri::generate_context!();
     let version = context.package_info().version.to_string();
     let dirs = Dirs::user_at_start();
@@ -318,8 +295,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    /// One version: the bundles take the workspace's, and the UI's
-    /// package says the same.
+    /// One version: the bundles take the workspace's, and the UI's package must agree.
     #[test]
     fn the_ui_has_the_apps_version() {
         let ui: serde_json::Value =

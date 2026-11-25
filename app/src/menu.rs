@@ -1,15 +1,4 @@
-//! The native menu. Only macOS has one; Windows and Linux get no menu
-//! bar, so every key reaches the UI's key map.
-//!
-//! What the menu holds is data, in `app/menu.json`. The UI's key-map tests
-//! read the same file and check that none of the menu's shortcuts is bound
-//! in the key map outside text fields, so a key never means one thing to the
-//! menu and another to the app. The items are native ones (Cut, Copy, Paste
-//! and Select All are what make those keys work in text fields; the Window
-//! menu's are macOS's own), except Quit: the app's own, so quitting while an
-//! export runs asks first (§10.6). Help's items are the UI's (FR-HELP-03),
-//! and so is Check for Updates… in the application menu, where macOS apps
-//! keep it (NFR-DIST-02): the app sends the UI their names, as [`UI`].
+//! The native menu (macOS only), built from `app/menu.json`, whose `$comment` says why.
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -17,8 +6,7 @@ use tauri::{AppHandle, Runtime};
 
 const MENU_JSON: &str = include_str!("../menu.json");
 
-/// An item of `app/menu.json`, by its name there: the app's Quit, one of
-/// macOS's own, or one of the UI's.
+/// Quit is the app's own, not macOS's, so quitting while an export runs asks first (§10.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Item {
@@ -51,10 +39,7 @@ enum Native {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum UiItem {
-    /// Check for updates… (NFR-DIST-02).
     CheckUpdates,
-    /// Help, the flat-field guide, the shortcut sheet, the welcome, what's
-    /// new and Report a problem.
     Help,
     Guide,
     Shortcuts,
@@ -63,7 +48,6 @@ enum UiItem {
     Report,
 }
 
-/// The app's own Quit, by its menu event's id.
 pub const QUIT: &str = "quit";
 
 /// The event that tells the UI a menu item of its own was chosen, with its name.
@@ -85,7 +69,6 @@ impl Item {
         }
     }
 
-    /// The UI runs it, not macOS or the app.
     fn is_ui(self) -> bool {
         match self {
             Item::Ui(_) => true,
@@ -136,7 +119,6 @@ impl UiItem {
     }
 }
 
-/// Whether a menu event's id is one of the UI's items, to send it on.
 pub fn is_ui(id: &str) -> bool {
     let spec = spec();
     spec.app
@@ -145,8 +127,7 @@ pub fn is_ui(id: &str) -> bool {
         .any(|&item| item.is_ui() && item.name() == id)
 }
 
-/// `app/menu.json`. Its `$comment` and `keys` are for people and for the
-/// UI's tests; the tests below keep `keys` in step with the items.
+/// `$comment` and `keys` are for people and the UI's tests; the tests below keep `keys` in step.
 #[derive(Debug, Deserialize)]
 struct MenuSpec {
     /// The application menu (the one named after the app).
@@ -160,7 +141,6 @@ fn spec() -> MenuSpec {
     serde_json::from_str(MENU_JSON).expect("app/menu.json is valid (checked by the tests below)")
 }
 
-/// The macOS menu bar: the application menu, Edit, Window and Help.
 #[cfg_attr(
     not(target_os = "macos"),
     expect(dead_code, reason = "only macOS has a menu bar")
@@ -194,9 +174,7 @@ mod tests {
 
     use super::*;
 
-    /// The shortcut macOS gives each item: muda's predefined accelerators
-    /// (`muda::PredefinedMenuItemType::accelerator`), and Quit's own, in
-    /// the key map's notation, where Ctrl means Cmd.
+    /// muda's predefined accelerators, and Quit's, in the key map's notation (Ctrl means Cmd).
     fn macos_shortcut(item: Item) -> Option<&'static str> {
         match item {
             Item::Quit => Some("Ctrl+Q"),
@@ -246,8 +224,7 @@ mod tests {
         );
     }
 
-    /// `keys` lists exactly the shortcuts of the items in the menu, so the
-    /// UI's test checks the keys the menu really takes.
+    /// So the UI's test checks the keys the menu really takes.
     #[test]
     fn keys_match_the_items_shortcuts() {
         let spec = spec();

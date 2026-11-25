@@ -1,18 +1,4 @@
-//! `fc://` (SPEC §9.4): the frames' previews, from the engine. Windows serves
-//! the same paths as `http://fc.localhost/…`.
-//!
-//! ```text
-//! /preview/{scan}/{variant}/{frame}?size=tile|detail|WxH&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
-//! /ahead/{scan}/{variant}/{frame}?rev=n&size=WxH     the next frame at a view's own size, before it's shown
-//! /region/{scan}/{variant}/{frame}?rev=n&rect=x,y,w,h&size=WxH[&before=…][&view=negative|capture]  from full resolution, zoomed
-//! /clip/{scan}/{variant}/{frame}?rev=n&end=shadows|highlights               a PNG mask
-//! /density/{scan}/{variant}/{frame}?key=k[&size=WxH[&ahead=1]]   stage 5 at detail size, or fit's sharp one, for GPU previews
-//! /look/{scan}/{variant}/{frame}?rev=n[&before=…]   its look, for GPU previews
-//! /thumb/{scan}/{frame}/{look}        named by its look, so it never changes
-//! /embedded/{scan}/{frame}            the RAW's own preview, before conversion
-//! /listed/{folder}/{file}             its thumbnail, in the folder listed for import
-//! /flat/{path}                        a flat-field file's picture, as its check made it
-//! ```
+//! `fc://`, the frames' previews from the engine: SPEC §9.4 lists its paths.
 
 use std::borrow::Cow;
 use std::sync::mpsc;
@@ -27,8 +13,7 @@ use tauri::http::{Request, Response, StatusCode};
 /// How long a request waits for a render, or an embedded preview being made.
 const WAIT: Duration = Duration::from_secs(5);
 
-/// A path's part or a query's value, percent-decoded as the UI encodes it
-/// (`encodeURIComponent`): `None` when it isn't valid.
+/// As the UI encodes it (`encodeURIComponent`); `None` when it isn't valid.
 fn decode(s: &str) -> Option<Cow<'_, str>> {
     if !s.contains('%') {
         return Some(Cow::Borrowed(s));
@@ -51,7 +36,6 @@ fn decode(s: &str) -> Option<Cow<'_, str>> {
     String::from_utf8(out).ok().map(Cow::Owned)
 }
 
-/// What a request's path and query ask for. `None` for anything else.
 fn route(path: &str, query: Option<&str>) -> Option<Ask> {
     let parts: Vec<Cow<str>> = path
         .trim_start_matches('/')
@@ -66,22 +50,18 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
             .split('&')
             .find_map(|kv| decode(kv.strip_prefix(name)?.strip_prefix('=')?))
     };
-    // What a before shows (FR-VIEW-01).
     let before = match query("before").as_deref() {
         Some("auto") => Some(BeforeShows::Auto),
         Some("uncorrected") => Some(BeforeShows::Uncorrected),
         _ => None,
     };
     let key = || -> FrameKey { (part(1).into(), part(2).into(), part(3).into()) };
-    // §9.4's views: the frame uncropped, or the whole capture as the
-    // negative or converted.
     let view = || match query("view").as_deref() {
         Some("frame") => View::Frame,
         Some("negative") => View::CaptureNegative,
         Some("capture") => View::CaptureConverted,
         _ => View::Final,
     };
-    // A size in pixels, as a view shows it: `WxH`.
     let pixels = || -> Option<PixelSize> {
         let size = query("size")?;
         let (w, h) = size.split_once('x')?;
@@ -123,10 +103,7 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
                 rev: query("rev").and_then(|v| v.parse().ok()),
             }
         }
-        // GPU previews (§9.4): `halid_core::gpu`'s formats. The key and the
-        // revision only name what the UI has; the engine has the latest. A
-        // density at a `size` is fit's sharp one, out of date at a key the
-        // frame has moved on from; `ahead`, the next frame's.
+        // The key and the revision only name what the UI has; the engine has the latest.
         ["density", _, _, _] => Ask::Density {
             key: key(),
             sharp: match (query("key"), pixels()) {
@@ -168,7 +145,6 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
     })
 }
 
-/// A few threads that answer requests, each one queued until one is free.
 struct Pool(mpsc::Sender<Box<dyn FnOnce() + Send>>);
 
 impl Pool {
@@ -180,8 +156,7 @@ impl Pool {
             std::thread::Builder::new()
                 .name(format!("{name}-{i}"))
                 .spawn(move || loop {
-                    // The queue's lock goes before the job runs: held by a
-                    // `while let`, it would run the pool's jobs one at a time.
+                    // The lock goes before the job runs: a `while let` would run one job at a time.
                     let job = rx.lock().expect("not poisoned").recv();
                     let Ok(job) = job else { return };
                     job();
@@ -196,15 +171,12 @@ impl Pool {
     }
 }
 
-/// The requests that wait: mostly asleep, so many; a grid's worth of tiles
-/// at once.
+/// Requests that wait, mostly asleep: so many, for a grid's worth of tiles at once.
 static WAITS: LazyLock<Pool> = LazyLock::new(|| Pool::new("fc-wait", 32));
-/// The ones worked out now (a detail, the GPU's density and look, a mask),
-/// which take the cores: a few, never held up by a wait.
+/// Requests worked out now, which take the cores: a few, never held up by a wait.
 static WORK: LazyLock<Pool> = LazyLock::new(|| Pool::new("fc-work", 6));
 
-/// Answer a request on the pool for its kind, off the protocol's thread
-/// (§9.4): the waits on one, the work on the other.
+/// Off the protocol's thread (§9.4), on the pool for the request's kind.
 pub fn answer(
     previews: Arc<Previews>,
     request: Request<Vec<u8>>,
@@ -219,7 +191,6 @@ pub fn answer(
     pool.run(move || respond(serve(&previews, ask)));
 }
 
-/// What a request asked for, with its headers, or Not Found.
 fn serve(previews: &Previews, ask: Option<Ask>) -> Response<Vec<u8>> {
     let (kind, cache) = match &ask {
         Some(Ask::Density { .. } | Ask::Look { .. }) => ("application/octet-stream", "no-store"),

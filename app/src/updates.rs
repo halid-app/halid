@@ -1,13 +1,4 @@
-//! Opt-in updates (NFR-DIST-02), through the Tauri updater. The UI asks
-//! for a check only when Preferences' Check for updates is on, or when Help
-//! asks now, so off the app makes no requests (NFR-PRIV-01). A check at
-//! start looks at most once a day. An update is installed only when the
-//! user says so, never during an export: the app installs the new version,
-//! saves everything, and starts again.
-//!
-//! The update's signature is checked against the public key in
-//! `tauri.conf.json` (`plugins.updater.pubkey`). A build without one, as
-//! from source, never looks.
+//! Opt-in updates (NFR-DIST-02); a build without the updater's public key never looks.
 
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
@@ -19,12 +10,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// How long a check at start lasts, in seconds: a day.
 const DAY: u64 = 24 * 60 * 60;
 /// When the app last looked, in its data directory.
 const FILE: &str = "updates.json";
 
-/// The update found, waiting to be installed, and when the app last looked.
 pub struct Updates {
     file: PathBuf,
     pending: Mutex<Option<Update>>,
@@ -64,7 +53,6 @@ struct Checked {
     checked: u64,
 }
 
-/// What a check found.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(
     tag = "type",
@@ -87,12 +75,10 @@ pub enum UpdateCheck {
     },
 }
 
-/// Whether a check at start is due: none yet, or the last a day or more ago.
 fn due(last: Option<u64>, now: u64) -> bool {
     last.is_none_or(|last| now.saturating_sub(last) >= DAY)
 }
 
-/// Whether this build can check: it has the updater's public key.
 fn set_up<R: Runtime>(app: &AppHandle<R>) -> bool {
     let updater = app.config().plugins.0.get("updater");
     updater
@@ -107,8 +93,7 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// Look for a newer release: at start (`force` false, at most once a day),
-/// or now, from Help.
+/// At start (`force` false, at most once a day), or now, from Help.
 #[tauri::command]
 pub async fn check_update<R: Runtime>(
     app: AppHandle<R>,
@@ -126,8 +111,7 @@ pub async fn check_update<R: Runtime>(
     let handle = app.clone();
     let updater = app
         .updater_builder()
-        // On Windows the installer ends the app inside `install`, with no
-        // `RunEvent::Exit`: everything is saved first, here.
+        // Windows' installer ends the app inside `install`, with no `RunEvent::Exit`.
         .on_before_exit(move || {
             if let Some(engine) = handle.try_state::<Engine>() {
                 engine.shutdown();
@@ -160,9 +144,7 @@ pub async fn check_update<R: Runtime>(
     })
 }
 
-/// Install the update found, and start again: downloaded and its signature
-/// checked first. Refused while an export runs. Everything is saved as the
-/// app ends (`RunEvent::Exit`), before the new version starts.
+/// Everything is saved as the app ends (`RunEvent::Exit`), before the new version starts.
 #[tauri::command]
 pub async fn install_update<R: Runtime>(
     app: AppHandle<R>,
@@ -183,10 +165,7 @@ pub async fn install_update<R: Runtime>(
     app.restart();
 }
 
-/// The update in `pending`, downloaded and installed. Refused while an
-/// export runs: before the download, and after it, as the dialog can be
-/// closed meanwhile and an export started. The app goes on as it was until
-/// the restart, so an install that fails leaves it working.
+/// Exports are checked after the download too: the dialog may close and one start meanwhile.
 async fn install<U, B, E: Display>(
     pending: &Mutex<Option<U>>,
     exporting: impl Fn() -> bool,
@@ -225,7 +204,6 @@ const EXPORTING: &str = "exporting";
 mod tests {
     use super::*;
 
-    /// What a fake update's steps saw.
     #[derive(Debug, Default, PartialEq)]
     struct Seen {
         downloads: u32,
