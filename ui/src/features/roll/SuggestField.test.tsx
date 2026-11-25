@@ -1,7 +1,4 @@
-// The camera and lens fields (FR-LIB-06) on the rendered app and the mock:
-// a new roll's start empty; focused, they offer the library's earlier ones,
-// most recent first; typing narrows them; ↓ ↵ take one, Esc closes the
-// list; and the lens field puts the lenses used with the camera first.
+// The camera and lens fields (FR-LIB-06) on the rendered app and the mock.
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

@@ -2,10 +2,7 @@ import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { SheetDialog } from '../app/SheetDialog';
 
-/**
- * The licences (FR-HELP-03): Halid's own, and the third-party notices the
- * app is bundled with, every crate and package it ships, with their texts.
- */
+/** Halid's licence, and the bundled notices of every crate and package it ships (FR-HELP-03). */
 export function LicencesDialog() {
   const notices = useApp((s) => s.notices);
   return (

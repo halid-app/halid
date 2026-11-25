@@ -1,5 +1,4 @@
-// Edit's Export tab (FR-EXP-01, -02, -04, -06, -07, -10; v7's ExportSettings),
-// on the rendered app and the mock backend (the real core, as WebAssembly).
+// Edit's Export tab (FR-EXP-01, -02, -04, -06, -07, -10) on the rendered app and the mock backend.
 import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
@@ -91,7 +90,7 @@ describe('the Export tab', () => {
   });
 
   it('a folder is chosen with the system’s picker; a read-only drive says so', async () => {
-    // v7's Harbour: its scan's folder is on a read-only drive.
+    // Harbour's scan folder is on a read-only drive.
     await s().openScan('hp2', 0);
     useApp.setState({ screen: 'detail' });
     render(<App />);

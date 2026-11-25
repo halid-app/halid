@@ -19,7 +19,6 @@ const HINTS: HintSpec[] = [
   show('palette.close', 'close'),
 ];
 
-/** Command palette (`:` or Ctrl K): fuzzy search across every command. */
 export function CommandPalette() {
   const palette = useApp((s) => s.palette);
   const screen = useApp((s) => s.screen);

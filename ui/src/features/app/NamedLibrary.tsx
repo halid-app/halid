@@ -1,7 +1,4 @@
-// A library of things the user names and keeps (recipes, FR-ADJ-06; export
-// presets, FR-EXP-08): its items in order, and the selected one's name and
-// what it holds. ↑ ↓ (or j k) choose, ↵ edits the name, ⌫ deletes (pressed
-// twice); each library adds its own keys.
+// A library of things the user names and keeps: recipes (FR-ADJ-06) and export presets (FR-EXP-08).
 import type { ReactNode } from 'react';
 import { runCommand } from '../../commands';
 import { show, type HintSpec } from '../../keys/hints';
@@ -22,7 +19,6 @@ const HINTS: HintSpec[] = [
   show('dialog.close', 'close'),
 ];
 
-/** An item as its row shows it: its name, then a line or two about it. */
 export interface NamedRow {
   name: string;
   lines: string[];
@@ -31,13 +27,10 @@ export interface NamedRow {
 interface NamedLibraryProps {
   kind: NamedKind;
   title: string;
-  /** What the library is, beside its title. */
   sub: string;
   component: 'RecipeLibrary' | 'PresetLibrary';
   rows: readonly NamedRow[];
-  /** The header's button, if any: making a new one. */
   action?: ReactNode;
-  /** What the selected item holds, under its name. */
   detail: ReactNode;
   /** What its items are to everything else. */
   about: string;

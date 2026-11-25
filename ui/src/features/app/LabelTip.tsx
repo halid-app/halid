@@ -2,11 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { cn } from '../../lib/cn';
 import { hideTip, showTip, useTip } from '../../store/tip';
 
-/**
- * A control's label. With a tip it has a faint dotted underline and the
- * help cursor, and hovering it shows the tip (`InfoTipPopover`). Labels
- * wrap; they are never cut off.
- */
+/** Labels wrap; they are never cut off. */
 export function LabelTip({ tip, children, className }: { tip?: string; children: ReactNode; className?: string }) {
   return (
     <span
@@ -34,7 +30,7 @@ export function LabelTip({ tip, children, className }: { tip?: string; children:
 const GAP = 6;
 const MARGIN = 8;
 
-/** The one tip on show: 6px under its label, above it when there's no room, inside the window. */
+/** The one tip on show: under its label, above it when there's no room, inside the window. */
 export function InfoTipPopover() {
   const tip = useTip((s) => s.tip);
   const box = useRef<HTMLDivElement>(null);

@@ -6,10 +6,6 @@ import { Button, ButtonKey } from '../../ui';
 
 const app = () => useApp.getState();
 
-/**
- * A finished export (bottom right, 9 s): how many frames, where, what
- * happened to files that were there, the first failures, and the folder.
- */
 export function ExportToast() {
   const job = useApp((s) => s.exportToast);
   if (!job) return null;

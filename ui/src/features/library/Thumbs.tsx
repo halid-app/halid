@@ -19,10 +19,8 @@ interface ThumbProps {
   onClick?: (index: number) => void;
 }
 
-/** What a thumbnail shows while a list flings past it. */
 const WAITING: Picture = { src: '' };
 
-/** A thumbnail of any variant's frame (library, roll page, sleeves). */
 export const Thumb = memo(function Thumb({
   scan,
   variant,
@@ -75,7 +73,6 @@ interface ThumbStripProps {
   onFrameClick?: (index: number) => void;
 }
 
-/** A variant's frames as thumbnails, from its scan's summary: the library and the roll page. */
 export const ThumbStrip = memo(function ThumbStrip({
   scan,
   variant,

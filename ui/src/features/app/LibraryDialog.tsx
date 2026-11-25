@@ -17,32 +17,22 @@ interface LibraryDialogProps {
   /** Open only while its state is there. */
   when: boolean;
   title: string;
-  /** What the library is, beside its title. */
   sub: string;
-  /** The header's button: making a new one. */
   action?: ReactNode;
   component: string;
   screenLabel: string;
   /** The list's id: it has the focus as the library opens. */
   listId: string;
   listLabel: string;
-  /** The chosen row's element id. */
   activeId: string | undefined;
-  /** The list's rows (LibraryRow). */
   rows: readonly ReactNode[];
   empty?: ReactNode;
-  /** The chosen item's pane (LibraryDetail), beside the list. */
   detail?: ReactNode;
   hints: readonly HintSpec[];
-  /** Right of Close: the button that uses the chosen one. */
   actions?: ReactNode;
   size: keyof typeof SIZES;
 }
 
-/**
- * A library (the scan setups, the recipes, the export presets): its items
- * in a list, the chosen one's pane beside it, and a footer naming the keys.
- */
 export function LibraryDialog({
   overlay,
   when,
@@ -109,15 +99,12 @@ export function LibraryDialog({
 }
 
 interface LibraryDetailProps {
-  /** Its fields, each a label and its input, in a grid. */
   fields: ReactNode;
-  /** Under them: what it holds, what it is to everything else. */
   children: ReactNode;
-  /** Delete, pressed twice: armed, it says what goes. */
+  /** Delete is pressed twice: armed, it says what goes. */
   deletion: { label: string; armed: boolean; run: () => void };
 }
 
-/** The chosen item's pane: its fields, what else it shows, and Delete at the bottom. */
 export function LibraryDetail({ fields, children, deletion }: LibraryDetailProps) {
   return (
     <div className="flex flex-col gap-3.5 overflow-auto px-5.5 py-4.5">

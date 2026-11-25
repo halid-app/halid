@@ -1,6 +1,4 @@
-// Edit's zoom and pan, the before view and the clipping warnings by
-// keyboard (NFR-KEY-01; FR-VIEW-01, -03, -04), on the rendered app and the
-// mock backend (the real core, as WebAssembly).
+// Edit's zoom and pan, the before view and the clipping warnings by keyboard (NFR-KEY-01).
 import { act, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { backend } from '../../backend';
@@ -183,8 +181,7 @@ describe('zoom', () => {
       const img = picture()!;
       act(() => void fireEvent.load(img));
       await settle();
-      // A correction: asked for at once, in the same picture, which keeps the one on show until it loads. The
-      // detail under it isn't asked for again.
+      // A correction: asked for at once, in the same picture; the detail under it isn't asked for again.
       const detail = asked(false).at(-1)!.rev;
       await press('KeyW');
       expect(asked(true).at(-1)!.rev).toBe(frame().rev);

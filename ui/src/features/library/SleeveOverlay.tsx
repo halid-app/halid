@@ -20,7 +20,7 @@ const HINTS: HintSpec[] = [
   show('sleeve.close', 'close'),
 ];
 
-/** The full-size sleeve page (Space or click), sized from the window height so it always fits. */
+/** Sized from the window height so it always fits. */
 export function SleeveOverlay() {
   const id = useApp((s) => s.sleeveOpen);
   const sort = useApp((s) => s.query.sort);

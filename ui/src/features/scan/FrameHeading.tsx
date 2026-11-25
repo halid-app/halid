@@ -14,7 +14,7 @@ interface FrameHeadingProps {
   numberClassName?: string;
 }
 
-/** FRAME and the frame's number, its state, how many are selected, and its notes: what heads Review's bar and Edit's frame panel. */
+/** What heads Review's bar and Edit's frame panel. */
 export function FrameHeading({ frame, crop, numberClassName }: FrameHeadingProps) {
   const selected = useApp(selectedCount);
   return (

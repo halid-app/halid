@@ -1,6 +1,4 @@
-// The Frame tab, crop mode and the frame's corners by keyboard alone
-// (NFR-KEY-01; FR-GEO-01 to -04, -07, FR-LENS-04), on the rendered app
-// and the mock backend (the real core, as WebAssembly).
+// The Frame tab, crop mode and the frame's corners by keyboard alone (NFR-KEY-01).
 import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { backend } from '../../backend';

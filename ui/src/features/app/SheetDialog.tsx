@@ -14,31 +14,22 @@ interface SheetDialogProps {
   /** Accessible title; also the heading, unless `heading` says otherwise. */
   title: string;
   heading?: ReactNode;
-  /** Beside the heading: the version, the preset, a date. */
   aside?: ReactNode;
-  /** At the header's end, before Close: Keys' search. */
   tools?: ReactNode;
   /** Close's id, when Close is the overlay's primary element (Preferences). */
   closeId?: string;
   /** The footer's key hints, their keys looked up in the overlay's scopes unless `hintScopes` says. */
   hints?: readonly HintSpec[];
   hintScopes?: readonly Scope[];
-  /** Right of the hints: the footer's buttons. */
   actions?: ReactNode;
-  /** Element to focus on open, by a selector inside it. */
   focusSelector?: string;
   component: string;
   screenLabel: string;
-  /** Its size: width and height, as classes. */
   className?: string;
   children: ReactNode;
 }
 
-/**
- * A sheet (Help, Preferences, Keys, the welcome, the guide …): a header
- * with its title and Close, what it shows, and a footer naming its keys.
- * Esc closes it, as Close does.
- */
+/** Esc closes it, as Close does. */
 export function SheetDialog({
   overlay,
   when,

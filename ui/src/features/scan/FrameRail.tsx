@@ -15,10 +15,7 @@ interface FrameCaptionProps {
   film: FilmType;
   active: boolean;
   width: number;
-  /**
-   * `grid` (Overview): state badge and EV only, since the corrections sit in
-   * the edge print. `focus` (Strip, Single): badge · corrections · EV.
-   */
+  /** `grid` (Overview) leaves the corrections out: they sit in the edge print. */
   layout: 'grid' | 'focus';
   onClick: (i: number, extend: boolean) => void;
 }

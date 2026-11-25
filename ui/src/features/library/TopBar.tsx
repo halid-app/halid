@@ -10,7 +10,7 @@ const VIEWS = [
   { value: 'sleeve', label: 'Sleeves' },
 ] as const;
 
-/** Library top bar (48px). An empty library has nothing to view, sort, search or filter: only Import. */
+/** An empty library has nothing to view, sort, search or filter: only Import. */
 export function TopBar({ count, empty = false }: { count: string; empty?: boolean }) {
   const libView = useApp((s) => s.libView);
   const sort = useApp((s) => s.query.sort);

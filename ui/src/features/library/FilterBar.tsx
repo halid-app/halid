@@ -18,11 +18,7 @@ const Group = ({ label, children }: { label: string; children: ReactNode }) => (
   </span>
 );
 
-/**
- * Library filters (40px), on one line that scrolls sideways when it doesn't
- * fit. Clear comes first: greyed out with no filters, else with their count
- * in the accent; it clears the search too. Active filters show in the accent.
- */
+/** One line that scrolls sideways when it doesn't fit; Clear clears the search too. */
 export function FilterBar() {
   const filters = useApp((s) => s.query.filters);
   const values = useData((d) => d.view?.values) ?? NO_VALUES;

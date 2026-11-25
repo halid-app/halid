@@ -10,7 +10,6 @@ import { DetailControls } from '../controls/DetailControls';
 import { SheetDialog } from '../app/SheetDialog';
 import { closeDialog } from '../app/Dialog';
 
-/** Preferences' rows the welcome offers: the key preset, and the keys it gives. */
 const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour']);
 
 function Point({ title, children }: { title: string; children: React.ReactNode }) {
@@ -27,12 +26,7 @@ const ANSWERS = [
   { value: false, title: 'No, thanks' },
 ];
 
-/**
- * Whether Halid tells you about new versions (NFR-DIST-02): asked, never
- * assumed. On a first start neither answer is picked, and no answer leaves
- * it off; opened again from Help, it shows the setting. Saying yes looks
- * once the welcome closes, as a start would.
- */
+/** Asked, never assumed (NFR-DIST-02); saying yes looks once the welcome closes, as a start would. */
 function NewVersions({ open }: { open: boolean }) {
   const first = useApp((s) => s.welcomeFirst);
   const on = useData((d) => d.preferences?.checkUpdates ?? false);
@@ -60,12 +54,7 @@ function NewVersions({ open }: { open: boolean }) {
   );
 }
 
-/**
- * The first-run welcome (FR-HELP-01): shown once on a first start, and
- * again from Help. What the app does and doesn't, the keyboard and the key
- * preset, the flat-field, whether to hear of new versions, and that it
- * works offline.
- */
+/** The first-run welcome (FR-HELP-01): once on a first start, and again from Help. */
 export function WelcomeDialog() {
   const open = useApp((s) => s.overlay === 'welcome');
   const rows = usePreferenceRows().filter((r) => PRESET_ROWS.has(r.key));

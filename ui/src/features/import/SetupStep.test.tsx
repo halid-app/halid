@@ -1,8 +1,4 @@
-// The import's scan setup step on the rendered app and the mock (FR-IMP-06):
-// the film's side to the camera, shown on a frame of the roll both ways
-// (FR-GEO-03), and the chosen flat-field's picture, which shows beside the
-// choices once the core has its check, and follows the pick. jsdom loads no
-// images: a test says when one has.
+// The import's scan setup step (FR-IMP-06) on the rendered app and the mock; jsdom loads no images, so a test says when one has.
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
@@ -18,7 +14,6 @@ const DETECTED = '/Users/eva/Scans/2026-09-22 ektar/DSC_0001.NEF';
 const MISSING = '/Users/eva/Scans/flats/flat_2026-08-21.NEF';
 
 const picture = () => document.querySelector<HTMLElement>('[data-component="FlatFieldPicture"]')!;
-/** The setup step's choices, as the core holds them. */
 const chosen = () => useData.getState().importView!.chosen;
 const img = () => picture().querySelector('img');
 const src = (flat: string) => backend().previews.flat(flat).src;
@@ -38,7 +33,6 @@ async function importing(fresh = false) {
   await press('Ctrl+KeyI');
 }
 
-/** The sample folder chosen, then on to the setup step. */
 async function setupStep() {
   for (let i = 0; i < 4; i++) await press('Enter');
   expect(s().imp.step).toBe('setup');

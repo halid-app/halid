@@ -20,12 +20,7 @@ const HINTS: HintSpec[] = [
   show('dialog.close', 'close'),
 ];
 
-/**
- * Keys (FR-KEY-06), opened from Preferences: every action that can be
- * rebound, as the shortcut sheet groups them. ↵ waits for the chosen
- * action's new key, ⌫ takes it back to the preset's; a key that's taken,
- * the menu's or the clipboard's is refused and says why.
- */
+/** Keys (FR-KEY-06): every action that can be rebound, as the shortcut sheet groups them. */
 export function KeymapDialog() {
   const remap = useApp((s) => (s.overlay === 'keymap' ? s.remap : null));
   const overrides = useData((s) => s.keymap);

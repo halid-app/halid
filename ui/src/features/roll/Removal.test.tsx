@@ -1,6 +1,4 @@
-// Deleting a variant and removing a scan on the rendered app and the mock:
-// each asks first, and when what goes holds the roll's pick, says where
-// the pick moves, as the core moves it (FR-VER-03).
+// Deleting a variant and removing a scan on the rendered app and the mock: each says where the pick moves (FR-VER-03).
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

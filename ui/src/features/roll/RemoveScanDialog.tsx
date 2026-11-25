@@ -3,7 +3,7 @@ import { useApp } from '../../store/app';
 import { useCurRoll, useScans } from '../../store/hooks';
 import { cancel, ConfirmDialog, ConfirmNote } from '../app/ConfirmDialog';
 
-/** Remove a scan (⇧⌫ on the roll page): nothing on disk is deleted; a roll's only scan goes with the roll. */
+/** Nothing on disk is deleted; a roll's only scan goes with the roll. */
 export function RemoveScanDialog() {
   const roll = useCurRoll();
   const scans = useScans(roll);

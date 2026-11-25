@@ -1,7 +1,4 @@
-// A strip of the open scan in Review. Every tile, edge label and caption
-// subscribes to its own frame and is memoised, so a keypress re-renders only
-// the frame it changed (SPEC §9.1, NFR-PERF-01). Each frame has a place of
-// its format's shape on the strip, and shows whole in it.
+// Each tile, label and caption subscribes to its own frame, so a keypress re-renders only that one (NFR-PERF-01).
 import { memo, useMemo } from 'react';
 import type { BeforeShows, FilmType, FrameId } from '../../backend/contract.gen';
 import { backend } from '../../backend';
@@ -19,19 +16,13 @@ import { FrameRail } from './FrameRail';
 /** A frame clicked; with Shift, the selection extended to it (FR-ROLL-03). */
 const pickFrame = (i: number, extend: boolean) => (extend ? useApp.getState().selectTo(i) : useApp.getState().go(i));
 
-/**
- * The device pixels a frame's picture covers in its place (`width` × `height` CSS pixels), once its shape is
- * known: what it's asked for at (SPEC §9.4).
- */
+/** The device pixels a frame's picture covers in its place, once its shape is known (SPEC §9.4). */
 const ownSize = (output: readonly number[] | undefined, width: number, height: number) =>
   output
     ? boxPixels(pictureBox({ w: output[0], h: output[1] }, { w: width, h: height }, window.devicePixelRatio || 1))
     : null;
 
-/**
- * Frames of the open scan, at their own size in places of `width` × `height`, fetched ahead: the next strip,
- * whose tiles are rendered ahead, is then sharp from the moment it shows. The engine keeps them.
- */
+/** Fetched ahead, the next strip is sharp from the moment it shows; the engine keeps them. */
 export function fetchAhead(ids: readonly FrameId[], width: number, height: number) {
   const d = useData.getState();
   const [scan, variant] = [d.open?.scan.id, d.open?.variant.meta.id];
@@ -45,7 +36,6 @@ export function fetchAhead(ids: readonly FrameId[], width: number, height: numbe
   }
 }
 
-/** A frame double-clicked: Edit, on it. */
 function editFrame(i: number) {
   useApp.getState().go(i);
   useApp.getState().setScreen('detail');
@@ -70,8 +60,7 @@ const Tile = memo(function Tile({ id, index, active, before, width, height }: Ti
   // Not rendered yet: the embedded preview stands in (FR-IMP-03).
   const rendered = !!frame?.stats;
   const output = frame?.layout?.outputSize;
-  // Once its shape is known, the frame at the device pixels its picture
-  // covers, over its tile until it comes (SPEC §9.4).
+  // Once its shape is known, the frame at its own size, over its tile until it comes (SPEC §9.4).
   const px = ownSize(output, width, height);
   const [pw, ph] = [px?.w ?? 0, px?.h ?? 0];
   const picture = useMemo(() => {
@@ -144,11 +133,6 @@ interface ReviewStripProps {
   layout: 'grid' | 'focus';
 }
 
-/**
- * The frames `ids` of the open scan, from `first`: the active one, its
- * before while `\` is held, and the frames selected (FR-ROLL-03), as the
- * store has them. A click picks a frame, a double-click edits it.
- */
 export function ReviewStrip({ ids, first, width, height, gap, sprockets, layout }: ReviewStripProps) {
   const active = useApp((s) => s.active);
   const before = useBefore();

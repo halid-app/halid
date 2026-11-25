@@ -19,11 +19,7 @@ interface ClipOverlayProps {
   shadows: string;
 }
 
-/**
- * Clipping warnings over the frame (FR-VIEW-04): stripes where highlights
- * turn pure white, dots where shadows turn pure black. Patterns, not
- * colours: nothing on a photo is orange.
- */
+/** Clipping warnings (FR-VIEW-04): patterns, not colours, as nothing on a photo is orange. */
 export function ClipOverlay({ highlights, shadows }: ClipOverlayProps) {
   return (
     <>
@@ -43,7 +39,6 @@ export function ClipOverlay({ highlights, shadows }: ClipOverlayProps) {
   );
 }
 
-/** What the patterns mean, with how much of the frame clips at each end. */
 export function ClipLegend({ lo, hi }: { lo: number; hi: number }) {
   return (
     <div data-component="ClipLegend" className="flex flex-none flex-wrap gap-x-3.5 gap-y-1 text-meta text-fg-soft">

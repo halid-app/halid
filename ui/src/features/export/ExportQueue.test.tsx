@@ -1,6 +1,4 @@
-// The export dialog, the queue and its progress (§6.9, §10.6; v7): on the
-// rendered app and the mock backend (the real core, as WebAssembly), which
-// writes an export's frames one after another.
+// The export dialog, the queue and its progress (§6.9, §10.6) on the rendered app and the mock, which writes frames one by one.
 import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
@@ -44,7 +42,7 @@ describe('the export dialog (v7)', () => {
     await set('exportFormat', 'jpeg');
     expect(text('ExportSettingsLine')).toContain('JPEG 92 · Adobe RGB · full size');
     expect(text('ExportTarget')).toContain('dsc_0001.jpg, dsc_0002.jpg, …');
-    // Remembered, as v7's `xsOpen`.
+    // Remembered.
     await press('Escape');
     await press('Ctrl+KeyE');
     expect(document.querySelector('[data-component="TemplateField"]')).not.toBeNull();
@@ -80,7 +78,7 @@ describe('the export dialog (v7)', () => {
   });
 
   it('a read-only scan folder: ↵ chooses another, and the export can start', async () => {
-    // v7's Harbour: its scan is on a read-only drive.
+    // Harbour's scan is on a read-only drive.
     s().openRoll('hp2');
     render(<App />);
     await press('Ctrl+KeyE');

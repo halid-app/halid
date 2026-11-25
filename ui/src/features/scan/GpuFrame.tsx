@@ -1,6 +1,4 @@
-// Edit's frame drawn by the GPU (FR-VIEW-05): the app's one canvas, moved
-// in here, drawn again on every revision and before; the frame's tile
-// shows until the first draw.
+// Edit's frame drawn by the GPU (FR-VIEW-05): the app's one canvas, moved in here.
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { FrameRef, Picture } from '../../backend';
 import type { BeforeShows, FrameView } from '../../backend/contract.gen';
@@ -60,11 +58,7 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
 
   useEffect(() => gpuFrame().resize(display), [display]);
 
-  // Fit's sharp density (§9.4), at the canvas's device pixels, once the
-  // frame on show and its size have settled, when its detail density has
-  // fewer than twice the pixels the screen shows. It comes whole;
-  // corrections then draw from it at once. Then the next frame's is fetched
-  // ahead.
+  // Fit's sharp density (§9.4), once the frame on show and its size have settled; then the next frame's, ahead.
   const shape = `${frameRef.scan}/${frameRef.variant}/${frameRef.frame}?${frame.density}|${display.width}|${display.height}`;
   const settled = useSettled(shape, SETTLE_MS);
   const output = frame.layout?.outputSize[0];

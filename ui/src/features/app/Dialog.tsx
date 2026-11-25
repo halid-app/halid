@@ -11,7 +11,6 @@ import type { OverlayId } from '../../store/overlays';
 export const closeDialog = () => runCommand('dialog.close');
 
 interface ShellProps {
-  /** Accessible title. */
   title: string;
   /** Element to focus on open, by a selector inside it, before `focusId`. */
   focusSelector?: string;
@@ -29,11 +28,7 @@ interface ShellProps {
 
 type Primary = keyof typeof IDS.dialogPrimary;
 
-/**
- * An overlay's (store/overlays.ts): open while it's on show and `when` its
- * data is there; it closes as Esc does. Its focus starts on the overlay's
- * main element unless `focusId` says another.
- */
+/** An overlay (store/overlays.ts): open while it's on show and `when` its data is there; focus starts on its main element. */
 type OverlayProps = ShellProps & { when?: boolean } & (
     { overlay: Primary; focusId?: string } | { overlay: Exclude<OverlayId, Primary>; focusId: string }
   );
@@ -43,11 +38,7 @@ type OwnProps = ShellProps & { overlay?: never; open: boolean; onClose: () => vo
 
 const primary: Partial<Record<OverlayId, string>> = IDS.dialogPrimary;
 
-/**
- * Modal shell on Radix Dialog: focus trap, portal and aria. Esc belongs to
- * the key map (src/keys), where the dialog scope closes it, so Radix's own
- * Esc handling is switched off.
- */
+/** Radix's own Esc handling is off: Esc belongs to the key map, whose dialog scope closes it. */
 export function DialogShell(props: OverlayProps | OwnProps) {
   const {
     title,
@@ -105,7 +96,6 @@ export function DialogShell(props: OverlayProps | OwnProps) {
   );
 }
 
-/** Buttons row at the foot of a confirmation dialog. */
 export const DialogActions = ({ children, className }: { children: ReactNode; className?: string }) => (
   <div className={cn('flex justify-end gap-2', className)}>{children}</div>
 );

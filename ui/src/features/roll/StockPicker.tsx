@@ -120,8 +120,7 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
           role={picker.custom ? 'group' : 'listbox'}
           className="absolute inset-x-0 top-9 z-30 overflow-auto rounded-control border border-line-popover bg-raised shadow-popover"
           style={{ maxHeight }}
-          // A click keeps focus where it is, except in a text field: WebKit focuses
-          // nothing for a button, so a click on one would leave the picker.
+          // Except in a text field, a click keeps focus: WebKit focuses nothing for a button, so it would leave the picker.
           onMouseDown={(e) => {
             if (!(e.target as HTMLElement).closest('input')) e.preventDefault();
           }}

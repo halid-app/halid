@@ -111,10 +111,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
   }
 }
 
-/**
- * A panel of controls (Edit's sidebar tabs, the Preferences sheet): its
- * rows, top to bottom. Tab and ⇧Tab move round its controls.
- */
+/** A panel of controls: Edit's sidebar tabs, the Preferences sheet. */
 export function DetailControls({
   rows,
   labelWidth = 96,

@@ -1,8 +1,5 @@
 // @vitest-environment node
-// The updater's manifest (NFR-DIST-02, scripts/update-manifest.mjs): each
-// install finds its own kind of update. The updater looks for
-// `{os}-{arch}-{installer}` first, then `{os}-{arch}`, so a bare
-// `linux-x86_64` would hand a .deb install the AppImage.
+// The updater looks for `{os}-{arch}-{installer}` first, so a bare `linux-x86_64` would hand a .deb install the AppImage.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

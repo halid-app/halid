@@ -1,8 +1,4 @@
-// The import's folder step on the rendered app and the mock (FR-IMP-01):
-// what the folder holds shows before anything is imported, and F chooses
-// another, the picker opening beside the folder on show. A folder being
-// read says so, and how far it has got. The mock's picker finds its
-// sample folders in turn.
+// The import's folder step (FR-IMP-01) on the rendered app and the mock, whose picker finds its sample folders in turn.
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';

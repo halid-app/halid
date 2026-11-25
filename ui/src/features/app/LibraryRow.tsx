@@ -6,17 +6,15 @@ interface LibraryRowProps {
   /** Its element id: the list's aria-activedescendant while it's chosen. */
   id: string;
   selected: boolean;
-  /** Its data-component: SetupRow, NamedRow. */
   component: string;
   onClick: () => void;
   onDoubleClick: () => void;
   /** Its grid's columns, when more than the marker and the name (a badge at the end). */
   className?: string;
-  /** Its name, then a line or two about it, each a cell of the row's grid. */
+  /** Each a cell of the row's grid. */
   children: ReactNode;
 }
 
-/** A row of a library's list (scan setups, recipes, export presets): ▸ while chosen, then what it is. */
 export function LibraryRow({ id, selected, component, onClick, onDoubleClick, className, children }: LibraryRowProps) {
   return (
     <div

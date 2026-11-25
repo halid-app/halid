@@ -1,7 +1,4 @@
-// Edit's next frame on the CPU at the size it will fit at, fetched once the
-// frame on show has its own (SPEC §9.4), as the GPU's renderer fetches its
-// sharp density: the engine makes it and keeps it, and stepped to, the frame
-// asks for it and finds it made.
+// Edit's next frame on the CPU at the size it will fit at, fetched once the frame on show has its own (SPEC §9.4).
 import { backend, type FrameRef } from '../../backend';
 import type { Size } from '../../domain/shape';
 
@@ -28,7 +25,6 @@ export const ownAhead = {
     next = ahead;
     fetchNext();
   },
-  /** Whether the frame on show has its own size on show. */
   showing(on: boolean) {
     onShow = on;
     fetchNext();

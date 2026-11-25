@@ -2,7 +2,6 @@ import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
 import { Button, SprocketBand } from '../../ui';
 
-/** "No rolls yet": a hint strip with dashed frames, the import action, and the welcome and the guide. */
 export function EmptyLibrary() {
   const goImport = useApp.getState().goImport;
   const perf = (
