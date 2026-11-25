@@ -17,7 +17,8 @@ pub struct App {
 }
 
 impl App {
-    /// The engine on the files in `dirs`, with two preview workers.
+    /// The engine on the files in `dirs`, with two preview workers, once
+    /// it has looked for the scans' folders.
     pub fn start(dirs: Dirs) -> Self {
         let batches = Arc::new(Mutex::new(Vec::new()));
         let sink = batches.clone();
@@ -30,7 +31,15 @@ impl App {
             move |b| sink.lock().unwrap().push(b),
         )
         .unwrap();
+        assert!(engine.wait_idle(Duration::from_secs(60)).unwrap());
         Self { engine, batches }
+    }
+
+    /// The window gets focus: the scans' folders looked for again
+    /// (FR-LIB-11), off the engine's thread, and what was found told.
+    pub fn check_scans(&self) {
+        self.ok(Command::CheckScans);
+        assert!(self.engine.wait_idle(Duration::from_secs(60)).unwrap());
     }
 
     pub fn send(&self, command: Command) -> Result<Reply, CommandError> {

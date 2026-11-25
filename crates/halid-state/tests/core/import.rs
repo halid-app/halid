@@ -1565,6 +1565,7 @@ fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
         Input::Fact(Fact::FoldersChecked {
             folders: vec![FolderCheck {
                 scan: SCAN.into(),
+                folder: "/scans/portra".into(),
                 there: true,
                 holds: None,
                 files: Some(files.to_vec()),

@@ -176,14 +176,12 @@ on a copy, because import writes the scan's state next to its RAW files.
 
 ## Code style
 
-- Write code that reads like the code around it: its naming, its comment
-  density, its idioms.
+- Write code that reads like the code around it: its naming and its idioms.
 - The Rust is formatted with rustfmt, at its defaults (`rustfmt.toml`), and
   the UI with Prettier (`.prettierrc`, Tailwind's class order included): run
   `just format`, and `just check` fails on a file that isn't. Commits that
   only reformat go in `.git-blame-ignore-revs`.
-- Comments say why. Where the code implements the spec, name the
-  requirement (`FR-GEO-03`) or the section (`§8`).
+- Comment only the why the code cannot show, in one line.
 
 ## Licence
 

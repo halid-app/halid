@@ -268,7 +268,7 @@ impl Queue {
     }
 }
 
-type Report = Box<dyn Fn(Fact) + Send + Sync>;
+pub(crate) type Report = Box<dyn Fn(Fact) + Send + Sync>;
 
 /// Embedded previews as JPEGs, by frame: made (`None` for a file without
 /// one), or being made by an analysis.
@@ -704,21 +704,15 @@ impl Previews {
     /// it.
     pub fn check_flats(&self, flats: Vec<PathBuf>) {
         let s = self.shared.clone();
-        let mut queue = s.queue.lock().unwrap();
-        queue.working += 1;
-        queue.settle(&s.activity);
-        drop(queue);
-        std::thread::spawn(move || {
-            let _working = Working(&s);
+        self.aside(move |report| {
             let there: Vec<PathBuf> = std::thread::scope(|scope| {
                 let looks: Vec<_> = flats
                     .into_iter()
                     .map(|flat| {
-                        let s = &s;
                         scope.spawn(move || {
                             let state = flat_found(&flat);
                             let there = state == FlatState::Found;
-                            (s.report)(Fact::FlatsChecked {
+                            report(Fact::FlatsChecked {
                                 flats: vec![FlatCheck {
                                     flat: flat.clone(),
                                     state,
@@ -741,8 +735,23 @@ impl Previews {
                         flat,
                     })
                     .collect();
-                (s.report)(Fact::FlatsChecked { flats });
+                report(Fact::FlatsChecked { flats });
             }
+        });
+    }
+
+    /// Run `work` on a thread of its own, off the engine's, with where its
+    /// facts go: under way as a task is until it's done, so
+    /// [`Previews::wait_idle`] waits for it and what it reports.
+    pub(crate) fn aside(&self, work: impl FnOnce(&Report) + Send + 'static) {
+        let s = self.shared.clone();
+        let mut queue = s.queue.lock().unwrap();
+        queue.working += 1;
+        queue.settle(&s.activity);
+        drop(queue);
+        std::thread::spawn(move || {
+            let _working = Working(&s);
+            work(&s.report);
         });
     }
 

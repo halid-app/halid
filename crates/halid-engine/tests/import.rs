@@ -776,7 +776,7 @@ fn a_raw_renamed_or_deleted_while_the_scan_is_open_is_found_at_focus() {
     std::fs::rename(folder.join("DSC_0002.dng"), folder.join("trip_02.dng")).unwrap();
     std::fs::remove_file(folder.join("DSC_0003.dng")).unwrap();
     app.batches.lock().unwrap().clear();
-    app.ok(Command::CheckScans);
+    app.check_scans();
     let frames = app.wait_for(|e| {
         if let Event::FramesChanged { frames } = e {
             frames.iter().any(|f| f.missing).then(|| frames.clone())
