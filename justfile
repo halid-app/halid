@@ -120,7 +120,7 @@ format:
 e2e *args:
     npm run e2e -- "$@"
 
-# The real app's tests (SPEC §12), on a test build of the app
+# The real app's tests (SPEC §12), on a test build of the app, its WebDriver on TAURI_WEBDRIVER_PORT (AGENTS.md, "Ports")
 [group('check')]
 e2e-app: build-cli
     cd ui && npm run app:build:e2e && npm run e2e:app
