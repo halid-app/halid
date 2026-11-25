@@ -11,7 +11,7 @@ import type {
   Span,
 } from '../../backend/contract.gen';
 import { showDay, showTime, toIso } from '../../domain/dates';
-import { flatWarningText, setupOption } from '../../domain/setups';
+import { flatWarningText, setupLine, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
 import { keyLabel } from '../../keys/describe';
@@ -548,7 +548,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
       </div>
       <FormGrid>
         <FormLabel>Setup</FormLabel>
-        {setups.length ? (
+        {setups.length > 1 ? (
           <div className="flex min-w-0 items-center gap-2">
             <Select
               data-component="SetupSelect"
@@ -567,9 +567,25 @@ export function SetupStep({ imp }: { imp: ImportState }) {
               Manage setups…
             </Button>
           </div>
+        ) : setups.length ? (
+          // One setup: nothing to choose from, but another can be made.
+          <div className="flex min-w-0 items-center gap-3">
+            <span data-part="setup-name" className="min-w-0 truncate text-body">
+              {view?.setup}
+            </span>
+            <Button size="32" onClick={() => runCommand('setups.import')}>
+              Change…
+            </Button>
+          </div>
         ) : (
           // The first import names the first setup.
           <SetupName name={view?.setup ?? ''} />
+        )}
+        {/* The rig the frames are corrected with, so a wrong setup is seen before they render (FR-IMP-06). */}
+        {view?.copy && (
+          <span data-part="setup-summary" className="col-start-2 -mt-2 truncate text-small text-fg-tertiary">
+            {setupLine(view.copy)}
+          </span>
         )}
       </FormGrid>
       <div className="flex items-baseline gap-2.5 pt-1.5">

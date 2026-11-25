@@ -1866,6 +1866,10 @@ pub struct ImportView {
     /// The setup's name: the one chosen, or the last used setup's; empty
     /// when the library has none yet.
     pub setup: String,
+    /// The library's setup of that name as the scan will have it, with the
+    /// flat-field and the side chosen: what its frames are corrected with
+    /// (FR-LENS-02). None for a new setup's name.
+    pub copy: Option<ScanSetup>,
     /// The flat-field it suggests (FR-IMP-06): the folder's own, when one
     /// of its files looks like one (FR-IMP-02), or else the setup's.
     pub suggested: Option<SuggestedFlat>,

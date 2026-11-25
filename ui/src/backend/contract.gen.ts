@@ -959,6 +959,12 @@ export type ImportView = { chosen: ImportSetup,
  */
 setup: string, 
 /**
+ * The library's setup of that name as the scan will have it, with the
+ * flat-field and the side chosen: what its frames are corrected with
+ * (FR-LENS-02). None for a new setup's name.
+ */
+copy: ScanSetup | null, 
+/**
  * The flat-field it suggests (FR-IMP-06): the folder's own, when one
  * of its files looks like one (FR-IMP-02), or else the setup's.
  */
