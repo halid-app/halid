@@ -56,7 +56,6 @@ use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, FlatState, RenderF
 use crate::activity::{Activity, Source as ActivitySource};
 use crate::cache::{Cache, Lru};
 use crate::frames::{Frames, Job, RenderError};
-use crate::Tuning;
 use queue::{flat_found, flat_state, trim, work};
 use render::Densities;
 use renders::{Done, Renders};
@@ -338,7 +337,6 @@ struct Shared {
     rested: Condvar,
     /// Whether the engine has work under way, the exports' too.
     activity: Arc<Activity>,
-    tuning: Tuning,
     report: Report,
     stop: AtomicBool,
 }
@@ -457,16 +455,6 @@ impl Previews {
         workers: usize,
         report: impl Fn(Fact) + Send + Sync + 'static,
     ) -> Self {
-        Self::start_with(cache_dir, workers, Tuning::default(), report)
-    }
-
-    /// [`Previews::start`], analysing as `tuning` says.
-    pub fn start_with(
-        cache_dir: PathBuf,
-        workers: usize,
-        tuning: Tuning,
-        report: impl Fn(Fact) + Send + Sync + 'static,
-    ) -> Self {
         let shared = Arc::new(Shared {
             frames: Arc::new(Frames::new(Cache::new(cache_dir))),
             queue: Mutex::default(),
@@ -502,7 +490,6 @@ impl Previews {
                 .expect("can build the regions' threads"),
             rested: Condvar::new(),
             activity: Arc::default(),
-            tuning,
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });

@@ -9,7 +9,7 @@ use std::time::Instant;
 use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FlatBeside,
+    Action, Batch, Command, Core, DocRef, Effect, ExistingScan, Fact, FileProblem, FlatBeside,
     FlatReport, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget, Input, Outcome,
     Reply, Response, SampleProblem, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft,
     StateProblem,
@@ -20,14 +20,12 @@ use crate::export::Exports;
 use crate::files::{self, Dirs};
 use crate::folder;
 use crate::previews::{Previews, SampleError};
-use crate::Saving;
 
 pub type OnBatch = Box<dyn FnMut(Batch) + Send>;
 
 pub struct Shell {
     core: Core,
     dirs: Dirs,
-    saving: Saving,
     autosave: Autosave,
     previews: Arc<Previews>,
     exports: Arc<Exports>,
@@ -56,7 +54,7 @@ pub struct Shell {
     /// batch that asked, as a save may find a folder gone and tell the core.
     saving_all: bool,
     /// The data directory, held while the shell runs ([`halid_io::dirs::hold`]).
-    _held: Option<std::fs::File>,
+    _held: std::fs::File,
 }
 
 impl Shell {
@@ -64,24 +62,18 @@ impl Shell {
     /// does. A scan's files are read when a command needs them.
     pub fn start(
         dirs: Dirs,
-        saving: Saving,
         previews: Arc<Previews>,
         exports: Arc<Exports>,
         folders: folder::Reader,
         look: files::Look,
         on_batch: OnBatch,
     ) -> Result<Self, StoreError> {
-        // One copy of Halid writes a library at a time; `halid convert`
-        // holds it only for `--save`.
-        let held = match saving {
-            Saving::AsYouGo => Some(halid_io::dirs::hold(&dirs.data)?),
-            Saving::WhenAsked => None,
-        };
+        // One copy of Halid writes a library at a time.
+        let held = halid_io::dirs::hold(&dirs.data)?;
         let (init, restored) = files::load(&dirs)?;
         let mut shell = Self {
             core: Core::new(init, Box::new(RandomIds)),
             dirs,
-            saving,
             autosave: Autosave::default(),
             previews,
             exports,
@@ -626,53 +618,20 @@ impl Shell {
         }
     }
 
-    /// When the next autosave is due: never, when the engine saves only
-    /// when asked.
+    /// When the next autosave is due.
     pub fn next_save(&self) -> Option<Instant> {
-        self.autosave
-            .next_due()
-            .filter(|_| self.saving == Saving::AsYouGo)
+        self.autosave.next_due()
     }
 
     pub fn save_due(&mut self, now: Instant) {
-        if self.saving == Saving::AsYouGo {
-            let due = self.autosave.take_due(now);
-            self.save(due);
-        }
+        let due = self.autosave.take_due(now);
+        self.save(due);
     }
 
-    /// Save everything now: a scan closed, or the app quits. Nothing, when
-    /// the engine saves only when asked.
+    /// Save everything now: a scan closed, or the app quits.
     pub fn save_all(&mut self) {
-        if self.saving == Saving::AsYouGo {
-            let all = self.autosave.take_all();
-            self.save(all);
-        }
-    }
-
-    /// Save a scan's documents that changed, now ([`Saving::WhenAsked`]):
-    /// the files written, or why one wasn't. What isn't saved is kept to
-    /// try again.
-    pub fn save_scan(&mut self, scan: &ScanId) -> Result<Vec<PathBuf>, StoreError> {
-        let docs = self.autosave.take_where(|doc| scan_of(doc) == Some(scan));
-        let mut written = Vec::new();
-        let mut first_error = None;
-        for key in docs {
-            match self.save_one(&key) {
-                Ok(Some(file)) => written.push(file),
-                Ok(None) => {}
-                Err(e) => {
-                    self.autosave.failed(key);
-                    first_error.get_or_insert(e);
-                }
-            }
-        }
-        first_error.map_or(Ok(written), Err)
-    }
-
-    /// A document as the core has it now.
-    pub fn document(&self, doc: &DocRef) -> Option<Doc> {
-        self.core.document(doc)
+        let all = self.autosave.take_all();
+        self.save(all);
     }
 
     /// Write documents as the core has them now; one that's gone since
@@ -701,20 +660,19 @@ impl Shell {
         }
     }
 
-    /// Write one document, telling the core where a scan's state went: the
-    /// scan's file written, if it's a scan's.
-    fn save_one(&mut self, key: &DocRef) -> Result<Option<PathBuf>, StoreError> {
+    /// Write one document, telling the core where a scan's state went.
+    fn save_one(&mut self, key: &DocRef) -> Result<(), StoreError> {
         let Some(doc) = self.core.document(key) else {
-            return Ok(None);
+            return Ok(());
         };
-        let written = files::save(&self.dirs, &doc)?;
+        let kept_at = files::save(&self.dirs, &doc)?;
         if let DocRef::Scan { scan } = key {
             self.run(Input::Fact(Fact::KeptAt {
                 scan: scan.clone(),
-                at: written.kept_at,
+                at: kept_at,
             }));
         }
-        Ok(written.file)
+        Ok(())
     }
 }
 

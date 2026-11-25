@@ -10,5 +10,4 @@ flat-field inside the folder by its name there, and finds it wherever the folder
 that another computer mounts somewhere else. Scans saved before this find a flat-field beside their RAW files by
 its name, also when the path was written on Windows and the scan is opened on a Mac.
 
-A RAW file or flat-field that isn't there now says so, rather than that it isn't a RAW file Halid reads. `halid
-convert` says when it can't read a scan's flat-field, and converts without it, as the app does.
+A RAW file or flat-field that isn't there now says so, rather than that it isn't a RAW file Halid reads.

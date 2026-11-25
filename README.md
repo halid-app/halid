@@ -157,10 +157,9 @@ Halid can tell you when there's a new version: it asks the first time you open i
 
 ## For developers
 
-Halid is built with Rust and Tauri. The `halid` command line tool converts a roll without the app
-([docs/cli.md](docs/cli.md)); on a Mac, `brew install halid-app/tap/halid`. [CONTRIBUTING.md](CONTRIBUTING.md) says how
-changes are made, [docs/building.md](docs/building.md) how to build and test, and [SPEC.md](SPEC.md) is the full product
-and technical spec. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Halid is built with Rust and Tauri. [CONTRIBUTING.md](CONTRIBUTING.md) says how changes are made,
+[docs/building.md](docs/building.md) how to build and test, and [SPEC.md](SPEC.md) is the full product and technical
+spec. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

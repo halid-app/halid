@@ -48,7 +48,7 @@ start:
 
 ```sh
 just setup       # once per clone: the git hooks, the WebAssembly target, the tests' runner, the UI's packages
-just build-cli   # the halid command line tool, in target/release/halid
+just build-cli   # the developer tool (golden images, detection checks, synthetic rolls), in target/release/halid
 just dev         # the app in a native window, with hot reload
 just app         # a release build and installers in target/release/bundle/
 just run         # opens that release build
@@ -71,9 +71,9 @@ with Alt (Option) held opens it, for Inspect Element.
 | `crates/halid-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution, the RAW's embedded preview, and its camera and capture time read without decoding. |
 | `crates/halid-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS); the scan, variant and library files (§9.6) with schema migrations; the half-float proxy files. |
 | `crates/halid-state` | The app's rules as a pure state machine: library operations, Lab-mode actions, per-frame undo, the library query. Commands in; events and side effects out (§9.3). |
-| `crates/halid-engine` | The app's backend: `halid-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), and import: a folder summed up (frame order, camera, capture window, a flat-field candidate), flat-fields checked, and its frames read with progress. Previews (§9.4): the proxy and thumbnail cache, analysis, and render workers that coalesce to each frame's latest revision. `halid convert` runs it headless. |
+| `crates/halid-engine` | The app's backend: `halid-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), and import: a folder summed up (frame order, camera, capture window, a flat-field candidate), flat-fields checked, and its frames read with progress. Previews (§9.4): the proxy and thumbnail cache, analysis, and render workers that coalesce to each frame's latest revision. |
 | `crates/halid-wasm` | `halid-state` compiled to WebAssembly, for the UI's mock backend. |
-| `crates/halid-cli` | Headless batch conversion ([cli.md](cli.md)) and the golden-image harness. |
+| `crates/halid-cli` | The project's developer tooling, never shipped to users: the `halid` binary, with the golden-image harness and the frame detection checks ([tests/golden/README.md](../tests/golden/README.md)), the synthetic rolls and libraries the tests are made from (`halid golden synth`, `halid golden library`), and the export benchmark. `halid --help` lists its commands. |
 | `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](../ui/README.md)). It runs the UI on `halid-engine`, and serves its previews to the webview through the `fc://` scheme (§9.4). |
 
 ## Tests and benchmarks

@@ -26,8 +26,7 @@ pub enum ExportScope {
     Frame {
         frame: FrameId,
     },
-    /// These frames, whatever their state: the selection, or `halid convert`'s,
-    /// every frame that isn't skipped (it can't accept frames).
+    /// These frames, whatever their state: the selection (FR-ROLL-03).
     Frames {
         frames: Vec<FrameId>,
     },

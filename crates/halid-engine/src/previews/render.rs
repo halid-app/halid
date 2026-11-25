@@ -346,7 +346,7 @@ pub struct Rendered {
 
 /// Stages 6–10 of a prepared frame (its stage-5 density) with these
 /// settings, to sRGB, dithered with `seed`: what a preview shows, before
-/// JPEG encoding. The CLI's renders run the same stages.
+/// JPEG encoding.
 pub fn render_frame(
     prepared: &PreparedFrame,
     meta: &FrameMeta,

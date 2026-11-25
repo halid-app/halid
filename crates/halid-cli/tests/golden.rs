@@ -1,7 +1,7 @@
 //! The synthetic golden cases (SPEC §12), in `cargo test`: negatives with
-//! known densities, converted by the CLI's own code, against positives from
-//! §8's formulas. Smaller than `halid golden check --synthetic`'s, so it is
-//! quick, but every case and frame.
+//! known densities, converted through the app's engine, against positives
+//! from §8's formulas. Smaller than `halid golden check --synthetic`'s, so
+//! it is quick, but every case and frame.
 
 use halid_cli::golden;
 use halid_core::OutputSpace;
@@ -10,8 +10,7 @@ use halid_core::OutputSpace;
 fn every_synthetic_golden_case_passes() {
     let work = tempfile::tempdir().unwrap();
     let results =
-        golden::check_synthetic(work.path(), 600, 396, OutputSpace::AdobeRgb, None, &|_| {})
-            .unwrap();
+        golden::check_synthetic(work.path(), 600, 396, OutputSpace::AdobeRgb, None).unwrap();
     let failed: Vec<String> = results
         .iter()
         .filter(|r| !r.passed)

@@ -73,9 +73,7 @@ frame paid off more than more threads would have.
    fastest level took 44 ms for a detail proxy and saved 18%: the samples
    carry the sensor's noise. A roll's cache grows from about 400 to 470 MB.
 2. **The film base is sampled on the detail proxy's size** (a quarter of the
-   pixels), as a cropped frame's already was. The CLI samples the same
-   image, so the app and the CLI still give identical bases
-   (`tests/app_parity.rs`).
+   pixels), as a cropped frame's already was.
 3. **Embedded previews come first.** An analysis makes the embedded
    previews of the frames it reads for the first time, all of them, before
    any proxy takes the cores; the protocol waits for one being made

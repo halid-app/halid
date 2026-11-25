@@ -816,9 +816,8 @@ fn nothing_a_superseded_analysis_found_is_kept() {
     );
 }
 
-/// #246: each of two edits asks for an analysis (skips here; `halid
-/// convert --straighten` met it), and the first edit's, finishing last,
-/// leaves the roll levels of both edits.
+/// #246: each of two edits asks for an analysis (skips here), and the first
+/// edit's, finishing last, leaves the roll levels of both edits.
 #[test]
 fn the_last_edits_analysis_sets_the_roll_levels() {
     let (mut core, _) = opening(2);

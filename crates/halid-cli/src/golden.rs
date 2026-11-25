@@ -18,14 +18,13 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Context, Result};
 use clap::ValueEnum;
 use halid_core::color::{delta_e_2000, encoded_to_lab};
-use halid_core::model::ExportFormat;
 use halid_core::{LabConfig, OutputSpace};
 use halid_io::read_tiff16;
 use rayon::prelude::*;
 use serde::Deserialize;
 
 use crate::choices::{Levels, Space};
-use crate::convert::{self, ConvertOptions};
+use crate::headless::{self, Convert};
 use crate::steps;
 use crate::synthroll::{self, SynthSpec};
 
@@ -141,8 +140,8 @@ impl std::fmt::Display for CaseResult {
 /// criterion's `f012:d=2,m=-1` plus a K step and a colour step elsewhere.
 pub const SYNTHETIC_STEPS: &str = "f002:c=3,y=-2;f003:k=4,d=-3;f012:d=2,m=-1";
 
-/// Generate synthetic rolls in `work`, convert them with the real CLI code
-/// path, and compare every frame against its analytic expectation: every
+/// Generate synthetic rolls in `work`, convert them through the app's
+/// engine, and compare every frame against its analytic expectation: every
 /// case, or the one named `only`. Every case is compared: one that can't
 /// be is a failed result with what went wrong, and the others go on.
 pub fn check_synthetic(
@@ -151,14 +150,13 @@ pub fn check_synthetic(
     height: usize,
     space: OutputSpace,
     only: Option<&str>,
-    log: &(dyn Fn(&str) + Sync),
 ) -> Result<Vec<CaseResult>> {
     let mut results = Vec::new();
     for (name, spec) in synthroll::fixture_specs(width, height, 12)
         .into_iter()
         .filter(|(name, _)| only.is_none_or(|n| n == *name))
     {
-        match check_case(work, name, &spec, space, log) {
+        match check_case(work, name, &spec, space) {
             Ok(r) => results.extend(r),
             Err(e) => results.push(CaseResult::failed(name, "", format!("{e:#}"))),
         }
@@ -172,7 +170,6 @@ fn check_case(
     name: &str,
     spec: &SynthSpec,
     space: OutputSpace,
-    log: &(dyn Fn(&str) + Sync),
 ) -> Result<Vec<CaseResult>> {
     let mut results = Vec::new();
     {
@@ -201,19 +198,16 @@ fn check_case(
                     .is_ok_and(|n| n <= spec.frames)
             })
             .collect();
-        let mut opts = ConvertOptions::new(&roll.roll_dir, dir.join("out"));
-        opts.film = Some(spec.film);
-        opts.flat = Some(roll.flat.clone());
-        opts.steps = step_specs;
-        opts.space = space;
-        opts.format = ExportFormat::Tiff16;
-        opts.if_exists = halid_core::model::IfExists::Replace;
-        let report = convert::convert(&opts, log)?;
-        for (i, fr) in report.frames.iter().enumerate() {
-            let out = fr
-                .output
-                .as_ref()
-                .context("synthetic frame was not exported")?;
+        let mut c = Convert::new(&roll.roll_dir, dir.join("out"));
+        c.film = Some(spec.film);
+        c.flat = Some(roll.flat.clone());
+        c.steps = step_specs;
+        c.space = space;
+        let converted = headless::convert(&c)?;
+        let film = converted.variant.meta.film_type;
+        for (i, (fr, out)) in converted.frames.iter().enumerate() {
+            let out = out.as_ref().context("synthetic frame was not exported")?;
+            let label = format!("{} {}", fr.id, fr.steps.readout(film));
             let tiff = read_tiff16(out)?;
             let chart = &roll.charts[i];
             let (width, height) = (tiff.layout.width as usize, tiff.layout.height as usize);
@@ -222,15 +216,11 @@ fn check_case(
                     "output is {width}x{height}, expected {}x{}",
                     chart.width, chart.height
                 );
-                results.push(CaseResult::failed(
-                    name,
-                    format!("{} {}", fr.id, fr.readout),
-                    note,
-                ));
+                results.push(CaseResult::failed(name, label, note));
                 continue;
             }
             let img = tiff.rgb();
-            let lab = report.variant.frames[&report.scan.scan.frames[i].id].lab;
+            let lab = fr.edit.lab;
             let mut expected = vec![0u16; img.len()];
             let interiors = chart.interiors(chart.width / 150 + 4);
             let mut inside = vec![false; chart.width * chart.height];
@@ -250,7 +240,7 @@ fn check_case(
             let de = compare_u16(&img, &expected, w, space, Some(&|x, y| inside[y * w + x]));
             results.push(CaseResult::compared(
                 name,
-                format!("{} {}", fr.id, fr.readout),
+                label,
                 de,
                 (MEAN_LIMIT, MAX_LIMIT),
             ));
@@ -329,28 +319,35 @@ pub fn is_lfs_pointer(path: &Path) -> bool {
     head[..n].starts_with(b"version https://git-lfs.github.com/spec/")
 }
 
-fn case_options(case: &Case, base: &Path, out: &Path) -> Result<ConvertOptions> {
-    let mut opts = ConvertOptions::new(base.join(&case.roll), out);
-    opts.film = Some(case.film.parse().map_err(anyhow::Error::msg)?);
-    opts.flat = case.flat.as_ref().map(|f| base.join(f));
-    for s in &case.steps {
-        opts.steps
-            .extend(steps::parse(s).map_err(anyhow::Error::msg)?);
+/// A case's conversion: a copy of its roll in `work`, written to `out`. The
+/// engine saves a scan's state in its folder, and the fixture is only read.
+fn case_options(case: &Case, base: &Path, work: &Path, out: &Path) -> Result<Convert> {
+    let flat = case.flat.as_ref().map(|f| base.join(f));
+    let roll = base.join(&case.roll);
+    let copy = work.join(roll.file_name().context("the case's roll")?);
+    std::fs::create_dir_all(&copy)?;
+    for f in halid_io::folder::list_raw_files(&roll, flat.as_deref())? {
+        std::fs::copy(&f, copy.join(f.file_name().context("a RAW file")?))
+            .with_context(|| format!("copying {}", f.display()))?;
     }
-    // Spelt as the flags spell them, the space in upper or lower case.
+    let mut c = Convert::new(copy, out);
+    c.film = Some(case.film.parse().map_err(anyhow::Error::msg)?);
+    c.flat = flat;
+    for s in &case.steps {
+        c.steps.extend(steps::parse(s).map_err(anyhow::Error::msg)?);
+    }
+    // Spelt as the CLI spells them, the space in upper or lower case.
     let levels = case.levels.as_deref().unwrap_or("roll");
-    opts.levels = Some(
+    c.levels = Some(
         Levels::from_str(levels, false)
             .map_err(|_| anyhow!("{}: unknown levels mode '{levels}'", case.name))?
             .into(),
     );
     let space = case.space.as_deref().unwrap_or("srgb");
-    opts.space = Space::from_str(space, true)
+    c.space = Space::from_str(space, true)
         .map_err(|_| anyhow!("unknown space '{}'", space.to_ascii_lowercase()))?
         .into();
-    opts.format = ExportFormat::Tiff16;
-    opts.if_exists = halid_core::model::IfExists::Replace;
-    Ok(opts)
+    Ok(c)
 }
 
 /// Run every case of a manifest, or the one named `only`. Cases whose
@@ -360,7 +357,6 @@ pub fn check_manifest(
     manifest_path: &Path,
     work: &Path,
     only: Option<&str>,
-    log: &(dyn Fn(&str) + Sync),
 ) -> Result<Vec<CaseResult>> {
     let manifest = load_manifest(manifest_path)?;
     let base = manifest_path.parent().unwrap_or(Path::new("."));
@@ -386,18 +382,19 @@ pub fn check_manifest(
             ));
             continue;
         }
-        let out = work.join(&case.name);
-        let opts = case_options(case, base, &out)?;
-        let report = convert::convert(&opts, log)?;
+        let work = work.join(&case.name);
+        let c = case_options(case, base, &work, &work.join("out"))?;
+        let converted = headless::convert(&c)?;
         let mean_max = case.mean_de_max.unwrap_or(manifest.defaults.mean_de_max);
         let max_max = case.max_de_max.unwrap_or(manifest.defaults.max_de_max);
-        for fr in &report.frames {
-            let Some(output) = &fr.output else { continue };
+        for (fr, output) in &converted.frames {
+            let Some(output) = output else { continue };
+            let id = fr.id.as_str();
             let reference = base.join(&case.reference).join(output.file_name().unwrap());
             let r = if !reference.exists() {
                 CaseResult::failed(
                     &case.name,
-                    &fr.id,
+                    id,
                     format!(
                         "no reference {}; review the output and run `halid golden bless`",
                         reference.display()
@@ -406,7 +403,7 @@ pub fn check_manifest(
             } else if is_lfs_pointer(&reference) {
                 CaseResult::failed(
                     &case.name,
-                    &fr.id,
+                    id,
                     "reference is a Git LFS pointer; run `git lfs pull`",
                 )
             } else {
@@ -416,16 +413,15 @@ pub fn check_manifest(
                 if (g.width, g.height) != (w.width, w.height) {
                     CaseResult::failed(
                         &case.name,
-                        &fr.id,
+                        id,
                         format!(
                             "size {}x{} vs reference {}x{}",
                             g.width, g.height, w.width, w.height
                         ),
                     )
                 } else {
-                    let de =
-                        compare_u16(&got.rgb(), &want.rgb(), g.width as usize, opts.space, None);
-                    CaseResult::compared(&case.name, &fr.id, de, (mean_max, max_max))
+                    let de = compare_u16(&got.rgb(), &want.rgb(), g.width as usize, c.space, None);
+                    CaseResult::compared(&case.name, id, de, (mean_max, max_max))
                 }
             };
             results.push(r);
@@ -436,11 +432,7 @@ pub fn check_manifest(
 
 /// Convert every case (or one) and store the outputs as the new
 /// references. Only run this after reviewing the outputs.
-pub fn bless(
-    manifest_path: &Path,
-    only: Option<&str>,
-    log: &(dyn Fn(&str) + Sync),
-) -> Result<Vec<PathBuf>> {
+pub fn bless(manifest_path: &Path, only: Option<&str>) -> Result<Vec<PathBuf>> {
     let manifest = load_manifest(manifest_path)?;
     let base = manifest_path.parent().unwrap_or(Path::new("."));
     let mut written = Vec::new();
@@ -451,11 +443,11 @@ pub fn bless(
     {
         let reference = base.join(&case.reference);
         std::fs::create_dir_all(&reference)?;
+        let work = tempfile::tempdir()?;
         let tmp = tempfile::tempdir_in(&reference)?;
-        let opts = case_options(case, base, tmp.path())?;
-        let report = convert::convert(&opts, log)?;
-        for fr in report.frames {
-            if let Some(out) = fr.output {
+        let c = case_options(case, base, work.path(), tmp.path())?;
+        for (_, out) in headless::convert(&c)?.frames {
+            if let Some(out) = out {
                 let dst = reference.join(out.file_name().unwrap());
                 std::fs::rename(&out, &dst)?;
                 written.push(dst);
@@ -538,8 +530,37 @@ mod tests {
         .unwrap();
         let parsed = load_manifest(&m).unwrap();
         assert_eq!(parsed.cases.len(), 1);
-        let r = check_manifest(&m, d.path(), None, &|_| {}).unwrap();
+        let r = check_manifest(&m, d.path(), None).unwrap();
         assert_eq!(r.len(), 1);
         assert!(!r[0].passed && r[0].note.as_deref().unwrap().contains("missing"));
+    }
+
+    /// A case blessed then checked, through the engine on a copy of its
+    /// roll: the engine saves a scan's state in its folder, and a fixture is
+    /// only read.
+    #[test]
+    fn a_manifest_case_passes_once_blessed_and_its_fixture_is_only_read() {
+        let d = tempfile::tempdir().unwrap();
+        let roll = synthroll::write_roll(&d.path().join("fixtures"), &SynthSpec::c41(2, 600, 396))
+            .unwrap();
+        let m = d.path().join("manifest.toml");
+        std::fs::write(
+            &m,
+            r#"
+            [[case]]
+            name = "synth"
+            roll = "fixtures/roll"
+            flat = "fixtures/flat.dng"
+            film = "c41"
+            steps = ["f002:d=2"]
+            reference = "reference/synth"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(roll.roll_dir, d.path().join("fixtures/roll"));
+        assert_eq!(bless(&m, None).unwrap().len(), 2);
+        let r = check_manifest(&m, &d.path().join("work"), None).unwrap();
+        assert!(r.len() == 2 && r.iter().all(|r| r.passed), "{r:#?}");
+        assert!(!roll.roll_dir.join(".halid").exists());
     }
 }

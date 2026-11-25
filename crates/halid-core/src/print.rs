@@ -15,7 +15,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Print-curve parameters: one curve for every frame. Looks belong in an
-/// editor (§2); only `halid convert`'s tuning flags change these.
+/// editor (§2), so nothing changes these.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrintCurve {

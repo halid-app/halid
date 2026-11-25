@@ -261,7 +261,7 @@ pub fn place_roll(
 
 /// The detail proxy of a frame decoded at proxy resolution, its samples
 /// rounded as the cache stores them: the frame is found on the same image
-/// in the app and in the CLI.
+/// in the app and in the detection checks (`halid golden detect`).
 pub fn detail(proxy: &LinearFrame) -> LinearFrame {
     let mut d = proxy.downsample(DETAIL_LONG_EDGE);
     halid_io::proxy::quantize(&mut d);
@@ -304,8 +304,6 @@ pub struct StatsParams {
     pub bw_source: BwSource,
     pub has_flat: bool,
     pub clip: ClipFractions,
-    /// `None`: plain FR-LVL-01 pooling.
-    pub rejection: Option<OutlierRejection>,
 }
 
 /// One frame's statistics, from its small image after stages 3–5: inside
@@ -328,11 +326,12 @@ pub fn frame_stats(
 }
 
 /// The roll's levels from each frame's statistics; skipped frames are left
-/// out (FR-LAB-08), and the steps aren't an input (FR-LVL-06).
+/// out (FR-LAB-08), and so are outlier frames (FR-LVL-01), and the steps
+/// aren't an input (FR-LVL-06).
 pub fn roll_levels(
     stats: &[Option<FrameStats>],
     skipped: &[bool],
     p: &StatsParams,
 ) -> Option<RollLevels> {
-    roll_levels_detailed(stats, skipped, p.clip, p.rejection)
+    roll_levels_detailed(stats, skipped, p.clip, Some(OutlierRejection::default()))
 }

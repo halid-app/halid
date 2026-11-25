@@ -196,39 +196,6 @@ pub enum TemplateProblem {
     Empty,
 }
 
-/// How the CLI and logs say it. The UI has its own words for it.
-impl std::fmt::Display for TemplateError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.problem {
-            TemplateProblem::UnknownToken {
-                name,
-                suggestion: Some(t),
-            } => write!(
-                f,
-                "unknown token {{{name}}}: did you mean {{{}}}?",
-                t.name()
-            )?,
-            TemplateProblem::UnknownToken {
-                name,
-                suggestion: None,
-            } => write!(f, "unknown token {{{name}}}")?,
-            TemplateProblem::Unclosed => write!(f, "a {{ is never closed")?,
-            TemplateProblem::StrayClose => write!(f, "a }} has no {{")?,
-            TemplateProblem::WidthOnText { token } => {
-                write!(f, "{{{}}} is text and takes no width", token.name())?
-            }
-            TemplateProblem::BadWidth { token } => write!(
-                f,
-                "{{{}}} takes a width from 1 to 9, as {{{}:02}}",
-                token.name(),
-                token.name()
-            )?,
-            TemplateProblem::Empty => return write!(f, "the name comes out empty"),
-        }
-        write!(f, " (characters {}–{})", self.start + 1, self.end)
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Part {
     Text(String),
@@ -702,10 +669,6 @@ mod tests {
         }
         // Positions count characters, not bytes.
         assert_eq!(Template::parse("·{x}").unwrap_err().start, 1);
-        assert_eq!(
-            Template::parse("{rol}_{frame:02}").unwrap_err().to_string(),
-            "unknown token {rol}: did you mean {roll}? (characters 1–5)"
-        );
     }
 
     #[test]

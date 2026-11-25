@@ -250,14 +250,12 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, frames: { ...s.frames, ...byId(e.frames, (f) => f.id) } };
     case 'variantChanged':
       return s.open ? { ...s, open: { ...s.open, variant: e.variant } } : s;
-    // Not data: the session tells the user (store/session.ts). A frame
-    // exported is in the queue's counts; `halid convert` reads its file.
+    // Not data: the session tells the user (store/session.ts).
     case 'saveFailed':
     case 'variantNotDeleted':
     case 'restored':
     case 'suggested':
     case 'taught':
-    case 'frameExported':
       return s;
     case 'clipboard':
       return { ...s, clipboard: e.copied };

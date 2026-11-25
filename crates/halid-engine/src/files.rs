@@ -114,25 +114,12 @@ fn kept<F: AppFile>(dir: &Path, restored: &mut Vec<PathBuf>) -> Result<F, StoreE
     Ok(file.value)
 }
 
-/// Where a document was written.
-pub struct Written {
-    /// The file, for a scan's documents.
-    pub file: Option<PathBuf>,
-    /// The data directory's fallback, when a scan's state went there
-    /// because its folder couldn't take it (FR-DATA-02).
-    pub kept_at: Option<PathBuf>,
-}
-
-/// Write a document, atomically.
-pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Written, StoreError> {
-    let app = |()| Written {
-        file: None,
-        kept_at: None,
-    };
-    let scan = |folder: &Path, at: PathBuf| Written {
-        kept_at: kept_at(dirs, folder, &at),
-        file: Some(at),
-    };
+/// Write a document, atomically: the data directory's fallback, when a
+/// scan's state went there because its folder couldn't take it
+/// (FR-DATA-02).
+pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Option<PathBuf>, StoreError> {
+    let app = |()| None;
+    let scan = |folder: &Path, at: PathBuf| kept_at(dirs, folder, &at);
     match doc {
         Doc::Library { file } => library_store::save(&dirs.data, file).map(app),
         Doc::CustomStocks { file } => library_store::save(&dirs.config, file).map(app),

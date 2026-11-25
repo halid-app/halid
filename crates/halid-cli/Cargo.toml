@@ -1,6 +1,6 @@
 [package]
 name = "halid-cli"
-description = "Headless film negative conversion and golden-image harness"
+description = "Developer tooling: golden images, detection checks, synthetic data and benchmarks"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,7 +14,6 @@ path = "src/main.rs"
 
 [dependencies]
 halid-core.workspace = true
-halid-raw.workspace = true
 halid-io.workspace = true
 halid-engine.workspace = true
 halid-state.workspace = true
@@ -29,6 +28,7 @@ toml.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
+halid-raw.workspace = true
 
 [[bench]]
 name = "export"

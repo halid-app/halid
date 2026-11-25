@@ -114,7 +114,7 @@ several areas.
 | `io` | `crates/halid-io`: files, writers, colour profiles, migrations |
 | `state` | `crates/halid-state`: the app's rules and its contract |
 | `engine` | `crates/halid-engine`: the backend, previews, import, export |
-| `cli` | `crates/halid-cli` |
+| `cli` | `crates/halid-cli`: the developer tooling (golden images, detection checks, synthetic data) |
 | `wasm` | `crates/halid-wasm`: the UI's mock backend |
 | `app` | `app/`: the Tauri shell |
 | `ui` | `ui/`: the React UI |

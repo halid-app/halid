@@ -32,7 +32,7 @@ export function offerLabel(offer: Offer, plan: ExportPlan): string {
       return `Export all ${offer.count}`;
     case 'frame':
       return `Export frame ${frameNumber(offer.offer.frame)}`;
-    // The selection's (FR-ROLL-03), and `halid convert`'s.
+    // The selection's (FR-ROLL-03).
     case 'frames':
       return `Export ${offer.count} frames`;
   }

@@ -23,7 +23,7 @@ setup:
     cargo install --locked cargo-nextest
     cd ui && npm ci && npx playwright install webkit
 
-# The command line tool, in target/release/halid
+# The developer tool (golden images, detection checks, synthetic rolls), in target/release/halid
 [group('app')]
 build-cli:
     cargo build --release -p halid-cli
@@ -59,7 +59,7 @@ run:
 web port=env('HALID_UI_PORT', '5173'):
     HALID_UI_PORT={{ port }} npm run dev
 
-# The command line tool, e.g. `just cli convert <roll> --film c41`
+# The developer tool, e.g. `just cli golden synth --out <dir>`
 [group('app')]
 [no-cd]
 cli *args:
@@ -84,7 +84,7 @@ fmt:
 clippy:
     cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# The Rust tests: unit, synthetic, CLI and golden, through cargo-nextest; arguments go to it, e.g. `just test levels`
+# The Rust tests: unit, synthetic, engine and golden, through cargo-nextest; arguments go to it, e.g. `just test levels`
 [group('check')]
 test *args:
     cargo nextest run --workspace --locked "$@"
