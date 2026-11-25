@@ -1,22 +1,4 @@
-//! `halid-state` compiled to WebAssembly, for the UI's mock backend: the
-//! browser build, its tests and the prototype comparison run the same rules
-//! as the app.
-//!
-//! The interface is plain `wasm32-unknown-unknown` exports, JSON in and JSON
-//! out, so no binding generator is needed:
-//!
-//! * `alloc(len) -> ptr` and `dealloc(ptr, len)`: a buffer for an input.
-//! * `init(ptr, len)`: start a core from `{ "init": Init, "idSeed": n }`.
-//!   IDs then count up from `idSeed`, so the mock's IDs are deterministic.
-//! * `handle(ptr, len)`: one `Input`; the result is its `Output`.
-//! * `document(ptr, len)`: a `DocRef`; the result is the `Doc` to write for
-//!   a `write` effect, as the core has it now, or null once it's gone.
-//! * `output_ptr()` and `output_len()`: the last result, valid until the
-//!   next call.
-//!
-//! Every result is `{ "ok": ... }` or `{ "error": "..." }`.
-//!
-//! Build: `cargo build -p halid-wasm --target wasm32-unknown-unknown --profile wasm`.
+//! `halid-state` as plain wasm32 exports, JSON in and out: the mock backend runs the app's rules.
 
 use std::cell::RefCell;
 
@@ -51,7 +33,6 @@ fn parse<T: DeserializeOwned>(input: &[u8]) -> Result<T, String> {
     serde_json::from_slice(input).map_err(|e| e.to_string())
 }
 
-/// `input` as a `T`, handed to the core with `f`, and `f`'s result.
 fn call<T: DeserializeOwned, R: Serialize>(
     input: &[u8],
     f: impl FnOnce(&mut Core, T) -> R,
@@ -64,7 +45,6 @@ fn call<T: DeserializeOwned, R: Serialize>(
     }))
 }
 
-/// Start (or restart) the core.
 pub fn init_json(input: &[u8]) -> Vec<u8> {
     reply(parse::<Start>(input).map(|s| {
         CORE.with(|c| *c.borrow_mut() = Some(Core::new(s.init, Box::new(CountingIds(s.id_seed)))));
@@ -108,9 +88,7 @@ unsafe fn input<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     unsafe { std::slice::from_raw_parts(ptr, len) }
 }
 
-/// The exports that take an input, each `name => name_json`: `name(ptr,
-/// len)` runs `name_json` on the input, its result then in [`output_ptr`]
-/// and [`output_len`].
+/// `name(ptr, len)` runs `name_json` on the input; its result is read from [`output_ptr`].
 macro_rules! exports {
     ($($name:ident => $json:ident,)*) => {$(
         /// # Safety
