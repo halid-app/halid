@@ -1,27 +1,19 @@
-// The mock's captures: each RAW file a photo of the frame on its strip in a
-// holder (a 35mm strip with sprocket holes and edge print, or a 120 strip
-// with a plain edge). The mock's previews draw it; its "detection" finds the
-// frame on it, and its base eyedropper says what a region lies on.
+// The mock's captures: each RAW file a photo of the frame on its strip, in a holder.
 import type { Crop, FrameLayout, Surface } from '../backend/contract.gen';
 import type { Quad } from '../domain/region';
 import tokens from '../styles/design-tokens.json';
 
-/** Where things lie on a capture, normalised to it. */
+/** Normalised to the capture. */
 export interface MockCapture {
   frame: Crop;
-  /** The film strip's top and bottom. */
   strip: [number, number];
-  /** Sprocket holes (35mm). */
   holes: Crop[];
-  /** The gap between frames. */
   gap: number;
 }
 
-/** The mock's captures are a 24 MP camera's, 6000 × 4000. */
 export const CAPTURE: [number, number] = [6000, 4000];
 const CAPTURE_ASPECT = CAPTURE[0] / CAPTURE[1];
 
-/** A capture of a frame of this aspect, on 35mm (`sprockets`) or 120. */
 export function mockCapture(aspect: number, sprockets: boolean): MockCapture {
   const h = sprockets ? 0.6 : 0.78;
   const w = (h * aspect) / CAPTURE_ASPECT;
@@ -40,7 +32,7 @@ export function mockCapture(aspect: number, sprockets: boolean): MockCapture {
   };
 }
 
-/** The frame's corners as the mock's detection finds them: a little off when it's unsure. */
+/** A little off when it's unsure. */
 export function mockCorners({ frame: f }: MockCapture, unsure: boolean): Quad {
   const u = unsure ? 0.018 : 0;
   return [
@@ -51,10 +43,7 @@ export function mockCorners({ frame: f }: MockCapture, unsure: boolean): Quad {
   ];
 }
 
-/**
- * The lines the mock's detection finds that could be the frame's sides, per side (top, right, bottom, left), in
- * the pixels of a capture of `size`: the frame's own edges, and the film's edge or the next frame's beyond each.
- */
+/** Per side (top, right, bottom, left), in pixels: the frame's own edges, and the film's or the next frame's beyond. */
 export function mockEdges({ frame: f, strip, gap }: MockCapture, [w, h]: [number, number]): FrameLayout['edges'] {
   const across = (y: number): [[number, number], [number, number]] => [
     [0, y * h],
@@ -79,7 +68,6 @@ const neighbours = (c: MockCapture): Crop[] => [
   { ...c.frame, x: c.frame.x + c.frame.w + c.gap },
 ];
 
-/** What lies at a point of the capture. */
 export function surfaceAt(c: MockCapture, p: [number, number]): Surface {
   if (p[1] < c.strip[0] || p[1] > c.strip[1]) return 'holder';
   if (c.holes.some((h) => inside(h, p))) return 'hole';
@@ -92,17 +80,11 @@ const C = tokens.color.capture;
 export interface BackdropOptions {
   negative: boolean;
   bw: boolean;
-  /** Printed along the edge. */
   stock: string;
-  /** The frame's number, printed under it. */
   index: number;
 }
 
-/**
- * The capture round the frame, as an SVG image: the holder, the strip, its
- * holes, the neighbouring frames and the edge print. The photo goes on top,
- * where `frame` is. Converted, the clear film is black and the holder white.
- */
+/** The photo goes on top, where `frame` is; converted, the clear film is black and the holder white. */
 export function captureBackdrop(c: MockCapture, o: BackdropOptions): string {
   const [W, H] = [1500, 1000];
   const rect = (r: Crop, fill: string, rx = 0) =>

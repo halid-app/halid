@@ -1,5 +1,4 @@
-// Deterministic randomness for the mock data, identical to the prototype's,
-// so seeded rolls, frames and histograms match it one for one.
+// The prototype's, so seeded rolls, frames and histograms match it one for one.
 
 export function rng(seed: number): () => number {
   let a = seed >>> 0;

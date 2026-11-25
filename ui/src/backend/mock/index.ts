@@ -1,11 +1,4 @@
-// The mock backend: the real core (halid-state as WebAssembly) on the sample
-// disk, with a stand-in for the shell around it (SPEC §9.3). It does what
-// halid-engine does with files: reads a scan's folder when the core asks,
-// saves documents, lists folders to import and renders frames, the renders
-// with the fake pixels of src/mock. Everything runs at once, so a command's
-// batch, and the renders it asked for, are applied before its call returns;
-// only an import's reading of its frames takes time, as it does in the app,
-// and the reading of a folder to import when `glanceMs` says.
+// The real core (halid-state as WebAssembly) and a stand-in shell (§9.3): all at once, but an import's reads.
 import type {
   Batch,
   Command,
@@ -37,24 +30,16 @@ import { filesOf, MockDisk, rawFiles, type ScanFolder } from './disk';
 import { captureOf, mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
 
-/** Any other RAW file, as a flat-field: a good one. */
 const GOOD_FLAT: MockFlat = { peak: 0.72, warnings: [] };
 
-/** A warning about a flat's exposure, not about how it matches the scans. */
 const exposure = (w: FlatWarning) => w.type === 'clipped' || w.type === 'underexposed';
 
-/**
- * A flat-field file on the sample disk, as the shell checks it: missing, or
- * how it's exposed, with every warning when it's checked against a
- * folder's scans and its exposure's alone when it isn't.
- */
 function flatOn(path: string, againstScans: boolean): MockFlat | 'missing' {
   const flat = FLAT_FILES[path] ?? GOOD_FLAT;
   if (flat === 'missing' || againstScans) return flat;
   return { ...flat, warnings: flat.warnings.filter(exposure) };
 }
 
-/** A scan's folder, read: what the core is told. */
 const scanLoaded = (scan: ScanId, folder: ScanFolder): Fact => ({
   type: 'scanLoaded',
   scan,
@@ -68,12 +53,9 @@ const scanLoaded = (scan: ScanId, folder: ScanFolder): Fact => ({
 export const READ_MS = 110;
 /** How long the mock takes to write one exported frame. */
 export const EXPORT_MS = 120;
-/** Where the mock's file dialogs export a key map to, and import it from. */
 export const KEYMAP_PATH = '/Users/eva/Desktop/halid keys.json';
-/** The film base the mock's analysis finds in a new import. */
 const SAMPLE_BASE: [number, number, number] = [0.8, 0.45, 0.25];
 
-/** How the mock carries out one kind of effect, and in which phase of a batch's. */
 interface Carry<T extends Effect['type']> {
   phase: number;
   run(e: Extract<Effect, { type: T }>): void;
@@ -82,18 +64,15 @@ interface Carry<T extends Effect['type']> {
 class MockShell implements Transport {
   private listeners = new Set<(batch: Batch) => void>();
   private formats = new Map<string, FormatInfo>();
-  /** The offline scans, as the core's events say. */
   private offline = new Set<ScanId>();
   private renderer;
-  /** The folder listed for import, as the core's events say: the previews draw its files. */
   private listed: FolderListing | null = null;
-  /** The answers to effects the input that asked waits for: told the core after its batch. */
+  /** Told the core after the batch of the input that asked. */
   private answers: Fact[] = [];
 
   constructor(
     private core: WasmCore,
     private disk: MockDisk,
-    /** How long reading each file of a folder to import takes, in ms: 0, at once. */
     private glanceMs = 0,
   ) {
     this.renderer = mockRenderer(
@@ -103,11 +82,7 @@ class MockShell implements Transport {
     );
   }
 
-  /**
-   * Start the way the app does after a session in which every drive was
-   * connected: the library with its cached summaries, and the scans whose
-   * drives are gone marked offline.
-   */
+  /** As the app starts after a session in which every drive was connected. */
   start() {
     // The library is written once, when every scan is in.
     this.deferWrites = true;
@@ -137,7 +112,7 @@ class MockShell implements Transport {
       for (const f of catalog.outcome.value.formats) this.formats.set(JSON.stringify(f.format), f);
   }
 
-  /** Documents to write, as the core has them then (the app debounces; the mock writes at once). */
+  /** The app debounces these; the mock writes them at once. */
   private due = new Map<string, DocRef>();
   private deferWrites = false;
 
@@ -158,7 +133,6 @@ class MockShell implements Transport {
     return this.run({ kind: 'command', input: command });
   }
 
-  /** A scan's folder, read as the core asks: its files, none, or why they can't be read. */
   private readScan(scan: ScanId, path: string): Fact {
     const damaged = this.disk.damagedFile(path);
     if (damaged) return { type: 'scanUnreadable', scan, problem: { type: 'damaged', file: damaged } };
@@ -185,18 +159,11 @@ class MockShell implements Transport {
     return response;
   }
 
-  /**
-   * What the mock does with each of the core's effects, as halid-engine's
-   * `carry_out` does (a new kind doesn't compile until it's here), and
-   * when: phase by phase, each phase's in the batch's order. The documents
-   * come first, and are written before the rest, so renders see the
-   * settings they were asked for.
-   */
+  /** As halid-engine's `carry_out`, phase by phase: documents first, so renders see the settings they asked for. */
   private readonly effects: { [T in Effect['type']]: Carry<T> } = {
     write: { phase: 0, run: (e) => this.due.set(JSON.stringify(e.doc), e.doc) },
     deleteVariant: { phase: 0, run: (e) => this.disk.deleteVariant(e.folder, e.variant) },
-    // The mock's previews are made as they're asked for: it has none to forget,
-    // and finds a frame's file on its disk.
+    // The mock's previews are made as they're asked for, from its disk: none to forget.
     dropPreviews: { phase: 0, run: () => {} },
     frameFiles: { phase: 0, run: () => {} },
     readScan: { phase: 1, run: (e) => this.answers.push(this.readScan(e.scan, e.folder)) },
@@ -209,7 +176,6 @@ class MockShell implements Transport {
           gone: folders.filter((f) => !this.disk.exists(f.folder)).map((f) => f.scan),
         }),
     },
-    // FR-EXP-10: can an export's destination be written to?
     checkDestination: {
       phase: 0,
       run: ({ folder }) =>
@@ -255,8 +221,7 @@ class MockShell implements Transport {
         );
       },
     },
-    // The samplers read the frame's pixels in the app; the mock's frames
-    // lean a touch red, and sit in a holder with a band of rebate round them.
+    // The app samples the pixels; the mock's frames lean a touch red, in a holder with rebate round them.
     sampleNeutral: {
       phase: 0,
       run: ({ job, apply }) => {
@@ -274,7 +239,6 @@ class MockShell implements Transport {
         this.answers.push({ type: 'baseSampled', scan, variant, frame: frame.frame, on, base, apply });
       },
     },
-    // "Locate…": the folder chosen, and those of the other offline scans that are there.
     readRelink: {
       phase: 0,
       run: ({ scan, chosen, others }) =>
@@ -287,9 +251,7 @@ class MockShell implements Transport {
             .map((o) => ({ scan: o.scan, folder: this.disk.found(o.folder) })),
         }),
     },
-    // Which folders are there, and whose state a loaded scan's holds: the
-    // core decides what follows (FR-LIB-11). The mock's RAW files are never
-    // renamed, so they aren't listed again.
+    // The mock's RAW files are never renamed, so they aren't listed again.
     checkFolders: {
       phase: 0,
       run: ({ folders }) =>
@@ -304,9 +266,7 @@ class MockShell implements Transport {
     },
     // The mock writes at once: nothing waits to be saved again.
     saveAgain: { phase: 0, run: () => {} },
-    // A folder to import: its files, and the state it carries; with Start
-    // over, its settings for the core to set aside first (FR-IMP-09). One the
-    // sample disk hasn't has no RAW files.
+    // With Start over, its settings go to the core to set aside first (FR-IMP-09).
     readImport: {
       phase: 0,
       run: ({ path, target, setup, recipe, scanDate, settings: answer }) => {
@@ -339,8 +299,6 @@ class MockShell implements Transport {
         this.answers.push({ type: 'import', ...fact(state) });
       },
     },
-    // A folder to import, or a scan's, with the settings it has: one the
-    // sample disk hasn't is listed as having no RAW files.
     listFolder: {
       phase: 0,
       run: ({ path }) => {
@@ -361,9 +319,7 @@ class MockShell implements Transport {
         this.answers.push({ type: 'startingOver', scan, files: read ? filesOf(read.file) : [] });
       },
     },
-    // The sample's scans were all made with one camera.
     readCamera: { phase: 0, run: () => this.answers.push({ type: 'cameraRead', camera: SCAN_CAMERA }) },
-    // FR-DATA-08: a scan's earlier settings.
     readEarlier: {
       phase: 0,
       run: ({ folder }) => this.answers.push({ type: 'earlierRead', earlier: this.disk.earlierSettings(folder) }),
@@ -375,7 +331,6 @@ class MockShell implements Transport {
         this.answers.push({ type: 'setAside', folder: e.folder, problem: null });
       },
     },
-    // FR-DATA-08: bringing back a scan's earlier settings.
     peekEarlier: {
       phase: 0,
       run: ({ scan, folder, name }) => {
@@ -437,7 +392,6 @@ class MockShell implements Transport {
     }
   }
 
-  /** A variant's frames rendered, with the fake pixels of src/mock. */
   private render(e: Extract<Effect, { type: 'render' }>) {
     const bw = e.look.filmType === 'bw';
     for (const f of e.frames) {
@@ -458,13 +412,8 @@ class MockShell implements Transport {
     }
   }
 
-  /** Exports being written: each job's timer, and the frame it's on. */
   private exporting = new Map<number, { timer: ReturnType<typeof setTimeout>; frame: FrameId | null }>();
 
-  /**
-   * An export job, as the runner writes it (§9.5): its frames one after
-   * another, each a moment, reported as it starts and as it ends.
-   */
   private exportJob(job: ExportJob) {
     const step = (i: number) => {
       const f = job.frames[i];
@@ -485,7 +434,7 @@ class MockShell implements Transport {
     step(0);
   }
 
-  /** Stop an export: the frame being written ends cancelled (the core cancelled the rest). */
+  /** The frame being written ends cancelled: the core cancelled the rest. */
   private cancelExport(job: number) {
     const running = this.exporting.get(job);
     if (!running) return;
@@ -498,13 +447,8 @@ class MockShell implements Transport {
       });
   }
 
-  /** The folder to import being read: the timer of its next file. */
   private reading: ReturnType<typeof setTimeout> | null = null;
 
-  /**
-   * A folder to import, read file by file as the shell reads them, how
-   * many so far reported as it goes: `glanceMs` each, or all at once.
-   */
   private readFolder(e: Extract<Effect, { type: 'readFolder' }>) {
     this.stopReadingFolder();
     const files = (this.disk.glances(e.path) ?? []).filter((f) => e.files.includes(f.name));
@@ -521,13 +465,11 @@ class MockShell implements Transport {
     read(0);
   }
 
-  /** Stop reading the folder to import: a new import let it go, or another is read. */
   private stopReadingFolder() {
     if (this.reading) clearTimeout(this.reading);
     this.reading = null;
   }
 
-  /** The sample disk's flat-field files, as the shell checks them: there, and how they're exposed. */
   private checkFlats(paths: string[]) {
     const flats: FlatCheck[] = paths.map((flat) => {
       const f = flatOn(flat, false);
@@ -537,7 +479,6 @@ class MockShell implements Transport {
     this.run({ kind: 'fact', input: { type: 'flatsChecked', flats } });
   }
 
-  /** The import's flat-field checked against its folder, as the shell checks it: its picture is the mock's own. */
   private checkImportFlat({ flat, rev }: Extract<Effect, { type: 'checkImportFlat' }>) {
     const f = flatOn(flat, true);
     const check: FlatReport =
@@ -552,7 +493,7 @@ class MockShell implements Transport {
     return captureOf((format) => this.formats.get(JSON.stringify(format)), roll?.format ?? '35mm');
   }
 
-  /** Where the mock's detection finds frame `index` (from 1) on its capture, in its pixels. */
+  /** `index` counts from 1; the corners are in the capture's pixels. */
   private detection(folder: string, index: number): Corners | null {
     const f = this.disk.folder(folder);
     if (!f) return null;
@@ -561,13 +502,7 @@ class MockShell implements Transport {
     return { points: points as Corners['points'], origin: unsure ? 'unsure' : 'detected' };
   }
 
-  /**
-   * A variant's analysis. A new import's frames are read one by one, then
-   * found on their captures at once, as the engine reports them after the
-   * roll's second look, then its film base is found. The seed's frames are
-   * read and found at once, as the engine finds them in its cache; their
-   * own base and levels stay.
-   */
+  /** As the engine: a new import read frame by frame, then found after the roll's second look; the seed's at once, as cached. */
   private analyse(e: Extract<Effect, { type: 'analyse' }>) {
     const read = (f: (typeof e.frames)[number]) =>
       this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, problem: null } });
@@ -617,11 +552,7 @@ class MockShell implements Transport {
   }
 }
 
-/**
- * Where "Locate…" finds a scan last seen at `lastSeen`, in the mock: a
- * folder that holds another scan; its drive, renamed; a copy of its RAW
- * files without its saved state; and its drive, reconnected.
- */
+/** "Locate…" in turn: another scan's folder, its drive renamed, a copy without its state, its drive back. */
 function locations(disk: MockDisk, lastSeen: string): { path: string; go?: () => void }[] {
   const renamed = lastSeen.replace(/^\/Volumes\/[^/]+/, RENAMED_DRIVE);
   const copy = `/Volumes/USB-COPY/${baseName(lastSeen)}`;
@@ -641,29 +572,18 @@ interface MockOptions {
   fresh?: boolean;
   /** The first roll's scan has damaged settings with no good copy. */
   damaged?: boolean;
-  /**
-   * The version an update check finds (NFR-DIST-02), with `notes`;
-   * without one, the mock is a build with no update key.
-   */
+  /** What an update check finds (NFR-DIST-02); without one, the mock is a build with no update key. */
   update?: string;
   notes?: string;
-  /** The app's version: 'mock' unless given. */
   version?: string;
-  /** The changelog the app is bundled with: a sample unless given; null for a build without one. */
+  /** A sample unless given; null for a build without one. */
   changelog?: string | null;
-  /**
-   * The version that ran before, so this start is an update's first (the
-   * sample's newest release, unless `version` says).
-   */
+  /** The version that ran before, so this start is an update's first. */
   updatedFrom?: string;
-  /**
-   * How long reading each file of a folder to import takes, in ms, as it
-   * does in the app (0.15 s or more for a roll): at once unless given.
-   */
+  /** Per file of a folder to import, in ms (the app takes 0.15 s or more for a roll); at once unless given. */
   glanceMs?: number;
 }
 
-/** What the browser build's URL asks for: `?rolls=500`, `?fresh`, `?damaged`, `?update=0.2.0`, `?updatedFrom=0.1.0`, `?glanceMs=40`. */
 function urlOptions(): MockOptions {
   if (typeof location === 'undefined') return {};
   const q = new URLSearchParams(location.search);
@@ -677,7 +597,6 @@ function urlOptions(): MockOptions {
   };
 }
 
-/** A mock backend on a fresh copy of the sample disk: as the URL asks, unless `given` says. */
 export async function createMockBackend(given: MockOptions = {}): Promise<Backend> {
   const options = { ...urlOptions(), ...given };
   const { fresh, update, updatedFrom } = options;
@@ -693,8 +612,7 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   const first = disk.library[0]?.scans[0];
   if (options.damaged && first) disk.damage(first.path);
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
-  // An import's folders, as if the user went there: the sample folders in
-  // turn, then CineStill's, which has its settings (FR-IMP-09).
+  // The sample folders in turn, then CineStill's, which has its settings (FR-IMP-09).
   const imported = '/Users/eva/Scans/2026-09 cinestill';
   const folders = [...disk.samplePaths(), ...(disk.exists(imported) ? [imported] : [])];
   let chosen = 0;
@@ -703,12 +621,10 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   return createBackend(shell, shell.previews, {
     async chooseFolder(picker) {
       if (!picker?.locate) return folders[chosen++ % folders.length] ?? null;
-      // "Locate…": places in turn, as if the user went there.
       const place = locations(disk, picker.near)[located++ % 4];
       place.go?.();
       return place.path;
     },
-    // The sample flats in turn: one with problems, then a good one.
     chooseRaw: async () => PICKED_FLATS[picks++ % PICKED_FLATS.length],
     onDropFolder(listener) {
       if (typeof window === 'undefined') return () => {};
@@ -771,24 +687,16 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
 
 /** What the app asked of the mock's platform, in order: for the tests. */
 export const recorded = {
-  /** What it showed in the file manager. */
   revealed: [] as string[],
-  /** The pages it opened in the browser. */
   opened: [] as string[],
-  /** The UI scales it asked for. */
   scales: [] as number[],
-  /** When it quit. */
   quits: [] as number[],
   logged: [] as string[],
-  /** The update checks (`force` each), and the installs. */
   updateChecks: [] as boolean[],
   installs: [] as number[],
 };
-/** An update's notes as the manifest carries them: a changelog's latest releases. */
 const updateNotes = (version: string) => `## ${version}\n\n### Features\n\n- What's new in ${version}.\n`;
-/** The sample changelog's newest release. */
 const SAMPLE_NEWEST = '0.2.0';
-/** The mock's changelog: what a release build carries, as Knope writes it. */
 const CHANGELOG = `# Changelog
 
 What changes in each release of Halid, newest first.
@@ -824,17 +732,14 @@ Everything below is new: this is Halid's first release.
 - Density, cyan, magenta, yellow, contrast and saturation in fixed steps, with the lab sign convention.
 - Accept, skip, or give a frame's steps to the rest of the roll; per-frame undo.
 `;
-/** The mock's notices: what a release build carries, shortened. */
 const NOTICES =
   '# Third-party notices\n\n## serde 1.0 · MIT OR Apache-2.0\n\nCopyright (c) David Tolnay and the serde developers.\n';
 const quitListeners = new Set<() => void>();
-/** The disk of the mock backend last made: the one the tests' session uses. */
+/** The disk of the mock backend last made: the tests' session's. */
 let inUse: MockDisk | undefined;
-/** As if the user plugged the drive holding `path` back in. */
 export function plugIn(path: string) {
   inUse?.connect(path);
 }
-/** As if the user quit the app (Cmd Q, or the window closed) while it exports. */
 export function requestQuit() {
   for (const l of quitListeners) l();
 }

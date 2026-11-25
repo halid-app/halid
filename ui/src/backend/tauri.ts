@@ -1,6 +1,4 @@
-// The desktop app's backend: the engine (crates/halid-engine) behind two Tauri
-// commands. `dispatch` sends one command; `subscribe` hands the engine a
-// channel that carries every batch of events, in order (SPEC §9.3).
+// The engine behind two Tauri commands (§9.3): `dispatch` one command, `subscribe` every batch, in order.
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { LogicalSize } from '@tauri-apps/api/dpi';
@@ -22,16 +20,15 @@ import type { Batch, Command, Response } from './contract.gen';
 import type { FrameRef, PreviewSize, Previews } from './previews';
 import type { Size } from '../domain/shape';
 
-/** A key map's files (FR-KEY-06). */
 const KEYMAP_FILTERS = [{ name: 'Halid key map', extensions: ['json'] }];
 
-/** The engine's previews protocol (SPEC §9.4); Windows serves it as http://fc.localhost. */
+/** Windows serves the previews protocol (§9.4) as http://fc.localhost. */
 const BASE =
   typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
     ? 'http://fc.localhost/'
     : 'fc://localhost/';
 
-/** A route's URL: each part of its path encoded, as the engine decodes them. */
+/** Each part of the path encoded, as the engine decodes them. */
 const url = (...parts: string[]) => BASE + parts.map(encodeURIComponent).join('/');
 const q = encodeURIComponent;
 
@@ -45,7 +42,6 @@ async function bytes(href: string): Promise<ArrayBuffer> {
 
 const frameUrl = (route: string, ref: FrameRef) => url(route, ref.scan, ref.variant, ref.frame);
 
-/** A size as the engine reads it: a proxy's name, or device pixels as `WxH`. */
 const sized = (size: PreviewSize | Size) => (typeof size === 'string' ? size : `${size.w}x${size.h}`);
 
 const previews: Previews = {

@@ -1,7 +1,4 @@
-// The mock backend's disk: five rolls as schema v2 files
-// (SPEC §9.6), and a folder of RAW files to import. The mock feeds them to
-// the real core (halid-state, compiled to WebAssembly), so the browser build
-// runs the same rules as the app. Only src/backend/mock imports this folder.
+// The mock's disk: five sample rolls (§9.6), and folders of RAW files to import.
 import type {
   ExportFailure,
   Exposure,
@@ -24,7 +21,6 @@ import { hash, rng } from './rng';
 
 const ZERO: LabCorrection = { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 };
 
-/** Steps that exactly cancel a frame's cast: what an operator would have dialled in. */
 // `0 - x`, not `-x`: negating a zero would store -0.
 const neutralise = (c: LabCorrection): LabCorrection => ({
   d: 0 - c.d,
@@ -50,10 +46,9 @@ const rawFile = (index: number) => `DSC_${String(index).padStart(4, '0')}.NEF`;
 
 const stock = (id: string, name: string, process: Stock['process']): Stock => ({ id, name, process, iso: 400 });
 
-/** Where the sample flat-fields are. */
 const FLATS = '/Users/eva/Scans/flats';
 
-/** The scan setups, the last used first. */
+/** The last used first. */
 export const SETUPS: ScanSetup[] = [
   {
     id: 'led',
@@ -88,13 +83,12 @@ export const SETUPS: ScanSetup[] = [
   },
 ];
 
-/** A flat-field file on the sample disk: how it's exposed, and what else is wrong with it against the scans. */
 export interface MockFlat {
   peak: number;
   warnings: FlatWarning[];
 }
 
-/** The sample flat-field files; any other RAW file is a good one, and one is missing. */
+/** Any other RAW file is a good one. */
 export const FLAT_FILES: Readonly<Record<string, MockFlat | 'missing'>> = {
   [`${FLATS}/flat_2026-08.NEF`]: { peak: 0.72, warnings: [] },
   [`${FLATS}/flat_old.NEF`]: { peak: 1, warnings: [{ type: 'clipped', fraction: 0.031 }] },
@@ -110,12 +104,11 @@ export const FLAT_FILES: Readonly<Record<string, MockFlat | 'missing'>> = {
   [`${FLATS}/flat_2026-10-02b.NEF`]: { peak: 0.72, warnings: [] },
 };
 
-/** What the sample file picker offers, in turn: a flat with problems, then a good one. */
+/** The file picker offers them in turn. */
 export const PICKED_FLATS = [`${FLATS}/flat_2026-10-02.NEF`, `${FLATS}/flat_2026-10-02b.NEF`];
 
 export const SCAN_CAMERA = 'Nikon Z 6II';
 
-/** A scan folder: its `.halid` files, and what its RAW files look like to the mock. */
 export interface SeedFolder {
   path: string;
   file: ScanFile;
@@ -123,7 +116,6 @@ export interface SeedFolder {
   pixels: PixelKeys;
 }
 
-/** A folder of RAW files not imported yet: what the shell reads of each file (FR-IMP-02). */
 export interface SampleFolder {
   path: string;
   files: RawGlance[];
@@ -138,15 +130,9 @@ const seconds = (t: string) =>
     .reduce((s, part) => s * 60 + Number(part), 0);
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** The scanning camera's exposure: 1/`per` s at f/`f`, ISO 200. */
 const exposed = (per: number, f: number): Exposure => ({ time: 1 / per, aperture: f, iso: 200 });
 
-/**
- * `n` RAW files numbered from `first`, shot by the scanning camera at even
- * steps from `from` to `to` (the same day), each at the exposure `exposure`
- * gives its number; the one numbered `flat` is an even, featureless
- * flat-field, and the frames of film are far from it.
- */
+/** Shot at even steps from `from` to `to`, the same day; the one numbered `flat` is a flat-field. */
 function sampleFiles(
   first: number,
   n: number,
@@ -169,20 +155,16 @@ function sampleFiles(
   });
 }
 
-/** Exposures a camera chose, frame by frame, in aperture priority (FR-IMP-10). */
+/** Aperture priority: the camera chose each frame's (FR-IMP-10). */
 const METERED = [exposed(320, 5.6), exposed(250, 5.6), exposed(400, 5.6), exposed(200, 5.6), exposed(500, 5.6)];
 
 export interface Seed {
   rolls: RollEntry[];
   folders: SeedFolder[];
   samples: SampleFolder[];
-  /** Drives that aren't connected. */
   offline: string[];
-  /** Folders that can't be written to: a read-only drive ("Harbour"). */
   readOnly: string[];
-  /** Files already exported, which an export keeps both of, skips or replaces. */
   exported: string[];
-  /** Files that can't be written, and why ("frame 22: the disk is full"). */
   failing: Record<string, ExportFailure>;
 }
 
@@ -191,11 +173,11 @@ interface ScanSpec {
   path: string;
   date: string;
   setup: string;
-  /** Its copy of the setup has this flat-field instead (one since moved). */
+  /** Its copy of the setup has this flat-field instead: one since moved. */
   flat?: string;
   frames: number;
   pixels: PixelKeys;
-  /** Each variant's ID, name, and which frames are accepted ([from, to), from 0). */
+  /** `accepted`: [from, to), from 0. */
   variants: { id: string; name: string; accepted?: [number, number]; activeFrame: number }[];
 }
 
@@ -208,10 +190,7 @@ interface RollSpec extends Omit<RollMeta, 'stock'> {
 
 const keys = (photo: string, pixels = photo): PixelKeys => ({ photo, pixels });
 
-/**
- * Frames the mock's detection is unsure of, by their pixels: CineStill 22,
- * the dark night frame, and frame 22 of the sample folder to import.
- */
+/** Frames the mock's detection is unsure of, by their pixels: CineStill's dark night frame, and the import's 22. */
 export const UNSURE: Readonly<Record<string, readonly number[]>> = { cs: [22], ek: [22] };
 
 const ROLLS: RollSpec[] = [
@@ -372,7 +351,6 @@ const ROLLS: RollSpec[] = [
   },
 ];
 
-/** CineStill: 1–15 accepted but 3 skipped, 16 corrected D+2 M−1. */
 const cineStill = (i: number, cast: LabCorrection): FrameEdit =>
   i === 2
     ? edit('skipped')
@@ -382,7 +360,6 @@ const cineStill = (i: number, cast: LabCorrection): FrameEdit =>
         ? edit('corrected', { d: 2, c: 0, m: -1, y: 0, k: 0, s: 0 })
         : edit('auto');
 
-/** A roll's metadata, without the library's view of it. */
 const rollMeta = ({ id, name, stock, format, shot, seq, camera, lens, notes }: RollSpec): RollMeta => ({
   id,
   name,
@@ -435,13 +412,11 @@ function folder(roll: RollSpec, s: ScanSpec): SeedFolder {
   };
 }
 
-/** A scan's own copy of the setup it was made with. */
 function copyOf(s: ScanSpec): ScanSetup | null {
   const setup = SETUPS.find((x) => x.id === s.setup);
   return setup ? { ...setup, flatField: s.flat ?? setup.flatField } : null;
 }
 
-/** Film the generated rolls are shot on, with the sample photos that suit it. */
 const ARCHIVE_STOCKS = [
   { stock: stock('kodak-portra-400', 'Kodak Portra 400', 'c41'), photo: 'pt' },
   { stock: stock('kodak-gold-200', 'Kodak Gold 200', 'c41'), photo: 'pt' },
@@ -459,11 +434,7 @@ const ARCHIVE_CAMERAS = [
 ] as const;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/**
- * `n` older rolls, after the sample ones, for trying the library at scale
- * (NFR-PERF-08): a roll every few days back from May 2026, now and then two
- * on one day, and one in eight on the drive that isn't connected.
- */
+/** Older rolls, for trying the library at scale (NFR-PERF-08). */
 function archive(n: number): RollSpec[] {
   const r = rng(hash('archive'));
   const pick = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
@@ -502,7 +473,6 @@ function archive(n: number): RollSpec[] {
   });
 }
 
-/** The sample disk, fresh: its rolls, then older ones up to `rolls` in all. */
 export function seed(rolls = ROLLS.length): Seed {
   const specs = [...ROLLS, ...archive(Math.max(0, rolls - ROLLS.length))];
   const entries = specs.map((r): RollEntry => ({
@@ -527,8 +497,7 @@ export function seed(rolls = ROLLS.length): Seed {
         ),
         pixels: keys('ek'),
       },
-      // Another roll's, beside it: what "Choose another folder…" finds. The
-      // camera chose its exposures.
+      // Another roll's, beside it: what "Choose another folder…" finds.
       {
         path: '/Users/eva/Scans/2026-10-04 portra',
         files: sampleFiles(101, 24, '2026-10-04T10:12:40', '2026-10-04T10:51:02', (n) => METERED[n % METERED.length]),

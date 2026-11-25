@@ -1,12 +1,6 @@
-// Stages 6–10 in WebGL2 (FR-VIEW-05, §9.4), from a frame's stage 5 density
-// and its look, as the CPU runs them (halid_core::render), so its pixels can
-// be judged against the CPU's. Two passes:
-//   1. the frame at the density's size into an 8-bit framebuffer: what the
-//      self-test and the parity tests read back;
-//   2. that, filtered, onto the canvas at whatever size it is shown.
+// Stages 6–10 in WebGL2 (FR-VIEW-05, §9.4), as halid_core::render runs them, so the pixels can be judged against the CPU's.
 import type { Density, Look } from './format';
 
-/** No WebGL2, or no renderer could be made on it. */
 class GpuUnavailable extends Error {}
 
 // One triangle over the whole viewport; `uv` is 0–1 across it.
@@ -18,9 +12,7 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-// Pass 1: each output pixel from its density pixel, row 0 the top. The
-// tables are read as ChannelLut::eval reads them; the matrix and the sRGB
-// encoding as OutputTransform::apply_rgb (B&W: no matrix).
+// Pass 1, row 0 the top: the tables as ChannelLut::eval reads them, the rest as OutputTransform::apply_rgb.
 const PROCESS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -93,12 +85,10 @@ function compile(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
 
 type Locations<N extends string> = Record<N, WebGLUniformLocation | null>;
 
-/** A program's uniforms, looked up once. */
 function locations<N extends string>(gl: WebGL2RenderingContext, program: WebGLProgram, names: readonly N[]) {
   return Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])) as Locations<N>;
 }
 
-/** Point a program's samplers at texture units 0, 1, …, in this order. */
 function units(gl: WebGL2RenderingContext, program: WebGLProgram, samplers: readonly string[]) {
   gl.useProgram(program);
   samplers.forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
@@ -108,7 +98,6 @@ export class Renderer {
   private readonly gl: WebGL2RenderingContext;
   private readonly process: WebGLProgram;
   private readonly present: WebGLProgram;
-  /** The look's uniforms in `process`. */
   private readonly look: Locations<'uEnds' | 'uSize' | 'uMatrix' | 'uMono'>;
   private readonly density: WebGLTexture;
   private readonly tables: WebGLTexture;
@@ -157,19 +146,17 @@ export class Renderer {
     canvas.addEventListener('webglcontextlost', this.onLost);
   }
 
-  /** The GPU's name, as the self-test reports it. */
   get name(): string {
     const gl = this.gl;
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   }
 
-  /** Called once if the context is lost. */
   set whenLost(f: (() => void) | null) {
     this.lost = f;
   }
 
-  /** A frame's density; the framebuffer follows its size. */
+  /** The framebuffer follows its size. */
   setDensity(d: Density) {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.density);
@@ -186,7 +173,6 @@ export class Renderer {
     }
   }
 
-  /** A look: its tables, one row per channel, and its transform. */
   setLook(l: Look) {
     const gl = this.gl;
     if (l.size > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new GpuUnavailable('the tables are too large');
@@ -225,7 +211,7 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  /** Textures on units 0, 1, …, as the programs' samplers read them; the last unit stays active. */
+  /** On units 0, 1, …, as the programs' samplers read them; the last unit stays active. */
   private bind(...textures: WebGLTexture[]) {
     const gl = this.gl;
     textures.forEach((t, i) => {
@@ -234,7 +220,7 @@ export class Renderer {
     });
   }
 
-  /** The framebuffer's pixels, 8-bit RGBA, rows top first. Waits for the GPU. */
+  /** 8-bit RGBA, rows top first. Waits for the GPU. */
   readPixels(): Uint8Array {
     const gl = this.gl;
     const { width, height } = this.size;
@@ -244,14 +230,13 @@ export class Renderer {
     return out;
   }
 
-  /** Wait until the GPU has drawn what it was given. */
   sync() {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
 
-  /** Free the context, without calling it lost. */
+  /** Without calling it lost. */
   dispose() {
     this.canvas.removeEventListener('webglcontextlost', this.onLost);
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();

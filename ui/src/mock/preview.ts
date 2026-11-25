@@ -1,28 +1,22 @@
-// The mock's fake pipeline, in place of the real one (SPEC §9.4): photos
-// come from picsum.photos, a frame's look is faked with CSS filters (D brightness, C/M/Y a multiply tint, K contrast), and its
-// histogram is generated. Each frame has a cast: how far its auto result is
-// off, which its Lab steps can cancel.
+// The mock's fake pipeline (§9.4): picsum.photos photos, CSS looks, made-up histograms; a frame's cast is how far its auto result is off.
 import type { FineTune, LabCorrection, RenderStats } from '../backend/contract.gen';
 import { hash, rng } from './rng';
 
-/** What a folder's RAW files look like to the mock: the photos, and the casts and histograms. */
+/** The photos, and the casts and histograms. */
 export interface PixelKeys {
   photo: string;
   pixels: string;
 }
 
-/** One frame's fake pixels: its cast, and a seed for its histogram. */
 export interface MockPixels {
   cast: LabCorrection;
   seed: number;
-  /** Shot at night: dark. */
   night: boolean;
 }
 
-/** Night frames, by the pixels they're drawn from: CineStill 22, which detection is unsure of. */
 const NIGHT: Readonly<Record<string, readonly number[]>> = { cs: [22] };
 
-/** The prototype's frame generator: the same draws in the same order, so every cast agrees. */
+/** The prototype's draws in the same order, so every cast agrees with it. */
 export function mockPixels(key: string, n: number, bw: boolean): MockPixels[] {
   const r = rng(hash(key));
   const ri = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
@@ -41,7 +35,6 @@ export function mockPixels(key: string, n: number, bw: boolean): MockPixels[] {
 
 const KEYS = ['d', 'c', 'm', 'y', 'k', 's'] as const;
 
-/** Deviation from neutral: the cast plus the steps (just the cast without them, before). */
 const effective = (cast: LabCorrection, lab: LabCorrection | null): LabCorrection => {
   const e = { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 };
   for (const k of KEYS) e[k] = cast[k] + (lab ? lab[k] : 0);
@@ -65,16 +58,13 @@ export function look(cast: LabCorrection, lab: LabCorrection | null, bw: boolean
   return { filter: `brightness(${br.toFixed(3)}) contrast(${ct.toFixed(3)})${sat}`, tint };
 }
 
-/** The plain inversion a before can show (FR-VIEW-01): flat, cool and pale. */
+/** FR-VIEW-01: flat, cool and pale. */
 export const plainInversion = (bw: boolean) => ({
   filter: `brightness(1.12) contrast(0.6) saturate(0.6)${bw ? ' grayscale(1)' : ''}`,
   tint: bw ? '#ffffff' : 'rgb(150,188,255)',
 });
 
-/**
- * Where a render clips at one end, as an SVG mask: a few blobs, as much of
- * the frame as the statistics say clips there.
- */
+/** A few blobs, as much of the frame as the statistics say clips there. */
 export function clipMaskUrl(seed: number, fraction: number, end: 'shadows' | 'highlights'): string {
   const g = rng(seed * 13 + (end === 'shadows' ? 1 : 2));
   const n = 3 + Math.floor(g() * 4);
@@ -87,10 +77,7 @@ export function clipMaskUrl(seed: number, fraction: number, end: 'shadows' | 'hi
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-/**
- * A flat-field frame's light, `w` × `h`: `middle` out to `from` of the way to
- * the corners, then falling off to `corner`. `attrs` go on the `<svg>`.
- */
+/** `middle` out to `from` of the way to the corners, then falling off to `corner`. */
 const flatLight = (w: number, h: number, [from, middle]: [number, string], corner: string, attrs: string) =>
   `data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" ${attrs} viewBox="0 0 ${w} ${h}">` +
@@ -98,14 +85,9 @@ const flatLight = (w: number, h: number, [from, middle]: [number, string], corne
       `<rect width="${w}" height="${h}" fill="url(#f)"/></svg>`,
   )}`;
 
-/** A flat-field frame as the camera saw it: the bare light, falling off a little to the corners. */
 export const FLAT_FIELD_URL = flatLight(150, 100, [0.4, '#ebe8e3'], '#c4c0ba', 'preserveAspectRatio="none"');
 
-/**
- * A flat-field file's picture, as the app's check makes it (SPEC §9.4's
- * `flat`): the bare light balanced on its brightest, white in the middle and
- * falling off to the corners by as much as the file's own lens and light do.
- */
+/** As the app's check makes it (§9.4's `flat`): balanced on its brightest, white in the middle. */
 export function flatPictureUrl(path: string, portrait: boolean): string {
   const edge = Math.round(180 + rng(hash(path))() * 36);
   const [w, h] = portrait ? [400, 600] : [600, 400];
@@ -117,7 +99,7 @@ export function photoUrl(photo: string, index: number, aspect: number, big = fal
   return `https://picsum.photos/seed/fc${photo}${index}/${w}/${Math.round(w / aspect)}`;
 }
 
-/** The histogram a render would find: 64 bins per channel over the output range. */
+/** 64 bins per channel over the output range. */
 export function stats(
   seed: number,
   cast: LabCorrection,
@@ -162,9 +144,7 @@ export function stats(
     return { bins, mean: sw ? si / sw : 32 };
   });
   const mean = data.reduce((t, d) => t + d.mean, 0) / data.length;
-  // The mock's frames are positives already: their negative's density is
-  // made up, the output turned round (dense highlights) between levels like
-  // a C-41 roll's.
+  // The mock's frames are positives already: their density is made up, between levels like a C-41 roll's.
   const levels = {
     lo: [0.16, 0.19, 0.22] as [number, number, number],
     hi: [1.86, 1.81, 1.76] as [number, number, number],
@@ -177,7 +157,6 @@ export function stats(
     });
     return out;
   });
-  // The points drawn: the levels moved by the fine-tune, as the pipeline does.
   const points = {
     lo: levels.lo.map((v, c) => v + fineTune.black[c]) as [number, number, number],
     hi: levels.hi.map((v, c) => v + fineTune.white[c]) as [number, number, number],

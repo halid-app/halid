@@ -3,7 +3,6 @@ import type { Batch } from './contract.gen';
 
 const invoked: [string, unknown][] = [];
 const channels: { onmessage: (b: Batch) => void }[] = [];
-/** What the app's `dispatch` refuses with, when it does. */
 let refusal: unknown = null;
 
 vi.mock('@tauri-apps/api/core', () => ({
