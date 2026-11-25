@@ -2048,6 +2048,18 @@ fn an_imports_setup_is_the_librarys_with_the_flat_and_side_chosen() {
     assert_eq!(import_view(&mut core).copy, None, "a new setup");
 }
 
+/// #367: a new setup the import names none of is named after the camera
+/// the folder's files name, as the setup step shows it, or "Scan setup".
+#[test]
+fn an_unnamed_setup_is_named_after_the_camera() {
+    let mut core = opened(1);
+    assert_eq!(import_view(&mut core).new_name, "Scan setup", "no folder");
+    listed(&mut core, "/scans/new", &["A1.NEF", "A2.NEF"], None);
+    assert_eq!(import_view(&mut core).new_name, "Nikon Z 6II setup");
+    import_with(&mut core, Some(draft("", Some("/flats/a.NEF"))));
+    assert_eq!(setups(&mut core)[0], "Nikon Z 6II setup");
+}
+
 /// #344: the setup step's flat-field is checked once against the folder,
 /// by the shell, and an answer to an earlier ask is dropped.
 #[test]

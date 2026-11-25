@@ -1866,6 +1866,9 @@ pub struct ImportView {
     /// The setup's name: the one chosen, or the last used setup's; empty
     /// when the library has none yet.
     pub setup: String,
+    /// What a new setup is called when none is typed: after the camera the
+    /// folder's files name, "Nikon Z 6II setup", or else "Scan setup".
+    pub new_name: String,
     /// The library's setup of that name as the scan will have it, with the
     /// flat-field and the side chosen: what its frames are corrected with
     /// (FR-LENS-02). None for a new setup's name.

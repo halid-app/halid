@@ -637,7 +637,7 @@ const RENAMED_DRIVE = '/Volumes/ARCHIVE-2026';
 interface MockOptions {
   /** The sample library, then older rolls up to this many (NFR-PERF-08). */
   rolls?: number;
-  /** A first start (FR-HELP-01), no rolls; the folders to import stay. */
+  /** A first start (FR-HELP-01), no rolls and no scan setups; the folders to import stay. */
   fresh?: boolean;
   /** The first roll's scan has damaged settings with no good copy. */
   damaged?: boolean;
@@ -684,6 +684,7 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   const library = seed(options.rolls);
   const version = options.version ?? (updatedFrom ? SAMPLE_NEWEST : 'mock');
   const disk = new MockDisk(fresh ? { ...library, rolls: [], folders: [], offline: [] } : library);
+  if (fresh) disk.setups = [];
   // The rest are the core's defaults.
   if (updatedFrom) disk.preferences = { lastVersion: updatedFrom } as Preferences;
   inUse = disk;

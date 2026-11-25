@@ -378,6 +378,7 @@ impl Core {
             mirrored,
             chosen,
             setup: name,
+            new_name: self.new_setup_name(),
             suggested,
             flat,
             frames,

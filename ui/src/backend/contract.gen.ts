@@ -959,6 +959,11 @@ export type ImportView = { chosen: ImportSetup,
  */
 setup: string, 
 /**
+ * What a new setup is called when none is typed: after the camera the
+ * folder's files name, "Nikon Z 6II setup", or else "Scan setup".
+ */
+newName: string, 
+/**
  * The library's setup of that name as the scan will have it, with the
  * flat-field and the side chosen: what its frames are corrected with
  * (FR-LENS-02). None for a new setup's name.
