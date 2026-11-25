@@ -1,22 +1,4 @@
-//! Offline scans and "Locate…" (FR-LIB-11).
-//!
-//! A scan whose folder is missing is offline: its frames can't be edited,
-//! its roll's metadata can. When its folder comes back, the files the core
-//! has loaded are newer than the folder's and are written back; roll
-//! metadata edited meanwhile wins over the folder's copy (§9.6).
-//!
-//! "Locate…" points an offline scan at another folder, and the core
-//! decides from what that folder holds:
-//! - this scan's saved state: relinked;
-//! - this scan's RAW files without saved state: relinked if the core has the
-//!   scan's files loaded, which it writes there; refused otherwise, as its
-//!   corrections would be lost;
-//! - another scan, or other RAW files: refused, saying which.
-//!
-//! The other offline scans that were where it was are then looked for where
-//! it is now (a drive renamed, a parent folder moved), and those found are
-//! relinked too. A flat-field file kept inside a relinked folder moved with
-//! it: every setup that points into the old folder points into the new one.
+//! Offline scans and "Locate…" (FR-LIB-11): what a folder holds decides whether it relinks.
 
 use std::path::{Path, PathBuf};
 
@@ -25,10 +7,7 @@ use halid_core::model::ScanId;
 use super::{not_found, Core, FolderLook, Result, Tx};
 use crate::contract::*;
 
-/// Where a folder moved: the parts of its old and new paths before what
-/// they end with in common (`/Volumes/A/2026/x` to `/Volumes/B/2026/x`:
-/// `/Volumes/A` to `/Volumes/B`). A folder that was renamed too moved with
-/// its parent.
+/// The parts before a common end: `/Volumes/A/x`, `/Volumes/B/x` give `/Volumes/A`, `/Volumes/B`.
 pub(super) fn moved(old: &Path, new: &Path) -> (PathBuf, PathBuf) {
     let (a, b): (Vec<_>, Vec<_>) = (old.components().collect(), new.components().collect());
     let common = a
@@ -49,10 +28,7 @@ pub(super) fn moved(old: &Path, new: &Path) -> (PathBuf, PathBuf) {
 }
 
 impl Core {
-    /// Where the other offline scans would be if they moved with `scan` to
-    /// `path`: those whose last path starts where `scan`'s did, at the same
-    /// place under the new one. The shell reads those folders for
-    /// [`Fact::Relink`].
+    /// Other offline scans that moved with `scan`, if they did: a drive renamed, a parent moved.
     pub(crate) fn relink_candidates(&self, scan: &ScanId, path: &Path) -> Vec<(ScanId, PathBuf)> {
         let Some(old) = self.folder(scan) else {
             return Vec::new();
@@ -94,8 +70,7 @@ impl Core {
         })
     }
 
-    /// Point `scan` at `folder` if it holds this scan. Returns whether the
-    /// scan's state was written there.
+    /// Whether the scan's state was written there.
     fn relink_to(&mut self, scan: &ScanId, folder: FoundFolder, tx: &mut Tx) -> Result<bool> {
         let loaded = self.docs.contains_key(scan);
         let from = self.folder(scan);
@@ -163,11 +138,7 @@ impl Core {
         }
     }
 
-    /// An offline scan's folder is there again, its files loaded: they're
-    /// written back, with roll metadata edited meanwhile. Its frames are
-    /// analysed again: those that couldn't be read while it was gone (an
-    /// import still running, say) are read now, and the rest come from the
-    /// engine's cache.
+    /// Files loaded meanwhile are newer than the folder's, so they're written back.
     pub(super) fn scan_available(&mut self, scan: &ScanId, tx: &mut Tx) {
         let was_offline = self.set_offline(scan, false, tx);
         let Some(docs) = self.docs.get(scan) else {
@@ -187,16 +158,10 @@ impl Core {
         self.refresh_summary(scan, tx);
     }
 
-    /// A folder moved from `from` to `to`, and the flat-field files in it
-    /// with it.
     fn flats_follow(&mut self, from: &Path, to: &Path, tx: &mut Tx) {
         self.flats_moved(|f| f.strip_prefix(from).ok().map(|rest| to.join(rest)), tx);
     }
 
-    /// Flat-field files moved, as `moved` says where each is now: every
-    /// setup that uses one points to its new place (the scans' copies, the
-    /// library's copies of those and the library's setups), and the scans
-    /// render with them again.
     pub(super) fn flats_moved(&mut self, moved: impl Fn(&Path) -> Option<PathBuf>, tx: &mut Tx) {
         let follow = |flat: &mut Option<String>| {
             let Some(now) = flat.as_deref().and_then(|f| moved(Path::new(f))) else {
@@ -253,7 +218,6 @@ impl Core {
         }
     }
 
-    /// The scan the library expects, as "Locate…" tells it apart.
     fn brief(&self, scan: &ScanId) -> ScanBrief {
         let entry = self.scan_entry(scan);
         let summary = entry.and_then(|(_, e)| e.summary.as_ref());
@@ -273,9 +237,7 @@ impl Core {
         }
     }
 
-    /// Look for every scan's folder (FR-LIB-11): at start-up, and when the
-    /// window gets focus. The RAW files in those of the scans the core has
-    /// read are listed too (FR-DATA-07). One look at a time ([`FolderLook`]).
+    /// At start-up and on focus (FR-LIB-11); one look at a time ([`FolderLook`]).
     pub(super) fn check_folders(&mut self, tx: &mut Tx) {
         if self.folder_look != FolderLook::Idle {
             self.folder_look = FolderLook::Again;
@@ -294,15 +256,7 @@ impl Core {
         tx.effects.push(Effect::CheckFolders { folders });
     }
 
-    /// A scan's folder, looked for again (FR-LIB-11): one gone puts its
-    /// scan offline; one back brings it online, its files written back when
-    /// the core has them (they're newer than the folder's), or read again.
-    /// One that holds another scan's state is gone, for this scan: nothing
-    /// of it is taken, and nothing written over it.
-    /// The RAW files in a loaded scan's folder are matched again (FR-DATA-07):
-    /// one renamed outside the app since is found, one gone shows as missing.
-    /// A scan removed or relinked while its folder was looked at isn't
-    /// touched.
+    /// A folder holding another scan's state is gone for this one, and nothing is written over it.
     pub(super) fn folder_checked(&mut self, check: FolderCheck, tx: &mut Tx) {
         let FolderCheck {
             scan,
@@ -336,8 +290,6 @@ impl Core {
         }
     }
 
-    /// What the shell couldn't save of scans while their folders were gone,
-    /// saved now that they're there.
     pub(super) fn save_again(&self, tx: &mut Tx) {
         let scans: Vec<ScanId> = self
             .scans()
@@ -348,8 +300,7 @@ impl Core {
         tx.effects.push(Effect::SaveAgain { scans });
     }
 
-    /// A scan offline, its folder gone, or online again: the UI is told
-    /// when that's news. Whether it was.
+    /// Whether that's news; the UI is told when it is.
     pub(super) fn set_offline(&mut self, scan: &ScanId, offline: bool, tx: &mut Tx) -> bool {
         let news = if offline {
             self.offline.insert(scan.clone())
@@ -366,8 +317,7 @@ impl Core {
         news
     }
 
-    /// A scan's folder is there, but its saved state can't be read
-    /// (NFR-REL-02): not offline, and not opened either.
+    /// Its folder is there but its state can't be read (NFR-REL-02): not offline, not opened.
     pub(super) fn scan_unreadable(
         &mut self,
         scan: ScanId,
@@ -387,8 +337,6 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// A scan's saved state reads again, or the scan is gone: the UI is told
-    /// when it couldn't be read before.
     pub(super) fn readable(&mut self, scan: &ScanId, tx: &mut Tx) {
         if self.unreadable.remove(scan).is_some() {
             tx.events.push(Event::ScanUnreadable {
@@ -403,7 +351,7 @@ impl Core {
 mod tests {
     use super::*;
 
-    /// `moved` from `a` to `b`, compared as paths (Windows writes them with `\`).
+    /// Compared as paths: Windows writes them with `\`.
     fn moves(a: &str, b: &str, from: &str, to: &str) {
         assert_eq!(
             moved(Path::new(a), Path::new(b)),

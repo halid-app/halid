@@ -1,5 +1,4 @@
-//! Export presets (FR-EXP-08): made from the settings in use, chosen to set
-//! them all, and marked changed when a setting moves afterwards.
+//! Export presets (FR-EXP-08).
 
 use halid_core::model::{ExportFormat, ExportPreset, ExportSettings, Preferences};
 
@@ -20,7 +19,7 @@ fn prefs(core: &mut Core) -> Preferences {
         .unwrap()
 }
 
-/// The presets, and whether the settings in use have changed since the chosen one, as the last event said.
+/// The presets, and whether the settings differ from the chosen one, as the last event said.
 fn presets(out: &Output) -> Option<(Vec<ExportPreset>, bool)> {
     out.batch.events.iter().rev().find_map(|e| {
         if let Event::ExportPresets { presets, changed } = e {

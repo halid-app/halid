@@ -2,8 +2,7 @@
 
 use super::*;
 
-/// A scan imported with the LED stand's setup and flat, which the shell
-/// found there: its ID.
+/// A scan imported with the LED stand's setup and flat, which the shell found: its ID.
 fn led_scan(core: &mut Core) -> ScanId {
     let out = import_with(
         core,
@@ -219,8 +218,7 @@ fn a_mirrored_setup_renders_the_open_scan_again_and_its_view_shows_the_flip() {
             apply: true,
         },
     ));
-    // A mirror leaves the base and levels as they were, so the analysis
-    // won't render the frames again: they render now.
+    // A mirror leaves the base and levels, so the analysis won't render again: they render now.
     assert_eq!(renders(&out).len(), 2);
     let frames = event_of(&out, |e| {
         if let Event::FramesChanged { frames } = e {
@@ -330,8 +328,7 @@ fn a_missing_flat_renders_without_it_until_it_is_located() {
     );
 }
 
-/// The scan read with its own copy of a setup whose flat-field file is
-/// `flat`, which the shell is asked about, and opened: what opening it asked.
+/// The scan read with its own setup copy's flat `flat`, asked about, and opened.
 fn opened_with_flat(core: &mut Core, flat: &str) -> Output {
     let mut file = scan_file(2);
     file.scan.setup = Some(ScanSetup {
@@ -377,9 +374,7 @@ fn rendered_with(out: &Output) -> Vec<(FrameId, Option<std::path::PathBuf>)> {
         .collect()
 }
 
-/// A scan's analysis and renders wait until the shell has said whether its
-/// flat-field file is there, which it can from a look at the file, before
-/// reading it: then each frame renders once, with it (#342).
+/// #342: a scan's work waits for word of its flat-field file, then each frame renders once.
 #[test]
 fn a_scans_renders_wait_until_its_flat_field_is_found_there() {
     let mut core = unloaded();
@@ -427,8 +422,7 @@ fn a_scans_renders_wait_until_its_flat_field_is_found_there() {
         flats: vec![warned.clone()],
     })));
     assert!(sources(&out, &scan).is_empty() && renders(&out).is_empty());
-    // Found there again, as when the window gets focus: it keeps its
-    // warnings until it's read again, and nothing changes.
+    // Found there again, as on focus: it keeps its warnings until read again; nothing changes.
     let out = flats_found(&mut core, &["/flats/a.NEF"]);
     assert!(
         out.batch.events.is_empty() && out.effects.is_empty(),
@@ -440,10 +434,7 @@ fn a_scans_renders_wait_until_its_flat_field_is_found_there() {
     ));
 }
 
-/// An import whose flat-field the shell hasn't looked at yet waits to
-/// analyse and render (#342), but tells the shell where its frames' files
-/// are at once: their embedded previews need no flat-field, and the
-/// import's grid asks for them as soon as it hears of the import (#409).
+/// #342, #409: an import waiting on its flat-field still says where its frames' files are.
 #[test]
 fn an_imports_frame_files_go_to_the_shell_before_its_flat_field_is_found() {
     let mut core = opened(1);
@@ -492,8 +483,7 @@ fn an_imports_frame_files_go_to_the_shell_before_its_flat_field_is_found() {
         .any(|e| matches!(e, Effect::FrameFiles { .. })));
 }
 
-/// A scan whose flat-field file is gone renders without it from its first
-/// render: none starts with the file, to fail (#342).
+/// #342: a scan whose flat-field file is gone renders without it from its first render.
 #[test]
 fn a_scan_whose_flat_field_is_gone_renders_without_it_from_the_first() {
     let mut core = unloaded();
@@ -635,8 +625,7 @@ fn flipping_a_whole_scan_takes_its_side_to_its_setup_and_to_no_other_scan() {
         !sources(&out, &scan).is_empty() && sources(&out, &scan).iter().all(|s| s.optics.mirrored),
         "the scan renders mirrored"
     );
-    // An edit of the setup: the other scan asks about it when it's opened;
-    // this one has it, so a new flat-field from an import isn't asked of it.
+    // A setup edit: the other scan asks about it on opening; this one has it already.
     assert_eq!(
         reopened(&mut core, &other),
         Some(vec![SetupChange::Mirrored { now: true }])
@@ -686,8 +675,7 @@ fn a_scan_opened_after_its_setup_was_edited_asks_once_for_each_edit() {
             },
         ))
     };
-    // A new flat-field an import brings is the newest of the rig, not an
-    // edit: each roll keeps the one it was shot with. Nor is a new name.
+    // A new flat an import brings is the rig's newest, not an edit; nor is a new name.
     import_with(
         &mut core,
         Some(draft("Copy stand · LED panel", Some("/flats/b.NEF"))),
@@ -788,8 +776,7 @@ fn change_setup_keeps_the_frames_flipped_by_hand_as_they_look() {
         "frame 2 was put right by hand; the rest follow the mirror"
     );
     assert!(frames(&mut core).iter().all(|e| !e.geometry.flip));
-    // Undo keeps to how the frames look: frame 1's density, not its flip;
-    // frame 2 back as it was before it was flipped by hand.
+    // Undo keeps to the look: frame 1's density, not its flip; frame 2 as before its flip.
     ok(command(
         &mut core,
         Command::Undo {
@@ -907,8 +894,7 @@ fn asking_what_a_setup_would_change_changes_nothing() {
     );
 }
 
-/// A deleted setup's ID is never given to another: the scans made with it
-/// aren't tied to the next setup of its name (#502).
+/// #502: a deleted setup's ID is never given to another.
 #[test]
 fn a_deleted_setups_scans_are_not_tied_to_the_next_setup_of_its_name() {
     let mut core = opened(2);
@@ -944,10 +930,7 @@ fn a_deleted_setups_scans_are_not_tied_to_the_next_setup_of_its_name() {
     );
 }
 
-/// A flat-field file kept outside the scans' folders, located on another
-/// computer while one scan was read: the scans read later, in this session
-/// or the next, find it there too, though their own files still name the
-/// old place (#343). Located again, it moves for them again.
+/// #343: a flat-field located on another computer is found there by scans read later too.
 #[test]
 fn a_located_flat_field_is_where_the_scans_read_later_find_it() {
     const OTHER: &str = "s-000000000ccc";
@@ -1019,8 +1002,7 @@ fn a_located_flat_field_is_where_the_scans_read_later_find_it() {
         std::collections::BTreeMap::from([(was.to_owned(), now.to_owned())])
     );
 
-    // The next session, from the library as saved: the other scan, read
-    // now, takes the file's new place, and saves it.
+    // The next session: the other scan, read now, takes the file's new place and saves it.
     let mut core = start(saved);
     let out = read(&mut core, OTHER);
     assert_eq!(flat_of(&mut core, OTHER).as_deref(), Some(now));

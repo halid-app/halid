@@ -1,7 +1,4 @@
-//! The library query (FR-LIB-09, FR-LIB-10): filters, sort orders and
-//! search, as types. What each filter matches lives here; how filters are
-//! labelled is the UI's (`ui/src/domain/library.ts`), checked against these
-//! types by the compiler.
+//! The library query (FR-LIB-09, -10): what each filter matches; how it's labelled is the UI's.
 
 use halid_core::model::{Date, FilmSize, Process, RollEntry, RollId, ScanId};
 use serde::{Deserialize, Serialize};
@@ -16,34 +13,28 @@ use ts_rs::TS;
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct LibraryQuery {
-    /// Every word must appear in the roll's name, stock, camera, lens or
-    /// notes, ignoring case and accents.
+    /// Every word must appear in the name, stock, camera, lens or notes, case and accents aside.
     pub search: String,
     pub filters: Filters,
     pub sort: Sort,
 }
 
-/// One chosen option per filter; a filter left at `None` doesn't narrow the
-/// list.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct Filters {
     pub process: Option<Process>,
-    /// The film the roll was shot on.
     pub format: Option<FilmSize>,
     pub status: Option<Status>,
     /// A stock ID.
     pub stock: Option<String>,
-    /// A camera, as the library's rolls name it whatever their case, accents
-    /// or spaces at the ends.
+    /// As the library's rolls name it, whatever the case, accents or spaces at the ends.
     pub camera: Option<String>,
     /// The year of the first shot date.
     pub year: Option<u16>,
 }
 
-/// Status is one switch in the filter bar, but three separate questions: an
-/// offline roll is also in progress or done.
+/// Three questions, not one: an offline roll is also in progress or done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -55,44 +46,34 @@ pub enum Status {
     Offline,
 }
 
-/// Every sort breaks ties by shot date, newest first, then by the order
-/// within the day, latest first.
+/// Ties go by shot date, newest first, then by the order within the day, latest first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Sort {
-    /// Newest first (the default, FR-LIB-09).
+    /// Newest first.
     #[default]
     Shot,
     /// Latest scan first.
     Scan,
-    /// A to Z by stock name.
     Stock,
-    /// A to Z by roll name.
     Name,
 }
 
-/// The query's result, and the values the library holds for the filters
-/// whose options come from the library.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryView {
     pub query: LibraryQuery,
-    /// The matching rolls, in order.
     pub rolls: Vec<RollId>,
-    /// Sorted by a date, the months the rolls fall under, in order
-    /// (FR-LIB-14): those of the date each roll is sorted by. None for the
-    /// sorts that aren't by a date.
+    /// The months the rolls fall under (FR-LIB-14); none for the sorts not by a date.
     pub months: Option<Vec<LibraryMonth>>,
-    /// The matching rolls whose name says their stock already, as a default
-    /// name does: their rows leave the stock out (FR-LIB-01).
+    /// Rolls whose name says their stock already: their rows leave it out (FR-LIB-01).
     pub stock_named: Vec<RollId>,
     pub values: FilterValues,
 }
 
-/// A month of the library sorted by a date (FR-LIB-14): the next `rolls`
-/// of the view are in it.
+/// The next `rolls` of the view fall in this month (FR-LIB-14).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -114,9 +95,7 @@ pub struct YearMonth {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct FilterValues {
-    /// A to Z by name.
     pub stocks: Vec<StockValue>,
-    /// A to Z.
     pub cameras: Vec<String>,
     /// Newest first.
     pub years: Vec<u16>,
@@ -130,7 +109,7 @@ pub struct StockValue {
     pub name: String,
 }
 
-/// Whether a roll's pick is done: every frame accepted or skipped.
+/// Every frame of its pick accepted or skipped.
 pub fn is_done(roll: &RollEntry) -> bool {
     pick_counts(roll).is_some_and(|c| c.auto == 0 && c.corrected == 0)
 }
@@ -146,7 +125,6 @@ fn pick_counts(roll: &RollEntry) -> Option<halid_core::model::StateCounts> {
         .map(|v| v.counts())
 }
 
-/// The rolls `query` selects, in order.
 pub fn view(
     rolls: &[RollEntry],
     offline: &dyn Fn(&ScanId) -> bool,
@@ -215,7 +193,6 @@ pub fn view(
     }
 }
 
-/// The date a sort by a date orders a roll by; none for the other sorts.
 fn dated_by(sort: Sort) -> Option<fn(&RollEntry) -> Option<Date>> {
     match sort {
         Sort::Shot => Some(|r| r.meta.shot.start),
@@ -224,7 +201,6 @@ fn dated_by(sort: Sort) -> Option<fn(&RollEntry) -> Option<Date>> {
     }
 }
 
-/// When a roll was last scanned.
 fn last_scan(r: &RollEntry) -> Option<Date> {
     r.scans
         .iter()
@@ -232,7 +208,6 @@ fn last_scan(r: &RollEntry) -> Option<Date> {
         .max()
 }
 
-/// The months of `rolls`, sorted by `date`, in order.
 fn months(rolls: &[&RollEntry], date: fn(&RollEntry) -> Option<Date>) -> Vec<LibraryMonth> {
     let mut months: Vec<LibraryMonth> = Vec::new();
     for r in rolls {
@@ -309,8 +284,6 @@ fn values(rolls: &[RollEntry]) -> FilterValues {
     }
 }
 
-/// Lower case without accents: "Ilford Delta" and "Café" match "ilford
-/// delta" and "cafe".
 pub(crate) fn fold(s: &str) -> String {
     s.nfd()
         .filter(|c| !matches!(*c as u32, 0x300..=0x36F))

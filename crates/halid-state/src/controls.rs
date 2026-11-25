@@ -1,13 +1,4 @@
-//! The settings registry (SPEC §9.3): every setting a control changes,
-//! besides the Lab steps, declared once. A declaration gives the setting's
-//! scope (the variant's, the frame's or the user's), its paste group, its
-//! range or choices, and how it is read and written, with the rules that
-//! go beyond its range. The UI builds Edit's sidebar, the roll page's
-//! Conversion section and Preferences from the declarations, with their
-//! labels in one table of its own (`ui/src/domain/controls.ts`).
-//!
-//! What a control does is one of three [`Op`]s: set it, nudge it a step
-//! (or to the next choice), or reset it to its default.
+//! The settings registry (§9.3): every setting besides the Lab steps, declared once.
 
 use halid_core::geometry::ScanOptics;
 use halid_core::model::{FilmType, FrameEdit, Preferences, VariantLook, DEFAULT_TEMPLATE};
@@ -20,13 +11,11 @@ use crate::contract::{contract_name, CommandError, Direction};
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
-/// A setting a control changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Control {
-    /// The variant's film type (FR-IMP-05). E-6 isn't converted, so it is
-    /// no choice.
+    /// The variant's film type (FR-IMP-05); E-6 isn't converted, so it is no choice.
     Process,
     /// The channel a B&W frame is made from (FR-CONV-05). B&W only.
     BwSource,
@@ -37,11 +26,9 @@ pub enum Control {
     /// The share of pixels clipped at black and at white (FR-LVL-04).
     ClipLow,
     ClipHigh,
-    /// The frame's levels: auto, or locked at those its last render used
-    /// (FR-LVL-03).
+    /// Auto, or locked at those the frame's last render used (FR-LVL-03).
     Levels,
-    /// The black and white points by hand, a density offset per channel
-    /// (FR-ADJ-03).
+    /// The points by hand, a density offset per channel (FR-ADJ-03).
     BlackR,
     BlackG,
     BlackB,
@@ -52,7 +39,6 @@ pub enum Control {
     FineTuneLinked,
     /// Rectify the frame from its corners (FR-LENS-04).
     Perspective,
-    /// Fine rotation (FR-GEO-04).
     Straighten,
     /// Quarter turns and the flip (FR-GEO-03).
     Rotate,
@@ -67,38 +53,31 @@ pub enum Control {
     /// The sign conventions (FR-LAB-05).
     InvertDensity,
     InvertColor,
-    /// The key preset (FR-KEY-02).
     KeyPreset,
-    /// GPU or CPU previews (FR-VIEW-05).
     PreviewRendering,
     /// What holding `\` shows (FR-VIEW-01).
     BeforeShows,
     /// The theme and the UI's scale (NFR-ACC-01).
     Theme,
     UiScale,
-    /// Blank frames start skipped (FR-LAB-19).
     SkipBlanks,
     /// Corners placed by hand teach their run of the roll (FR-GEO-11).
     TeachFromPlaced,
-    /// Update checks, off unless turned on (NFR-DIST-02).
+    /// Off unless turned on (NFR-DIST-02).
     CheckUpdates,
-    /// The export settings (§6.9): the file format (FR-EXP-01), a TIFF's
-    /// compression and a JPEG's quality.
+    /// The file format (FR-EXP-01), a TIFF's compression and a JPEG's quality.
     ExportFormat,
     ExportCompression,
     ExportQuality,
-    /// The colour space (FR-EXP-02).
     ExportSpace,
     /// Full size or a long edge (FR-EXP-06).
     ExportSize,
     ExportLongEdge,
-    /// Whether the files carry the roll's details and the scanning camera's
-    /// (FR-EXP-07).
+    /// Whether the files carry the roll's details and the scanning camera's (FR-EXP-07).
     ExportMetadata,
     /// Beside the RAW files or a folder (FR-EXP-10).
     ExportDestination,
     ExportFolder,
-    /// The file name template (FR-EXP-04).
     ExportTemplate,
     /// What happens to a file that's already there (FR-EXP-04).
     ExportIfExists,
@@ -168,25 +147,21 @@ impl Control {
     }
 }
 
-/// Whose setting a control changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Scope {
-    /// The variant's: every frame shares it.
+    /// Every frame shares it.
     Variant,
-    /// The frame's own.
     Frame,
     Preferences,
 }
 
-/// What pasting copies, in groups (FR-ROLL-02). The crop and the corners
-/// are never pasted.
+/// What pasting copies (FR-ROLL-02); the crop and the corners are never pasted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum PasteGroup {
-    /// The Lab steps.
     Lab,
     /// The levels and the fine-tune.
     Levels,
@@ -198,8 +173,7 @@ impl PasteGroup {
     pub const ALL: [PasteGroup; 3] = [PasteGroup::Lab, PasteGroup::Levels, PasteGroup::Geometry];
 }
 
-/// A setting's value: a toggle, a number, or text: a choice (named as in
-/// the contract) or a text setting's own. Its control's kind says which.
+/// Its control's kind says which; a choice is named as in the contract.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(untagged)]
@@ -216,7 +190,6 @@ impl ControlValue {
     }
 }
 
-/// How a range's numbers read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -227,11 +200,9 @@ pub enum Unit {
     /// A factor: ×1.05.
     Times,
     Pixels,
-    /// A plain number, such as a JPEG's quality.
     Number,
 }
 
-/// A control's values.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -240,7 +211,6 @@ pub enum Unit {
     rename_all_fields = "camelCase"
 )]
 pub enum ControlKind {
-    /// A number from `min` to `max`, nudged by `step` (or `coarse`).
     Range {
         min: f32,
         max: f32,
@@ -249,7 +219,6 @@ pub enum ControlKind {
         default: f32,
         unit: Unit,
     },
-    /// One of `choices`, nudged to the next or the one before.
     Choice {
         choices: Vec<String>,
         default: String,
@@ -257,15 +226,13 @@ pub enum ControlKind {
     Toggle {
         default: bool,
     },
-    /// Text, at most `max_length` characters.
     Text {
         default: String,
         max_length: u32,
     },
 }
 
-/// When a control applies: while another of its scope has one of these
-/// values. Shown only then; its value is kept meanwhile.
+/// While another of its scope has one of these values; its value is kept meanwhile.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -274,7 +241,6 @@ pub struct Applies {
     pub is: Vec<String>,
 }
 
-/// A control as the UI builds it (the catalog carries them all).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -287,7 +253,6 @@ pub struct ControlSpec {
     pub applies: Option<Applies>,
 }
 
-/// What a control does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -298,32 +263,25 @@ pub struct ControlSpec {
 pub enum Op {
     /// Set it: a number is clamped to its range, a choice must be one.
     Set { value: ControlValue },
-    /// A step up or down (`coarse`: the coarse step), or the next choice or
-    /// the one before; a toggle flips.
+    /// A step (`coarse`: the coarse step) or the next choice either way; a toggle flips.
     Nudge { direction: Direction, coarse: bool },
     /// Back to its default.
     Reset,
 }
 
-/// What a frame's rules need besides the frame.
 #[derive(Clone, Copy, Debug)]
 pub struct Context {
     pub film: FilmType,
     /// The levels the frame's last render used, which locking takes.
     pub rendered_levels: Option<Levels>,
-    /// Its scan's optics: with its captures mirrored, its straighten and
-    /// quarter turns read and change as the output shows them (FR-GEO-03,
-    /// -04).
+    /// With its captures mirrored, straighten and turns read as the output shows them (FR-GEO-03).
     pub optics: ScanOptics,
 }
-
-// ---- the declarations -------------------------------------------------------
 
 /// How a control reads its setting: a frame's as its scan shows it.
 type Get<S> = fn(&S, &<S as Scoped>::Rules) -> ControlValue;
 type Put<S> = fn(&mut S, &ControlValue, &<S as Scoped>::Rules) -> Result<(), Refused>;
 
-/// Why a setting refused a value: not one it takes, or a rule.
 #[derive(Debug)]
 pub(crate) enum Refused {
     Value,
@@ -345,8 +303,6 @@ impl Refused {
     }
 }
 
-/// How a control reads and writes its setting; a frame's is pasted with
-/// its group, if it has one.
 #[derive(Clone, Copy)]
 pub(crate) enum Access {
     Variant(Get<VariantLook>, Put<VariantLook>),
@@ -441,7 +397,6 @@ impl Kind {
 struct Declaration {
     kind: Kind,
     access: Access,
-    /// When it applies: while this control has one of these values.
     applies: Option<(Control, &'static [&'static str])>,
 }
 
@@ -454,7 +409,6 @@ impl Declaration {
     }
 }
 
-/// A frame's setting, pasted with its group (FR-ROLL-02), if it has one.
 fn frame(
     group: Option<PasteGroup>,
     kind: Kind,
@@ -483,8 +437,7 @@ fn pref(kind: Kind, (get, put): (Get<Preferences>, Put<Preferences>)) -> Declara
     }
 }
 
-/// How a setting that is one field, kept as it is, reads and writes: a
-/// contract enum (by its name), a toggle or a number.
+/// A setting that is one field, kept as it is: a contract enum (by name), a toggle or a number.
 macro_rules! field {
     (named $($f:ident).+) => {
         (|s, _| ControlValue::named(s.$($f).+), |s, v, _| assign(&mut s.$($f).+, v))
@@ -508,16 +461,12 @@ const fn range(min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: U
     }
 }
 
-/// A fine-tune point's range: a density offset.
 const POINT: Kind = range(-0.5, 0.5, 0.01, 0.1, 0.0, Unit::Density);
 const CLIP: Kind = range(0.0, 5.0, 0.05, 0.5, 0.1, Unit::Percent);
 
-/// A JPEG's quality.
 const QUALITY: Kind = range(1.0, 100.0, 1.0, 10.0, 92.0, Unit::Number);
-/// A long edge, in pixels.
 const LONG_EDGE: Kind = range(500.0, 20000.0, 100.0, 1000.0, 3000.0, Unit::Pixels);
 
-/// Every control, declared.
 fn declaration(control: Control) -> Declaration {
     use Control as C;
     match control {
@@ -902,8 +851,7 @@ fn declaration(control: Control) -> Declaration {
     }
 }
 
-/// A fine-tune point set: with the channels linked (always on B&W), the
-/// others move by as much, each within its range.
+/// Linked (always on B&W), the other channels move by as much, each within its range.
 fn set_point(
     e: &mut FrameEdit,
     white: bool,
@@ -929,9 +877,6 @@ fn set_point(
     Ok(())
 }
 
-// ---- values -----------------------------------------------------------------
-
-/// A choice as the contract enum it names.
 fn parse<T: DeserializeOwned>(v: &ControlValue) -> Result<T, Refused> {
     serde_json::from_value(serde_json::Value::String(choice(v)?.to_owned()))
         .map_err(|_| Refused::Value)
@@ -971,8 +916,6 @@ fn toggle(v: &ControlValue) -> Result<bool, Refused> {
     }
 }
 
-/// The value `op` gives a control at `current`: within its range, one of
-/// its choices, or refused.
 fn value_after(
     control: Control,
     kind: Kind,
@@ -1048,21 +991,15 @@ fn sign(direction: Direction) -> f32 {
     }
 }
 
-// ---- reading and changing settings ----------------------------------------
-
-/// Every control's value in a scope, as the UI shows them.
 pub type Values = std::collections::BTreeMap<Control, ControlValue>;
 
-/// One scope's settings: a frame's, a variant's or the preferences.
 pub(crate) trait Scoped: Clone + PartialEq {
-    /// What their rules need besides the settings.
     type Rules;
 
-    /// How a control reads and writes them; `None` for another scope's.
+    /// `None` for another scope's control.
     fn access(access: Access) -> Option<(Get<Self>, Put<Self>)>;
 
-    /// The settings changed to `next`: as they are, unless the scope has
-    /// a rule for a change.
+    /// As they are, unless the scope has a rule for a change.
     fn settle(_before: &Self, next: Self) -> Self {
         next
     }
@@ -1078,8 +1015,7 @@ impl Scoped for FrameEdit {
         }
     }
 
-    /// A change to a frame's own settings opens an accepted frame again
-    /// (FR-LAB-07).
+    /// A change opens an accepted frame again (FR-LAB-07).
     fn settle(before: &Self, next: Self) -> Self {
         next.settle(before)
     }
@@ -1114,7 +1050,7 @@ pub(crate) fn values<S: Scoped>(settings: &S, rules: &S::Rules) -> Values {
         .collect()
 }
 
-/// A setting, as the UI shows it; `None` for another scope's control.
+/// As the UI shows it; `None` for another scope's control.
 pub(crate) fn value<S: Scoped>(
     control: Control,
     settings: &S,
@@ -1131,7 +1067,6 @@ fn wrong_scope(control: Control) -> CommandError {
     }
 }
 
-/// One scope's settings after `op` on one of them.
 pub(crate) fn apply<S: Scoped>(
     control: Control,
     op: &Op,
@@ -1146,8 +1081,7 @@ pub(crate) fn apply<S: Scoped>(
     Ok(S::settle(settings, next))
 }
 
-/// Preferences as the declarations allow them: each number within its
-/// range, each choice one of its own (FR-DATA-06's `set_preferences`).
+/// Each number within its range, each choice one of its own (FR-DATA-06).
 pub fn clamp_preferences(prefs: Preferences) -> Preferences {
     Control::ALL.into_iter().fold(prefs, |p, control| {
         match (value(control, &p, &()), declaration(control).kind) {
@@ -1165,9 +1099,7 @@ pub fn clamp_preferences(prefs: Preferences) -> Preferences {
     })
 }
 
-/// `to` with `from`'s settings in `groups` (FR-ROLL-02), copied as they
-/// are (a pasted point isn't moved by its linking). The crop and the
-/// corners are in no group: never pasted.
+/// Copied as they are: a pasted point isn't moved by its linking (FR-ROLL-02).
 pub fn paste(from: &FrameEdit, to: &FrameEdit, groups: &[PasteGroup]) -> FrameEdit {
     to.edited(|next| {
         for group in groups {
@@ -1694,8 +1626,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(up.export.long_edge, 4000, "⇧ moves 1000 px");
-        // A setting that doesn't apply keeps its value: a JPEG's quality
-        // while the format is TIFF.
+        // A setting that doesn't apply keeps its value: a JPEG's quality while the format is TIFF.
         assert_eq!(p.export.format, halid_core::model::ExportFormat::Tiff16);
         assert_eq!(set(Control::ExportQuality, 80.0).export.quality, 80);
     }

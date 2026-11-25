@@ -1,8 +1,4 @@
-//! Default roll names (FR-LIB-06): the stock plus the shot date, e.g.
-//! "Portra 400 · Aug 2026". A roll shot on the same day as others is named
-//! by the day and its order, "HP5 Plus · 3 Jul 2026 · 2", and gets that
-//! order as its `seq`. And the names the user gives the libraries' setups,
-//! recipes and presets, and variants: tidied, and numbered apart.
+//! Default roll names (FR-LIB-06), and the names given to setups, recipes, presets and variants.
 
 use halid_core::model::stock::catalog;
 use halid_core::model::{Date, RollEntry, RollMeta, ShotDates, Stock};
@@ -21,8 +17,6 @@ fn day(d: Date) -> String {
     format!("{} {}", d.day(), month(d))
 }
 
-/// A catalog stock without its manufacturer ("Portra 400"); a custom stock
-/// by its whole name.
 fn short_stock(stock: &Stock) -> &str {
     catalog()
         .iter()
@@ -31,8 +25,6 @@ fn short_stock(stock: &Stock) -> &str {
         .unwrap_or(&stock.name)
 }
 
-/// Whether a roll's name says its stock already, as a default name does,
-/// whatever its case (FR-LIB-01).
 pub fn says_stock(roll: &RollMeta) -> bool {
     roll.stock.as_ref().is_some_and(|s| {
         roll.name
@@ -41,19 +33,16 @@ pub fn says_stock(roll: &RollMeta) -> bool {
     })
 }
 
-/// A name tidied: single spaces, no ends.
 pub fn tidy(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A name given to something, tidied: refused when that leaves nothing.
 pub fn given(name: &str) -> Result<String, CommandError> {
     Some(tidy(name))
         .filter(|n| !n.is_empty())
         .ok_or(CommandError::EmptyName)
 }
 
-/// `base`, or else `base 2`, `base 3` …: the first that isn't `taken`.
 pub fn numbered(base: &str, taken: impl Fn(&str) -> bool) -> String {
     (1..)
         .map(|n| {
@@ -67,8 +56,6 @@ pub fn numbered(base: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("unbounded")
 }
 
-/// The default name for a new roll, and its order among the rolls of
-/// `library` shot the same day (when there are any).
 pub fn suggest(
     stock: Option<&Stock>,
     shot: &ShotDates,

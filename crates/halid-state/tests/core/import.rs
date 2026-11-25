@@ -1,12 +1,9 @@
-//! Import: new rolls and scans, their setups and progress, folders that
-//! carry their state, saved state that can't be read, and RAW files
-//! renamed or gone (FR-DATA-07).
+//! Import: new rolls and scans, setups, progress, carried state, unreadable state, renamed files.
 
 use halid_core::model::Recipe;
 
 use super::*;
 
-/// The scan files `out` saves.
 fn scan_files(core: &Core, out: &Output) -> Vec<ScanFile> {
     written(core, out)
         .into_iter()
@@ -20,8 +17,7 @@ fn scan_files(core: &Core, out: &Output) -> Vec<ScanFile> {
         .collect()
 }
 
-/// The setup's flat-field is not a frame, when it is in the folder
-/// (FR-IMP-06): the core leaves it out, not the shell.
+/// The setup's flat-field in the folder is no frame: the core leaves it out, not the shell.
 #[test]
 fn an_imports_flat_field_in_the_folder_is_not_a_frame() {
     let mut core = opened(1);
@@ -137,8 +133,7 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
     let out = import_with(&mut core, led());
     assert_eq!(setup_of(&core, &out), id);
     assert!(!writes(&out).contains(&DocRef::Setups));
-    // A new flat for the same stand: the newest of its rig, the setup's
-    // flat from now on. The scans made before keep theirs.
+    // A new flat for the same stand is the setup's from now on; earlier scans keep theirs.
     let out = import_with(
         &mut core,
         Some(draft("Copy stand · LED panel", Some("/flats/b.NEF"))),
@@ -412,8 +407,7 @@ fn an_imports_progress_moves_through_its_stages() {
         read(&mut core, 3, None),
         Some((3, 1, 1, unreadable.clone(), vec![]))
     );
-    // Detected: the frames detection was unsure of are to be checked, until
-    // an analysis places them sure.
+    // The frames detection was unsure of are to be checked, until an analysis places them sure.
     let corners = |origin| {
         Some(Corners {
             points: [[10.0, 10.0], [500.0, 10.0], [500.0, 300.0], [10.0, 300.0]],
@@ -620,8 +614,7 @@ fn a_folder_of_a_roll_in_the_library_joins_it() {
     );
 }
 
-/// A folder whose saved state can't be read is never imported as new
-/// over it (NFR-REL-02).
+/// A folder whose saved state can't be read is never imported as new over it (NFR-REL-02).
 #[test]
 fn a_folder_whose_state_cant_be_read_isnt_imported() {
     let mut core = opened(1);
@@ -650,8 +643,7 @@ fn a_folder_whose_state_cant_be_read_isnt_imported() {
     assert_eq!(library(&mut core), before);
 }
 
-/// A library scan whose saved state can't be read doesn't open, and says
-/// why; it isn't offline (NFR-REL-02). Once it reads, it opens.
+/// A library scan whose saved state can't be read doesn't open, nor goes offline (NFR-REL-02).
 #[test]
 fn a_scan_whose_state_cant_be_read_doesnt_open() {
     let mut core = unloaded();
@@ -668,8 +660,7 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
         "its folder is there"
     );
     assert!(out.effects.is_empty());
-    // A command that needs it reads it again, saying what the core knows,
-    // and the shell finds it as it was.
+    // A command that needs it reads it again, and the shell finds it as it was.
     let read_again = |core: &mut Core, c: Command| {
         let out = command(core, c);
         assert_eq!(
@@ -707,8 +698,7 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
         err(&get),
         &CommandError::UnreadableState { problem: newer() }
     );
-    // The UI hears of it once, the library's snapshot lists it, and it
-    // hears again once it reads.
+    // The UI hears of it once, the snapshot lists it, and it hears again once it reads.
     assert!(out.batch.events.contains(&Event::ScanUnreadable {
         scan: SCAN.into(),
         problem: Some(newer())
@@ -767,11 +757,7 @@ fn damage() -> StateProblem {
     }
 }
 
-/// A library as the app starts from it: its scan was read before, scanned
-/// on a date with its own copy of setup `rig`, whose flat-field is among
-/// its RAW files, and its variant `warm` is the roll's pick. Its saved
-/// state is now damaged, with no good copy. The recipe `cool` was
-/// last used with the roll's stock.
+/// A scan read before, with setup `rig`, pick `warm` and recipe `cool`, now damaged.
 fn damaged() -> Core {
     let mut core = unloaded();
     let mut file = scan_file(2);
@@ -827,9 +813,7 @@ fn shot(files: &[(&str, u8)]) -> Vec<RawFile> {
         .collect()
 }
 
-/// The core puts a new scan's frames in frame order (FR-IMP-01), whatever
-/// order the shell found its files in: by name, unless the camera's
-/// counter wrapped, when the capture times win.
+/// A new scan's frames in frame order (FR-IMP-01), whatever order the shell found them in.
 #[test]
 fn a_new_scans_frames_are_in_frame_order() {
     let mut core = opened(1);
@@ -865,8 +849,7 @@ fn a_new_scans_frames_are_in_frame_order() {
     );
 }
 
-/// The damaged scan started over from `files`: the core has its state set
-/// aside first, and makes it anew once the shell says it is.
+/// The damaged scan started over from `files`, its state set aside first.
 fn started_over(core: &mut Core, files: Vec<RawFile>) -> Output {
     let asked = ok(core.handle(Input::Fact(Fact::StartingOver {
         scan: SCAN.into(),
@@ -886,9 +869,7 @@ fn started_over(core: &mut Core, files: Vec<RawFile>) -> Output {
     })))
 }
 
-/// What an import that starts a folder with `settings` over would set them
-/// aside as (FR-IMP-09), or why it's refused. Nothing moves: the set-aside
-/// it asks for isn't answered.
+/// What start over would set `settings` aside as, or why not; the set-aside isn't answered.
 fn set_aside_as(
     core: &mut Core,
     settings: &FolderSettings,
@@ -904,9 +885,7 @@ fn set_aside_as(
     }
 }
 
-/// The folder a scan's earlier `settings` would come back to, with these
-/// RAW files in it (FR-DATA-08), or why they can't. Nothing moves: the
-/// bring back it asks for isn't answered.
+/// Where earlier `settings` would come back to, or why not; the bring back isn't answered.
 fn brought_back_to(
     core: &mut Core,
     scan: &str,
@@ -926,8 +905,7 @@ fn brought_back_to(
     }
 }
 
-/// A scan started over keeps its import's frame order, its camera's
-/// counter wrapped or not: the shell lists the folder by name.
+/// A scan started over keeps its import's frame order: the shell lists by name.
 #[test]
 fn a_scan_started_over_keeps_its_frame_order() {
     let mut core = damaged();
@@ -956,9 +934,7 @@ fn a_scan_started_over_keeps_its_frame_order() {
     );
 }
 
-/// "Start over": a damaged scan is made anew from its folder's RAW
-/// files, as the same scan of the same roll, keeping what the library knows
-/// of it; its frames start from auto, as an import of its stock would.
+/// "Start over": the same scan of the same roll, from its RAW files, as an import would.
 #[test]
 fn a_damaged_scan_starts_over_in_its_roll() {
     let mut core = damaged();
@@ -1041,10 +1017,7 @@ fn a_damaged_scan_starts_over_in_its_roll() {
     ));
 }
 
-/// The settings a folder already has, read against the library (FR-IMP-09):
-/// a scan it doesn't have is kept or started over, one it has is the one to
-/// work on, damaged ones can only start over, and ones saved by a newer
-/// version or that can't be read aren't the app's to import or move.
+/// The settings a folder already has, read against the library (FR-IMP-09).
 #[test]
 fn a_folders_settings_say_what_importing_it_asks() {
     let mut core = opened(1);
@@ -1144,9 +1117,7 @@ fn a_folders_settings_say_what_importing_it_asks() {
     );
 }
 
-/// Start over asks first whether the import itself would go ahead, so a
-/// refused import never leaves a folder's settings set aside (#349): no
-/// frames once the flat-field is out, a roll that's gone, a recipe that is.
+/// #349: a refused import never leaves a folder's settings set aside.
 #[test]
 fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
     let mut core = opened(1);
@@ -1194,10 +1165,7 @@ fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
     ));
 }
 
-/// A folder that carries its state is never kept nor imported over
-/// without the person's answer (FR-IMP-09): an import that wasn't told is
-/// refused, and nothing changes. Told to keep, it comes back; a folder
-/// without state, told to keep, is imported as new.
+/// A folder carrying its state is refused without the person's answer (FR-IMP-09).
 #[test]
 fn an_import_keeps_a_folders_settings_only_when_told() {
     let mut core = opened(1);
@@ -1249,8 +1217,7 @@ fn an_import_keeps_a_folders_settings_only_when_told() {
     );
 }
 
-/// Earlier settings come back only to a scan that's online, only when they
-/// can be read, and not when they're another library scan's (FR-DATA-08).
+/// Earlier settings come back only to an online scan, readable, not another's (FR-DATA-08).
 #[test]
 fn earlier_settings_come_back_only_when_they_can() {
     let mut core = opened(1);
@@ -1319,10 +1286,7 @@ fn earlier_settings_come_back_only_when_they_can() {
     ));
 }
 
-/// Earlier settings brought back: the scan they are takes the library's
-/// place of the one in the folder, in its own roll; a roll left with no
-/// scans goes. One that's another library scan's is refused before
-/// anything changes.
+/// Earlier settings brought back take the library's place of the scan in the folder.
 #[test]
 fn a_scan_brought_back_takes_the_place_of_the_one_in_its_folder() {
     let mut core = opened(1);
@@ -1397,9 +1361,7 @@ fn a_scan_brought_back_takes_the_place_of_the_one_in_its_folder() {
     );
 }
 
-/// Only a damaged scan starts over: one that reads, one saved by a newer
-/// version, an offline one, or a folder with no frames left is refused, and
-/// nothing changes.
+/// Only a damaged scan starts over; anything else is refused and nothing changes.
 #[test]
 fn only_a_damaged_scan_starts_over() {
     let scan = ScanId::from(SCAN);
@@ -1528,10 +1490,7 @@ fn a_renamed_raw_is_found_again_and_a_gone_one_shows_as_missing() {
     assert_eq!(snapshot.frames[1].file, "renamed in Finder.NEF");
 }
 
-/// When the window gets focus, a scan the core has read is matched to its
-/// RAW files again (FR-DATA-07, #226): one renamed outside the app since is
-/// found, and its frame renders from it; one gone shows as missing, its
-/// settings kept.
+/// #226: on focus a read scan is matched to its RAW files again (FR-DATA-07).
 #[test]
 fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
     let mut core = unloaded();
@@ -1674,8 +1633,7 @@ fn folder_events(out: &Output) -> Vec<&Event> {
         .collect()
 }
 
-/// #339: the folder step says a folder is being read, and how far it has
-/// got, before its listing comes.
+/// #339: the folder step says a folder is being read, and how far, before its listing.
 #[test]
 fn a_folder_to_import_is_read_in_the_background_saying_how_far_it_has_got() {
     let mut core = opened(1);
@@ -1740,9 +1698,7 @@ fn a_folder_to_import_is_read_in_the_background_saying_how_far_it_has_got() {
         .contains(&Event::FolderReading { reading: None }));
 }
 
-/// #339: another folder chosen while one is read is read instead, and
-/// what the first reports is dropped by its revision. The listing on show
-/// stays until the new one comes.
+/// #339: another folder chosen is read instead; the first one's reports are dropped.
 #[test]
 fn a_folder_chosen_while_another_is_read_supersedes_it() {
     let mut core = opened(1);
@@ -1784,8 +1740,7 @@ fn a_folder_chosen_while_another_is_read_supersedes_it() {
     assert!(third > second);
 }
 
-/// #339: leaving the import, or starting another, lets its folder go: a
-/// read under way stops, and what it reports after is dropped.
+/// #339: leaving the import, or starting another, lets its folder go.
 #[test]
 fn closing_the_import_folder_stops_its_read_and_forgets_its_listing() {
     let mut core = opened(1);
@@ -1816,8 +1771,7 @@ fn closing_the_import_folder_stops_its_read_and_forgets_its_listing() {
     );
 }
 
-/// A folder without RAW files is refused before anything is read: the
-/// pick says so at once, and the folder on show stays.
+/// A folder without RAW files is refused before anything is read; the one on show stays.
 #[test]
 fn a_folder_without_raw_files_is_refused_at_once() {
     let mut core = opened(1);
@@ -1836,8 +1790,7 @@ fn import_view(core: &mut Core) -> ImportView {
     .expect("a snapshot says")
 }
 
-/// A folder listed for import; `flat`, the file of it that looks like a
-/// flat-field.
+/// A folder listed for import; `flat`, its file that looks like a flat-field.
 fn listed(core: &mut Core, path: &str, files: &[&str], flat: Option<&str>) -> Output {
     let rev = read_rev(&ok(found(core, path, files)));
     let mut glanced = glances(files);
@@ -1887,8 +1840,7 @@ fn stand(core: &mut Core, name: &str, flat: &str, mirrored: bool) -> String {
     setup.id
 }
 
-/// #344: the setup step's flat-field, its frames and its film side follow
-/// from the setup chosen and the folder, as the core works them out.
+/// #344: the setup step's flat, frames and film side are the core's to work out.
 #[test]
 fn an_import_suggests_the_folders_flat_field_or_else_its_setups() {
     let mut core = opened(1);
@@ -1961,8 +1913,7 @@ fn an_import_suggests_the_folders_flat_field_or_else_its_setups() {
     );
 }
 
-/// #344: the film's side follows the setup chosen, unless it's chosen; a
-/// new setup's name, as it's typed, leaves it as chosen.
+/// #344: the film's side follows the setup chosen, unless the side itself is chosen.
 #[test]
 fn an_imports_film_side_follows_its_setup_unless_chosen() {
     let mut core = opened(1);
@@ -1993,9 +1944,7 @@ fn an_imports_film_side_follows_its_setup_unless_chosen() {
     assert_eq!(v.setup, "Stand", "neither used yet: the first");
 }
 
-/// #367: the setup the scan gets, as the setup step sums it up: the
-/// library's of the name chosen, with the import's flat-field and side;
-/// none for a new setup's name.
+/// #367: the setup the scan gets: the library's of that name, with the import's flat and side.
 #[test]
 fn an_imports_setup_is_the_librarys_with_the_flat_and_side_chosen() {
     let mut core = opened(1);
@@ -2049,8 +1998,7 @@ fn an_imports_setup_is_the_librarys_with_the_flat_and_side_chosen() {
     assert_eq!(import_view(&mut core).copy, None, "a new setup");
 }
 
-/// #367: a new setup the import names none of is named after the camera
-/// the folder's files name, as the setup step shows it, or "Scan setup".
+/// #367: a new setup without a name is named after the folder's camera, or "Scan setup".
 #[test]
 fn an_unnamed_setup_is_named_after_the_camera() {
     let mut core = opened(1);
@@ -2061,8 +2009,7 @@ fn an_unnamed_setup_is_named_after_the_camera() {
     assert_eq!(setups(&mut core)[0], "Nikon Z 6II setup");
 }
 
-/// #344: the setup step's flat-field is checked once against the folder,
-/// by the shell, and an answer to an earlier ask is dropped.
+/// #344: the setup step's flat-field is checked once; an answer to an earlier ask is dropped.
 #[test]
 fn an_imports_flat_field_is_checked_once_and_a_stale_answer_dropped() {
     let mut core = opened(1);
@@ -2121,8 +2068,7 @@ fn an_imports_flat_field_is_checked_once_and_a_stale_answer_dropped() {
     assert_eq!(import_view(&mut core).check, None, "the first one's answer");
 }
 
-/// #344: what a folder's settings take as answers is the core's, and so
-/// is the scan date it suggests (FR-IMP-09, FR-LIB-05).
+/// #344: a folder's settings' answers and its scan date are the core's (FR-IMP-09, FR-LIB-05).
 #[test]
 fn a_listing_says_its_settings_answers_and_scan_date() {
     let mut core = opened(1);
@@ -2168,8 +2114,7 @@ fn a_listing_says_its_settings_answers_and_scan_date() {
     );
 }
 
-/// #344: an import is done once every frame is read, the unreadable ones
-/// counted, while its frames are still to be rendered (FR-IMP-04).
+/// #344: an import is done once every frame is read, before they're all rendered (FR-IMP-04).
 #[test]
 fn an_import_is_done_once_every_frame_is_read() {
     let mut core = opened(1);
@@ -2203,8 +2148,7 @@ fn an_import_is_done_once_every_frame_is_read() {
     );
 }
 
-/// #344: an import of a folder without RAW files is the core's to refuse,
-/// whatever it carries.
+/// #344: an import of a folder without RAW files is the core's to refuse.
 #[test]
 fn a_folder_without_raw_files_isnt_imported() {
     let mut core = opened(1);
@@ -2231,9 +2175,7 @@ fn a_folder_without_raw_files_isnt_imported() {
     );
 }
 
-/// #356: start over at import has the folder's settings set aside by the
-/// shell, as the core names them, and imports once it says they are; a
-/// set-aside that fails imports nothing.
+/// #356: start over at import imports once the shell has set the settings aside.
 #[test]
 fn start_over_at_import_waits_for_the_settings_to_be_set_aside() {
     let mut core = opened(1);
@@ -2286,8 +2228,7 @@ fn start_over_at_import_waits_for_the_settings_to_be_set_aside() {
     assert_eq!(library(&mut core)[0].scans.len(), 2);
 }
 
-/// #356: a folder read's thumbnails are shown only when it's the read the
-/// core still wants.
+/// #356: a folder read's thumbnails are shown only for the read the core still wants.
 #[test]
 fn a_folder_reads_thumbnails_are_shown_only_when_its_wanted() {
     let mut core = opened(1);
@@ -2307,8 +2248,7 @@ fn a_folder_reads_thumbnails_are_shown_only_when_its_wanted() {
     );
 }
 
-/// #356: a loaded scan's flat-field is looked for beside its RAW files, by
-/// its name, and a scan whose file the shell found there points to it.
+/// #356: a loaded scan's flat-field is looked for beside its RAW files, by name.
 #[test]
 fn a_flat_field_found_beside_a_scans_raws_is_the_one_it_uses() {
     let mut core = opened(1);

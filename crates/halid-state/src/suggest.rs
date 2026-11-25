@@ -1,8 +1,4 @@
-//! What a roll's film camera and lens fields offer as you type (FR-LIB-06):
-//! the ones on the library's rolls, most recent first, never made up. A lens
-//! comes first when it was used with the camera typed. Names are told apart
-//! as the library's camera filter tells them ([`query::fold`]): "Café" and
-//! "cafe " are one.
+//! What the camera and lens fields offer as you type (FR-LIB-06), from the library's rolls.
 
 use halid_core::model::{RollEntry, RollId};
 use serde::{Deserialize, Serialize};
@@ -12,14 +8,11 @@ use crate::query;
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
-/// How many a field offers at once.
 const SHOWN: usize = 6;
 
-/// From this many letters typed, a name one letter off is offered too:
-/// "Leice" finds "Leica M4-P".
+/// From this many letters typed, a name one letter off is offered too.
 const NEAR_FROM: usize = 4;
 
-/// The field that offers names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -35,9 +28,7 @@ pub enum NameField {
     },
 }
 
-/// What `field` offers for `typed`, from `rolls` but `except` (the roll
-/// being edited): each name that contains it, then each one letter off it
-/// so far, the typed name itself aside.
+/// Names containing `typed`, then those one letter off it; `except` is the roll being edited.
 pub fn suggest(
     rolls: &[RollEntry],
     except: Option<&RollId>,
@@ -48,7 +39,7 @@ pub fn suggest(
         .iter()
         .filter(|r| Some(&r.meta.id) != except)
         .collect();
-    // The latest shot first; those without dates last, as the library has them.
+    // Undated rolls last, as the library has them.
     latest.sort_by_key(|r| std::cmp::Reverse(r.meta.shot.start));
     let names = match field {
         NameField::Camera => distinct(latest.iter().map(|r| r.meta.camera.as_str())),
@@ -63,12 +54,10 @@ pub fn suggest(
     offered(&names, typed)
 }
 
-/// A name as names are told apart: its ends trimmed, folded.
 fn key(name: &str) -> Vec<char> {
     query::fold(name.trim()).chars().collect()
 }
 
-/// Each name once, as it was first written, in order; none empty.
 fn distinct<'a>(names: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
     let mut seen = Vec::new();
     names
@@ -106,15 +95,12 @@ fn offered(names: &[&str], typed: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether `a` and `b` are at most one letter apart: one changed, added or
-/// left out.
 fn one_off(a: &[char], b: &[char]) -> bool {
     if a.len().abs_diff(b.len()) > 1 {
         return false;
     }
     let i = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-    // After the first difference the rest is the same, past the letter
-    // changed, added or left out.
+    // Past the first difference, the rest must match.
     let skip = |s: &[char], other: &[char]| i + usize::from(s.len() >= other.len());
     a.get(skip(a, b)..).unwrap_or_default() == b.get(skip(b, a)..).unwrap_or_default()
 }
@@ -222,8 +208,7 @@ mod tests {
         assert!(named(&names, "Lec").is_empty());
     }
 
-    /// #357: the suggestions told names apart by case and spaces only, and
-    /// the library's camera filter by accents too.
+    /// #357: names are told apart by accents too, as the library's camera filter does.
     #[test]
     fn names_are_one_whatever_their_accents() {
         let rolls = [

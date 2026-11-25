@@ -1,17 +1,4 @@
-//! The scan-setup library (FR-LENS-02) and the flat-field files (FR-LENS-03).
-//!
-//! A setup in the library is a template: each scan keeps its own copy of
-//! the setup it was made with, so editing or deleting a setup never changes
-//! a scan. "Change setup…" copies another one into a scan and renders it
-//! again. A scan whose setup was edited since asks, when it's opened,
-//! whether to take the edit or keep its copy. The setups are kept with the
-//! last used first.
-//!
-//! The shell checks every flat-field file a setup or a scan uses, once
-//! ([`Effect::CheckFlats`]): whether it's there, then how it's exposed. A
-//! scan's analyses and renders wait for the first, so none starts with a
-//! file that's gone; a scan whose flat-field file is missing renders without
-//! it until "Locate…" points its copy to where the file is now.
+//! Scan setups (FR-LENS-02) and flat-field files (FR-LENS-03); each scan keeps its own copy.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -23,7 +10,6 @@ use crate::contract::*;
 use crate::names::{self, tidy};
 
 impl Core {
-    /// The library's setups, in order, with how each has been used.
     pub(super) fn setup_views(&self) -> Vec<SetupView> {
         self.setups
             .iter()
@@ -50,7 +36,6 @@ impl Core {
             .collect()
     }
 
-    /// The flat-field files checked so far, in path order.
     pub(super) fn flat_checks(&self) -> Vec<FlatCheck> {
         self.flats
             .iter()
@@ -61,13 +46,11 @@ impl Core {
             .collect()
     }
 
-    /// Whether a flat-field file is missing, as far as the shell has said.
     pub(super) fn flat_missing(&self, flat: &std::path::Path) -> bool {
         self.flats.get(flat) == Some(&FlatState::Missing)
     }
 
-    /// Whether the shell has yet to say if a scan's flat-field file is
-    /// there: its analyses and renders wait until it has.
+    /// A scan's analyses and renders wait until the shell says its flat-field file is there.
     pub(super) fn awaits_flat(&self, scan: &ScanId) -> bool {
         self.docs
             .get(scan)
@@ -75,14 +58,11 @@ impl Core {
             .is_some_and(|f| !self.flats.contains_key(&f))
     }
 
-    /// Every flat-field file in use: the shell looks at them again when it
-    /// looks for the scans' folders (FR-LIB-11, FR-LENS-03), as they can
-    /// move or go too.
+    /// The shell looks at them again with the scans' folders, as they can move or go too.
     pub(crate) fn flats_in_use(&self) -> Vec<PathBuf> {
         self.flat_files().into_iter().collect()
     }
 
-    /// Every flat-field file a setup or a scan's copy uses.
     fn flat_files(&self) -> BTreeSet<PathBuf> {
         let copies = self
             .rolls
@@ -101,9 +81,7 @@ impl Core {
             .collect()
     }
 
-    /// Have the shell look for the loaded scans' flat-field files beside
-    /// their RAW files, by the same name, in case they moved with the
-    /// folder (FR-LENS-03).
+    /// Beside their RAW files, by the same name, in case they moved with the folder (FR-LENS-03).
     pub(super) fn find_flats(&self, tx: &mut Tx) {
         let flats: Vec<FlatBeside> = self
             .docs
@@ -125,7 +103,6 @@ impl Core {
         }
     }
 
-    /// Ask the shell about the flat-field files it hasn't checked yet.
     pub(super) fn check_new_flats(&mut self, tx: &mut Tx) {
         let new: Vec<PathBuf> = self
             .flat_files()
@@ -138,16 +115,12 @@ impl Core {
         }
     }
 
-    /// The shell checked flat-field files: the UI hears of what's new. A
-    /// loaded scan whose file went missing, or came back, renders again; a
-    /// scan waiting to hear of its file renders now (see [`Core::finish`]).
     pub(super) fn flats_checked(&mut self, flats: Vec<FlatCheck>, tx: &mut Tx) {
         let mut news = false;
         let mut changed = BTreeSet::new();
         for FlatCheck { flat, state } in flats {
             self.checking.remove(&flat);
-            // Found there again, a file keeps the exposure it was checked
-            // with until it's checked again.
+            // A file found there again keeps its checked exposure until it's checked again.
             if state == FlatState::Found
                 && matches!(
                     self.flats.get(&flat),
@@ -181,11 +154,7 @@ impl Core {
         }
     }
 
-    /// Every variant of a scan analysed and rendered again, and its summary
-    /// refreshed: the scan is new to the library, or what every frame is
-    /// made from changed (its files, its setup, its format), and with it
-    /// every frame's look or layout, whether or not the analysis finds a new
-    /// base or levels (a mirror doesn't).
+    /// Renders whether or not the analysis finds a new base or levels: a mirror doesn't.
     pub(super) fn render_scan_again(&mut self, scan: &ScanId, tx: &mut Tx) {
         let variants: Vec<_> = self
             .docs
@@ -206,12 +175,11 @@ impl Core {
             .ok_or_else(|| not_found(Thing::Setup, id))
     }
 
-    /// The setups changed: saved, and the UI told.
     pub(super) fn setups_changed(&mut self, tx: &mut Tx) {
         tx.dirty.insert(DocRef::Setups);
     }
 
-    /// A new setup, last (it hasn't been used), its name made unique.
+    /// A new setup goes last, as it hasn't been used.
     pub(super) fn create_setup(&mut self, name: &str, tx: &mut Tx) -> Result<Reply> {
         let base = names::given(name)?;
         let name = names::numbered(&base, |n| self.setups.iter().any(|s| s.name == n));
@@ -221,7 +189,6 @@ impl Core {
         Ok(Reply::Setup { setup })
     }
 
-    /// A setup's fields. Its scans keep their copies.
     pub(super) fn update_setup(
         &mut self,
         id: &str,
@@ -259,7 +226,7 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// A setup's flat-field, checked by the UI first (FR-LENS-03).
+    /// Checked by the UI first (FR-LENS-03).
     pub(super) fn set_setup_flat(
         &mut self,
         id: &str,
@@ -276,7 +243,6 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// A setup gone from the library; its scans keep their copies.
     pub(super) fn delete_setup(&mut self, id: &str, tx: &mut Tx) -> Result<Reply> {
         let i = self.setup_index(id)?;
         self.setups.remove(i);
@@ -284,11 +250,7 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// "Change setup…": a copy of the setup into the scan, which renders
-    /// again with its flat-field, k1 and mirror. A frame flipped by hand
-    /// looks as it did when the mirror changes: it was put right by hand.
-    /// The setup becomes the last used. Without `apply`, nothing changes:
-    /// the reply says how it would render the scan differently.
+    /// A frame flipped by hand keeps its look; without `apply`, the reply says what would change.
     pub(super) fn set_scan_setup(
         &mut self,
         scan: &ScanId,
@@ -322,10 +284,7 @@ impl Core {
         Ok(Reply::SetupChanges { changes })
     }
 
-    /// The scan's setup as the library has it, when it was edited since the
-    /// scan took it or kept its own over it, and renders differently: what
-    /// an opened scan asks about (FR-LENS-02). An offline scan can't render
-    /// with it, so it isn't asked.
+    /// What an opened scan asks about (FR-LENS-02); not an offline one, which can't render it.
     pub(super) fn newer_setup(&self, scan: &ScanId) -> Option<NewerSetup> {
         let file = &self.docs.get(scan)?.file.scan;
         let setup = self
@@ -343,8 +302,7 @@ impl Core {
         )
     }
 
-    /// The scan keeps its copy of its setup over the setup as edited since:
-    /// it isn't asked again until the next edit.
+    /// It isn't asked again until the next edit.
     pub(super) fn keep_scan_setup(&mut self, scan: &ScanId, tx: &mut Tx) -> Result<Reply> {
         let file = &self.docs(scan)?.file.scan;
         let id = file
@@ -368,11 +326,7 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// "Locate…": the scan's copy of its setup points to where its flat-field
-    /// file is now, and the scan renders with it again; so does everything
-    /// else that used that file where it was (other scans' copies, the
-    /// library's setups), and the library keeps where it is for the scans
-    /// read later.
+    /// Everything that used the file where it was follows, and scans read later find it too.
     pub(super) fn relink_flat(
         &mut self,
         scan: &ScanId,
@@ -400,8 +354,7 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// The file a setup names `was` is at `now` on this computer, and so is
-    /// the file anything was located to `was` from.
+    /// The file named `was` is at `now` on this computer, and so is anything located to `was`.
     fn flat_located(&mut self, was: String, now: String, tx: &mut Tx) {
         for to in self.located_flats.values_mut().filter(|to| **to == was) {
             to.clone_from(&now);
@@ -412,9 +365,7 @@ impl Core {
         tx.dirty.insert(DocRef::Library);
     }
 
-    /// What a new setup is called when the import names none (FR-IMP-06):
-    /// after the camera the listed folder's files name, "Nikon Z 6II
-    /// setup", or else "Scan setup".
+    /// After the listed folder's camera, "Nikon Z 6II setup", or else "Scan setup" (FR-IMP-06).
     pub(super) fn new_setup_name(&self) -> String {
         match self
             .folder
@@ -427,13 +378,7 @@ impl Core {
         }
     }
 
-    /// The setup an import asks for (FR-IMP-06): the setup of that name, its
-    /// flat-field replaced by a new one the import brings (the newest of the
-    /// rig it stands for), and its mirror by the side the import says the
-    /// film faced (FR-GEO-03); or a new setup. Either way it becomes the last
-    /// used, first in the list. The scan's copy has the import's flat, or
-    /// none. A draft with no name, no flat and no mirror is no setup; with
-    /// no name, one of them makes one named [`Core::new_setup_name`].
+    /// The named setup, with the import's flat and film side, or a new one (FR-IMP-06).
     pub(super) fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<ScanSetup> {
         let flat = draft.flat.map(|p| p.display().to_string());
         let name = match tidy(&draft.name) {
@@ -450,8 +395,7 @@ impl Core {
         if flat.is_some() {
             setup.flat_field = flat.clone();
         }
-        // The side is the rig's, unlike the flat: a change of it is an edit
-        // that the scans made before ask about (FR-LENS-02).
+        // The side is the rig's, unlike the flat: earlier scans ask about a change (FR-LENS-02).
         if let Some(mirrored) = draft.mirrored.filter(|&m| m != setup.mirrored) {
             setup.mirrored = mirrored;
             setup.edits += u32::from(found.is_some());
@@ -467,8 +411,7 @@ impl Core {
     }
 }
 
-/// How `setup` renders differently from `copy`: its flat-field, k1 and
-/// mirror. Its name, lens and magnification render nothing.
+/// Its name, lens and magnification render nothing, so they aren't changes.
 fn rig_changes(copy: &ScanSetup, setup: &ScanSetup) -> Vec<SetupChange> {
     let mut changes = Vec::new();
     if setup.mirrored != copy.mirrored {

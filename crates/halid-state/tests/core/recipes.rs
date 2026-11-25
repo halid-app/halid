@@ -1,5 +1,4 @@
-//! Recipes (FR-ADJ-06): the library, a variant's copy, and the recipe
-//! last used with each stock.
+//! Recipes (FR-ADJ-06).
 
 use halid_core::model::Recipe;
 
