@@ -12,7 +12,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APP_ARGS, DRIVER } from './driver';
+import { SevereServiceError } from 'webdriverio';
+import { APP_ARGS, DRIVER, PORT, portHolder } from './driver';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const exe = process.platform === 'win32' ? '.exe' : '';
@@ -74,9 +75,24 @@ export const config: WebdriverIO.Config = {
   services: [
     [
       '@wdio/tauri-service',
-      { driverProvider: DRIVER, autoInstallTauriDriver: true, captureBackendLogs: true, appArgs: APP_ARGS },
+      {
+        driverProvider: DRIVER,
+        embeddedPort: PORT,
+        autoInstallTauriDriver: true,
+        captureBackendLogs: true,
+        appArgs: APP_ARGS,
+      },
     ],
   ],
+  // Before the service starts the app (AGENTS.md, "Ports").
+  async onPrepare() {
+    const holder = DRIVER === 'embedded' ? await portHolder(PORT) : null;
+    if (holder)
+      throw new SevereServiceError(
+        `WebDriver's port ${PORT} is taken, by ${holder}. This run would drive that app instead of its own: ` +
+          `quit it, or set TAURI_WEBDRIVER_PORT to a port of your own.`,
+      );
+  },
   framework: 'mocha',
   reporters: ['spec'],
   mochaOpts: { timeout: 120_000 },
