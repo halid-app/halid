@@ -721,7 +721,8 @@ impl Core {
             .find(|v| &v.meta.id == variant)
             .expect("open");
         let mut recorded = Vec::with_capacity(changes.len());
-        // Skipping, and the geometry, change the base and the roll levels.
+        // Skipping, and where a frame lies on its capture, change the base
+        // and the roll levels; how it's framed doesn't (FR-LVL-05).
         let mut reanalyse = false;
         for (id, mut edit) in changes {
             let slot = v.frame_mut(&id).expect("conformed");
@@ -732,7 +733,7 @@ impl Core {
             if skip && !matches!(record, Record::Not) {
                 edit.skip_by = SkipBy::Operator;
             }
-            reanalyse |= skip || slot.geometry != edit.geometry;
+            reanalyse |= skip || slot.geometry.for_roll() != edit.geometry.for_roll();
             recorded.push((id, std::mem::replace(slot, edit.clone()), edit));
         }
         // A second frame flipped by hand: the whole scan may be mirrored.

@@ -6,7 +6,7 @@ use halid_core::DensityImage;
 use halid_state::{SampleJob, Surface};
 
 use super::render::{capture_of, density};
-use super::{Previews, SampleError, Size};
+use super::{Previews, Proxy, SampleError};
 use crate::frames::{linear, proxies, resolve, Job, Resolved};
 
 impl Previews {
@@ -22,7 +22,7 @@ impl Previews {
             ..
         } = resolve(&s.frames, &Job::of(job), None)?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-        let prepared = density(s, &key, Size::Detail, &meta, stage3, &settings)?;
+        let prepared = density(s, &key, Proxy::Detail, &meta, stage3, &settings)?;
         let (w, h) = prepared.density.dims();
         let (x0, y0) = (
             (region.x.clamp(0.0, 1.0) * w as f32) as usize,
@@ -67,7 +67,7 @@ impl Previews {
         let s = &self.shared;
         let job = Job::of(job);
         let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
-        let detail = linear(&s.frames, &p.key, Size::Detail)?;
+        let detail = linear(&s.frames, &p.key, Proxy::Detail)?;
         let [w, h] = capture_of(&p.meta.frame).map(|v| v as f32);
         let px = [region.x * w, region.y * h, region.w * w, region.h * h];
         halid_core::detect::sample_region(&detail, job.frame.edit.geometry.quad(), px)

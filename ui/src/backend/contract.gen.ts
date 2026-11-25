@@ -22,7 +22,12 @@ run?: RunId, } | { "type": "resetCorrections" } | { "type": "resetColour" } | { 
  * A frame to analyse: its file, and what decides its part in the roll's
  * statistics.
  */
-export type AnalyseFrame = { frame: FrameId, file: string, geometry: Geometry, 
+export type AnalyseFrame = { frame: FrameId, file: string, 
+/**
+ * Where it lies on its capture ([`Geometry::for_roll`]): not how it's
+ * framed, which the roll's statistics don't follow (FR-LVL-05).
+ */
+geometry: Geometry, 
 /**
  * Skipped frames are left out of the base and the roll levels (FR-LAB-08).
  */
@@ -537,6 +542,13 @@ export type FlatWarning = { "type": "clipped", fraction: number, } | { "type": "
  */
 export type FolderCheck = { scan: ScanId, there: boolean, 
 /**
+ * The scan whose saved state the folder holds, for a scan the core has
+ * read ([`crate::Core::is_loaded`]) whose folder is there: another
+ * scan's means it isn't this scan's folder any more (FR-LIB-11).
+ * `None` when it holds none, it can't be read, or it wasn't read.
+ */
+holds: ScanId | null, 
+/**
  * The RAW files in it now, for a scan the core has read
  * ([`crate::Core::is_loaded`]) whose folder is there: what its frames
  * are matched to again (FR-DATA-07). `None` when they weren't listed.
@@ -951,6 +963,17 @@ export type ImportView = { chosen: ImportSetup,
  * when the library has none yet.
  */
 setup: string, 
+/**
+ * What a new setup is called when none is typed: after the camera the
+ * folder's files name, "Nikon Z 6II setup", or else "Scan setup".
+ */
+newName: string, 
+/**
+ * The library's setup of that name as the scan will have it, with the
+ * flat-field and the side chosen: what its frames are corrected with
+ * (FR-LENS-02). None for a new setup's name.
+ */
+copy: ScanSetup | null, 
 /**
  * The flat-field it suggests (FR-IMP-06): the folder's own, when one
  * of its files looks like one (FR-IMP-02), or else the setup's.

@@ -352,6 +352,7 @@ fn an_unloaded_scan_is_read_before_its_plan() {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
             there: true,
+            holds: None,
             files: None,
         }],
     })));

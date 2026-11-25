@@ -1167,6 +1167,144 @@ fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_
     saved_with(&folder.join(".halid/variants/default.json"), "\"d\": 1");
 }
 
+/// A scan folder with its saved state, from another library: what another
+/// drive of the same name holds. Returns where it is, and its scan.
+fn another_scan(lab: &Lab, name: &str) -> (PathBuf, ScanId) {
+    let other = Lab::new();
+    let folder = other.folder(name, 2);
+    let app = other.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.engine.shutdown();
+    let to = lab.root.join("other-drive").join(name);
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    move_folder(&folder, &to);
+    (to, scan)
+}
+
+/// The scan a folder's saved state names.
+fn saved_scan(folder: &Path) -> ScanId {
+    halid_io::ScanStore::new(folder, None)
+        .peek_scan()
+        .unwrap()
+        .unwrap()
+        .scan
+        .id
+}
+
+/// Whether `scan` came online in the batches after the first `from`.
+fn came_online(app: &App, from: usize, scan: &ScanId) -> bool {
+    app.batches
+        .lock()
+        .unwrap()
+        .iter()
+        .skip(from)
+        .flat_map(|b| &b.events)
+        .any(|e| matches!(e, Event::ScanStatus { scan: s, offline: false } if s == scan))
+}
+
+/// #480: another drive of the same name is plugged in while the app is
+/// open, its scan where this one's was. This scan stays offline, and
+/// nothing of it is written over the other's.
+#[test]
+fn a_loaded_scans_folder_back_with_another_scan_in_it_is_not_written_over() {
+    let lab = Lab::new();
+    let folder = lab.folder("CARD/roll-01", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    app.ok(Command::CloseScan);
+    move_folder(&folder, lab.root.join("unplugged"));
+    app.ok(Command::CheckScans);
+    let (theirs, other) = another_scan(&lab, "roll-01");
+    let their_variant =
+        std::fs::read_to_string(theirs.join(".halid/variants/default.json")).unwrap();
+    move_folder(&theirs, &folder);
+    let from = app.batches.lock().unwrap().len();
+    app.ok(Command::CheckScans);
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!came_online(&app, from, &scan), "never online");
+    assert_eq!(saved_scan(&folder), other);
+    assert_eq!(
+        std::fs::read_to_string(folder.join(".halid/variants/default.json")).unwrap(),
+        their_variant
+    );
+}
+
+/// #480: two scans' folders swap names while one is open, its change still
+/// to be saved. The change isn't written over the other scan's state: the
+/// scan goes offline, and the change is saved once "Locate…" finds its
+/// folder.
+#[test]
+fn a_change_still_to_save_when_folders_swap_is_not_written_over_the_other_scan() {
+    let lab = Lab::new();
+    let a = lab.folder("roll-01", 2);
+    let b = lab.folder("roll-02", 2);
+    let app = lab.start();
+    let (_, mine) = import(&app, &a, None);
+    let (_, theirs) = import(&app, &b, None);
+    app.open(&mine, "default");
+    std::thread::sleep(AUTOSAVE_DELAY * 2);
+    app.act(1, STEP_D);
+    // Swapped in the Finder, before the step's save.
+    let aside = lab.root.join("scans/swapping");
+    move_folder(&a, &aside);
+    move_folder(&b, &a);
+    move_folder(&aside, &b);
+    assert!(
+        !saved_variant(&a).contains("\"d\": 1"),
+        "not written over the other scan's"
+    );
+    assert_eq!(saved_scan(&a), theirs);
+    assert!(app.offline().contains(&mine));
+    assert_eq!(
+        app.relink(&mine, &b),
+        Ok(Reply::Relinked {
+            scan: mine.clone(),
+            others: vec![],
+            wrote_state: false
+        })
+    );
+    saved_with(&b.join(".halid/variants/default.json"), "\"d\": 1");
+    assert_eq!(saved_scan(&b), mine);
+}
+
+/// #480: an offline scan's roll details, edited while another drive of the
+/// same name is in, aren't saved into the other scan's folder: they are
+/// once its own drive is back.
+#[test]
+fn an_offline_scans_save_does_not_go_into_another_scan_found_where_it_was() {
+    let lab = Lab::new();
+    let folder = lab.folder("CARD/roll-01", 2);
+    let app = lab.start();
+    let (roll, scan) = import(&app, &folder, None);
+    let away = lab.root.join("unplugged");
+    move_folder(&folder, &away);
+    app.ok(Command::CheckScans);
+    let (theirs, other) = another_scan(&lab, "roll-01");
+    move_folder(&theirs, &folder);
+    app.ok(Command::UpdateRollMeta {
+        roll,
+        patch: RollPatch {
+            notes: Some("Back from the lab".into()),
+            ..Default::default()
+        },
+    });
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert_eq!(saved_scan(&folder), other);
+    assert!(!std::fs::read_to_string(folder.join(".halid/scan.json"))
+        .unwrap()
+        .contains("Back from the lab"));
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    // Its own drive back in place of the other.
+    move_folder(&folder, &theirs);
+    move_folder(&away, &folder);
+    app.ok(Command::CheckScans);
+    assert!(app.offline().is_empty());
+    saved_with(&folder.join(".halid/scan.json"), "Back from the lab");
+}
+
 /// A path as a saved JSON file holds it: quoted, with Windows' backslashes
 /// escaped.
 fn json_path(p: &Path) -> String {

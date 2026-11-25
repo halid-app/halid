@@ -13,7 +13,7 @@ use halid_core::{
 };
 use halid_state::RenderStats;
 
-use super::{Shared, Size, View, JPEG_QUALITY};
+use super::{PixelSize, Proxy, Shared, View, JPEG_QUALITY};
 use crate::analysis::FrameMeta;
 use crate::cache::Lru;
 use crate::frames::{
@@ -63,7 +63,7 @@ fn stage3_of(view: Converted, settings: &ConversionSettings) -> Stage3<'_> {
 
 /// What stage 3 does for part of a view, `rect` normalised to it: part of
 /// the frame as it renders (Edit zoomed in) or of the whole capture (the
-/// corners' loupe). Crop mode's view is always shown whole: it has none.
+/// corners' loupe and zoom). Crop mode's view is always shown whole: it has none.
 pub(super) fn region_of(
     view: View,
     settings: &ConversionSettings,
@@ -89,13 +89,18 @@ pub(super) fn region_of(
 pub(super) fn negative(
     stage3: &Stage3,
     source: &LinearFrame,
-    px: [usize; 2],
+    px: PixelSize,
     white: Option<[f32; 3]>,
     meta: &FrameMeta,
     seed: u32,
 ) -> RgbFrame {
-    let (image, clipped) =
-        halid_core::geometry::apply_sized(stage3, &source.image, &source.clipped, source.scale, px);
+    let (image, clipped) = halid_core::geometry::apply_sized(
+        stage3,
+        &source.image,
+        &source.clipped,
+        source.scale,
+        px.into(),
+    );
     let negative = match white {
         Some(white) => negative_preview_on(&image, white, &meta.cam_to_2020),
         None => negative_preview(&image, &clipped, &meta.cam_to_2020),
@@ -108,7 +113,7 @@ pub(super) fn negative(
 pub(super) fn render(
     s: &Shared,
     job: &Job,
-    size: Size,
+    proxy: Proxy,
     view: View,
     before: Option<BeforeShows>,
 ) -> Result<Rendering, RenderError> {
@@ -117,7 +122,7 @@ pub(super) fn render(
         None => {
             // Stage 2 as it is: no base, levels or geometry needed.
             let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
-            let lin = linear(&s.frames, &p.key, size)?;
+            let lin = linear(&s.frames, &p.key, proxy)?;
             (
                 shown(
                     negative_preview(&lin.image, &lin.clipped, &p.meta.frame.cam_to_2020),
@@ -134,7 +139,7 @@ pub(super) fn render(
                 settings,
                 in_use,
             } = resolve(&s.frames, job, before)?;
-            let prepared = density(s, &key, size, &meta, stage3_of(view, &settings), &settings)?;
+            let prepared = density(s, &key, proxy, &meta, stage3_of(view, &settings), &settings)?;
             let mut r = render_frame(&prepared, &meta, &settings, seed);
             r.stats.levels = Some(in_use);
             r.stats.points = Some(settings.levels);
@@ -159,7 +164,7 @@ pub(super) struct Sized {
     /// The view and the settings it converts with; `None` for the negative.
     converted: Option<(Converted, ConversionSettings)>,
     /// The pixels, never more than the frame's own.
-    pub(super) px: [usize; 2],
+    pub(super) px: PixelSize,
     /// Output pixels per full-resolution pixel: what a source needs.
     pub(super) scale: f32,
     seed: u32,
@@ -167,29 +172,30 @@ pub(super) struct Sized {
 
 /// A view's stage-5 density at its own pixels, by its proxies' key, its
 /// pixels and what stages 3–5 depend on.
-pub(super) type SizedKey = (String, [usize; 2], String);
+pub(super) type SizedKey = (String, PixelSize, String);
 
 /// Views' stage-5 densities at their own pixels, kept so a correction
 /// re-runs stages 6–10 only ([`Sized::render_kept`]).
 pub(super) type Densities = Mutex<Lru<SizedKey, Arc<PreparedFrame>>>;
 
-/// The pixels a sized view asks for.
+/// The pixels a sized view renders to.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Pixels {
-    /// Exactly these, across and down: a view's box.
-    Exactly([u32; 2]),
+pub(super) enum Target {
+    /// Exactly these: a view's box.
+    Exactly(PixelSize),
     /// The output's shape, this many across its long edge: a thumbnail.
     LongEdge(u32),
 }
 
 impl Sized {
-    /// A frame's `view` at `px` pixels as shown, a before's when asked for.
+    /// A frame's `view` at `target`'s pixels as shown, a before's when asked
+    /// for.
     pub(super) fn new(
         s: &Shared,
         job: &Job,
         view: View,
         before: Option<BeforeShows>,
-        px: Pixels,
+        target: Target,
     ) -> Result<Self, RenderError> {
         let (key, meta, converted) = match Converted::of(view) {
             None => {
@@ -210,7 +216,7 @@ impl Sized {
             Some((view, settings)) => shown_size(&meta, &stage3_of(*view, settings)),
             None => shown_size(&meta, &whole_capture()),
         };
-        let (px, scale) = fitted(px, shown);
+        let (px, scale) = fitted(target, shown);
         Ok(Self {
             key,
             meta,
@@ -226,7 +232,7 @@ impl Sized {
     pub(super) fn at_most(mut self, scale: f32) -> Self {
         if self.scale > scale {
             let k = scale / self.scale;
-            self.px = self.px.map(|v| ((v as f32 * k).round() as usize).max(1));
+            self.px = self.px.map(|v| ((v as f32 * k).round() as u32).max(1));
             self.scale = scale;
         }
         self
@@ -265,7 +271,7 @@ impl Sized {
             Some((view, settings)) => {
                 let prepared = Arc::new(source.prepare_sized(
                     &prepare_params(stage3_of(*view, settings), settings, &self.meta),
-                    self.px,
+                    self.px.into(),
                 ));
                 if let Some(kept) = kept {
                     kept.lock()
@@ -297,18 +303,21 @@ pub(super) fn shown_size(meta: &FrameMeta, stage3: &Stage3) -> [f64; 2] {
 
 /// A view's pixels for an output `shown` full-resolution pixels across and
 /// down, and their scale: as asked, or the output's own when it has fewer.
-pub(super) fn fitted(px: Pixels, shown: [f64; 2]) -> ([usize; 2], f32) {
-    let px = match px {
-        Pixels::Exactly(px) => px,
-        Pixels::LongEdge(n) => {
-            shown.map(|v| (v * n as f64 / shown[0].max(shown[1])).round() as u32)
+pub(super) fn fitted(target: Target, shown: [f64; 2]) -> (PixelSize, f32) {
+    let px = match target {
+        Target::Exactly(px) => px,
+        Target::LongEdge(n) => {
+            let [across, down] =
+                shown.map(|v| (v * n as f64 / shown[0].max(shown[1])).round() as u32);
+            PixelSize::new(across, down)
         }
     };
-    let scale = (px[0] as f64 / shown[0]).max(px[1] as f64 / shown[1]);
+    let scale = (px.across as f64 / shown[0]).max(px.down as f64 / shown[1]);
     if scale <= 1.0 {
-        (px.map(|v| v.max(1) as usize), scale as f32)
+        (px.map(|v| v.max(1)), scale as f32)
     } else {
-        (shown.map(|v| (v.round() as usize).max(1)), 1.0)
+        let [across, down] = shown.map(|v| (v.round() as u32).max(1));
+        (PixelSize::new(across, down), 1.0)
     }
 }
 
@@ -383,14 +392,14 @@ fn shown(encoded: RgbImage, bw: bool, seed: u32) -> Rendered {
 pub(super) fn density(
     s: &Shared,
     key: &str,
-    size: Size,
+    proxy: Proxy,
     meta: &FrameMeta,
     stage3: Stage3,
     settings: &ConversionSettings,
 ) -> Result<Arc<PreparedFrame>, RenderError> {
-    let kept = match size {
-        Size::Tile => &s.tile_densities,
-        Size::Detail => &s.detail_densities,
+    let kept = match proxy {
+        Proxy::Tile => &s.tile_densities,
+        Proxy::Detail => &s.detail_densities,
     };
     let k = (
         key.to_owned(),
@@ -399,7 +408,7 @@ pub(super) fn density(
     if let Some(d) = kept.lock().unwrap().get(&k) {
         return Ok(d);
     }
-    let linear = linear(&s.frames, key, size)?;
+    let linear = linear(&s.frames, key, proxy)?;
     let d = Arc::new(linear.prepare(&prepare_params(stage3, settings, meta)));
     kept.lock().unwrap().insert(k, d.clone());
     Ok(d)
@@ -472,7 +481,7 @@ mod tests {
                 bw_source: BwSource::Luminance,
             };
             let stage3 = Stage3::cropped(&geometry, settings.optics);
-            density(s, &p.key, Size::Detail, &p.meta.frame, stage3, &settings).unwrap();
+            density(s, &p.key, Proxy::Detail, &p.meta.frame, stage3, &settings).unwrap();
         }
         assert_eq!(s.detail_densities.lock().unwrap().len(), DETAIL_DENSITIES);
     }

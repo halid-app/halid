@@ -64,6 +64,25 @@ describe('the scan-setup library', () => {
     expect(library()).toBeNull();
   });
 
+  it('opens from Preferences, over it: Esc goes back there (#367)', async () => {
+    await start();
+    await press('Ctrl+Comma');
+    expect(document.querySelector('[data-component="PreferencesSheet"]')?.textContent).toContain('SCAN SETUPS');
+    expect(screen.getByText(/^3 setups · the rig you scan with/)).toBeTruthy();
+    await click('Scan setups…');
+    expect(s().overlay).toBe('setups');
+    expect(library()?.textContent).toContain('Scan setups');
+    expect(s().setupLib?.pickFor).toBeNull();
+    await press('Escape');
+    expect(s().overlay).toBe('prefs');
+    await press('Escape');
+    expect(s().overlay).toBeNull();
+    // Opened from anywhere else, it closes to what was there.
+    await act(async () => runCommand('setups.open'));
+    await press('Escape');
+    expect(s().overlay).toBeNull();
+  });
+
   it('editing a setup leaves its scans as they were', async () => {
     await start();
     await act(async () => runCommand('setups.open'));

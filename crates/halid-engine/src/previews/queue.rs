@@ -12,7 +12,7 @@ use halid_state::{Fact, FileProblem, FlatState};
 use super::analyse::analyse;
 use super::render::render;
 use super::thumbs::thumbnail;
-use super::{Done, FrameKey, PreviewSize, Shared, Size, Task, View, Working};
+use super::{Done, FrameKey, PreviewSize, Proxy, Shared, Task, View, Working};
 use crate::cache::DISK_BUDGET;
 use crate::frames::{flat, Job, RenderError};
 
@@ -78,13 +78,13 @@ pub(super) fn work(s: &Shared) {
 /// A frame's tile rendered, stored for the views and reported, and its
 /// thumbnail kept.
 fn render_tile(s: &Shared, key: &FrameKey, job: &Job) {
-    match render(s, job, Size::Tile, View::Final, None) {
+    match render(s, job, Proxy::Tile, View::Final, None) {
         Ok(r) => {
             let f = &job.frame;
             store(
                 s,
                 key,
-                PreviewSize::Proxy(Size::Tile),
+                PreviewSize::Proxy(Proxy::Tile),
                 f.rev,
                 Arc::new(r.png),
             );

@@ -11,7 +11,7 @@ import type {
   Span,
 } from '../../backend/contract.gen';
 import { showDay, showTime, toIso } from '../../domain/dates';
-import { flatWarningText, setupOption } from '../../domain/setups';
+import { flatWarningText, setupLine, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
 import { keyLabel } from '../../keys/describe';
@@ -479,19 +479,22 @@ function FilmSidePicture({
 
 /**
  * The first setup's name, as it's typed (the library has none yet): the
- * field keeps what's typed, and the core hears each change.
+ * field keeps what's typed, and the core hears each change. Empty, it shows
+ * what the core will call the setup.
  */
-function SetupName({ name }: { name: string }) {
+function SetupName({ name, unnamed }: { name: string; unnamed: string }) {
   const [typed, setTyped] = useState(name);
   const changeImport = useApp.getState().changeImport;
   return (
     <TextField
       value={typed}
+      placeholder={unnamed}
       onChange={(e) => {
         setTyped(e.target.value);
         void changeImport({ setup: e.target.value });
       }}
       aria-label="Setup"
+      className="placeholder:text-fg-muted"
     />
   );
 }
@@ -548,7 +551,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
       </div>
       <FormGrid>
         <FormLabel>Setup</FormLabel>
-        {setups.length ? (
+        {setups.length > 1 ? (
           <div className="flex min-w-0 items-center gap-2">
             <Select
               data-component="SetupSelect"
@@ -567,9 +570,25 @@ export function SetupStep({ imp }: { imp: ImportState }) {
               Manage setups…
             </Button>
           </div>
+        ) : setups.length ? (
+          // One setup: nothing to choose from, but another can be made.
+          <div className="flex min-w-0 items-center gap-3">
+            <span data-part="setup-name" className="min-w-0 truncate text-body">
+              {view?.setup}
+            </span>
+            <Button size="32" onClick={() => runCommand('setups.import')}>
+              Change…
+            </Button>
+          </div>
         ) : (
           // The first import names the first setup.
-          <SetupName name={view?.setup ?? ''} />
+          <SetupName name={view?.setup ?? ''} unnamed={view?.newName ?? ''} />
+        )}
+        {/* The rig the frames are corrected with, so a wrong setup is seen before they render (FR-IMP-06). */}
+        {view?.copy && (
+          <span data-part="setup-summary" className="col-start-2 -mt-2 truncate text-small text-fg-tertiary">
+            {setupLine(view.copy)}
+          </span>
         )}
       </FormGrid>
       <div className="flex items-baseline gap-2.5 pt-1.5">

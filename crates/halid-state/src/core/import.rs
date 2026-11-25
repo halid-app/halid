@@ -366,12 +366,19 @@ impl Core {
                 .check
                 .clone()
         });
+        let mirrored = chosen
+            .mirrored
+            .unwrap_or_else(|| setup.is_some_and(|s| s.mirrored));
         ImportView {
-            mirrored: chosen
-                .mirrored
-                .unwrap_or_else(|| setup.is_some_and(|s| s.mirrored)),
+            copy: setup.map(|s| ScanSetup {
+                flat_field: flat.as_ref().map(|f| f.display().to_string()),
+                mirrored,
+                ..s.clone()
+            }),
+            mirrored,
             chosen,
             setup: name,
+            new_name: self.new_setup_name(),
             suggested,
             flat,
             frames,

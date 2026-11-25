@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use halid_core::model::{FrameId, ScanId};
 use halid_state::AnalyseFrame;
 
-use super::render::{Pixels, RgbFrame, Sized};
-use super::{AnalyseJob, ListedFolder, Previews, Shared, Size, View};
+use super::render::{RgbFrame, Sized, Target};
+use super::{AnalyseJob, ListedFolder, Previews, Proxy, Shared, View};
 use crate::analysis::{self, THUMB_LONG_EDGE};
 use crate::budget::{look_bytes, on_threads, DECODES};
 use crate::frames::{linear, Job, RenderError};
@@ -168,8 +168,8 @@ fn make_embedded(s: &Shared, job: &AnalyseJob, cached: impl Fn(&Path) -> bool + 
 /// long edge, or its tile proxy's pixels if fewer, from that proxy as a view
 /// of that size is (§9.4).
 pub(super) fn thumbnail(s: &Shared, job: &Job) -> Result<Vec<u8>, RenderError> {
-    let sized = Sized::new(s, job, View::Final, None, Pixels::LongEdge(THUMB_LONG_EDGE))?;
-    let tile = linear(&s.frames, &sized.key, Size::Tile)?;
+    let sized = Sized::new(s, job, View::Final, None, Target::LongEdge(THUMB_LONG_EDGE))?;
+    let tile = linear(&s.frames, &sized.key, Proxy::Tile)?;
     Ok(sized.at_most(tile.scale).render(&tile, None).jpeg()?)
 }
 

@@ -1018,7 +1018,7 @@ mod tests {
                 RollMeta::new(RollId::from("r-1"), "roll"),
             ))
             .unwrap();
-        store.save_variant(&v).unwrap();
+        store.save_variant(&"s-1".into(), &v).unwrap();
         // The roll: the same files, elsewhere.
         let other = tempfile::tempdir().unwrap();
         let roll = Roll {

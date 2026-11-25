@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use common::{ms, pct, rendered, roll, Seen};
 use halid_core::model::{FrameId, RollMeta, VariantId};
 use halid_core::LabControl;
-use halid_engine::{Dirs, Engine, Size, View};
+use halid_engine::{Dirs, Engine, Proxy, View};
 use halid_state::controls::{Control, Op};
 use halid_state::*;
 
@@ -203,7 +203,7 @@ fn main() {
         previews
             .frame(
                 &key,
-                Size::Tile,
+                Proxy::Tile,
                 rev,
                 None,
                 View::Final,
@@ -214,7 +214,7 @@ fn main() {
         previews
             .frame(
                 &key,
-                Size::Detail,
+                Proxy::Detail,
                 rev,
                 None,
                 View::Final,
@@ -256,7 +256,7 @@ fn main() {
         previews
             .frame(
                 &key,
-                Size::Detail,
+                Proxy::Detail,
                 rev,
                 None,
                 View::Final,
@@ -363,7 +363,14 @@ fn main() {
     for f in &next {
         let k = (scan.clone(), VariantId::first(), (*f).clone());
         previews
-            .frame(&k, Size::Tile, 0, None, View::Final, Duration::from_secs(5))
+            .frame(
+                &k,
+                Proxy::Tile,
+                0,
+                None,
+                View::Final,
+                Duration::from_secs(5),
+            )
             .expect("a tile");
     }
     let tiles = if next.len() == 1 { "tile" } else { "tiles" };

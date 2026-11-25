@@ -600,6 +600,19 @@ impl Geometry {
             && !self.flip
     }
 
+    /// What the roll's statistics see of the frame (FR-LVL-05): where it
+    /// lies on its capture, detected or placed, and whether it teaches its
+    /// run; not how the hand frames it (perspective, straighten, crop, turns,
+    /// flip), so framing one frame leaves the roll's levels, and the other
+    /// frames, as they are.
+    pub fn for_roll(&self) -> Geometry {
+        Geometry {
+            corners: self.corners,
+            teaches: self.teaches,
+            ..Geometry::default()
+        }
+    }
+
     /// Take a detection's corners (FR-GEO-01): corners placed by hand stay,
     /// and any others follow the detection. Whether they changed.
     pub fn take_detected(&mut self, corners: Option<Corners>) -> bool {

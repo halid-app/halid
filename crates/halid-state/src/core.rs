@@ -1184,8 +1184,8 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::FoldersChecked { folders } => {
-                for FolderCheck { scan, there, files } in folders {
-                    self.folder_checked(&scan, there, files.as_deref(), tx);
+                for check in folders {
+                    self.folder_checked(check, tx);
                 }
                 self.find_flats(tx);
                 // Their flat-field files too: one gone is left out of the

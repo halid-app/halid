@@ -12,6 +12,7 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use halid_core::model::ScanId;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -36,6 +37,10 @@ pub enum StoreError {
     /// to a folder made in its place.
     #[error("{path}: the folder is gone")]
     Missing { path: PathBuf },
+    /// A scan's folder holds another scan's state (FR-LIB-11): it isn't
+    /// this scan's folder any more, and the other's isn't written over.
+    #[error("{path}: the folder holds scan {found}'s state")]
+    NotThisScan { path: PathBuf, found: ScanId },
     /// Another copy of Halid holds the data directory
     /// ([`crate::dirs::hold`]): two would write over each other's changes.
     #[error("{path}: another copy of Halid has this library open")]

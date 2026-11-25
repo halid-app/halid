@@ -763,16 +763,7 @@ fn an_analysis_a_change_superseded_is_dropped_whichever_finishes_first() {
 #[test]
 fn nothing_a_superseded_analysis_found_is_kept() {
     let (mut core, old) = opening(2);
-    let new = analysis(&ok(act(
-        &mut core,
-        1,
-        control(
-            Control::Straighten,
-            Op::Set {
-                value: ControlValue::Number(2.0),
-            },
-        ),
-    )));
+    let new = analysis(&ok(act(&mut core, 1, Action::ToggleSkip)));
     let late = [
         Fact::Analysed {
             scan: SCAN.into(),
@@ -825,25 +816,14 @@ fn nothing_a_superseded_analysis_found_is_kept() {
     );
 }
 
-/// #246: each frame's straightening asks for an analysis, and the first
+/// #246: each of two edits asks for an analysis (skips here), and the first
 /// edit's, finishing last, leaves the roll levels of both edits.
 #[test]
 fn the_last_edits_analysis_sets_the_roll_levels() {
     let (mut core, _) = opening(2);
-    let straighten = |core: &mut Core, frame| {
-        analysis(&ok(act(
-            core,
-            frame,
-            control(
-                Control::Straighten,
-                Op::Set {
-                    value: ControlValue::Number(3.0),
-                },
-            ),
-        )))
-    };
-    let first = straighten(&mut core, 1);
-    let second = straighten(&mut core, 2);
+    let skip = |core: &mut Core, frame| analysis(&ok(act(core, frame, Action::ToggleSkip)));
+    let first = skip(&mut core, 1);
+    let second = skip(&mut core, 2);
     ok(core.handle(analysed_at(second, [0.8, 0.5, 0.3], 1.1)));
     ok(core.handle(analysed_at(first, [0.8, 0.5, 0.3], 1.3)));
     assert_eq!(variant_view(&mut core).levels.roll, roll(1.1));

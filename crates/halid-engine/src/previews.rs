@@ -99,10 +99,10 @@ pub enum View {
     CaptureConverted,
 }
 
-/// A proxy's size (§9.4): what a frame renders from, and the renders made
-/// at it.
+/// A proxy (§9.4): what a frame renders from, and the renders made at its
+/// size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Size {
+pub enum Proxy {
     /// ~1024 px: the statistics and the thumbnail, and what a view shows
     /// until its own size has come; Edit's first render after a change.
     Tile,
@@ -110,14 +110,41 @@ pub enum Size {
     Detail,
 }
 
+/// A size in pixels, across and down: what a view shows a frame, or part
+/// of it, at (§9.4), from its `fc://` URL (`WxH`) to the key its render is
+/// kept by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PixelSize {
+    pub across: u32,
+    pub down: u32,
+}
+
+impl PixelSize {
+    pub const fn new(across: u32, down: u32) -> Self {
+        Self { across, down }
+    }
+
+    /// Each side through `f`.
+    pub(crate) fn map(self, f: impl Fn(u32) -> u32) -> Self {
+        Self::new(f(self.across), f(self.down))
+    }
+}
+
+/// As halid-core's pipeline takes it.
+impl From<PixelSize> for [usize; 2] {
+    fn from(px: PixelSize) -> Self {
+        [px.across as usize, px.down as usize]
+    }
+}
+
 /// How large a preview is asked for (§9.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PreviewSize {
     /// A proxy's own size.
-    Proxy(Size),
-    /// Exactly the pixels a view shows the frame at, across and down: from
-    /// the smallest source that has them, never more than the frame's own.
-    Pixels([u32; 2]),
+    Proxy(Proxy),
+    /// Exactly the pixels a view shows the frame at: from the smallest
+    /// source that has them, never more than the frame's own.
+    Pixels(PixelSize),
 }
 
 /// A frame of a variant.

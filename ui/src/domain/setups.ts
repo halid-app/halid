@@ -88,6 +88,22 @@ export const setupSub = (s: ScanSetup) =>
     ...(s.mirrored ? ['mirrored'] : []),
   ].join(' · ');
 
+/**
+ * The setup an import gives its scan, in a line under its name (FR-IMP-06):
+ * "Nikkor 60mm f/2.8 Micro · 1.0× · mirrored · flat DSC_0001.NEF". What
+ * isn't set is left out; the flat-field never is.
+ */
+export const setupLine = (s: ScanSetup) =>
+  [
+    s.lens,
+    magnificationText(s.magnification),
+    s.k1 ? `k1 ${k1Text(s.k1)}` : '',
+    s.mirrored ? 'mirrored' : '',
+    s.flatField ? `flat ${fileName(s.flatField)}` : 'no flat-field',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
 /** "12 scans · last used 28 Sep 2026". */
 export const usageText = (v: SetupView) =>
   `${v.scans} scan${v.scans === 1 ? '' : 's'} · last used ${v.lastUsed ? showDay(v.lastUsed) : 'never'}`;

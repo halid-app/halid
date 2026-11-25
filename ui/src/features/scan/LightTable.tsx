@@ -1,14 +1,14 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { backend, type FrameRef, type PreviewView } from '../../backend';
-import type { FrameView } from '../../backend/contract.gen';
+import type { Crop, FrameView } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
 import { cropReadout } from '../../domain/crop';
 import { fmt } from '../../domain/formats';
-import type { Rect } from '../../domain/loupe';
+import { inSight, type Rect } from '../../domain/loupe';
 import { handleAt } from '../../domain/corners';
 import { inView, zoomOrigin } from '../../domain/region';
 import { SURROUNDS } from '../../domain/types';
-import { boxPixels } from '../../domain/shape';
+import { boxPixels, type Size } from '../../domain/shape';
 import { frameBox, roomOf, zoomView } from '../../domain/zoom';
 import { gpuFrame } from '../../gpu/frame';
 import { useWindowSize } from '../../hooks/useWindowSize';
@@ -19,6 +19,7 @@ import { useData } from '../../store/data';
 import { useActive, useBefore, useCurRoll, useFrame, useOpen } from '../../store/hooks';
 import { tableSize } from '../../store/zoom';
 import { BeforeBadge, Frame } from '../../ui';
+import { CaptureRegion } from './CaptureRegion';
 import { CornersOverlay } from './CornersOverlay';
 import { CropOverlay } from './CropOverlay';
 import { ownAhead } from './ownAhead';
@@ -64,10 +65,11 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
   const [cw, ch] = layout?.captureSize ?? [3, 2];
   const box = fit(cw / ch, room);
   const negative = mode?.kind === 'base' || mode?.kind === 'corners' ? mode.negative : true;
-  // At the box's pixels unzoomed: the base eyedropper's zoom (up to 8×) enlarges it, where the whole capture at
-  // its zoom would be the RAW's full resolution at every step.
+  // At the box's pixels unzoomed: a zoom (up to 8×) enlarges it, where the whole capture at its zoom would be the
+  // RAW's full resolution at every step. The corners' zoom lays the part in sight from there over it.
   const view = negative ? 'negative' : 'capture';
   const picture = usePreview(frameRef, frame.rev, view, box.w, box.h);
+  const region = (rect: Crop, px: Size) => backend().previews.region(frameRef, frame.rev, rect, px, null, view);
   // The corners' zoomed view, kept from one render to the next.
   const [kept, setKept] = useState<{ zoom: number; origin: [number, number] } | null>(null);
   // From the capture's top left, where the light table starts: measured, as the table lays the capture out.
@@ -92,6 +94,11 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
     if (kept?.zoom !== zoom || kept.origin.some((v, i) => v !== origin[i])) setKept({ zoom, origin });
   }
   const [ox, oy] = origin;
+  // Zoomed on the corners, the part in sight from the capture's full resolution once it settles (FR-GEO-10).
+  const sharp =
+    mode.kind === 'corners' && zoom > 1
+      ? inSight([ox + 0.5 / zoom, oy + 0.5 / zoom], size, box, window.devicePixelRatio || 1)
+      : null;
   return (
     <div
       ref={self}
@@ -102,6 +109,7 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
     >
       <div className="absolute" style={{ ...size, left: -ox * size.w, top: -oy * size.h }}>
         <Frame picture={picture} width={size.w} height={size.h} className="bg-capture-holder" />
+        <CaptureRegion part={sharp} size={size} region={region} dataRole="zoom-full-res" />
         {mode.kind === 'base' ? (
           <>
             {layout && (
@@ -129,7 +137,7 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
             edges={layout?.edges ?? [[], [], [], []]}
             capture={[cw, ch]}
             picture={picture}
-            region={(rect, px) => backend().previews.region(frameRef, frame.rev, rect, px, null, view)}
+            region={region}
             size={size}
             // Zoomed, the zoom is the loupe.
             room={zoom > 1 ? null : { x: tx, y: ty, w: table.w, h: table.h }}

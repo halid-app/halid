@@ -273,7 +273,11 @@ doc comment that reaches the UI changes the contract: regenerate it with
   `just dev`, `just e2e` and the prototype scripts all follow it. `just e2e`
   starts its own server on that port, and reuses one already there only when
   `HALID_UI_PORT` names the port; on 5173 by default it stops, rather than
-  test whichever checkout answers there.
+  test whichever checkout answers there. The real-app tests (`just e2e-app`
+  and the perf runs) drive the app through WebDriver on
+  `TAURI_WEBDRIVER_PORT`, 4445 by default: give them a port of your own too.
+  A run that finds its port taken stops before it starts the app, and names
+  the process holding it, often another checkout's test app.
 - **One target directory per worktree.** Cargo names a workspace's path crates
   by their relative path, so two worktrees sharing a `CARGO_TARGET_DIR` can
   build each other's `halid-state`, and the mock's WebAssembly with it. Vite

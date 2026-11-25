@@ -8,7 +8,7 @@ import { browser, expect } from '@wdio/globals';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, importRoll, press, text, tiffInfo, toLibrary } from './app';
+import { dispatch, importRoll, press, text, tiffInfo, toLibrary, waitForExportable } from './app';
 import { slow } from './slow';
 
 const files = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []);
@@ -43,15 +43,7 @@ describe('export, end to end', function () {
     const imported = await importRoll('Export', '2026-09-04');
     out = path.join(imported.folder, 'export');
     roll = imported.roll;
-    const scan = imported.scan;
-    // Analysed: until then the plan says so, and nothing exports.
-    await browser.waitUntil(
-      async () => {
-        const r = await dispatch({ type: 'planExport', scan, variant: 'default', scope: { type: 'roll' } });
-        return r.type === 'exportPlan' && r.plan.blocked === null;
-      },
-      { timeout: 60_000, interval: 250, timeoutMsg: 'the roll was never analysed' },
-    );
+    await waitForExportable(imported.scan);
     await press('KeyO');
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
     // Review accepts in place: frames 1–3 accepted, frame 4 skipped.

@@ -18,11 +18,11 @@ use halid_state::{FileProblem, RenderFrame, SampleJob, Source};
 
 use crate::analysis::{self, Flat, FrameMeta, StatsParams};
 use crate::cache::{Cache, Lru, Proxies};
-use crate::previews::Size;
+use crate::previews::Proxy;
 
 pub(crate) struct Frames {
     pub(crate) cache: Cache,
-    linear: Mutex<Lru<(String, Size), Arc<LinearFrame>>>,
+    linear: Mutex<Lru<(String, Proxy), Arc<LinearFrame>>>,
     /// Frame statistics, by proxy and by what they depend on: each geometry
     /// a frame has had makes one, so only the latest are kept.
     stats: Mutex<Lru<(String, String), FrameStats>>,
@@ -163,26 +163,26 @@ pub(crate) fn proxies(
         s.cache.last_proxies(raw)?
     };
     let mut linear = s.linear.lock().unwrap();
-    linear.insert((p.key.clone(), Size::Tile), Arc::new(p.tile.clone()));
+    linear.insert((p.key.clone(), Proxy::Tile), Arc::new(p.tile.clone()));
     if let Some(d) = &p.detail {
-        linear.insert((p.key.clone(), Size::Detail), Arc::new(d.clone()));
+        linear.insert((p.key.clone(), Proxy::Detail), Arc::new(d.clone()));
     }
     Ok(p)
 }
 
-/// The proxy of a size, from memory or the cache.
-pub(crate) fn linear(s: &Frames, key: &str, size: Size) -> Result<Arc<LinearFrame>, RenderError> {
-    if let Some(f) = s.linear.lock().unwrap().get(&(key.to_owned(), size)) {
+/// A proxy, from memory or the cache.
+pub(crate) fn linear(s: &Frames, key: &str, proxy: Proxy) -> Result<Arc<LinearFrame>, RenderError> {
+    if let Some(f) = s.linear.lock().unwrap().get(&(key.to_owned(), proxy)) {
         return Ok(f);
     }
-    let f = Arc::new(match size {
-        Size::Tile => s.cache.tile(key)?,
-        Size::Detail => s.cache.detail(key)?,
+    let f = Arc::new(match proxy {
+        Proxy::Tile => s.cache.tile(key)?,
+        Proxy::Detail => s.cache.detail(key)?,
     });
     s.linear
         .lock()
         .unwrap()
-        .insert((key.to_owned(), size), f.clone());
+        .insert((key.to_owned(), proxy), f.clone());
     Ok(f)
 }
 
@@ -221,7 +221,7 @@ pub(crate) fn frame_stats(
     if let Some(st) = s.stats.lock().unwrap().get(&k) {
         return Ok(st);
     }
-    let tile = linear(s, key, Size::Tile)?;
+    let tile = linear(s, key, Proxy::Tile)?;
     let st = analysis::frame_stats(&tile, meta, stage3, p);
     s.stats.lock().unwrap().insert(k, st.clone());
     Ok(st)
