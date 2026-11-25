@@ -52,7 +52,7 @@ use halid_core::model::ScanId;
 pub use halid_core::{geometry::Crop, gpu::Parity, model::BeforeShows, render::ClipEnd};
 pub use halid_io::StoreError;
 use halid_state::{Batch, Command, Doc, DocRef, Fact, Response};
-pub use previews::{Ask, FrameKey, PreviewSize, Previews, SampleError, Size, View};
+pub use previews::{Ask, FrameKey, PixelSize, PreviewSize, Previews, Proxy, SampleError, View};
 use shell::Shell;
 
 enum Msg {

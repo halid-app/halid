@@ -12,9 +12,9 @@ use halid_core::{LinearFrame, OutputSpace, RgbImage};
 
 use super::queue::store;
 use super::render::{
-    density, fitted, negative, region_of, render, render_frame, shown_size, Pixels, Sized,
+    density, fitted, negative, region_of, render, render_frame, shown_size, Sized, Target,
 };
-use super::{FrameKey, PreviewSize, Previews, Shared, Size, View};
+use super::{FrameKey, PixelSize, PreviewSize, Previews, Proxy, Shared, View};
 use crate::analysis::{self, Flat};
 use crate::frames::{flat, linear, prepare_params, resolve, Job, RenderError, Resolved};
 
@@ -34,7 +34,7 @@ pub enum Ask {
     /// made before it's shown ([`Previews::ahead`]).
     Ahead {
         key: FrameKey,
-        px: [u32; 2],
+        px: PixelSize,
         rev: u64,
     },
     /// Part of a view, `px` pixels from the frame's full resolution
@@ -42,7 +42,7 @@ pub enum Ask {
     Region {
         key: FrameKey,
         rect: Crop,
-        px: [u32; 2],
+        px: PixelSize,
         before: Option<BeforeShows>,
         view: View,
         rev: Option<u64>,
@@ -51,7 +51,7 @@ pub enum Ask {
     /// digest and in pixels, and whether it's the next frame's (`ahead`).
     Density {
         key: FrameKey,
-        sharp: Option<(String, [u32; 2], bool)>,
+        sharp: Option<(String, PixelSize, bool)>,
     },
     Look {
         key: FrameKey,
@@ -90,11 +90,11 @@ impl Ask {
     pub fn waits(&self) -> bool {
         match self {
             Ask::Preview {
-                size: PreviewSize::Proxy(size),
+                size: PreviewSize::Proxy(proxy),
                 before,
                 view,
                 ..
-            } => made_ahead(*size, *before, *view),
+            } => made_ahead(*proxy, *before, *view),
             // A grid's worth at once, each perhaps behind the decode.
             Ask::Preview {
                 size: PreviewSize::Pixels(_),
@@ -112,8 +112,8 @@ impl Ask {
 /// Whether a preview is one the workers render as frames change: a tile of
 /// the final view. Asked for, it's waited for; any other is rendered when
 /// it's asked for.
-fn made_ahead(size: Size, before: Option<BeforeShows>, view: View) -> bool {
-    size == Size::Tile && before.is_none() && view == View::Final
+fn made_ahead(proxy: Proxy, before: Option<BeforeShows>, view: View) -> bool {
+    proxy == Proxy::Tile && before.is_none() && view == View::Final
 }
 
 impl Previews {
@@ -123,12 +123,12 @@ impl Previews {
         match ask {
             Ask::Preview {
                 key,
-                size: PreviewSize::Proxy(size),
+                size: PreviewSize::Proxy(proxy),
                 rev,
                 before,
                 view,
             } => self
-                .frame(&key, size, rev, before, view, timeout)
+                .frame(&key, proxy, rev, before, view, timeout)
                 .map(|p| p.as_ref().clone()),
             Ask::Preview {
                 key,
@@ -169,7 +169,7 @@ impl Previews {
     pub fn frame(
         &self,
         key: &FrameKey,
-        size: Size,
+        proxy: Proxy,
         rev: u64,
         before: Option<BeforeShows>,
         view: View,
@@ -177,7 +177,7 @@ impl Previews {
     ) -> Option<Arc<Vec<u8>>> {
         let s = &self.shared;
         let _view = s.views.enter();
-        if made_ahead(size, before, view) {
+        if made_ahead(proxy, before, view) {
             return tile(s, key, rev, timeout);
         }
         if before.is_some() || view != View::Final {
@@ -188,7 +188,7 @@ impl Previews {
                 return None;
             }
             let _computing = s.computing.enter();
-            return render(s, &job, size, view, before)
+            return render(s, &job, proxy, view, before)
                 .ok()
                 .map(|r| Arc::new(r.png));
         }
@@ -196,12 +196,12 @@ impl Previews {
             .done
             .lock()
             .unwrap()
-            .get(&(key.clone(), PreviewSize::Proxy(size)))
+            .get(&(key.clone(), PreviewSize::Proxy(proxy)))
             .filter(|d| d.rev >= rev)
         {
             return Some(d.png);
         }
-        render_now(s, key, size)
+        render_now(s, key, proxy)
     }
 
     /// A frame's view at exactly the pixels it's shown at, `px` (§9.4), as a
@@ -216,7 +216,7 @@ impl Previews {
     pub fn sized(
         &self,
         key: &FrameKey,
-        px: [u32; 2],
+        px: PixelSize,
         rev: u64,
         before: Option<BeforeShows>,
         view: View,
@@ -229,14 +229,14 @@ impl Previews {
     /// [`Previews::sized`] makes it and keeps it: stepped to, the frame
     /// finds it made. Its decode doesn't take the place of the frame on
     /// show's, as fit's sharp density made ahead doesn't.
-    pub fn ahead(&self, key: &FrameKey, px: [u32; 2], rev: u64) -> Option<Vec<u8>> {
+    pub fn ahead(&self, key: &FrameKey, px: PixelSize, rev: u64) -> Option<Vec<u8>> {
         self.sized_as(key, px, rev, None, View::Final, true)
     }
 
     fn sized_as(
         &self,
         key: &FrameKey,
-        px: [u32; 2],
+        px: PixelSize,
         rev: u64,
         before: Option<BeforeShows>,
         view: View,
@@ -263,11 +263,11 @@ impl Previews {
         let sized = {
             let _view = s.views.enter();
             let _computing = s.computing.enter();
-            let sized = Sized::new(s, &job, view, before, Pixels::Exactly(px)).ok()?;
+            let sized = Sized::new(s, &job, view, before, Target::Exactly(px)).ok()?;
             if let Some(rgb) = sized.render_kept(&s.sized_densities) {
                 return rgb.png().ok().map(keep);
             }
-            let proxies = [Size::Tile, Size::Detail]
+            let proxies = [Proxy::Tile, Proxy::Detail]
                 .into_iter()
                 .filter_map(|size| linear(&s.frames, &sized.key, size).ok());
             if let Some(proxy) = proxies
@@ -305,7 +305,7 @@ impl Previews {
         let s = &self.shared;
         let _view = s.views.enter();
         let job = s.job(key)?;
-        let r = render(s, &job, Size::Detail, View::Final, None).ok()?;
+        let r = render(s, &job, Proxy::Detail, View::Final, None).ok()?;
         let mask = halid_core::render::clip_mask(&r.encoded, end);
         halid_io::encode_png_mask(r.encoded.width as u32, r.encoded.height as u32, &mask).ok()
     }
@@ -323,7 +323,7 @@ impl Previews {
         &self,
         key: &FrameKey,
         rect: Crop,
-        px: [u32; 2],
+        px: PixelSize,
         before: Option<BeforeShows>,
         view: View,
         asked: Option<u64>,
@@ -356,7 +356,7 @@ impl Previews {
             ..
         } = resolve(&s.frames, &s.job(key)?, None).ok()?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-        let prepared = density(s, &key, Size::Detail, &meta, stage3, &settings).ok()?;
+        let prepared = density(s, &key, Proxy::Detail, &meta, stage3, &settings).ok()?;
         Some(halid_core::gpu::encode_density(&prepared.density))
     }
 
@@ -372,7 +372,7 @@ impl Previews {
         &self,
         key: &FrameKey,
         digest: &str,
-        px: [u32; 2],
+        px: PixelSize,
         ahead: bool,
     ) -> Option<Vec<u8>> {
         let s = &self.shared;
@@ -413,7 +413,7 @@ impl Previews {
     /// GPU parity tests compare the renderer with (§12).
     pub fn detail_encoded(&self, key: &FrameKey) -> Option<RgbImage> {
         let s = &self.shared;
-        render(s, &s.job(key)?, Size::Detail, View::Final, None)
+        render(s, &s.job(key)?, Proxy::Detail, View::Final, None)
             .ok()
             .map(|r| r.encoded)
     }
@@ -452,7 +452,7 @@ pub(super) fn region(
     job: &Job,
     inputs: Inputs,
     rect: Crop,
-    px: [u32; 2],
+    px: PixelSize,
     view: View,
 ) -> Option<Vec<u8>> {
     let Inputs {
@@ -466,7 +466,7 @@ pub(super) fn region(
         flat,
     } = inputs;
     let stage3 = region_of(view, &settings, rect)?;
-    let (px, scale) = fitted(Pixels::Exactly(px), shown_size(&meta, &stage3));
+    let (px, scale) = fitted(Target::Exactly(px), shown_size(&meta, &stage3));
     // Stages 3–5 of the region at its pixels, from the level of the decoded
     // frame just above them; the negative is stage 2 as it is.
     let levels = decoded(s, &key, job, flat.as_deref(), scale, false).ok()?;
@@ -474,11 +474,11 @@ pub(super) fn region(
     let rgb = if view == View::CaptureNegative {
         // Balanced on the whole capture's light, as the capture view drawn
         // from its detail proxy is: not on the part's own.
-        let whole = linear(&s.frames, &key, Size::Detail).ok()?;
+        let whole = linear(&s.frames, &key, Proxy::Detail).ok()?;
         let white = negative_white(&whole.image, &whole.clipped);
         negative(&stage3, level, px, Some(white), &meta, job.frame.index)
     } else {
-        let prepared = level.prepare_sized(&prepare_params(stage3, &settings, &meta), px);
+        let prepared = level.prepare_sized(&prepare_params(stage3, &settings, &meta), px.into());
         render_frame(&prepared, &meta, &settings, job.frame.index).rgb
     };
     rgb.png().ok()
@@ -490,7 +490,7 @@ fn sharp_density(
     s: &Shared,
     job: &Job,
     inputs: Inputs,
-    px: [u32; 2],
+    px: PixelSize,
     ahead: bool,
 ) -> Result<Vec<u8>, RenderError> {
     let Inputs {
@@ -504,10 +504,10 @@ fn sharp_density(
         flat,
     } = inputs;
     let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-    let (px, scale) = fitted(Pixels::Exactly(px), shown_size(&meta, &stage3));
+    let (px, scale) = fitted(Target::Exactly(px), shown_size(&meta, &stage3));
     let levels = decoded(s, &key, job, flat.as_deref(), scale, ahead)?;
-    let prepared =
-        level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);
+    let prepared = level_for(&levels, scale)
+        .prepare_sized(&prepare_params(stage3, &settings, &meta), px.into());
     Ok(halid_core::gpu::encode_density(&prepared.density))
 }
 
@@ -576,7 +576,7 @@ fn level_for(levels: &[LinearFrame], scale: f32) -> &LinearFrame {
 /// A frame's tile at revision `rev` or later, as the workers render it:
 /// waited for up to `timeout`, the latest there is after that.
 fn tile(s: &Shared, key: &FrameKey, rev: u64, timeout: Duration) -> Option<Arc<Vec<u8>>> {
-    let k = (key.clone(), PreviewSize::Proxy(Size::Tile));
+    let k = (key.clone(), PreviewSize::Proxy(Proxy::Tile));
     let deadline = Instant::now() + timeout;
     let mut done = s.done.lock().unwrap();
     loop {
@@ -591,7 +591,7 @@ fn tile(s: &Shared, key: &FrameKey, rev: u64, timeout: Duration) -> Option<Arc<V
         if latest.is_none() && done.gone(&k) {
             drop(done);
             if !s.queue.lock().unwrap().waiting.contains(key) {
-                return render_now(s, key, Size::Tile);
+                return render_now(s, key, Proxy::Tile);
             }
             done = s.done.lock().unwrap();
         }
@@ -603,12 +603,18 @@ fn tile(s: &Shared, key: &FrameKey, rev: u64, timeout: Duration) -> Option<Arc<V
     }
 }
 
-/// A frame's render at `size`, made now for a view waiting on it, and kept.
-fn render_now(s: &Shared, key: &FrameKey, size: Size) -> Option<Arc<Vec<u8>>> {
+/// A frame's render at `proxy`'s size, made now for a view waiting on it, and kept.
+fn render_now(s: &Shared, key: &FrameKey, proxy: Proxy) -> Option<Arc<Vec<u8>>> {
     let _computing = s.computing.enter();
     let job = s.job(key)?;
-    let png = Arc::new(render(s, &job, size, View::Final, None).ok()?.png);
-    store(s, key, PreviewSize::Proxy(size), job.frame.rev, png.clone());
+    let png = Arc::new(render(s, &job, proxy, View::Final, None).ok()?.png);
+    store(
+        s,
+        key,
+        PreviewSize::Proxy(proxy),
+        job.frame.rev,
+        png.clone(),
+    );
     Some(png)
 }
 
@@ -621,15 +627,15 @@ mod tests {
     #[test]
     fn what_waits_is_kept_from_what_works() {
         let key = || -> FrameKey { ("s-1".into(), "default".into(), "f001".into()) };
-        let preview = |size, before, view| Ask::Preview {
+        let preview = |proxy, before, view| Ask::Preview {
             key: key(),
-            size: PreviewSize::Proxy(size),
+            size: PreviewSize::Proxy(proxy),
             rev: 1,
             before,
             view,
         };
         assert!(
-            preview(Size::Tile, None, View::Final).waits(),
+            preview(Proxy::Tile, None, View::Final).waits(),
             "a tile waits for its render"
         );
         assert!(Ask::Thumb {
@@ -652,7 +658,7 @@ mod tests {
                     w: 1.0,
                     h: 1.0
                 },
-                px: [512, 512],
+                px: PixelSize::new(512, 512),
                 before: None,
                 view: View::Final,
                 rev: None
@@ -663,14 +669,14 @@ mod tests {
         assert!(
             Ask::Density {
                 key: key(),
-                sharp: Some(("k".into(), [960, 640], false))
+                sharp: Some(("k".into(), PixelSize::new(960, 640), false))
             }
             .waits(),
             "and so does fit's sharp density"
         );
         let sized = Ask::Preview {
             key: key(),
-            size: PreviewSize::Pixels([888, 592]),
+            size: PreviewSize::Pixels(PixelSize::new(888, 592)),
             rev: 1,
             before: None,
             view: View::Final,
@@ -680,10 +686,10 @@ mod tests {
             "a view's own size: a grid's worth at once, perhaps behind the decode"
         );
         assert!(
-            !preview(Size::Detail, None, View::Final).waits(),
+            !preview(Proxy::Detail, None, View::Final).waits(),
             "a detail is rendered now"
         );
-        assert!(!preview(Size::Tile, Some(BeforeShows::Auto), View::Final).waits());
+        assert!(!preview(Proxy::Tile, Some(BeforeShows::Auto), View::Final).waits());
         assert!(
             !Ask::Density {
                 key: key(),

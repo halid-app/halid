@@ -19,7 +19,9 @@ use std::sync::mpsc;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, FrameKey, PreviewSize, Previews, Size, View};
+use halid_engine::{
+    Ask, BeforeShows, ClipEnd, Crop, FrameKey, PixelSize, PreviewSize, Previews, Proxy, View,
+};
 use tauri::http::{Request, Response, StatusCode};
 
 /// How long a request waits for a render, or an embedded preview being made.
@@ -80,18 +82,19 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
         _ => View::Final,
     };
     // A size in pixels, as a view shows it: `WxH`.
-    let pixels = || -> Option<[u32; 2]> {
+    let pixels = || -> Option<PixelSize> {
         let size = query("size")?;
         let (w, h) = size.split_once('x')?;
-        Some([w.parse().ok()?, h.parse().ok()?]).filter(|px| px.iter().all(|&v| v > 0))
+        Some(PixelSize::new(w.parse().ok()?, h.parse().ok()?))
+            .filter(|px| px.across > 0 && px.down > 0)
     };
     Some(match names.as_slice() {
         ["preview", _, _, _] => Ask::Preview {
             key: key(),
             size: match query("size").as_deref() {
-                Some("detail") => PreviewSize::Proxy(Size::Detail),
+                Some("detail") => PreviewSize::Proxy(Proxy::Detail),
                 Some(px) if px.contains('x') => PreviewSize::Pixels(pixels()?),
-                _ => PreviewSize::Proxy(Size::Tile),
+                _ => PreviewSize::Proxy(Proxy::Tile),
             },
             rev: query("rev").and_then(|r| r.parse().ok()).unwrap_or(0),
             before,
@@ -282,7 +285,7 @@ mod tests {
             ),
             Some(Ask::Preview {
                 key: key(),
-                size: PreviewSize::Proxy(Size::Detail),
+                size: PreviewSize::Proxy(Proxy::Detail),
                 rev: 7,
                 before: Some(BeforeShows::Uncorrected),
                 view: View::CaptureNegative
@@ -292,7 +295,7 @@ mod tests {
             route("/preview/s-0123456789ab/default/f012", Some("rev=3")),
             Some(Ask::Preview {
                 key: key(),
-                size: PreviewSize::Proxy(Size::Tile),
+                size: PreviewSize::Proxy(Proxy::Tile),
                 rev: 3,
                 before: None,
                 view: View::Final
@@ -306,7 +309,7 @@ mod tests {
             ),
             Some(Ask::Preview {
                 key: key(),
-                size: PreviewSize::Pixels([1808, 1206]),
+                size: PreviewSize::Pixels(PixelSize::new(1808, 1206)),
                 rev: 4,
                 before: None,
                 view: View::Frame
@@ -320,7 +323,7 @@ mod tests {
             ),
             Some(Ask::Ahead {
                 key: key(),
-                px: [2100, 1400],
+                px: PixelSize::new(2100, 1400),
                 rev: 5
             })
         );
@@ -337,7 +340,7 @@ mod tests {
                     w: 0.25,
                     h: 0.125
                 },
-                px: [512, 381],
+                px: PixelSize::new(512, 381),
                 before: Some(BeforeShows::Auto),
                 view: View::Final,
                 rev: Some(2)
@@ -356,7 +359,7 @@ mod tests {
                     w: 0.125,
                     h: 0.25
                 },
-                px: [240, 240],
+                px: PixelSize::new(240, 240),
                 before: None,
                 view: View::CaptureNegative,
                 rev: Some(2)
@@ -377,7 +380,7 @@ mod tests {
             ),
             Some(Ask::Density {
                 key: key(),
-                sharp: Some(("ab12".into(), [2108, 1406], true))
+                sharp: Some(("ab12".into(), PixelSize::new(2108, 1406), true))
             })
         );
         assert_eq!(
@@ -459,7 +462,7 @@ mod tests {
             route("/density/s-1/default/f001", Some("key=a%26b&size=96x64")),
             Some(Ask::Density {
                 key: ("s-1".into(), "default".into(), "f001".into()),
-                sharp: Some(("a&b".into(), [96, 64], false))
+                sharp: Some(("a&b".into(), PixelSize::new(96, 64), false))
             }),
             "a value's & doesn't end it"
         );

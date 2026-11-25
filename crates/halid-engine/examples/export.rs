@@ -35,7 +35,7 @@ use common::{ms, pct, rendered, roll, Seen};
 use halid_core::model::{FrameId, RollMeta, VariantId};
 use halid_core::LabControl;
 use halid_engine::export::Sizing;
-use halid_engine::{Dirs, Engine, Size, View};
+use halid_engine::{Dirs, Engine, Proxy, View};
 use halid_state::controls::{Control, ControlValue, Op};
 use halid_state::export::ExportOffer;
 use halid_state::jobs::{JobId, JobState, JobView};
@@ -236,7 +236,7 @@ fn main() {
             previews
                 .frame(
                     &key,
-                    Size::Tile,
+                    Proxy::Tile,
                     rev,
                     None,
                     View::Final,
@@ -247,7 +247,7 @@ fn main() {
             previews
                 .frame(
                     &key,
-                    Size::Detail,
+                    Proxy::Detail,
                     rev,
                     None,
                     View::Final,
