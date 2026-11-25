@@ -1,32 +1,4 @@
-//! Previews and import (§9.4, §11):
-//!
-//! * `tile_preview`: a keypress's tile (NFR-PERF-01): stages 6–10 of a
-//!   ~1024 px tile from its cached density, its statistics, and the PNG the
-//!   webview gets. (`halid-core`'s `tile_1024` measures
-//!   stages 6–10 alone.)
-//! * `detail_preview`: the same for Edit's ~2560 px detail (NFR-PERF-02).
-//! * `import_6_frames`: an import's analysis of six 24 MP frames from a cold
-//!   cache (NFR-PERF-04): each frame decoded, its proxies made and written,
-//!   its frame found, then the roll's base and levels. The frames are the
-//!   RAW file in `FC_BENCH_RAW` if set (e.g. a real 24 MP NEF), otherwise a
-//!   synthetic 6000×4000 Bayer DNG, which decodes faster than a compressed
-//!   RAW.
-//! * `reanalysis_6_frames`: the same roll analysed again after one frame's
-//!   crop changed (FR-LVL-06): its statistics anew, the others' cached.
-//! * `crop_commit`: the detail of a frame whose crop just changed
-//!   (NFR-PERF-02): stages 3–5 at ~2560 px, then 6–10 and its PNG.
-//! * `region_100`: a 512 px piece of a 24 MP frame at full resolution, as
-//!   zooming to 100% asks for one (FR-VIEW-03).
-//! * `sized_strip`: that frame as Review's Strip layout shows it on a 2×
-//!   screen, at its own 1140 × 760 pixels, from its detail proxy.
-//! * `sharp_fit`: the whole of that frame at the 2100 × 1400 device pixels
-//!   fit shows it at on a 2× screen, from its decoded superpixels: the GPU's
-//!   sharp density (§9.4).
-//! * `fit_correction`: the CPU's picture of it at those pixels after a
-//!   correction: stages 6–10 from the stage-5 density kept when it was first
-//!   made, and its PNG.
-//!
-//! `examples/perf.rs` measures a whole 36-frame import on real files.
+//! Previews and import (§9.4, §11; NFR-PERF-01, -02, -04); `FC_BENCH_RAW` names a real RAW.
 
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
@@ -346,8 +318,7 @@ fn crop_commit(c: &mut Criterion) {
     previews.stop();
 }
 
-/// A frame of a synthetic 24 MP DNG, rendered once and analysed: its key and
-/// its density's digest, and the previews.
+/// A synthetic 24 MP frame rendered once and analysed: its key, its density's digest, the previews.
 fn rendered() -> (
     tempfile::TempDir,
     Previews,
@@ -443,8 +414,7 @@ fn rendered() -> (
     (dir, previews, key, digest)
 }
 
-/// Zoomed to 100%: a 512×512 piece at full resolution, from the frame's
-/// middle; and fit on a 2× screen, the whole frame at its canvas's pixels.
+/// At 100%, a 512×512 piece from the middle; fit on a 2× screen, the whole frame at its pixels.
 fn region(c: &mut Criterion) {
     let (_dir, previews, key, digest) = rendered();
     let rect = halid_core::geometry::Crop {
@@ -481,8 +451,7 @@ fn region(c: &mut Criterion) {
             )
         })
     });
-    // Review's Strip layout on a 2× screen: a frame at its own 1140 × 760 pixels, from its detail proxy. Asked for
-    // with its before, which isn't kept as the frame is: every run renders it. With no correction, it's the frame.
+    // Strip on a 2× screen, 1140 × 760, with its before, which isn't kept: every run renders it.
     let before = Some(BeforeShows::Auto);
     g.bench_function("sized_strip", |b| {
         b.iter(|| {

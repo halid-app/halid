@@ -1,7 +1,4 @@
-//! A folder about to be imported (FR-IMP-01, -02, -06): what the shell
-//! reads of its RAW files, in the background, for the core to sum up, and
-//! their embedded thumbnails; and the check of a flat-field frame against
-//! it (FR-LENS-03).
+//! A folder about to be imported (FR-IMP-01, -02, -06), and a flat-field checked against it.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,25 +15,17 @@ use crate::analysis;
 use crate::budget::{decode_bytes, look_bytes, on_threads, DECODES};
 use crate::previews::JPEG_QUALITY;
 
-/// What the shell read of a folder to import, at revision `rev`
-/// ([`halid_state::Effect::ReadFolder`]).
+/// At revision `rev` ([`halid_state::Effect::ReadFolder`]).
 pub struct Read {
     pub path: PathBuf,
     pub rev: u64,
-    /// Each RAW file at a glance: the core sums them up
-    /// (`halid_state::folder`).
+    /// The core sums them up (`halid_state::folder`).
     pub files: Vec<RawGlance>,
-    /// The files' embedded thumbnails as JPEGs, by name: what the import's
-    /// folder step shows of them (FR-IMP-01). A file without one isn't here.
+    /// JPEGs by name, for the import's folder step (FR-IMP-01); a file without one isn't here.
     pub thumbnails: HashMap<String, Vec<u8>>,
 }
 
-/// Reads folders to import, each on a thread of its own, off the engine's:
-/// a read opens every RAW file, which takes a while on a large roll or a
-/// slow drive, and another folder may be chosen meanwhile. Only the latest
-/// asked for is wanted, as the core keeps its revision: one that a newer
-/// read or a stop supersedes stops after the files it has started, since
-/// the core drops what it would find.
+/// A thread per read, off the engine's: only the latest is wanted, older ones stop early.
 pub struct Reader {
     /// The revision of the read wanted; 0 for none.
     wanted: Arc<AtomicU64>,
@@ -45,8 +34,7 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// `progress` gets each [`Fact::FolderProgress`] as files are read;
-    /// `done`, the whole read, once every file has been.
+    /// `progress` gets each [`Fact::FolderProgress`]; `done`, the whole read.
     pub fn new(
         progress: impl Fn(Fact) + Send + Sync + 'static,
         done: impl Fn(Read) + Send + Sync + 'static,
@@ -58,8 +46,7 @@ impl Reader {
         }
     }
 
-    /// Read each of `files` in `path`: its metadata and embedded
-    /// thumbnail, and how even it is.
+    /// Each file's metadata, embedded thumbnail, and how even it is.
     pub fn read(&self, path: PathBuf, rev: u64, files: Vec<String>) {
         self.wanted.store(rev, Ordering::SeqCst);
         DECODES.wake();
@@ -115,8 +102,7 @@ impl Reader {
     }
 }
 
-/// The names of a folder's RAW files: none when it can't be listed, which
-/// the core refuses as a folder without any.
+/// None when it can't be listed, which the core refuses as a folder without any.
 pub fn names(path: &Path) -> Vec<String> {
     folder::list_raw_files(path, None)
         .unwrap_or_default()
@@ -126,9 +112,7 @@ pub fn names(path: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The folders beside one to import: its parent's, its own among them,
-/// each with how many RAW files it holds (FR-IMP-01). None at a drive's
-/// root, or when the parent can't be read.
+/// Its parent's folders with their RAW counts (FR-IMP-01); none at a drive's root or unreadable.
 pub fn beside(path: &Path) -> Vec<Neighbour> {
     let found = path
         .parent()
@@ -143,15 +127,11 @@ pub fn beside(path: &Path) -> Vec<Neighbour> {
         .collect()
 }
 
-/// The camera a RAW file's metadata names.
 pub fn camera(raw: &Path) -> Option<String> {
     halid_raw::glance(raw).ok()?.camera
 }
 
-/// A file's metadata (its camera, capture time and exposure), its embedded
-/// thumbnail as a JPEG, and from that or
-/// else its RAW data at proxy size, how even it is: unless the read is no
-/// longer `wanted` by the time the decode's budget allows it.
+/// How even it is from the thumbnail, else the RAW at proxy size, unless no longer `wanted`.
 fn look_at(path: &Path, wanted: &dyn Fn() -> bool) -> (RawGlance, Option<Vec<u8>>) {
     let name = path
         .file_name()
@@ -161,8 +141,7 @@ fn look_at(path: &Path, wanted: &dyn Fn() -> bool) -> (RawGlance, Option<Vec<u8>
         .take_unless(look_bytes(path), || !wanted())
         .and_then(|_held| halid_raw::glance(path).ok());
     let embedded = glance.as_ref().and_then(|g| g.thumbnail.as_ref());
-    // The camera's own image, the negative as it saw it: no thumbnail is
-    // made from the RAW data, which would need converting to be shown.
+    // The negative as the camera saw it: one made from the RAW would need converting to be shown.
     let thumbnail = embedded.and_then(|p| {
         halid_io::encode_jpeg(
             halid_io::Layout::rgb(p.width as u32, p.height as u32),
@@ -220,9 +199,7 @@ fn linear(p: &Preview) -> RgbImage {
     )
 }
 
-/// A flat-field frame as checked (FR-LENS-03): what is wrong with it, its
-/// brightest channel's peak, the camera of the frames it was checked
-/// against, and its picture as a JPEG, for the import's setup step.
+/// Its brightest channel's peak, the camera it was checked against, its picture as a JPEG.
 pub struct FlatRead {
     pub warnings: Vec<FlatWarning>,
     pub peak: f32,
@@ -230,9 +207,7 @@ pub struct FlatRead {
     pub picture: Option<Vec<u8>>,
 }
 
-/// Check a flat-field frame (FR-LENS-03): its exposure, and with a folder,
-/// the camera and size of the folder's first frame. Its picture is made
-/// from the same decode.
+/// With a folder, against its first frame's camera and size; the picture from the same decode.
 pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatRead, CommandError> {
     let unreadable = |file: &Path, problem: FileProblem, error: &dyn std::fmt::Display| {
         // That it isn't there, the reply says as well as the log would.

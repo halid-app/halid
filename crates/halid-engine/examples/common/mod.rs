@@ -1,5 +1,4 @@
-//! What the examples that time the engine on real files share: a roll of
-//! copies of RAW files, the events seen, and the times they took.
+//! What the examples that time the engine on real files share.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -10,9 +9,7 @@ use halid_state::Event;
 /// Every event so far, with when it came.
 pub type Seen = Vec<(Instant, Event)>;
 
-/// A roll of `n` frames in `dir`: copies of one RAW file, or of a folder's
-/// RAW files in turn, named as a camera names them. The source is only
-/// read.
+/// Copies of one RAW file, or of a folder's in turn, named as a camera would; the source only read.
 pub fn roll(source: &Path, dir: &Path, n: u32) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
     let files: Vec<PathBuf> = if source.is_dir() {

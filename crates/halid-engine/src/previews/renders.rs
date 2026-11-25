@@ -1,9 +1,4 @@
-//! The finished renders the views are served from (§9.4): each frame's
-//! latest tile and detail, and its views at their own sizes, kept to a
-//! budget in bytes. The least
-//! recently used go first, and the store remembers what it let go, so a
-//! request for one renders it again instead of waiting for a render that
-//! isn't coming.
+//! The finished renders, kept to a budget: one let go is remembered, and made again when asked.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -12,11 +7,9 @@ use halid_core::model::ScanId;
 
 use super::{FrameKey, PreviewSize};
 
-/// What the finished renders may keep in memory: a few rolls' tiles, and
-/// the details of the frames looked at in Edit.
+/// A few rolls' tiles, and the details of the frames looked at in Edit.
 pub(super) const BUDGET: usize = 192 << 20;
 
-/// A finished render.
 #[derive(Clone)]
 pub(super) struct Done {
     pub(super) rev: u64,
@@ -29,14 +22,14 @@ type Key = (FrameKey, PreviewSize);
 pub(super) struct Renders {
     kept: HashMap<Key, (Done, u64)>,
     bytes: usize,
-    /// Counts uses: an entry's last use, to find the least recent.
+    /// Counts uses, to find the least recent.
     clock: u64,
     /// Let go over the budget, and not rendered since.
     gone: HashSet<Key>,
 }
 
 impl Renders {
-    /// A render, counted as used.
+    /// Counted as used.
     pub(super) fn get(&mut self, key: &Key) -> Option<Done> {
         self.clock += 1;
         let (done, used) = self.kept.get_mut(key)?;
@@ -44,13 +37,11 @@ impl Renders {
         Some(done.clone())
     }
 
-    /// Whether a render was let go over the budget, and not made again.
     pub(super) fn gone(&self, key: &Key) -> bool {
         self.gone.contains(key)
     }
 
-    /// A render made: kept unless one of a later revision is, and the least
-    /// recently used others let go while the renders are over `budget`.
+    /// Kept unless a later revision is; the least recently used go while over `budget`.
     pub(super) fn store(&mut self, key: Key, done: Done, budget: usize) {
         self.clock += 1;
         self.gone.remove(&key);
@@ -77,7 +68,6 @@ impl Renders {
         }
     }
 
-    /// A scan's renders gone, as the scan is.
     pub(super) fn forget(&mut self, scan: &ScanId) {
         let bytes = &mut self.bytes;
         self.kept.retain(|((sc, _, _), _), (d, _)| {

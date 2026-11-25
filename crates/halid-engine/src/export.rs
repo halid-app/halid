@@ -1,26 +1,4 @@
-//! Exports (§9.5): the runner that carries out the core's export jobs.
-//!
-//! The core decides what a job includes and what each file is called; the
-//! runner writes. One job runs at a time (the core hands the next when one
-//! finishes). Its frames are written by a few workers at once, each frame
-//! admitted by a memory budget from its sensor size, on threads of their
-//! own, so a long export doesn't take the cores the screen needs
-//! (FR-EXP-05, NFR-MEM-01).
-//!
-//! Each frame:
-//! 1. its settings, from the same code and cached statistics as its
-//!    previews ([`frames::conversion`]): the file is what Edit showed;
-//! 2. decoded with the full demosaic (or as superpixels, when a long edge
-//!    needs no more), and flat-fielded;
-//! 3. stages 3–5, at the long edge's scale;
-//! 4. stages 6–10 strip by strip into the encoder, greyscale for B&W, with
-//!    the scanning camera's EXIF and the roll's details as XMP, unless the
-//!    settings leave them out (FR-EXP-07);
-//! 5. a temporary file in the destination, renamed as the existing-file
-//!    setting says ([`halid_io::write_new`]).
-//!
-//! Cancel is checked between frames, between stages and between strips; a
-//! cancelled frame leaves no file.
+//! The export runner (§9.5): the core decides what a job holds and names its files; this writes.
 
 use std::collections::VecDeque;
 use std::io;
@@ -46,31 +24,23 @@ use crate::budget::Budget;
 use crate::frames::{self, Frames, Job, RenderError};
 use crate::previews::Previews;
 
-/// The memory a frame takes while it's written, per sensor pixel: the RAW,
-/// the demosaiced f32 RGB, the resampled frame and its density, and the
-/// encoded file (§9.5). Measured on the engine: a 24 MP frame adds about
-/// 1.05 GB to the app's footprint (docs/performance.md).
+/// Measured: a 24 MP frame adds about 1.05 GB to the app (§9.5, docs/performance.md).
 pub const BYTES_PER_PIXEL: usize = 44;
 
-/// What exports may have in memory at once: with the previews' caches, the
-/// app stays under NFR-MEM-01's 3 GB. A frame larger than this is written
-/// alone.
+/// With the previews' caches, the app stays under NFR-MEM-01's 3 GB; a larger frame goes alone.
 pub const BUDGET_BYTES: usize = 1536 << 20;
 
-/// How the runner is sized for a machine (§9.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sizing {
     /// Frames written at once, at most.
     pub workers: usize,
-    /// The threads they share.
     pub threads: usize,
-    /// What they may have in memory at once, in bytes.
+    /// In bytes.
     pub budget: usize,
 }
 
 impl Sizing {
-    /// For `cores` cores: a frame per four cores at once, on all but two
-    /// of the cores (the screen keeps the rest), within [`BUDGET_BYTES`].
+    /// A frame per four cores, on all but two of them (the screen's), within [`BUDGET_BYTES`].
     pub fn for_cores(cores: usize) -> Self {
         Self {
             workers: (cores / 4).max(1),
@@ -79,16 +49,13 @@ impl Sizing {
         }
     }
 
-    /// For the cores rayon uses: this machine's, or another's that
-    /// `RAYON_NUM_THREADS` stands in for (`=8` for an M1).
+    /// `RAYON_NUM_THREADS` stands in for another machine's cores (`=8` for an M1).
     pub fn here() -> Self {
         Self::for_cores(rayon::current_num_threads())
     }
 }
 
-/// Stages 1–5 of a frame for export: decoded at full resolution with the
-/// full demosaic, or as superpixels when the long edge needs no more, then
-/// flat-fielded, then stages 3–5 at the long edge's scale (never enlarged).
+/// Full demosaic, or superpixels when the long edge needs no more; never enlarged.
 pub fn prepare(
     raw: &Path,
     flat: Option<&Flat>,
@@ -120,16 +87,15 @@ fn cancelled() -> io::Error {
     io::Error::new(io::ErrorKind::Interrupted, "cancelled")
 }
 
-/// What a frame's file says about it besides its pixels (FR-EXP-07).
+/// A file's metadata (FR-EXP-07).
 struct About {
-    /// The scanning camera's, from the frame's RAW file; none when it can't
-    /// be read, which leaves the rest.
+    /// From the frame's RAW file; none when it can't be read, which leaves the rest.
     exif: Option<ScanExif>,
     /// The roll's details, as XMP.
     xmp: String,
 }
 
-/// What a frame's file says about it, unless the job leaves metadata out.
+/// `None` when the job leaves metadata out.
 fn about(job: &ExportJob, frame: &ExportFrame, raw: &Path) -> Option<About> {
     let roll = job.roll.as_ref()?;
     let exif = halid_raw::scan_exif(raw)
@@ -146,11 +112,7 @@ fn about(job: &ExportJob, frame: &ExportFrame, raw: &Path) -> Option<About> {
     })
 }
 
-/// Write a job's prepared frame to its file (FR-EXP-01, -02, -07): stages
-/// 6–10 strip by strip into the TIFF encoder, or into the JPEG's samples,
-/// dithered by the frame's number; greyscale for a B&W frame, with its ICC
-/// profile and what `about` says; placed as the job's existing-file setting
-/// says. `cancel` stops it between strips.
+/// Dithered by the frame's number; `cancel` stops it between strips.
 fn write_frame(
     prepared: &PreparedFrame,
     settings: &ConversionSettings,
@@ -214,7 +176,6 @@ fn write_frame(
     }
 }
 
-/// A placed file, as the core counts it.
 fn outcome(placed: Placed) -> FrameOutcome {
     match placed {
         Placed::Written(path) => FrameOutcome::Written {
@@ -230,15 +191,12 @@ fn outcome(placed: Placed) -> FrameOutcome {
     }
 }
 
-/// Why a frame stopped before its file was placed.
 enum Stop {
     Cancelled,
     Failed(ExportFailure),
 }
 
-/// A file a frame is made from that couldn't be read, logged with what went
-/// wrong. The cache, or a roll not analysed (which the core doesn't
-/// export), is the app's own failing.
+/// The cache, or a roll not analysed (which the core doesn't export), is the app's own failing.
 fn not_read(file: &str, e: &RenderError) -> Stop {
     log::warn!("couldn't read {file} to export it: {e}");
     Stop::Failed(match e {
@@ -250,7 +208,6 @@ fn not_read(file: &str, e: &RenderError) -> Stop {
     })
 }
 
-/// A file that couldn't be written, logged with what the system said.
 fn not_written(path: &Path, e: &io::Error) -> Stop {
     log::warn!("couldn't write {}: {e}", path.display());
     let problem = match e.kind() {
@@ -277,19 +234,15 @@ struct Running {
     cancel: AtomicBool,
 }
 
-/// A job on the runner's list, which it stays on until its last frame has
-/// ended: a cancel reaches the frames being written, and the runner is
-/// busy until they're done.
+/// Listed until its last frame has ended, so a cancel reaches the frames being written.
 struct Listed {
     running: Arc<Running>,
-    /// The next frame to start.
     next: usize,
     /// Frames a worker has taken and not finished.
     in_hand: usize,
 }
 
 impl Listed {
-    /// Whether a worker may start its next frame: it has one, and it isn't cancelled.
     fn startable(&self) -> bool {
         self.next < self.running.job.frames.len() && !self.running.cancel.load(Ordering::SeqCst)
     }
@@ -297,22 +250,19 @@ impl Listed {
 
 #[derive(Default)]
 struct State {
-    /// The jobs not done, in the order they came.
     jobs: VecDeque<Listed>,
     /// Whether the engine's activity has been told there's work.
     told: ActivitySource,
 }
 
 impl State {
-    /// Drop the jobs that are done, with nothing to start and nothing in
-    /// hand, and tell the engine's activity whether there's work now.
     fn settle(&mut self, activity: &Activity) {
         self.jobs.retain(|l| l.in_hand > 0 || l.startable());
         self.told.set(!self.jobs.is_empty(), activity);
     }
 }
 
-/// A frame a worker has taken, until it's done with it.
+/// Reports the frame's end when dropped.
 struct InHand<'a> {
     s: &'a Shared,
     running: Arc<Running>,
@@ -341,22 +291,18 @@ struct Shared {
     state: Mutex<State>,
     wake: Condvar,
     pool: rayon::ThreadPool,
-    /// What the frames being written hold (NFR-MEM-01).
     budget: Budget,
     report: Report,
     stop: AtomicBool,
 }
 
-/// The export runner (§9.5).
 pub struct Exports {
     shared: Arc<Shared>,
     workers: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl Exports {
-    /// Start the runner on the previews' cache, sized as `sizing` says,
-    /// yielding to the previews a view is waiting on. Facts go to `report`,
-    /// from the workers.
+    /// Yields to the previews a view is waiting on; facts go to `report`, from the workers.
     pub fn start(
         previews: Arc<Previews>,
         sizing: Sizing,
@@ -392,7 +338,6 @@ impl Exports {
         }
     }
 
-    /// Write a job's frames (an `Effect::Export`).
     pub fn run(&self, job: ExportJob) {
         let running = Arc::new(Running {
             job,
@@ -409,8 +354,7 @@ impl Exports {
         self.shared.wake.notify_all();
     }
 
-    /// Stop a job (an `Effect::CancelExport`): the frames being written end
-    /// cancelled, unless they finish first; no others start.
+    /// Frames being written end cancelled, unless they finish first; no others start.
     pub fn cancel(&self, job: JobId) {
         let mut state = self.shared.state.lock().unwrap();
         for listed in state.jobs.iter().filter(|l| l.running.job.job == job) {
@@ -422,7 +366,7 @@ impl Exports {
         self.shared.budget.wake();
     }
 
-    /// Whether a job is being written: until its last frame has ended.
+    /// Until its last frame has ended.
     pub fn busy(&self) -> bool {
         !self.shared.state.lock().unwrap().jobs.is_empty()
     }
@@ -450,7 +394,6 @@ impl Drop for Exports {
     }
 }
 
-/// A worker: the next frame of the running job, admitted by the budget.
 fn work(s: &Shared) {
     loop {
         let Some((running, i)) = next_frame(s) else {
@@ -475,8 +418,7 @@ fn work(s: &Shared) {
         let bytes = proxies.as_ref().map_or(0, |p| {
             p.meta.frame.width * p.meta.frame.height * BYTES_PER_PIXEL
         });
-        // Once it fits the budget, or nothing else is being written; not
-        // once the job is cancelled meanwhile.
+        // Once it fits, or nothing else is being written; not once the job is cancelled.
         let Some(held) = s.budget.take_unless(bytes, || {
             running.cancel.load(Ordering::SeqCst) || s.stop.load(Ordering::SeqCst)
         }) else {
@@ -529,9 +471,7 @@ fn work(s: &Shared) {
     }
 }
 
-/// The first job's next frame to start, waiting for one; none once stopped.
-/// A job whose frames have all started stays on the list, being written,
-/// and the next job's frames start meanwhile.
+/// A job whose frames have all started stays listed while the next job's start.
 fn next_frame(s: &Shared) -> Option<(Arc<Running>, usize)> {
     let mut state = s.state.lock().unwrap();
     loop {
@@ -548,8 +488,7 @@ fn next_frame(s: &Shared) -> Option<(Arc<Running>, usize)> {
     }
 }
 
-/// A frame from its settings to its file: stages 1–10, yielding between
-/// stages to renders a view is waiting on.
+/// Yielding between stages to renders a view is waiting on.
 fn export_frame(
     s: &Shared,
     running: &Running,
@@ -671,7 +610,6 @@ mod tests {
         }
     }
 
-    /// A runner on `dir`/cache, and the facts it reports.
     fn runner(dir: &Path, sizing: Sizing) -> (Exports, std::sync::mpsc::Receiver<Fact>) {
         let previews = Arc::new(Previews::start(dir.join("cache"), 1, |_| {}));
         let (tx, rx) = std::sync::mpsc::channel();
@@ -741,8 +679,7 @@ mod tests {
             assert!(std::time::Instant::now() < until, "both frames taken");
             std::thread::sleep(Duration::from_millis(5));
         }
-        // Every frame started, and the third worker has looked for more:
-        // the job is still on the list, busy, and a cancel reaches it.
+        // Every frame started, a third worker looked for more: still listed, a cancel reaches it.
         std::thread::sleep(Duration::from_millis(50));
         assert!(waiting(&exports) && exports.busy());
         exports.cancel(7);

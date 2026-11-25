@@ -1,6 +1,4 @@
-//! The shell around the core (§9.3): it hands the core each command, and
-//! carries out the effects the core returns, reporting what it found as
-//! facts. Everything runs on the engine's thread, one input at a time.
+//! The shell around the core (§9.3), one input at a time on the engine's thread.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -32,34 +30,26 @@ pub struct Shell {
     on_batch: OnBatch,
     /// For migrating M0 folders, whose rolls and scans had no IDs.
     ids: RandomIds,
-    /// Scans to read ([`Effect::ReadScan`]): after the batch that asked,
-    /// so the UI hears of them in order.
+    /// After the batch that asked ([`Effect::ReadScan`]), so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf, Option<StateProblem>)>,
     folders: folder::Reader,
     look: files::Look,
-    /// A folder read to import, its thumbnails held while the core says
-    /// whether it's the one to show ([`Effect::ShowFolder`]).
+    /// Its thumbnails held while the core says whether to show it ([`Effect::ShowFolder`]).
     read: Option<folder::Read>,
-    /// Flat-field files to look for beside their scans' RAW files
-    /// ([`Effect::FindFlats`]): after the batch that asked.
+    /// After the batch that asked ([`Effect::FindFlats`]).
     finds: Vec<FlatBeside>,
-    /// What carrying out a batch's effects found, told the core after the
-    /// batch, so the UI hears of it in order. An input that waits for it
-    /// ([`Reply::Pending`]) is replied to with the core's answer.
+    /// Told the core after the batch, in order; a [`Reply::Pending`] input gets the core's answer.
     answers: Vec<Fact>,
-    /// Earlier settings to bring back ([`Effect::BringBack`]): after the
-    /// batch that asked, as bringing them back saves first.
+    /// After the batch that asked ([`Effect::BringBack`]), as bringing them back saves first.
     bring_backs: Vec<(ScanId, PathBuf, String)>,
-    /// Everything still to save, to save ([`Effect::SaveAll`]): after the
-    /// batch that asked, as a save may find a folder gone and tell the core.
+    /// After the batch that asked ([`Effect::SaveAll`]): a save may find a folder gone.
     saving_all: bool,
     /// The data directory, held while the shell runs ([`halid_io::dirs::hold`]).
     _held: std::fs::File,
 }
 
 impl Shell {
-    /// Start from the files the app saved: the core asks for what start-up
-    /// does. A scan's files are read when a command needs them.
+    /// A scan's files are read when a command needs them.
     pub fn start(
         dirs: Dirs,
         previews: Arc<Previews>,
@@ -94,7 +84,6 @@ impl Shell {
         Ok(shell)
     }
 
-    /// A command from the UI.
     pub fn dispatch(&mut self, command: Command) -> Response {
         let accepting = match &command {
             Command::ApplyAction {
@@ -104,7 +93,7 @@ impl Shell {
             _ => None,
         };
         let response = self.run(Input::Command(command));
-        // Each accept's time, for the usability test (FR-HELP-04, NFR-PERF-06).
+        // Each accept's time (FR-HELP-04, NFR-PERF-06).
         if let (Some(frame), Outcome::Ok(Reply::Changed { frames: n @ 1.. })) =
             (accepting, &response.outcome)
         {
@@ -113,9 +102,7 @@ impl Shell {
         response
     }
 
-    /// A folder to import, read as the core asks ([`Effect::ReadImport`]):
-    /// its RAW files, and the state it carries, or, starting over, its
-    /// settings read without changing anything.
+    /// Its RAW files and its state, or, starting over, its settings untouched.
     #[allow(clippy::too_many_arguments)]
     fn read_import(
         &mut self,
@@ -126,11 +113,9 @@ impl Shell {
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
     ) {
-        // Every RAW file, the setup's flat-field too: the core leaves it
-        // out, and puts the rest in frame order.
+        // The setup's flat-field too: the core leaves it out and puts the rest in frame order.
         let names = folder::names(&path);
-        // Start over: its settings, read without changing anything, are the
-        // core's to set aside first (FR-IMP-09).
+        // Start over: the core sets its settings aside first (FR-IMP-09).
         let found = (settings == Some(SettingsChoice::StartOver))
             .then(|| files::peek_settings(&self.dirs, &path))
             .flatten();
@@ -148,8 +133,7 @@ impl Shell {
             })));
             return;
         }
-        // A folder that carries its state keeps it (FR-LIB-12), an M0
-        // one migrated; one whose state can't be read is refused.
+        // A folder keeps its state (FR-LIB-12), an M0 one migrated; an unreadable one is refused.
         let read = files::read_scan(&self.dirs, &path, &mut self.ids);
         unreadable_logged(&read);
         let files = files::identify(&path, &names, read.frames());
@@ -178,10 +162,7 @@ impl Shell {
         }
     }
 
-    /// Bring back a scan's earlier settings of `name` (FR-DATA-08), as the
-    /// core asks ([`Effect::BringBack`]): what the scan has still to save is
-    /// saved, the two change places, nothing deleted, and the folder is
-    /// read again for the core to take.
+    /// What the scan has to save is saved first; the two change places, nothing deleted.
     fn bring_back(&mut self, scan: ScanId, folder: PathBuf, name: String) {
         self.save_all();
         let set_aside = match files::bring_back(&self.dirs, &folder, &name) {
@@ -217,8 +198,7 @@ impl Shell {
         });
     }
 
-    /// Set a scan folder's state aside as `<.halid>.<name>`, to start it
-    /// over ([`Effect::SetAside`]): why it couldn't be, if it couldn't.
+    /// As `<.halid>.<name>`, to start it over ([`Effect::SetAside`]).
     fn set_aside(&self, folder: &std::path::Path, name: &str) -> Option<FileProblem> {
         match files::set_aside(&self.dirs, folder, name) {
             Ok(moved) => {
@@ -235,8 +215,7 @@ impl Shell {
         }
     }
 
-    /// A folder for a relink: its RAW files by name, and its saved state.
-    /// The files of it that came back from their `.bak` go in `restored`.
+    /// For a relink; files that came back from their `.bak` go in `restored`.
     fn found(&mut self, path: PathBuf, restored: &mut Vec<PathBuf>) -> FoundFolder {
         let read = files::read_scan(&self.dirs, &path, &mut self.ids);
         unreadable_logged(&read);
@@ -249,10 +228,7 @@ impl Shell {
         }
     }
 
-    /// Read a scan's folder ([`Effect::ReadScan`]) and answer with what was
-    /// found: its files, none (it isn't this scan's folder any more), or
-    /// why they can't be read (NFR-REL-02), a problem the core didn't know
-    /// of logged.
+    /// Its files, none (no longer this scan's folder) or why not (NFR-REL-02); new problems logged.
     fn read_scan(&mut self, scan: ScanId, folder: PathBuf, unreadable: Option<StateProblem>) {
         let read = files::read_scan(&self.dirs, &folder, &mut self.ids);
         if matches!(&read.state, FolderState::Unreadable { problem } if unreadable.as_ref() != Some(problem))
@@ -288,15 +264,11 @@ impl Shell {
         }
     }
 
-    /// A result of background work.
     pub fn fact(&mut self, fact: Fact) {
         self.run(Input::Fact(fact));
     }
 
-    /// A folder to import, read: the core sums it up, and says whether its
-    /// thumbnails are served ([`Effect::ShowFolder`]). A read the core no
-    /// longer wants is dropped, and the folder on show keeps its
-    /// thumbnails.
+    /// A read the core no longer wants is dropped; the folder on show keeps its thumbnails.
     pub fn folder_read(&mut self, mut read: folder::Read) {
         let fact = Fact::FolderRead {
             rev: read.rev,
@@ -309,8 +281,7 @@ impl Shell {
 
     fn run(&mut self, input: Input) -> Response {
         let out = self.core.handle(input);
-        // Renders are queued before the UI hears of the change, so a preview
-        // it asks for is already on its way.
+        // Before the UI hears of the change, so a preview it asks for is already on its way.
         self.carry_out(out.effects);
         (self.on_batch)(out.batch);
         for (scan, folder, name) in std::mem::take(&mut self.bring_backs) {
@@ -323,8 +294,7 @@ impl Shell {
         for (scan, folder, unreadable) in std::mem::take(&mut self.reads) {
             self.read_scan(scan, folder, unreadable);
         }
-        // An input that waits on the shell's answers is replied to with the
-        // core's reply to them.
+        // An input waiting on the shell's answers gets the core's reply to them.
         let mut response = out.response;
         for answer in std::mem::take(&mut self.answers) {
             let answered = self.run(Input::Fact(answer));
@@ -564,8 +534,7 @@ impl Shell {
                 Effect::CheckFolders { folders } => {
                     let (dirs, look) = (self.dirs.clone(), self.look.clone());
                     self.previews.aside(move |report| {
-                        // A scan the core has read: whose state its folder holds, and
-                        // its RAW files now, renamed or gone since (FR-DATA-07).
+                        // Its folder's state and RAW files now, renamed or gone (FR-DATA-07).
                         let scans: Vec<_> = folders
                             .iter()
                             .map(|f| (f.scan.clone(), f.folder.clone(), f.frames.as_deref()))
@@ -618,7 +587,6 @@ impl Shell {
         }
     }
 
-    /// When the next autosave is due.
     pub fn next_save(&self) -> Option<Instant> {
         self.autosave.next_due()
     }
@@ -628,16 +596,13 @@ impl Shell {
         self.save(due);
     }
 
-    /// Save everything now: a scan closed, or the app quits.
+    /// When a scan closes or the app quits.
     pub fn save_all(&mut self) {
         let all = self.autosave.take_all();
         self.save(all);
     }
 
-    /// Write documents as the core has them now; one that's gone since
-    /// (a deleted variant) is skipped. A scan whose folder has gone, or
-    /// holds another scan's state, goes offline instead: what it has to
-    /// save waits until it's back.
+    /// One gone since is skipped; a scan whose folder has gone, or holds another's, goes offline.
     fn save(&mut self, docs: Vec<DocRef>) {
         for key in docs {
             if let Err(e) = self.save_one(&key) {
@@ -660,7 +625,7 @@ impl Shell {
         }
     }
 
-    /// Write one document, telling the core where a scan's state went.
+    /// Telling the core where a scan's state went.
     fn save_one(&mut self, key: &DocRef) -> Result<(), StoreError> {
         let Some(doc) = self.core.document(key) else {
             return Ok(());
@@ -676,14 +641,12 @@ impl Shell {
     }
 }
 
-/// What went wrong reading a folder's saved state, logged.
 fn unreadable_logged(read: &files::ReadScan) {
     if let Some(why) = &read.failed {
         log::warn!("couldn't read saved state: {why}");
     }
 }
 
-/// Why a sample couldn't be taken, as the core is told.
 fn sample_problem(e: SampleError) -> SampleProblem {
     match e {
         SampleError::NotAnalysed => SampleProblem::NotAnalysed,
@@ -692,7 +655,7 @@ fn sample_problem(e: SampleError) -> SampleProblem {
     }
 }
 
-/// What the UI is told of a save that failed: what went wrong is logged.
+/// What went wrong goes in the log.
 fn save_problem(e: &StoreError) -> SaveProblem {
     match e {
         StoreError::TooNew {

@@ -1,19 +1,4 @@
-//! Zoomed views at full resolution (FR-VIEW-03, NFR-MEM-01): the time to
-//! decode a frame at full resolution and render a region of it, cold and
-//! warm, and the memory it takes. Run it under `/usr/bin/time -l` (macOS)
-//! or `/usr/bin/time -v` (Linux) for the peak resident memory.
-//!
-//! ```text
-//! cargo run --release -p halid-engine --example region -- [megapixels | RAW file]
-//! ```
-//!
-//! Without a RAW file it writes a synthetic 14-bit DNG of that many
-//! megapixels (60 by default). Writing one takes memory of its own, so
-//! for the peak alone, write it first and measure with the file:
-//!
-//! ```text
-//! region --write 60 /tmp/60mp.dng && /usr/bin/time -l region /tmp/60mp.dng
-//! ```
+//! Full-resolution regions (FR-VIEW-03, NFR-MEM-01); `--write <mp> <path>` first for the peak.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -170,8 +155,7 @@ fn main() {
         )
         .expect("the detail");
 
-    // A 1440 × 900 window at 100%: the region of the frame it shows.
-    // Its pixels as the view shows them, 1060 × 780 at 100% of a 24 MP frame.
+    // A 1440 × 900 window at 100% shows 1060 × 780 of a 24 MP frame.
     let region = |rect: Crop, px: PixelSize| {
         let t = Instant::now();
         let png = previews

@@ -1,9 +1,4 @@
-//! Whether the engine has work under way: an analysis or a render in
-//! the previews' queue, or an export being written. While it has, the app
-//! keeps the system from napping it: macOS puts a background app's threads
-//! on the efficiency cores, and an export there takes three to five times
-//! as long. Each source says when it starts and stops being busy; the hook
-//! hears when the engine as a whole does.
+//! Whether the engine has work under way: the app keeps macOS from napping it meanwhile.
 
 use std::sync::Mutex;
 
@@ -22,8 +17,7 @@ struct Inner {
 }
 
 impl Activity {
-    /// Hear when the engine starts and stops being busy: at once when it
-    /// is busy now, then at each change.
+    /// At once when it is busy now, then at each change.
     pub fn on_change(&self, hook: impl Fn(bool) + Send + Sync + 'static) {
         let mut inner = self.inner.lock().unwrap();
         if inner.busy > 0 {
@@ -37,8 +31,7 @@ impl Activity {
         self.inner.lock().unwrap().busy > 0
     }
 
-    /// A source became busy, or stopped being. Each source says so only when
-    /// it changes.
+    /// Called only when a source's state changes.
     pub(crate) fn source(&self, busy: bool) {
         let mut inner = self.inner.lock().unwrap();
         let was = inner.busy > 0;

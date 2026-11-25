@@ -1,6 +1,4 @@
-//! The engine's files (§9.6), through halid-io: the library and the config
-//! files in the app's directories, and each scan's state in its folder (or
-//! in the data directory when the folder is read-only).
+//! The engine's files through halid-io (§9.6): the library, the config and each scan's state.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,13 +29,11 @@ pub struct Dirs {
     pub log: PathBuf,
 }
 
-/// Keeps the app's files under one directory instead of the user's (for
-/// tests, and for trying the app without touching a real library).
+/// One directory for all the app's files: for tests, and trying the app off a real library.
 pub const DIR_VAR: &str = "HALID_DIR";
 
 impl Dirs {
-    /// The user's directories for the app, or `$HALID_DIR/data`,
-    /// `/config`, `/cache` and `/logs` when that is set.
+    /// Or `$HALID_DIR`'s `data`, `config`, `cache` and `logs` when that is set.
     pub fn user() -> Option<Self> {
         if let Some(root) = std::env::var_os(DIR_VAR)
             .filter(|v| !v.is_empty())
@@ -53,9 +49,7 @@ impl Dirs {
         })
     }
 
-    /// [`Dirs::user`], for the app's start: its directories that still have
-    /// their old name are moved to the new one first. Under
-    /// `HALID_DIR` nothing moves.
+    /// Directories with their old name are moved to the new one first; under `HALID_DIR` none.
     pub fn user_at_start() -> Option<Self> {
         if std::env::var_os(DIR_VAR)
             .filter(|v| !v.is_empty())
@@ -66,7 +60,6 @@ impl Dirs {
         Self::user()
     }
 
-    /// Everything under one directory: `data`, `config`, `cache` and `logs`.
     pub fn under(root: &Path) -> Self {
         Self {
             data: root.join("data"),
@@ -81,8 +74,7 @@ impl Dirs {
     }
 }
 
-/// What the app starts from, and the files that were damaged and came
-/// back from their `.bak`.
+/// With the files that were damaged and came back from their `.bak`.
 pub fn load(dirs: &Dirs) -> Result<(Init, Vec<PathBuf>), StoreError> {
     let mut restored = Vec::new();
     let library = kept(&dirs.data, &mut restored)?;
@@ -107,16 +99,13 @@ pub fn load(dirs: &Dirs) -> Result<(Init, Vec<PathBuf>), StoreError> {
     Ok((init, restored))
 }
 
-/// A file in `dir`, noted in `restored` if it came from its `.bak`.
 fn kept<F: AppFile>(dir: &Path, restored: &mut Vec<PathBuf>) -> Result<F, StoreError> {
     let file = library_store::load(dir)?;
     restored.extend(file.restored);
     Ok(file.value)
 }
 
-/// Write a document, atomically: the data directory's fallback, when a
-/// scan's state went there because its folder couldn't take it
-/// (FR-DATA-02).
+/// Atomically; returns the data directory's fallback when the folder couldn't take it.
 pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Option<PathBuf>, StoreError> {
     let app = |()| None;
     let scan = |folder: &Path, at: PathBuf| kept_at(dirs, folder, &at);
@@ -140,8 +129,6 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Option<PathBuf>, StoreError> {
     }
 }
 
-/// The fallback a scan's file went to, when it went there and not into
-/// its folder.
 fn kept_at(dirs: &Dirs, folder: &Path, written: &Path) -> Option<PathBuf> {
     dirs.scan(folder)
         .fallback_dir()
@@ -158,10 +145,8 @@ pub fn delete_variant(
     dirs.scan(folder).delete_variant(scan, variant)
 }
 
-/// A scan folder, as the shell read it.
 pub struct ReadScan {
-    /// Its saved state, as the core takes it: `scan.json` and its variants,
-    /// none yet, or why it can't be read (NFR-REL-02).
+    /// `scan.json` and its variants, none yet, or why it can't be read (NFR-REL-02).
     pub state: FolderState,
     /// The files that were damaged, and came back from their `.bak`.
     pub restored: Vec<PathBuf>,
@@ -172,7 +157,7 @@ pub struct ReadScan {
 }
 
 impl ReadScan {
-    /// The frames its saved state has: what its RAW files are known as.
+    /// What its RAW files are known as.
     pub fn frames(&self) -> &[ScanFrame] {
         match &self.state {
             FolderState::Saved { scan } => &scan.file.scan.frames,
@@ -181,8 +166,7 @@ impl ReadScan {
     }
 }
 
-/// Read a scan folder. An M0 folder is migrated first; its new roll and
-/// scan get IDs from `ids`.
+/// An M0 folder is migrated first; its new roll and scan get IDs from `ids`.
 pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan {
     match dirs.scan(folder).load(ids) {
         Ok(None) => ReadScan {
@@ -219,20 +203,17 @@ pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan
     }
 }
 
-/// Start a scan over: its state moved aside as
-/// `<name>.<suffix>`, nothing deleted. Returns where it went.
+/// As `<name>.<suffix>`, nothing deleted: returns where it went.
 pub fn set_aside(dirs: &Dirs, folder: &Path, suffix: &str) -> Result<Vec<PathBuf>, StoreError> {
     dirs.scan(folder).set_aside(suffix)
 }
 
-/// The settings a folder to import already has, read without changing
-/// anything (FR-LIB-12).
+/// Read without changing anything (FR-LIB-12).
 pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
     peek(&dirs.scan(folder), false)
 }
 
-/// The settings `store` reads, without changing anything: its scan, and
-/// with `whole`, every variant too, any of which can make them unreadable.
+/// With `whole`, every variant too, any of which can make them unreadable.
 fn peek(store: &ScanStore, whole: bool) -> Option<FolderSettings> {
     let read = || -> Result<Option<ScanFile>, StoreError> {
         let Some(file) = store.peek_scan()? else {
@@ -263,9 +244,7 @@ fn peek(store: &ScanStore, whole: bool) -> Option<FolderSettings> {
     }
 }
 
-/// The earlier settings in a scan's folder, set aside by start over
-/// (FR-DATA-08), each read whole without changing anything: the newest
-/// saved first, those that can't be read last.
+/// Set aside by start over (FR-DATA-08), read whole: newest first, unreadable ones last.
 pub fn earlier_settings(dirs: &Dirs, folder: &Path) -> Vec<EarlierSettings> {
     let store = dirs.scan(folder);
     let mut earlier: Vec<EarlierSettings> = store
@@ -294,22 +273,15 @@ pub fn peek_earlier(dirs: &Dirs, folder: &Path, name: &str) -> Option<FolderSett
     peek(&dirs.scan(folder).earlier(name), true)
 }
 
-/// Bring back a scan's earlier settings of `name` (FR-DATA-08), its own
-/// set aside in their place, nothing deleted. Returns the name its own were
-/// set aside as, if it had any.
+/// Its own set aside in their place (FR-DATA-08), nothing deleted: returns the name they took.
 pub fn bring_back(dirs: &Dirs, folder: &Path, name: &str) -> Result<Option<String>, StoreError> {
     dirs.scan(folder).bring_back(name)
 }
 
-/// Whether a folder is there (FR-LIB-11): [`Path::is_dir`], or a test's,
-/// which may never answer.
+/// [`Path::is_dir`], or a test's, which may never answer.
 pub type Look = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
 
-/// Each scan's folder looked for (FR-LIB-11), with the scan whose state it
-/// holds and the RAW files in it now for a scan given its frames, whose
-/// folder is there (FR-DATA-07). The looks are taken side by side: on a
-/// network share each is a round trip.
-/// `there` is the look.
+/// Looked for side by side: on a network share each look is a round trip (FR-LIB-11).
 pub fn check_folders(
     dirs: &Dirs,
     scans: &[(ScanId, PathBuf, Option<&[ScanFrame]>)],
@@ -328,7 +300,6 @@ pub fn check_folders(
     })
 }
 
-/// The RAW files in `folder` now, each with what it is ([`identify`]).
 pub fn raw_files(folder: &Path, known: &[ScanFrame]) -> Vec<RawFile> {
     let names: Vec<String> = halid_io::folder::list_raw_files(folder, None)
         .map(|fs| {
@@ -340,10 +311,7 @@ pub fn raw_files(folder: &Path, known: &[ScanFrame]) -> Vec<RawFile> {
     identify(folder, &names, known)
 }
 
-/// `names` in `folder`, each with its size and capture time (FR-DATA-07).
-/// A file's capture time is read only when the frame that names it doesn't
-/// vouch for it: it recorded the same size. A file that has gone is left
-/// out. On a plain thread: a read waits for the budget the whole file takes.
+/// Capture time read only when a file's size isn't its frame's (FR-DATA-07); waits on the budget.
 pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<RawFile> {
     on_threads(names, |name| {
         let path = folder.join(name);
@@ -369,7 +337,6 @@ pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<Raw
     .collect()
 }
 
-/// What went wrong with a file, as the UI words it.
 pub fn file_problem(e: &StoreError) -> FileProblem {
     match e {
         StoreError::Io { source, .. } => FileProblem::of(source),
@@ -381,7 +348,6 @@ pub fn file_problem(e: &StoreError) -> FileProblem {
     }
 }
 
-/// What the core is told of a file it can't have.
 pub fn state_problem(e: StoreError) -> StateProblem {
     let problem = file_problem(&e);
     match e {
@@ -395,7 +361,7 @@ pub fn state_problem(e: StoreError) -> StateProblem {
             supported,
         },
         StoreError::Invalid { path, .. } => StateProblem::Damaged { file: path },
-        // Read-only: only a migration writes as it reads, an M0 folder that can't take its new files.
+        // Read-only: only a migration writes as it reads (an M0 folder that can't take its files).
         StoreError::Io { path, .. }
         | StoreError::ReadOnly { path }
         | StoreError::Missing { path }
@@ -407,10 +373,7 @@ pub fn state_problem(e: StoreError) -> StateProblem {
     }
 }
 
-/// Whether files can be written into `folder` (an export's destination,
-/// FR-EXP-10): into it, or, while it isn't there yet, into its nearest
-/// parent that is, where it would be made. Found by trying: permissions
-/// alone miss a read-only drive and ACLs. Nothing is left behind.
+/// Found by trying, in its nearest parent while it isn't there: permissions miss read-only drives.
 pub fn writable(folder: &Path) -> bool {
     let mut dir = folder;
     while !dir.is_dir() {
@@ -426,9 +389,7 @@ pub fn writable(folder: &Path) -> bool {
 mod tests {
     use super::*;
 
-    /// The scans' folders are looked for side by side: on a share that's
-    /// slow to answer, the engine waits about one look, not one per scan
-    /// (#514).
+    /// On a slow share the engine waits about one look, not one per scan (#514).
     #[test]
     fn the_scans_folders_are_looked_for_side_by_side() {
         use std::sync::{Condvar, Mutex};
@@ -448,8 +409,7 @@ mod tests {
             n.0 += 1;
             n.1 = n.1.max(n.0);
             changed.notify_all();
-            // Each answers once as many as may be are under way, or not
-            // for a while: one after another, each would wait it out.
+            // Answers once as many as may be are under way: in turn, each would wait its timeout.
             let mut n = changed
                 .wait_timeout_while(n, Duration::from_secs(2), |n| {
                     n.0 < together && n.1 < together
