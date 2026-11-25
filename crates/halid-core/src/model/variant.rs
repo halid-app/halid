@@ -1,6 +1,4 @@
-//! A variant: one set of corrections on a scan, like a virtual copy
-//! (FR-VER-02, §9.6). It holds the film type, base, levels and strip
-//! position, and every frame's settings.
+//! A variant: one set of corrections on a scan, like a virtual copy (FR-VER-02, §9.6).
 
 use std::collections::BTreeMap;
 
@@ -23,8 +21,7 @@ use crate::print::PrintCurve;
 pub struct VariantMeta {
     pub id: VariantId,
     pub name: String,
-    /// Set from the stock's process at import, changeable per variant
-    /// (FR-IMP-05).
+    /// Set from the stock's process at import (FR-IMP-05).
     #[serde(default)]
     pub film_type: FilmType,
     /// The channel a B&W frame is made from (FR-CONV-05).
@@ -36,7 +33,6 @@ pub struct VariantMeta {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum BaseMode {
-    /// Sampled automatically (FR-CONV-02).
     #[default]
     Auto,
     /// Set with the eyedropper or by hand (FR-CONV-03).
@@ -48,26 +44,19 @@ pub enum BaseMode {
 #[serde(rename_all = "camelCase")]
 pub struct BaseSettings {
     pub mode: BaseMode,
-    /// The scan's base in linear camera RGB (relative to full scale, after
-    /// flat-field), at the roll's scan exposure. `None` until sampled.
+    /// Linear camera RGB after the flat-field, at the roll's scan exposure.
     pub rgb: Option<[f32; 3]>,
-    /// The frame a manual base was sampled from with the eyedropper, by its
-    /// number (FR-CONV-03).
+    /// The frame a manual base was sampled from, by number (FR-CONV-03).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<u32>,
-    /// Each frame's scan exposure, in stops from the roll's, where the
-    /// scanning camera chose it (FR-CONV-02): what its analysis read of its
-    /// EXIF. A frame not in it was scanned at the roll's exposure.
+    /// Stops from the roll's, from EXIF (FR-CONV-02); a frame not in it was scanned at the roll's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[cfg_attr(feature = "ts", ts(as = "Option<BTreeMap<FrameId, f32>>", optional))]
     pub exposure: BTreeMap<FrameId, f32>,
 }
 
 impl BaseSettings {
-    /// A frame's film base (§8 stage 4): the roll's at the frame's own scan
-    /// exposure (FR-CONV-02). A manual base is the frame's it was sampled
-    /// from (FR-CONV-03), and every frame's follows from it the same way.
-    /// `None` until sampled.
+    /// The roll's base at the frame's own scan exposure (§8 stage 4).
     pub fn of(&self, frame: &FrameId) -> Option<[f32; 3]> {
         let stops = |f: &FrameId| self.exposure.get(f).copied().unwrap_or(0.0);
         let sampled_at = self.frame.map_or(0.0, |n| stops(&FrameId::for_index(n)));
@@ -79,10 +68,10 @@ impl BaseSettings {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum LevelsMode {
-    /// FR-LVL-01, the default.
+    /// FR-LVL-01.
     #[default]
     Roll,
-    /// FR-LVL-02: per-frame auto levels for every frame.
+    /// Per-frame auto levels for every frame (FR-LVL-02).
     Frame,
 }
 
@@ -123,7 +112,7 @@ impl LevelsSettings {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct StripState {
-    /// The active frame's number (file order, from 1).
+    /// File order, from 1.
     pub active_frame: u32,
 }
 
@@ -138,34 +127,28 @@ impl Default for StripState {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum SkipBy {
-    /// Nobody yet: the analysis may skip it, if it finds it blank.
+    /// The analysis may skip it, if it finds it blank.
     #[default]
     Nobody,
-    /// The analysis, which found it blank.
     App(Blank),
-    /// The operator: the analysis never changes its skip again.
+    /// The analysis never changes its skip again.
     Operator,
 }
 
-/// One frame's settings in a variant (§9.6 `frames`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct FrameEdit {
     pub state: FrameState,
     pub lab: LabCorrection,
-    /// The frame's levels (FR-LVL-03): `None` is Auto, from the whole roll
-    /// or from this frame as the variant's levels mode says (FR-LVL-02);
-    /// `Some` is Locked at these.
+    /// `None` is Auto, as the variant's levels mode says; `Some` is Locked (FR-LVL-03).
     pub levels: Option<Levels>,
-    /// Black and white points set by hand, on top of the levels (FR-ADJ-03).
     pub fine_tune: FineTune,
     pub geometry: Geometry,
     pub skip_by: SkipBy,
 }
 
-/// The black and white points set by hand (FR-ADJ-03, Edit's Levels tab):
-/// density offsets per channel (R, G, B) added to the frame's Lo and Hi.
+/// Density offsets per channel added to the frame's Lo and Hi by hand (FR-ADJ-03).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
@@ -187,16 +170,11 @@ impl Default for FineTune {
 }
 
 impl FineTune {
-    /// No offsets: the fine-tune is off.
     pub fn is_zero(&self) -> bool {
         self.black == [0.0; 3] && self.white == [0.0; 3]
     }
 
-    /// Levels with the points moved: `Lo` by the black offsets and `Hi` by
-    /// the white, per channel (FR-ADJ-03), `Hi` held above `Lo` as measured
-    /// levels are ([`MIN_LEVEL_RANGE`]). Each point keeps to its own range,
-    /// and the levels under them move with every analysis, so this is the
-    /// one place the two can be kept apart.
+    /// Held apart here, not when set: the levels under the points move with every analysis.
     pub fn apply(&self, levels: Levels) -> Levels {
         let lo: [f32; 3] = std::array::from_fn(|c| levels.lo[c] + self.black[c]);
         Levels {
@@ -213,16 +191,11 @@ impl FrameEdit {
         self.state == FrameState::Skipped
     }
 
-    /// Whether the frame's own settings, besides its steps, are at their
-    /// defaults: auto levels, no fine-tune, and the geometry it was found
-    /// with (detected corners and the default crop are defaults).
     pub fn settings_are_default(&self) -> bool {
         self.levels.is_none() && self.fine_tune.is_zero() && self.geometry.is_default()
     }
 
-    /// The state of a frame that is neither accepted nor skipped: *Auto*
-    /// when its steps are 0 and its settings at their defaults, *Corrected*
-    /// otherwise (§5.2: step 0 always means "as auto-corrected").
+    /// §5.2: step 0 always means "as auto-corrected".
     pub fn open_state(&self) -> FrameState {
         if self.lab.is_zero() && self.settings_are_default() {
             FrameState::Auto
@@ -231,15 +204,12 @@ impl FrameEdit {
         }
     }
 
-    /// Settings changed by hand: an accepted or skipped frame opens again
-    /// (FR-LAB-07, §5.3), in the state they put it in.
+    /// Settings changed by hand open an accepted or skipped frame again (FR-LAB-07, §5.3).
     pub fn reopen(mut self) -> Self {
         self.state = self.open_state();
         self
     }
 
-    /// Settings made by hand from `before`: opened again if they changed
-    /// anything ([`Self::reopen`]), as they are if not.
     pub fn settle(self, before: &FrameEdit) -> Self {
         if self == *before {
             self
@@ -248,16 +218,13 @@ impl FrameEdit {
         }
     }
 
-    /// The frame with `change` made to it by hand ([`Self::settle`]).
     pub fn edited(&self, change: impl FnOnce(&mut FrameEdit)) -> FrameEdit {
         let mut next = self.clone();
         change(&mut next);
         next.settle(self)
     }
 
-    /// Replace the Lab steps, as a batch edit does (`halid --steps`): a
-    /// changed frame is no longer accepted (FR-LAB-07) and takes its open
-    /// state; a skipped frame stays skipped.
+    /// As a batch edit does: a changed frame reopens (FR-LAB-07), a skipped one stays skipped.
     pub fn set_lab(&mut self, lab: LabCorrection) {
         if lab == self.lab {
             return;
@@ -269,7 +236,6 @@ impl FrameEdit {
     }
 }
 
-/// How many frames are in each state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StateCounts {
@@ -310,7 +276,6 @@ pub struct Variant {
     pub levels: LevelsSettings,
     #[serde(default)]
     pub strip: StripState,
-    /// Every frame of the scan, by ID.
     #[serde(default)]
     pub frames: BTreeMap<FrameId, FrameEdit>,
     /// The variant's copy of the recipe it uses (FR-ADJ-06).
@@ -320,7 +285,6 @@ pub struct Variant {
 }
 
 impl Variant {
-    /// A variant of `scan` with every frame at auto.
     pub fn new(meta: VariantMeta, scan: &Scan) -> Self {
         let frames = scan
             .frame_ids()
@@ -344,9 +308,6 @@ impl Variant {
         self.frames.get_mut(id)
     }
 
-    /// Make the frames match the scan's: frames it lacks start at auto, and
-    /// frames the scan no longer has are dropped. Returns whether anything
-    /// changed.
     pub fn conform(&mut self, scan: &Scan) -> bool {
         let before = self.frames.len();
         self.frames
@@ -364,9 +325,6 @@ impl Variant {
         changed
     }
 
-    /// Follow [`Scan::reindex`]: each frame takes the settings its file had
-    /// under its old ID, or starts at auto, and its scan exposure, until the
-    /// next analysis reads them all. The active frame follows its file.
     pub fn remap(&mut self, remap: &FrameRemap) {
         let mut old = std::mem::take(&mut self.frames);
         let mut exposure = std::mem::take(&mut self.base.exposure);
@@ -385,8 +343,7 @@ impl Variant {
         self.strip.active_frame = new_active.unwrap_or(1).min(remap.len().max(1) as u32);
     }
 
-    /// Each scan frame's skip flag, in frame order: skipped frames are left
-    /// out of export and of roll-wide statistics (FR-LAB-08).
+    /// Skipped frames are left out of export and of roll-wide statistics (FR-LAB-08).
     pub fn skipped(&self, scan: &Scan) -> Vec<bool> {
         scan.frame_ids()
             .map(|id| self.frame(id).is_some_and(FrameEdit::is_skipped))
@@ -397,7 +354,6 @@ impl Variant {
         StateCounts::of(self.frames.values().map(|f| f.state))
     }
 
-    /// What the variant's own settings bring to every frame's render.
     pub fn look(&self) -> VariantLook {
         VariantLook {
             film_type: self.meta.film_type,
@@ -408,8 +364,7 @@ impl Variant {
         }
     }
 
-    /// Set the variant's own settings (what a variant-wide control
-    /// changes, and its undo restores).
+    /// What a variant-wide control changes, and its undo restores.
     pub fn set_look(&mut self, look: VariantLook) {
         self.meta.film_type = look.film_type;
         self.meta.bw_source = look.bw_source;
@@ -418,7 +373,6 @@ impl Variant {
         self.recipe = look.recipe;
     }
 
-    /// Levels a frame renders with; see [`VariantLook::levels_for`].
     pub fn levels_for(
         &self,
         frame: &FrameEdit,
@@ -427,8 +381,6 @@ impl Variant {
         self.look().levels_for(frame, auto_frame_levels)
     }
 
-    /// Resolve everything needed to render one frame of a scan with these
-    /// optics.
     pub fn conversion_settings(
         &self,
         frame: &FrameId,
@@ -446,10 +398,7 @@ impl Variant {
     }
 }
 
-/// A variant's settings that apply to every frame: its film type, B&W
-/// source, base and levels. With a frame's own settings, they are
-/// everything its render depends on (besides the source files and the
-/// preferences).
+/// With a frame's own settings, all its render depends on besides the files and preferences.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -465,10 +414,7 @@ pub struct VariantLook {
 }
 
 impl VariantLook {
-    /// The levels a frame uses (FR-LVL-03): its own locked levels, else
-    /// per-frame auto levels when the variant is in frame mode, else the
-    /// roll levels. The fine-tune goes on top of them (see
-    /// [`Self::conversion_settings`]); locking takes them as they are.
+    /// FR-LVL-03. Without the fine-tune, which goes on top: locking takes them as they are.
     pub fn levels_for(
         &self,
         frame: &FrameEdit,
@@ -480,9 +426,7 @@ impl VariantLook {
         })
     }
 
-    /// Resolve everything needed to render one frame, `id` with `edit`.
-    /// `None` until the variant has a base and levels (its analysis has
-    /// run).
+    /// `None` until the variant's analysis has run.
     pub fn conversion_settings(
         &self,
         id: &FrameId,
@@ -510,10 +454,7 @@ impl VariantLook {
         })
     }
 
-    /// A frame's rendered look, as a digest: it changes whenever the
-    /// frame's render would, the pipeline's own changes included, so cached
-    /// renders can be named by it (§9.4). `flat` is the scan's flat-field
-    /// file, if it has one, and `optics` its lens and format.
+    /// Changes whenever the render would, the pipeline's own included: it names cached renders.
     pub fn digest(
         &self,
         edit: &FrameEdit,
@@ -531,10 +472,7 @@ impl VariantLook {
         ))
     }
 
-    /// Frame `id`'s stage 5 density, as a digest: it changes whenever the
-    /// density would (the frame's geometry, its film base, the film type and
-    /// B&W source, the flat-field and the optics), so GPU previews fetch it
-    /// again only then (§9.4).
+    /// Changes whenever stage 5's density would, so GPU previews fetch it again only then (§9.4).
     pub fn density_digest(
         &self,
         id: &FrameId,
@@ -578,8 +516,6 @@ mod tests {
         )
     }
 
-    /// FR-CONV-02, FR-CONV-03: each frame's base is the roll's at its own
-    /// scan exposure; a manual base is the frame's it was sampled from.
     #[test]
     fn a_frames_base_is_the_rolls_at_its_scan_exposure() {
         let (f1, f2, f3) = (
@@ -778,8 +714,7 @@ mod tests {
 
     #[test]
     fn a_scan_that_isnt_mirrored_keeps_the_digests_it_had() {
-        // What optics serialised as before the mirror: cached renders are
-        // named by digests of it.
+        // Cached renders are named by digests of what optics serialised as before the mirror.
         let optics = ScanOptics {
             k1: 0.004,
             aspect: Some(1.5),
@@ -848,8 +783,7 @@ mod tests {
         );
     }
 
-    /// Black moved up and white down as far as they go never meet: the
-    /// picture keeps a range, and never turns round (#504).
+    /// The picture keeps a range and never turns round (#504).
     #[test]
     fn the_fine_tune_keeps_hi_above_lo() {
         let levels = Levels {

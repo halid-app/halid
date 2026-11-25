@@ -1,14 +1,10 @@
-//! The user's key map changes (FR-KEY-06), kept apart from the presets
-//! they change, so a preset's later changes still reach the rest. What an
-//! override means (its scope, its command, its keys' notation) is the UI's:
-//! `ui/src/keys`, where the key map is.
+//! Kept apart from the presets (FR-KEY-06), so a preset's later changes still reach the rest.
 
 use serde::{Deserialize, Serialize};
 
 use super::KeyPreset;
 
-/// One action of a preset bound to other keys: an action is a command, its
-/// arguments, and the scope its keys work in.
+/// One of a preset's actions (command, arguments, scope) bound to other keys.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -23,8 +19,7 @@ pub struct KeyOverride {
     pub keys: Vec<String>,
 }
 
-/// `keymap.json`: the user's overrides, in the config directory
-/// (FR-DATA-06), and a key map exported or imported.
+/// `keymap.json` (FR-DATA-06), and the format of a key map exported or imported.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]

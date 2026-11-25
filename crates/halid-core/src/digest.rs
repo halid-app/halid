@@ -1,6 +1,4 @@
-//! Stable content digests: FNV-1a (64-bit) over a value's JSON, written as
-//! 16 hex digits. Unlike `std`'s hasher they don't change between runs or
-//! Rust versions, so they can name cached files on disk (§9.4).
+//! FNV-1a over a value's JSON: stable across runs and Rust versions, so it can name cached files.
 
 use serde::Serialize;
 

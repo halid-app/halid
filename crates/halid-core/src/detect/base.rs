@@ -1,5 +1,4 @@
-//! The film base (FR-CONV-02): sampled from the film just outside a frame,
-//! or from a region of the capture by the base eyedropper.
+//! The film base (FR-CONV-02), from the film just outside a frame or the eyedropper's region.
 
 use serde::{Deserialize, Serialize};
 
@@ -12,27 +11,19 @@ use crate::pipeline::LinearFrame;
 /// Pixels within this of the base's density are sampled for its colour.
 const AT_BASE: f32 = 0.02;
 
-/// What a region of a capture lies on (FR-GEO-05; the base eyedropper,
-/// FR-CONV-03).
+/// What a region of a capture lies on (FR-GEO-05, FR-CONV-03).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Surface {
-    /// The unexposed film around the frame: the film base.
     Rebate,
-    /// The frame's picture.
     Image,
     /// A sprocket hole, or other light.
     Hole,
-    /// The film holder.
     Holder,
 }
 
-/// The base eyedropper's sample of a region of a capture (`[x, y, w, h]`,
-/// full-resolution pixels) whose frame lies inside `quad` (or fills the
-/// capture): what the region lies on (the holder or light when most of it
-/// is, else the rebate outside the frame or the picture inside it), and
-/// the base there as [`base_outside`] takes it, when there is film.
+/// `region` is `[x, y, w, h]`, full-resolution pixels; no `quad`: the frame fills the capture.
 pub fn sample_region(
     frame: &LinearFrame,
     quad: Option<[[f32; 2]; 4]>,
@@ -78,12 +69,10 @@ pub fn sample_region(
     } else {
         Surface::Rebate
     };
-    // The base: the region's most common film density, as a rebate's.
     Some((on, base_of(&film, 1)))
 }
 
-/// A frame's film base sample from outside `quad` (full-resolution
-/// pixels): its corners placed by hand, say.
+/// `quad` in full-resolution pixels: corners placed by hand, say.
 pub fn base_outside(frame: &LinearFrame, quad: [[f32; 2]; 4]) -> Option<[f32; 3]> {
     let levels = Levels::of_frame(frame)?;
     let q = quad.map(|p| [p[0] * frame.scale, p[1] * frame.scale]);
@@ -91,8 +80,7 @@ pub fn base_outside(frame: &LinearFrame, quad: [[f32; 2]; 4]) -> Option<[f32; 3]
     rebate_base(frame, &levels, &lines).or_else(|| levels.thinnest(frame))
 }
 
-/// The base from the film just outside a frame's edges (detail pixels): the
-/// most common density there, and the median colour of the pixels at it.
+/// `lines` in detail pixels.
 pub(super) fn rebate_base(
     frame: &LinearFrame,
     levels: &Levels,
@@ -129,16 +117,11 @@ pub(super) fn rebate_base(
     base_of(&found, 32)
 }
 
-/// The base of film (log densities, and colours) around a frame: its most
-/// common density, a rebate's, and the median colour at it, from at least
-/// `min` pixels.
 fn base_of(film: &[(f32, [f32; 3])], min: usize) -> Option<[f32; 3]> {
     let m = mode(&film.iter().map(|f| f.0).collect::<Vec<_>>())?;
     colour_at(film.iter().copied(), m, min)
 }
 
-/// The median colour of the film within [`AT_BASE`] of a density, from at
-/// least `min` pixels.
 pub(super) fn colour_at(
     film: impl IntoIterator<Item = (f32, [f32; 3])>,
     density: f32,
@@ -155,8 +138,6 @@ pub(super) fn colour_at(
     median_rgb(&at)
 }
 
-/// The step between the pixels of a detail image the base is sampled
-/// from: about 1.5 Mpx of them.
 pub(super) fn detail_stride(img: &RgbImage) -> usize {
     ((img.width * img.height) as f32 / 1_500_000.0)
         .sqrt()

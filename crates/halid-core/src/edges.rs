@@ -1,53 +1,33 @@
-//! The edges detection finds on a capture, and a frame's corners moved by
-//! hand fitted to them (FR-GEO-09).
-//!
-//! The hand's place wins: a side goes onto an edge only when it was let go
-//! within a few screen pixels of it, or stepped onto the next one by a key.
-//! A side that goes onto an edge takes the edge's line, and the corners at
-//! its ends slide along the sides beside it, so no other side moves.
-//!
-//! All in full-resolution pixels of the capture, as captured: the corners
-//! TL, TR, BR, BL, and side `k` from corner `k` to the next (top, right,
-//! bottom, left).
+//! Corners moved by hand fitted to the edges found (FR-GEO-09), in capture pixels as captured.
 
 use serde::{Deserialize, Serialize};
 
-/// Lines on a capture that could be a frame's sides, per side (top, right,
-/// bottom, left as captured): each a segment, its two ends, as far along
-/// the side as it was seen.
+/// Per side (top, right, bottom, left as captured): segments, as far along it as each was seen.
 pub type Edges = [Vec<[[f32; 2]; 2]>; 4];
 
-/// What the hand moved, which the fit holds on to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum CornersHold {
-    /// A corner, 0–3: TL, TR, BR, BL. Its two sides may go onto edges.
+    /// 0–3: TL, TR, BR, BL.
     Corner { corner: u8 },
-    /// A side, 0–3: top, right, bottom, left, from corner `side` to the
-    /// next.
+    /// 0–3: top, right, bottom, left, from corner `side` to the next.
     Side { side: u8 },
 }
 
-/// How corners moved by hand are fitted to the edges found.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum CornersFit {
     /// Where the hand put them, inside the capture.
     Free,
-    /// Let go: a held side, or a held corner's side, whose ends both lie
-    /// within `tolerance` of an edge found on that side goes onto the
-    /// nearest such edge. `tolerance` is a share of the capture's width.
+    /// `tolerance` is a share of the capture's width; both of a side's ends must lie within it.
     Snap { tolerance: f32 },
-    /// The held side onto the next edge found on that side beyond it,
-    /// outwards (away from the frame's middle) or inwards. With none, it
-    /// stays.
+    /// Outwards is away from the frame's middle; with no edge there, the side stays.
     Next { outward: bool },
 }
 
 impl CornersHold {
-    /// The corner or side held, 0–3: `None` past 3.
     pub fn index(self) -> Option<usize> {
         let (CornersHold::Corner { corner: k } | CornersHold::Side { side: k }) = self;
         (k < 4).then_some(k as usize)
@@ -56,7 +36,6 @@ impl CornersHold {
 
 type P2 = [f64; 2];
 
-/// A line through a point, along a direction.
 #[derive(Clone, Copy, Debug)]
 struct Line {
     at: P2,
@@ -71,13 +50,12 @@ impl Line {
         }
     }
 
-    /// How far `p` is from it, signed by which side it is on.
+    /// Signed by which side of it `p` is on.
     fn offset(&self, p: P2) -> f64 {
         let len = self.along[0].hypot(self.along[1]).max(1e-12);
         ((p[0] - self.at[0]) * self.along[1] - (p[1] - self.at[1]) * self.along[0]) / len
     }
 
-    /// Where it meets `other`: `None` when they are parallel.
     fn meet(&self, other: &Line) -> Option<P2> {
         let det = self.along[0] * other.along[1] - self.along[1] * other.along[0];
         if det.abs() < 1e-12 {
@@ -92,15 +70,11 @@ impl Line {
     }
 }
 
-/// A side's line: from corner `k` to the next.
 fn side(c: &[P2; 4], k: usize) -> Line {
     Line::through(c[k], c[(k + 1) % 4])
 }
 
-/// The corners with some sides on new lines (`lines[k]`, `None` where the
-/// side stays): the corners at a moved side's ends where it meets the sides
-/// beside it, the others as they were. `None` when two sides that meet are
-/// parallel.
+/// The corners at a moved side's ends slide to where it meets the sides beside it.
 fn with_lines(c: &[P2; 4], lines: [Option<Line>; 4]) -> Option<[P2; 4]> {
     let line = |k: usize| lines[k].unwrap_or_else(|| side(c, k));
     let mut out = *c;
@@ -113,8 +87,6 @@ fn with_lines(c: &[P2; 4], lines: [Option<Line>; 4]) -> Option<[P2; 4]> {
     Some(out)
 }
 
-/// The edge found on side `k` that the side lies within `tolerance` of at
-/// both ends, the nearest.
 fn snap(c: &[P2; 4], k: usize, edges: &Edges, tolerance: f64) -> Option<Line> {
     let ends = [c[k], c[(k + 1) % 4]];
     edges[k]
@@ -130,8 +102,6 @@ fn snap(c: &[P2; 4], k: usize, edges: &Edges, tolerance: f64) -> Option<Line> {
         .map(|(_, l)| l)
 }
 
-/// The edge found on side `k` next beyond it, outwards or inwards: where
-/// each crosses the line through the side's middle, square to it.
 fn next(c: &[P2; 4], k: usize, edges: &Edges, outward: bool) -> Option<Line> {
     /// Nearer than this, pixels, an edge is the one the side is on.
     const ON: f64 = 0.5;
@@ -168,9 +138,6 @@ fn widen(p: [f32; 2]) -> P2 {
     [p[0] as f64, p[1] as f64]
 }
 
-/// Corners moved by hand fitted to the edges found on their capture, of
-/// `capture` pixels, as `how` says, holding what the hand moved. A corner
-/// or side held that a quad hasn't leaves them as they are.
 pub fn fit(
     corners: [[f32; 2]; 4],
     hold: CornersHold,
@@ -214,7 +181,7 @@ mod tests {
     use super::*;
 
     const CAPTURE: [f32; 2] = [6000.0, 4000.0];
-    /// A frame a little turned, its sides on these lines.
+    /// A little turned.
     const FRAME: [[f32; 2]; 4] = [
         [1000.0, 800.0],
         [5000.0, 840.0],
@@ -222,8 +189,7 @@ mod tests {
         [980.0, 3200.0],
     ];
 
-    /// The frame's own edges, a rebate's edge outside its top, a line in
-    /// the picture inside it, and the holder's end outside its left.
+    /// Its own edges, a rebate's outside its top, a line in the picture, the holder's end at left.
     fn edges() -> Edges {
         let along = |k: usize| {
             let (a, b) = (FRAME[k], FRAME[(k + 1) % 4]);
@@ -258,8 +224,7 @@ mod tests {
 
     #[test]
     fn a_side_let_go_near_an_edge_goes_onto_it_and_its_corners_slide() {
-        // The top dropped 4 px below its edge, both ends: it goes back onto
-        // the edge, and the left and right sides keep their lines.
+        // The top dropped 4 px: the left and right sides keep their lines.
         let dropped = moved(moved(FRAME, 0, [0.0, 4.0]), 1, [0.0, 4.0]);
         let fitted = fit(
             dropped,
@@ -307,8 +272,7 @@ mod tests {
             CAPTURE,
         );
         assert!(near(fitted, FRAME, 0.5), "{fitted:?}");
-        // Only one of its sides near an edge: the bottom goes onto it, and
-        // the corner slides along the right side, 40 px off its edge.
+        // Only the bottom near an edge: the corner slides along the right side, 40 px off its edge.
         let away = moved(FRAME, 2, [40.0, 3.0]);
         let fitted = fit(
             away,
@@ -361,8 +325,7 @@ mod tests {
         assert!(near(step(out, 0, false), FRAME, 0.5));
         let inner = step(FRAME, 0, false);
         assert!((inner[0][1] - 1100.0).abs() < 0.1, "{inner:?}");
-        // The left steps out to the holder's end; the corners slide along
-        // the top and the bottom.
+        // The left steps out to the holder's end; its corners slide along the top and bottom.
         let left = step(FRAME, 3, true);
         assert!(left.iter().take(3).skip(1).eq(FRAME.iter().take(3).skip(1)));
         assert!(

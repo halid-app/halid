@@ -1,18 +1,10 @@
-//! The crop: the corners detection reports for the frame it found, just
-//! inside its edges, and inside the capture.
-
 use super::lines::{corners_of, lines_of, short_side, sides_of, Line};
 use super::sides::Sides;
 
-/// How far the corners sit inside the frame's edges, as a fraction of its
-/// short side: an edge is a ramp a few pixels wide, and the crop shows
-/// none of it.
+/// Of the frame's short side: an edge is a ramp a few pixels wide, and the crop shows none of it.
 pub const INSET: f32 = 0.001;
 
-/// The corners detection reports for a frame whose edges meet at `quad`
-/// (TL, TR, BR, BL): inset by [`INSET`] of its short side, but on a side
-/// (top, right, bottom, left) that is the capture's `border`, which can't
-/// show anything past the frame.
+/// Not on a side that is the capture's `border` (top, right, bottom, left): nothing shows past it.
 pub fn inset(quad: [[f32; 2]; 4], border: [bool; 4]) -> [[f32; 2]; 4] {
     let lines = lines_of(quad);
     let by = INSET * short_side(&lines);
@@ -23,8 +15,6 @@ pub fn inset(quad: [[f32; 2]; 4], border: [bool; 4]) -> [[f32; 2]; 4] {
     )
 }
 
-/// The sides `lines`, each moved in until both its ends lie inside
-/// `capture`'s matching side.
 pub(super) fn within(lines: Sides<Line>, capture: &Sides<Line>) -> Sides<Line> {
     let ends = sides_of(corners_of(&lines));
     lines
@@ -71,7 +61,6 @@ mod tests {
 
     #[test]
     fn a_crop_past_the_captures_border_comes_back_inside_it() {
-        // A frame placed 40 px past the right of a capture 1000 across.
         let capture = lines_of([[0.0, 0.0], [1000.0, 0.0], [1000.0, 700.0], [0.0, 700.0]]);
         let placed = lines_of([
             [140.0, 50.0],

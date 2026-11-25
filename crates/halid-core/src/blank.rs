@@ -1,38 +1,23 @@
-//! Frames with nothing on them (FR-LAB-19): a blank frame, at the film's
-//! base, and fogged leader, dense all over; both all but flat. Told from a
-//! frame's statistics inside its crop, its density above the base, so the
-//! analysis can start them as skipped before the roll's base and levels are
-//! pooled.
-//!
-//! A picture, even a thin one or a night sky with a few lights in it, has
-//! some spread: the test reads the 0.1% and 99.9% quantiles, so a few
-//! lights anywhere in the crop keep a frame.
+//! Blank frames and fogged leader (FR-LAB-19): read at 0.1% and 99.9%, so a few lights keep one.
 
 use serde::{Deserialize, Serialize};
 
 use crate::levels::FrameStats;
 
-/// What the analysis found a frame to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Blank {
-    /// Unexposed: the film at its base.
     Unexposed,
     /// Light-struck all over: a roll's leader, or its end.
     Leader,
 }
 
-/// The density spread, 0.1% to 99.9%, a blank frame stays within in every
-/// channel. Grain and what a flat-field leaves of the falloff are well
-/// inside it; the thinnest picture of the test rolls spreads about 0.12–0.18.
+/// In every channel; the thinnest picture of the test rolls spreads about 0.12–0.18.
 pub const FLAT: f32 = 0.15;
-/// Its median density above the base at most: unexposed.
 pub const NEAR_BASE: f32 = 0.15;
-/// Its median density above the base at least: fogged leader.
 pub const DENSE: f32 = 0.6;
 
-/// What a frame's statistics say it is, if it's blank.
 pub fn blank(stats: &FrameStats) -> Option<Blank> {
     let mut median = f32::NEG_INFINITY;
     for h in &stats.channels {

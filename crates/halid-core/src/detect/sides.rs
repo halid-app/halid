@@ -1,10 +1,7 @@
-//! The four sides of a frame, or of the capture, by name.
-
 use std::ops::{Index, IndexMut};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// A side of a frame, or of the capture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Side {
     Top,
@@ -17,7 +14,6 @@ impl Side {
     /// Clockwise from the top, as a frame's corners run from its top left.
     pub(super) const ALL: [Side; 4] = [Side::Top, Side::Right, Side::Bottom, Side::Left];
 
-    /// The side across from it.
     pub(super) fn opposite(self) -> Side {
         match self {
             Side::Top => Side::Bottom,
@@ -27,8 +23,7 @@ impl Side {
         }
     }
 
-    /// The axis it runs along, of a point's across (0) and down (1): the
-    /// top and the bottom run across, the right and the left down.
+    /// Of a point's across (0) and down (1).
     pub(super) fn along(self) -> usize {
         match self {
             Side::Top | Side::Bottom => 0,
@@ -36,16 +31,12 @@ impl Side {
         }
     }
 
-    /// The axis its place is on: down for the top and the bottom, across
-    /// for the right and the left.
     pub(super) fn normal(self) -> usize {
         1 - self.along()
     }
 }
 
-/// A value for each side of a frame, or of the capture. It is kept, as
-/// the cache keeps an observation and a roll's setup, as the four in a
-/// row, top, right, bottom, left.
+/// Kept in the cache as four in a row: top, right, bottom, left.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Sides<T> {
     pub(super) top: T,
@@ -55,7 +46,6 @@ pub(super) struct Sides<T> {
 }
 
 impl<T> Sides<T> {
-    /// Each side's value, made top, right, bottom, left.
     pub(super) fn from_fn(mut f: impl FnMut(Side) -> T) -> Sides<T> {
         Sides {
             top: f(Side::Top),
@@ -83,8 +73,7 @@ impl<T> Sides<T> {
         }
     }
 
-    /// Top, right, bottom, left: clockwise, as a frame's corners run from
-    /// its top left.
+    /// Top, right, bottom, left.
     pub(super) fn iter(&self) -> impl Iterator<Item = &T> {
         [&self.top, &self.right, &self.bottom, &self.left].into_iter()
     }

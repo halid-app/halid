@@ -1,23 +1,10 @@
-//! Synthetic negatives with known densities, for tests, benchmarks and the
-//! golden harness in `halid-cli`. Pure computation, no I/O.
-//!
-//! A synthetic film is described by its base (orange mask) transmittance
-//! `B`, and per channel the density above base at the scene's darkest and
-//! brightest points (`lo`, `hi`). A scene is given directly in normalised
-//! print-exposure units `N` (0 = deepest shadow, 1 = brightest highlight), so
-//! the expected positive of every pixel is known in closed form:
-//!
-//! ```text
-//! D_c = lo_c + N_c · (hi_c − lo_c)      (density above base)
-//! I_c = illumination · B_c · 10^(−D_c)  (linear camera signal, stage 1)
-//! ```
+//! Synthetic negatives with known densities, for tests, benchmarks and the golden images.
 
 use crate::detect;
 use crate::geometry::Homography;
 use crate::image::{Mask, RgbImage};
 
-/// Relative illumination with natural (cos⁴-like) vignetting: 1 at the
-/// centre, `1 − strength` in the corners.
+/// cos⁴-like vignetting: 1 at the centre, `1 − strength` in the corners.
 pub fn radial_falloff(x: usize, y: usize, w: usize, h: usize, strength: f32) -> f32 {
     let dx = (x as f32 + 0.5 - w as f32 / 2.0) / (w as f32 / 2.0);
     let dy = (y as f32 + 0.5 - h as f32 / 2.0) / (h as f32 / 2.0);
@@ -26,14 +13,13 @@ pub fn radial_falloff(x: usize, y: usize, w: usize, h: usize, strength: f32) -> 
     1.0 / ((1.0 + a * r2) * (1.0 + a * r2))
 }
 
-/// Density characteristics of a synthetic film.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SyntheticFilm {
-    /// Film base + mask transmittance per channel, as seen by the camera.
+    /// Base and mask transmittance, as the camera sees it.
     pub base: [f32; 3],
-    /// Density above base at N = 0 (the scene's deepest shadow).
+    /// Density above base at N = 0, the deepest shadow.
     pub lo: [f32; 3],
-    /// Density above base at N = 1 (the scene's brightest highlight).
+    /// Density above base at N = 1, the brightest highlight.
     pub hi: [f32; 3],
 }
 
@@ -47,7 +33,6 @@ impl SyntheticFilm {
         }
     }
 
-    /// A B&W negative: neutral grey base.
     pub fn bw() -> Self {
         Self {
             base: [0.78, 0.78, 0.78],
@@ -65,7 +50,6 @@ impl SyntheticFilm {
         ]
     }
 
-    /// Linear camera signal for scene value `n` under `illumination`.
     #[inline]
     pub fn signal(&self, n: [f32; 3], illumination: f32) -> [f32; 3] {
         let d = self.density(n);
@@ -76,7 +60,7 @@ impl SyntheticFilm {
         ]
     }
 
-    /// Render a scene (given in N) to a linear stage-1 image.
+    /// A scene in `N` to a linear stage-1 image.
     pub fn expose(
         &self,
         scene: &[[f32; 3]],
@@ -100,7 +84,6 @@ impl SyntheticFilm {
         RgbImage::from_vec(w, h, data)
     }
 
-    /// A flat-field frame of the bare light source with the same vignetting.
     pub fn flat(w: usize, h: usize, level: [f32; 3], vignetting: f32) -> RgbImage {
         let data = (0..w * h)
             .map(|i| {
@@ -112,8 +95,7 @@ impl SyntheticFilm {
     }
 }
 
-/// Small deterministic PRNG (SplitMix64) so synthetic scenes are
-/// reproducible without a dependency.
+/// Reproducible without a dependency.
 #[derive(Clone, Debug)]
 pub struct SplitMix64(pub u64);
 
@@ -132,11 +114,7 @@ impl SplitMix64 {
     }
 }
 
-/// A textured "photographic" scene in N: smooth blobs of colour over a
-/// mid-tone background, with values spanning roughly
-/// `[centre − spread, centre + spread]`. Every scene contains a small
-/// neutral black and white patch so its extremes are neutral, like a real
-/// photograph with a deep shadow and a specular highlight.
+/// Colour blobs within `centre ± spread`, with black and white patches as shadow and specular.
 pub fn textured_scene(w: usize, h: usize, seed: u64, centre: f32, spread: f32) -> Vec<[f32; 3]> {
     let mut rng = SplitMix64(seed);
     let blobs: Vec<([f32; 2], f32, [f32; 3])> = (0..24)
@@ -166,7 +144,6 @@ pub fn textured_scene(w: usize, h: usize, seed: u64, centre: f32, spread: f32) -
             out.push(n.map(|v| v.clamp(centre - spread, centre + spread)));
         }
     }
-    // Neutral extremes, 1% of the frame each.
     let side = ((w * h) as f32 * 0.01).sqrt() as usize;
     for y in 0..side.min(h) {
         for x in 0..side.min(w) {
@@ -177,43 +154,23 @@ pub fn textured_scene(w: usize, h: usize, seed: u64, centre: f32, spread: f32) -
     out
 }
 
-/// A synthetic capture: film in a holder, as the scanning camera sees it
-/// (FR-GEO-01 fixtures). In the film's plane, in mm, the frame is centred on
-/// the origin with the strip running along `s` and across it `t`; the camera
-/// sees that plane turned and keystoned.
-///
-/// ```text
-///   holder ─┐                        sprocket holes (35mm)
-///   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   edge print, then the film's edge
-///   ░ ▒▒▒ │ gap │   the frame   │ gap │ ▒▒▒ ░   ▒: the neighbouring frames
-///   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   rebate: film at its base
-/// ```
+/// In the film's plane, in mm: the frame centred on the origin, the strip along `s`.
 #[derive(Clone, Debug)]
 pub struct CaptureSpec {
     pub width: usize,
     pub height: usize,
     /// The frame, mm, along the strip and across it.
     pub frame_mm: [f32; 2],
-    /// The film's width, mm.
     pub film_mm: f32,
-    /// The unexposed gap between frames, mm.
     pub gap_mm: f32,
-    /// 35mm's sprocket holes.
     pub sprockets: bool,
-    /// The holder's opening, mm along the strip and across it, centred on
-    /// the frame (but for `holder_offset_mm`). `None`: no holder, so light
-    /// shows past the film's edges.
+    /// Centred on the frame but for `holder_offset_mm`; `None`: light shows past the film's edges.
     pub holder_mm: Option<[f32; 2]>,
-    /// How far the opening's centre is from the frame's, mm along the strip
-    /// and across it: an opening narrower than the frame on one side hides
-    /// that edge.
+    /// Along the strip and across it: an opening narrower than the frame hides that edge.
     pub holder_offset_mm: [f32; 2],
-    /// The opening's turn against the frame, degrees clockwise: a side it
-    /// hides is hidden more at one end than the other.
+    /// Degrees clockwise against the frame.
     pub holder_turn: f32,
-    /// The holder's lip: a band this wide (mm) just inside the opening's
-    /// edge, out of focus, far thinner than the holder and far denser than
-    /// the film's base.
+    /// A band just inside the opening's edge, out of focus, far denser than the film's base.
     pub lip_mm: f32,
     /// Capture pixels per mm at the frame's centre.
     pub px_per_mm: f32,
@@ -221,20 +178,16 @@ pub struct CaptureSpec {
     pub offset: [f32; 2],
     /// The frame's turn as captured, degrees clockwise.
     pub angle: f32,
-    /// How much longer the frame's right side is than its left as captured,
-    /// as a fraction of its height: a keystone.
+    /// How much longer the frame's right side is than its left, as a share of its height.
     pub keystone: f32,
     /// The strip runs down the capture rather than across it.
     pub vertical: bool,
-    /// The pictures: N spread around a centre (a spread of 0 is a frame of
-    /// one tone, a night frame at `n_centre` 0).
+    /// The pictures' N, spread about a centre: a spread of 0 is one tone.
     pub n_centre: f32,
     pub n_spread: f32,
-    /// How much of each frame, from its start along the strip, has nothing
-    /// on it (N = 0): a night sky.
+    /// The share of each frame, from its start along the strip, at N = 0: a night sky.
     pub blank: f32,
-    /// Density over the whole film, the frame, its rebate and the gaps:
-    /// a roll's fogged leader, light-struck before it was wound in.
+    /// Density over the whole film: a fogged leader.
     pub fog: f32,
     /// Grain: noise in density, σ.
     pub grain: f32,
@@ -246,15 +199,12 @@ pub struct CaptureSpec {
 /// A rendered [`CaptureSpec`], with the truth detection should find.
 #[derive(Clone, Debug)]
 pub struct SynthCapture {
-    /// Linear stage-1 signal.
     pub image: RgbImage,
     pub clipped: Mask,
     /// The frame's corners as captured, TL, TR, BR, BL, in pixels.
     pub corners: [[f32; 2]; 4],
-    /// The corners detection crops the frame to, in pixels: what shows of
-    /// it, inset as [`detect::inset`] insets it.
+    /// What shows of the frame, inset as [`detect::inset`] insets it, in pixels.
     pub crop: [[f32; 2]; 4],
-    /// The film base's signal.
     pub base: [f32; 3],
 }
 
@@ -262,9 +212,7 @@ pub struct SynthCapture {
 const LIP_DENSITY: f32 = 1.5;
 
 impl CaptureSpec {
-    /// A 35mm frame in a holder that hides the sprocket holes and shows a
-    /// little rebate, with slivers of its neighbours: the test roll's
-    /// layout. The capture is 42 mm wide.
+    /// The test roll's: the holder hides the holes, shows some rebate and neighbours' slivers.
     pub fn mm35(width: usize, height: usize) -> Self {
         Self {
             width,
@@ -292,8 +240,7 @@ impl CaptureSpec {
         }
     }
 
-    /// A 120 frame of `frame_mm` (6×6: 56 × 56, 6×7: 69.5 × 56) in a holder
-    /// showing its rebate, the capture 8 mm wider and taller than the frame.
+    /// 6×6 is 56 × 56 mm, 6×7 69.5 × 56.
     pub fn mm120(width: usize, height: usize, frame_mm: [f32; 2]) -> Self {
         let px_per_mm =
             (width as f32 / (frame_mm[0] + 8.0)).min(height as f32 / (frame_mm[1] + 8.0));
@@ -317,7 +264,6 @@ impl CaptureSpec {
         }
     }
 
-    /// The frame's corners as captured, TL, TR, BR, BL, in pixels.
     pub fn corners(&self) -> [[f32; 2]; 4] {
         let [a, b] = self.local_size();
         let (ha, hb) = (a / 2.0 * self.px_per_mm, b / 2.0 * self.px_per_mm);
@@ -334,8 +280,7 @@ impl CaptureSpec {
             .map(|[x, y]| [centre[0] + cos * x - sin * y, centre[1] + sin * x + cos * y])
     }
 
-    /// The homography from the film's plane (mm, frame-aligned as
-    /// captured) to the capture (pixels).
+    /// From the film's plane (mm, frame-aligned as captured) to the capture (pixels).
     fn homography(&self) -> Homography {
         let [a, b] = self.local_size() as [f32; 2];
         let q = self.corners().map(|p| [p[0] as f64, p[1] as f64]);
@@ -348,8 +293,7 @@ impl CaptureSpec {
         square.then_after(&to_unit)
     }
 
-    /// The film's signal at a point of its plane, in mm along the strip
-    /// and across it, before grain: and whether it is film.
+    /// Before grain; and whether it is film, which grain applies to.
     fn signal_at(
         &self,
         film: &SyntheticFilm,
@@ -399,8 +343,7 @@ impl CaptureSpec {
             );
             film.density(scene[sy.min(SCENE_H - 1) * SCENE_W + sx.min(SCENE_W - 1)])
         } else {
-            // Edge print along one edge, outside the holes or the frame: marks
-            // 0.8 mm long, some there and some not, like lettering.
+            // Edge print outside the holes or the frame: marks 0.8 mm long, like lettering.
             let band = if self.sprockets {
                 edge - 1.9..edge - 0.5
             } else {
@@ -426,7 +369,6 @@ impl CaptureSpec {
         let to_film = self.homography().inverse();
         let pitch = self.frame_mm[0] + self.gap_mm;
         let reach = (self.width.max(self.height) as f32 / self.px_per_mm / pitch).ceil() as i32 + 1;
-        // The pictures, with fine detail as well as their broad shapes.
         let scenes: Vec<(i32, Vec<[f32; 3]>)> = (-reach..=reach)
             .map(|k| {
                 let seed = self.seed.wrapping_add((k + 100) as u64);
@@ -480,11 +422,7 @@ impl CaptureSpec {
         }
     }
 
-    /// The corners detection crops the frame to (see [`SynthCapture::crop`]):
-    /// on each side, the frame's edge, or the holder's opening inside its
-    /// lip or the capture's border, where either hides it. A turned opening
-    /// gives the side its place, where it reaches furthest in along the
-    /// frame's side, and not its direction.
+    /// Each side the frame's edge, or the lip's opening or capture's border where either hides it.
     fn crop(&self) -> [[f32; 2]; 4] {
         let [a, b] = self.local_size();
         // The opening inside its lip, in the frame's own mm (across, down).
@@ -497,8 +435,7 @@ impl CaptureSpec {
             };
             let r = half.map(|v| v / 2.0 - self.lip_mm);
             let (tan, cos) = (turn.to_radians().tan(), turn.to_radians().cos());
-            // The opening's top or bottom (`out` -1 or 1) at `x` across, and
-            // its left or right at `y` down.
+            // The opening's top or bottom (`out` −1 or 1) at `x`, its left or right at `y`.
             let tb = |out: f32, x: f32| centre[1] + out * r[1] / cos + tan * (x - centre[0]);
             let lr = |out: f32, y: f32| centre[0] + out * r[0] / cos - tan * (y - centre[1]);
             [
@@ -508,8 +445,7 @@ impl CaptureSpec {
                 lr(-1.0, -b / 2.0).max(lr(-1.0, b / 2.0)),
             ]
         });
-        // Top, right, bottom, left: where each side is, mm from the frame's
-        // centre along its outward axis, and what bounds it.
+        // Top, right, bottom, left: mm from the frame's centre along each outward axis.
         let frame = [-b / 2.0, a / 2.0, b / 2.0, -a / 2.0];
         let inward = [1.0, -1.0, -1.0, 1.0];
         let mut at = frame;
@@ -521,7 +457,6 @@ impl CaptureSpec {
                 }
             }
         }
-        // Each side as two points in pixels, along it from corner to corner.
         let h = self.homography();
         let px = |x: f32, y: f32| h.apply([x as f64, y as f64]).map(|v| v as f32);
         let mut sides = [
@@ -530,7 +465,6 @@ impl CaptureSpec {
             [px(at[1], at[2]), px(at[3], at[2])],
             [px(at[3], at[2]), px(at[3], at[0])],
         ];
-        // The capture's border, where a side lies past it.
         let (w, hgt) = (self.width as f32, self.height as f32);
         let border = [
             [[0.0, 0.0], [w, 0.0]],
@@ -573,7 +507,6 @@ impl CaptureSpec {
     }
 }
 
-/// A frame's picture, sampled across the frame.
 const SCENE_W: usize = 240;
 const SCENE_H: usize = 160;
 
@@ -615,7 +548,6 @@ mod tests {
             assert!((back[0] - p[0] as f64).abs() < 1e-4 && (back[1] - p[1] as f64).abs() < 1e-4);
         }
         let c = spec.render(&SyntheticFilm::c41());
-        // The holder is black, the frame's centre is film, the rebate is at the base.
         assert!(c.image.get(2, 2)[1] < 1e-3);
         let rebate = spec.homography().apply([0.0, -12.7]);
         let p = *c.image.get(rebate[0] as usize, rebate[1] as usize);

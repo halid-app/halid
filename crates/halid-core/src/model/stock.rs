@@ -1,5 +1,4 @@
-//! Film stocks (FR-LIB-03): the built-in catalog, bundled as data in
-//! `data/stocks.json`, and the copy of a stock that each roll keeps (§9.6).
+//! Film stocks (FR-LIB-03).
 
 use std::sync::OnceLock;
 
@@ -8,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use super::format::FilmSize;
 use super::FilmType;
 
-/// How a stock is developed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -21,12 +19,9 @@ pub enum Process {
     Ecn2,
 }
 
-/// What the app tells the user about a stock's process (FR-LIB-03).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProcessNotice {
-    /// E-6: "not supported yet".
     NotSupportedYet,
-    /// ECN-2: converted as C-41.
     ConvertsAsC41,
 }
 
@@ -48,8 +43,7 @@ impl Process {
     }
 }
 
-/// A roll's stock: a copy of a catalog entry or a custom stock, so a scan
-/// folder still describes itself in another library (§9.6).
+/// A roll's copy, so its scan folders still describe themselves in another library (§9.6).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Stock {
@@ -63,8 +57,7 @@ pub struct Stock {
 }
 
 impl Stock {
-    /// A custom stock (FR-LIB-03). Its ID comes from the name, so the same
-    /// name always gives the same stock.
+    /// Its ID comes from the name, so the same name always gives the same stock.
     pub fn custom(name: &str, process: Process, iso: Option<u32>) -> Self {
         let name = super::tidy_name(name);
         Self {
@@ -80,7 +73,6 @@ impl Stock {
     }
 }
 
-/// An entry in the built-in catalog.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CatalogStock {
@@ -90,12 +82,10 @@ pub struct CatalogStock {
     pub name: String,
     pub process: Process,
     pub iso: u32,
-    /// The film sizes it is sold in.
     pub formats: Vec<FilmSize>,
 }
 
 impl CatalogStock {
-    /// The copy a roll keeps.
     pub fn stock(&self) -> Stock {
         Stock {
             id: self.id.clone(),
@@ -105,7 +95,6 @@ impl CatalogStock {
         }
     }
 
-    /// The name without the manufacturer: "Portra 400".
     pub fn short_name(&self) -> &str {
         self.name
             .strip_prefix(&self.manufacturer)
@@ -119,7 +108,6 @@ struct CatalogFile {
     stocks: Vec<CatalogStock>,
 }
 
-/// The built-in catalog, in the order of `data/stocks.json`.
 pub fn catalog() -> &'static [CatalogStock] {
     static CATALOG: OnceLock<Vec<CatalogStock>> = OnceLock::new();
     CATALOG.get_or_init(|| {
@@ -129,10 +117,7 @@ pub fn catalog() -> &'static [CatalogStock] {
     })
 }
 
-/// The catalog entry a stock name refers to, if any: the full name
-/// ("Kodak Portra 400") or the name without the manufacturer ("Portra 400"),
-/// ignoring case and spacing. Used to migrate M0 rolls, whose stock was a
-/// free-text name (§9.6).
+/// For migrating M0 rolls, whose stock was a free-text name (§9.6).
 pub fn find_by_name(name: &str) -> Option<&'static CatalogStock> {
     let norm = |s: &str| {
         s.split_whitespace()
