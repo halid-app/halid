@@ -1,6 +1,4 @@
-// A picture's fallback (FR-LIB-01): a frame's embedded preview, fetched only
-// once its thumbnail can't be (one not made yet). A picture whose render
-// wasn't made in time is asked for again when one lands (#389).
+// A picture's fallback (FR-LIB-01), and one not made in time asked for again when a render lands (#389).
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { RenderStats } from '../backend/contract.gen';

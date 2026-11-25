@@ -3,7 +3,7 @@ import { cn } from '../lib/cn';
 import { drag } from '../lib/drag';
 
 interface SliderProps {
-  /** The control it changes: `data-ctl`, for the keys (commands/controls.ts). */
+  /** `data-ctl`, for the keys (commands/controls.ts). */
   id: string;
   label: string;
   min: number;
@@ -16,17 +16,11 @@ interface SliderProps {
   /** A value from the pointer; `drag` for each step of a drag after its first. */
   onSet: (value: number, drag: boolean) => void;
   onReset: () => void;
-  /** Its tooltip: what the pointer and its keys do. */
   title?: string;
 }
 
 const at = (v: number, min: number, max: number) => `${((Math.max(min, Math.min(max, v)) - min) / (max - min)) * 100}%`;
 
-/**
- * A control's slider: a 2px track, the default ticked, a fill from the
- * default to the value and a 5×14 thumb. Click or drag to set it,
- * double-click to reset it; the keys come from the key map.
- */
 export function Slider({
   id,
   label,
@@ -48,8 +42,7 @@ export function Slider({
     if (e.button !== 0 || disabled) return;
     e.preventDefault();
     e.currentTarget.focus();
-    // Only values that differ are sent: the first one starts the change the
-    // rest of the drag amends.
+    // Only values that differ are sent: the first starts the change the rest of the drag amends.
     let last = value;
     let sent = false;
     const set = (clientX: number) => {

@@ -1,5 +1,4 @@
-// Copy and Paste's keys: the native menu's on macOS (menuKeys.ts), the
-// browser's elsewhere. Not key-map bindings: see clipboard.ts.
+// Copy and Paste's keys: not key-map bindings (clipboard.ts).
 import { formatKeys, parseKeys } from './chord';
 import { MENU_ITEMS } from './menuKeys';
 

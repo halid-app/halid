@@ -1,9 +1,4 @@
-// The backend's data, as the UI holds it (SPEC §9.3): every roll, the open
-// scan and its frames, indexed by ID. Past a session's start
-// (`session.ts`), only `applyBatch` changes it, one batch of events at a
-// time, and it replaces only what an event names, so a frame tile
-// subscribed to its own frame re-renders only when that frame changes
-// (§9.1).
+// The backend's data (SPEC §9.3): `applyBatch` replaces only what an event names, so a frame tile re-renders only for its frame (§9.1).
 import { create } from 'zustand';
 import type {
   Batch,
@@ -40,7 +35,6 @@ import type {
 } from '../backend/contract.gen';
 import type { Flats } from '../domain/setups';
 
-/** The scan open in Review and Edit. */
 export interface OpenScan {
   roll: RollId;
   scan: Scan;
@@ -56,25 +50,16 @@ export interface OpenScan {
 export interface Catalog {
   formats: FormatInfo[];
   stocks: CatalogStock[];
-  /** The RAW file types the backend imports. */
   rawExtensions: string[];
   /** Every setting's control: the settings registry (SPEC §9.3). */
   controls: ControlSpec[];
-  /** The file name template's tokens (FR-EXP-04). */
   tokens: TokenSpec[];
 }
 
-/**
- * An import's progress by stage (FR-IMP-04): of its frames, how many were
- * read, found on their captures (`check`: those detection was unsure of,
- * FR-GEO-01) and rendered; and the files that couldn't be read.
- */
+/** By stage (FR-IMP-04): read, found on their captures (`check`: unsure, FR-GEO-01), rendered; and the files that couldn't be read. */
 export type ImportProgress = Omit<Extract<Event, { type: 'importProgress' }>, 'type' | 'scan'>;
 
-/**
- * The folder the import is choosing (FR-IMP-01): the one being read, with
- * how far it has got, and the one last summed up, shown until another is.
- */
+/** The folder being read, and the one last summed up, shown until another is (FR-IMP-01). */
 export interface ImportFolder {
   reading: FolderReading | null;
   listing: FolderListing | null;
@@ -104,7 +89,7 @@ export interface DataState {
   importFolder: ImportFolder;
   /** The import being set up, as the core works it out from its choices and its folder (FR-IMP-06). */
   importView: ImportView | null;
-  /** The user's preferences. Null until the backend sends them. */
+  /** Null until the backend sends them. */
   preferences: Preferences | null;
   /** The preferences as their controls read them (the Preferences sheet). */
   preferenceValues: Values;
@@ -112,10 +97,8 @@ export interface DataState {
   keymap: KeyOverride[];
   /** Where previews render, and what the GPU's self-test found (FR-VIEW-05). */
   preview: PreviewMode;
-  /** The library query's result. */
   view: LibraryView | null;
   open: OpenScan | null;
-  /** The open scan's frames. */
   frames: Record<FrameId, FrameView>;
   /** What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01, -02). */
   clipboard: Copied | null;
@@ -270,20 +253,18 @@ function apply(s: DataState, e: Event): DataState {
   }
 }
 
-/** The user's preferences. The session has them from its start (store/session.ts), before anything renders. */
+/** The session has them from its start (store/session.ts), before anything renders. */
 export function preferences(s: Pick<DataState, 'preferences'> = useData.getState()): Preferences {
   if (!s.preferences) throw new Error('the preferences arrive with the session’s first snapshot');
   return s.preferences;
 }
 
-// What the UI reads of the data more than once, pure: the app store reads
-// them from `getState()`, the hooks (store/hooks.ts) subscribe to them.
+// Pure: the app store reads these from `getState()`, the hooks (store/hooks.ts) subscribe to them.
 
 /** The roll on show: `id`'s (the roll page's or the open scan's), else the library's first. */
 export const rollOnShow = (d: Pick<DataState, 'rolls' | 'order'>, id: RollId | null): RollEntry | undefined =>
   (id ? d.rolls[id] : undefined) ?? d.rolls[d.order[0]];
 
-/** The rolls the library shows, in order. */
 export const libraryRolls = (d: Pick<DataState, 'view' | 'rolls'> = useData.getState()): RollEntry[] =>
   (d.view?.rolls ?? []).flatMap((id) => (d.rolls[id] ? [d.rolls[id]] : []));
 
@@ -291,7 +272,6 @@ export const libraryRolls = (d: Pick<DataState, 'view' | 'rolls'> = useData.getS
 export const openStates = (d: Pick<DataState, 'open' | 'frames'> = useData.getState()): FrameState[] =>
   d.open ? d.open.frameIds.map((id) => d.frames[id]?.edit.state ?? 'auto') : [];
 
-/** The ID of the open scan's frame at `i` (from 0). */
 export const frameAt = (d: Pick<DataState, 'open'>, i: number): FrameId | undefined => d.open?.frameIds[i];
 
 /** Apply one batch of events as one change. */

@@ -1,8 +1,4 @@
-// Several frames (FR-ROLL-03, FR-GEO-08) on the rendered app and the mock:
-// Shift extends the selection in Review, Esc or a plain move leaves one
-// frame; a paste, Sync selection, export's "these frames" and the Frame
-// tab's crop and rotation go to every one of them, as one undo. The
-// changes are made in Edit (FR-LAB-20), where the selection comes along.
+// Several frames (FR-ROLL-03, FR-GEO-08): what goes to every one of them is one undo.
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

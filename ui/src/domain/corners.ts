@@ -1,15 +1,8 @@
-// The frame's corners mode (SPEC §10.2, FR-GEO-01, -10): the handles the
-// keys and the mouse move, round the frame from its top left, and a side
-// moved square to itself. A draft the hand moves, in the capture view's
-// normalised coordinates; what it may be is the backend's (`fit_corners`).
+// The corners mode's draft (§10.2, FR-GEO-01, -10), normalised in the capture view; `fit_corners` fits it.
 import type { CornersHold } from '../backend/contract.gen';
 import type { Quad } from './region';
 
-/**
- * A handle, round the frame from its top left: the corners TL, TR, BR, BL
- * at 0, 2, 4 and 6, and the side after each (top, right, bottom, left) at 1,
- * 3, 5 and 7.
- */
+/** Round the frame from its top left: corners TL, TR, BR, BL at 0, 2, 4, 6, the side after each at 1, 3, 5, 7. */
 export type Handle = number;
 
 export const HANDLES = 8;

@@ -1,6 +1,4 @@
-// A scan opened after its setup was edited asks whether to use it
-// (FR-LENS-02): on the rendered app and the mock backend (the real core,
-// as WebAssembly).
+// A scan opened after its setup was edited asks whether to use it (FR-LENS-02), on the rendered app and the mock.
 import { describe, expect, it } from 'vitest';
 import { backend } from '../../backend';
 import type { SetupPatch } from '../../backend/contract.gen';

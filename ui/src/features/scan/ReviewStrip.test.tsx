@@ -1,5 +1,4 @@
-// SPEC §9.1: each tile subscribes to its own frame, so a keypress re-renders
-// only the tile of the frame it changed (NFR-PERF-01).
+// Each tile subscribes to its own frame, so a keypress re-renders only that tile (NFR-PERF-01).
 import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { backend } from '../../backend';
@@ -69,8 +68,7 @@ describe('Review tiles', () => {
     expect(places[15].style.width).toBe(places[14].style.width);
     expect(places[15].style.height).toBe(places[14].style.height);
     expect(box(14)).toEqual([0, 0, 100, 100]);
-    // The turned one is its full height and four ninths of its width (2:3 in 3:2), the film either side,
-    // to a whole pixel.
+    // The turned one is its full height and four ninths of its width (2:3 in 3:2), to a whole pixel.
     const [left, top, width, height] = box(15);
     const pixel = 100 / parseFloat(places[15].style.width);
     expect([top, height]).toEqual([0, 100]);

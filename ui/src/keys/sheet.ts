@@ -1,6 +1,4 @@
-// The shortcut sheet (`?`) as data: every row names commands, and its key
-// caps come from the key map. A row worded as its command's title takes the
-// title from the command.
+// The shortcut sheet (`?`) as data: every row names commands, and its key caps come from the key map.
 import { commandTitle, type CommandId, type CommandRef } from '../commands';
 import { resizes } from '../commands/mode';
 import type { LabControl } from '../backend/contract.gen';
@@ -18,7 +16,6 @@ import { COARSE } from './keymap';
 import type { Scope } from './scopes';
 
 export interface SheetRow {
-  /** Its keys' caps, a list per key, each read as a whole. */
   caps: string[][];
   label: string;
   /** The commands its keys run: none for a modifier or the clipboard's. */
@@ -30,7 +27,7 @@ export interface SheetGroup {
   rows: SheetRow[];
 }
 
-/** A row of these commands' keys; `also`: commands the same keys run in another place. */
+/** `also`: commands the same keys run in another place. */
 const row = (
   keys: readonly CommandRef[],
   label: string,
@@ -41,13 +38,11 @@ const row = (
   commands: [...keys.map((k) => (typeof k === 'string' ? k : k.command)), ...also],
 });
 const primary = (command: CommandId, label: string) => row([command], label, { first: true });
-/** A row of one command's keys, named as the command is. */
 const titled = (command: CommandId, sel?: Selection) => row([command], commandTitle(command), sel);
 
 const lab = (k: LabControl, label: string) =>
   row([correctionCommand(k, 1), correctionCommand(k, -1)], label, { scopes: ['edit'] });
 
-/** The sheet's groups, resolved against the current key map and step convention. */
 export function shortcutSheet(): SheetGroup[] {
   const { steps } = preferences();
   return [
@@ -268,7 +263,6 @@ export function shortcutSheet(): SheetGroup[] {
       ],
     },
     {
-      // Several frames in Review (FR-ROLL-03).
       title: 'SELECTION',
       rows: [
         row(['select.previous', 'select.next'], 'Select the frames either side too'),
@@ -278,7 +272,6 @@ export function shortcutSheet(): SheetGroup[] {
       ],
     },
     {
-      // Preferences' Keys (FR-KEY-06).
       title: 'KEYS',
       rows: [
         row(
@@ -292,7 +285,6 @@ export function shortcutSheet(): SheetGroup[] {
       ],
     },
     {
-      // Help (FR-HELP-03): its key, then its list's.
       title: 'HELP',
       rows: [
         row(['help.open'], 'Help, About, the flat-field guide'),
@@ -311,7 +303,6 @@ const named = (...commands: CommandId[]) => keysText(commands, { family: 'named'
 /** The Keys dialog's own keys, not its search field's. */
 const KEYS: Selection = { scopes: ['dialog.keymap'] };
 
-/** The sheet in two parts: the rows whose keys work where it was opened, then the rest. */
 export interface SheetFor {
   here: SheetGroup[];
   others: SheetGroup[];
@@ -320,14 +311,7 @@ export interface SheetFor {
 /** Scopes every context has: what's bound there doesn't say where you are. */
 const EVERYWHERE: ReadonlySet<Scope> = new Set(['global', 'dialog']);
 
-/**
- * The sheet for `context`, the scopes in play where `?` was pressed
- * (FR-KEY-03): each group's rows with a key bound in one of them first, in
- * the sheet's order, then each group's other rows. A row without commands
- * (a modifier, the clipboard's keys) goes with the row before it, or the
- * one after. Only the rows that match `query` (every word in the row's text
- * or its keys) are left, and groups without any go.
- */
+/** A row without commands (a modifier, the clipboard's keys) goes with the row before it, or the one after. */
 export function sheetFor(context: readonly Scope[], query = ''): SheetFor {
   const own = context.filter((s) => !EVERYWHERE.has(s));
   const matches = matchesWords(query);

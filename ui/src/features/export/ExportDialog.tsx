@@ -15,7 +15,6 @@ import { Badge, Button, ButtonKey, Segmented } from '../../ui';
 import { DetailControls } from '../controls/DetailControls';
 import { closeDialog, DialogActions, DialogShell } from '../app/Dialog';
 
-/** "Export" and Whole roll / This frame · 16, on Review and Edit (`F` switches). */
 function ExportScope({ plan }: { plan: ExportPlan }) {
   const onScan = useApp((s) => s.screen === 'scan' || s.screen === 'detail');
   const active = useApp((s) => activeFrame(s));
@@ -45,7 +44,6 @@ function ExportScope({ plan }: { plan: ExportPlan }) {
   );
 }
 
-/** The selected frames: which, and that they export whatever their states. */
 function FramesScope({ frames }: { frames: readonly FrameId[] }) {
   return (
     <div className="flex flex-col gap-1.5 rounded-control border border-selected px-3.5 py-3">
@@ -55,7 +53,6 @@ function FramesScope({ frames }: { frames: readonly FrameId[] }) {
   );
 }
 
-/** One frame: its state, and that it exports whatever its state. */
 function FrameScope({ n, plan }: { n: number; plan: ExportPlan }) {
   return (
     <div className="flex flex-col gap-1.5 rounded-control border border-selected px-3.5 py-3">
@@ -113,11 +110,7 @@ function RollScope({ plan }: { plan: ExportPlan }) {
   );
 }
 
-/**
- * Settings ▸ (`S`) and the settings in one line; open, the Export tab's
- * settings themselves. This is how the library, the roll page and Review
- * reach them.
- */
+/** How the library, the roll page and Review reach the Export tab's settings. */
 function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
   const open = useApp((s) => s.exportSettingsOpen);
   const rows = useExportDialogRows();
@@ -160,7 +153,6 @@ function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
   );
 }
 
-/** Where the files go, and their first names. */
 function ExportTarget({ plan }: { plan: ExportPlan }) {
   const dest = plan.destination ? `${plan.destination}/` : null;
   const names = plan.names;
@@ -182,7 +174,6 @@ function ExportTarget({ plan }: { plan: ExportPlan }) {
   );
 }
 
-/** What stops it, and what fixes it (↵ and A press it). */
 function ExportBlocked({ plan }: { plan: ExportPlan }) {
   const block = plan.blocked;
   if (!block) return null;
@@ -210,11 +201,7 @@ function ExportBlocked({ plan }: { plan: ExportPlan }) {
   );
 }
 
-/**
- * Export (Ctrl E; §6.9): the core's plan (FR-LAB-12) for the whole roll
- * or the frame on show, the settings it uses, where the files go and their
- * names, or what stops it. A job joins the queue when Export is pressed.
- */
+/** Export (§6.9): the core's plan (FR-LAB-12); a job joins the queue when Export is pressed. */
 export function ExportDialog() {
   const plan = useApp((s) => s.exportPlan);
   const roll = useData((d) => (plan ? d.rolls[plan.roll] : undefined));

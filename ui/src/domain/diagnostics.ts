@@ -1,5 +1,4 @@
-// Copy diagnostics (FR-HELP-05): what a bug report needs to know of this
-// machine, as text to paste into it. Nothing is sent: the user does that.
+// Copy diagnostics (FR-HELP-05): text to paste into a bug report; nothing is sent.
 import type { AppInfo } from '../backend/client';
 import type { GpuStatus, PreviewMode } from '../backend/contract.gen';
 

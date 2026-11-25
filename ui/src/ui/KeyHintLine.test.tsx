@@ -1,5 +1,4 @@
-// Help (F1) leads every page's key-hint line, so it's found (FR-HELP-03): first,
-// where a narrow window never drops it, and a click opens it.
+// Help (F1) leads every page's key-hint line, where a narrow window never drops it (FR-HELP-03).
 import { act, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';

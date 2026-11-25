@@ -1,15 +1,9 @@
-// What GPU previews are sent (§9.4), read from the engine's little-endian
-// formats (halid_core::gpu): a frame's stage 5 density, and its look, stages
-// 6–8 baked into tables and stages 9–10 as a matrix and an encoding.
+// The engine's little-endian GPU formats (halid_core::gpu, §9.4): stages 6–8 as tables, 9–10 as a matrix and an encoding.
 
-/** The formats' version: anything else is refused. */
+/** Anything else is refused. */
 const VERSION = 2;
 
-/**
- * A frame's stage 5 density, rows top first: RGB and a fourth channel
- * that's unused, as an RGBA texture uploads five times faster than an RGB
- * one; or one channel for B&W.
- */
+/** Rows top first; a fourth channel unused, as an RGBA texture uploads five times faster than RGB. */
 export interface Density {
   width: number;
   height: number;
@@ -17,18 +11,14 @@ export interface Density {
   data: Float32Array;
 }
 
-/** A look: per channel a table from `d0` in steps of 1/`invStep`, then the matrix and sRGB. */
+/** Per channel a table from `d0` in steps of 1/`invStep`, then the matrix and sRGB. */
 export interface Look {
   channels: 1 | 3;
-  /** Entries per table. */
   size: number;
-  /** B&W: one channel, no matrix. */
+  /** One channel, no matrix. */
   mono: boolean;
-  /** Row-major 3 × 3. */
   matrix: Float32Array;
-  /** Per channel: `d0`, `invStep`. */
   ends: Float32Array;
-  /** `channels` tables of `size`, one after the other. */
   tables: Float32Array;
 }
 
@@ -75,5 +65,5 @@ export function decodeLook(buf: ArrayBuffer): Look {
   };
 }
 
-/** Bytes as the contract carries them (JSON arrays), as a buffer. */
+/** The contract carries bytes as JSON arrays. */
 export const bufferOf = (bytes: readonly number[]): ArrayBuffer => new Uint8Array(bytes).buffer;

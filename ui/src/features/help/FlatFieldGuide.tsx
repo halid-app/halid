@@ -81,11 +81,7 @@ function Section({ title, figure, children }: { title: string; figure?: ReactNod
   );
 }
 
-/**
- * The flat-field guide (FR-HELP-02, SPEC §4): opened from Help, from the
- * import's no-flat notice and from the NO FLAT-FIELD badge. Esc goes back
- * to where it was opened.
- */
+/** The flat-field guide (FR-HELP-02, SPEC §4); Esc goes back to where it was opened. */
 export function FlatFieldGuide() {
   return (
     <SheetDialog

@@ -4,7 +4,6 @@ import { errorLine } from '../../store/failure';
 
 interface Props {
   children: ReactNode;
-  /** What's drawn in place of the children once one has thrown. */
   fallback: (message: string) => ReactNode;
 }
 

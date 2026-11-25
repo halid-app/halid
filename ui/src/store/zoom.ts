@@ -1,7 +1,4 @@
-// Edit's zoom and pan (FR-VIEW-03), a slice of the app store: how far in,
-// and where the view's centre is on the frame, normalised to its output so
-// it holds when the window changes. The light table's size comes from the
-// window, as the light table lays itself out.
+// Edit's zoom and pan (FR-VIEW-03): the centre is normalised to the frame's output, so it holds when the window changes.
 import type { Size } from '../domain/shape';
 import { centreKeeping, doubleClicked, pinched, stepZoom, zoomView, type Zoom, type ZoomView } from '../domain/zoom';
 import tokens from '../styles/design-tokens.json';
@@ -21,18 +18,15 @@ export function tableSize(
 }
 
 export interface ZoomState {
-  /** Edit's zoom (FR-VIEW-03): fit or a scale. */
   zoom: Zoom;
   /** The view's centre on the frame, normalised to its output. */
   centre: [number, number];
 }
 
-/** The whole frame in view. */
 export const initialZoom = (): ZoomState => ({ zoom: 'fit', centre: [0.5, 0.5] });
 
 export interface ZoomActions {
   setZoom(zoom: Zoom): void;
-  /** `Ctrl =` / `Ctrl −`: the next step in or out. */
   zoomStep(inwards: boolean): void;
   /** Alt+arrows, or a drag: move the view by CSS pixels. */
   panBy(dx: number, dy: number): void;

@@ -2,19 +2,13 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { backend, CommandFailure } from '../backend';
 import type { Command, CommandError, Reply } from '../backend/contract.gen';
 
-/** The backend's answer to a query, as read. */
 export interface Answer<T> {
   value: T;
   /** It answers the query as it is now: false while a changed one's answer hasn't come. */
   current: boolean;
 }
 
-/**
- * Asks the backend `request`, again whenever it changes (compared by its
- * JSON; nothing is asked while it's null), and keeps the answer as `read`
- * reads it, a refusal as `refused` does when given. An answer that comes
- * once the request has changed is dropped.
- */
+/** Asks again whenever `request` changes (by its JSON; never while null); an answer to an older one is dropped. */
 export function useBackendQuery<T>(
   request: Command | null,
   read: (reply: Reply) => T | undefined,

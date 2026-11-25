@@ -1,6 +1,4 @@
-// Export presets (FR-EXP-08) on the rendered app and the mock (the real
-// core, as WebAssembly): saved from the settings in use, chosen to set them
-// all, marked changed when a setting moves, and kept in their own library.
+// Export presets (FR-EXP-08) on the rendered app and the mock.
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

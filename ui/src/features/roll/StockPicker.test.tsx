@@ -1,5 +1,4 @@
-// FR-LIB-03: a custom stock is entered with its process and ISO, and saved
-// for reuse.
+// FR-LIB-03: a custom stock is entered with its process and ISO, and saved for reuse.
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { backend } from '../../backend';

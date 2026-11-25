@@ -1,17 +1,11 @@
-// Recipes (FR-ADJ-06), a slice of the app store: saving the active frame's
-// steps as a recipe, and giving one a frame's steps. The library itself is
-// a named list (store/named.ts); the rules are the backend's, and each
-// variant keeps its own copy of its recipe.
+// Recipes (FR-ADJ-06): the library is a named list (store/named.ts); each variant keeps its own copy of its recipe.
 import type { FrameView } from '../backend/contract.gen';
 import { useData } from './data';
 import { editName, type NamedKind, type NamedState } from './named';
 import type { SliceHost } from './slice';
 
 export interface RecipeActions {
-  /**
-   * Save steps as a recipe… (FR-ADJ-06): the active frame's own steps, a
-   * new recipe whose name is ready to be typed over.
-   */
+  /** A new recipe of the active frame's own steps, its name ready to be typed over. */
   saveRecipe(): Promise<void>;
   /** The active frame's own steps into the selected recipe. Variants keep their copies. */
   takeFrameSteps(): Promise<void>;
@@ -19,7 +13,6 @@ export interface RecipeActions {
 
 export interface RecipeHost extends SliceHost<NamedState> {
   openNamed(kind: NamedKind, select?: number | string): void;
-  /** The open scan's active frame, if a scan is open. */
   frame(): FrameView | null;
 }
 

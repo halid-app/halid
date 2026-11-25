@@ -31,7 +31,6 @@ const READOUT = 40;
 
 const app = () => useApp.getState();
 
-/** The light table's size, as the window lays it out. */
 function useTableSize() {
   const win = useWindowSize();
   const sidebar = useApp((s) => (s.sidebar.hidden ? 0 : s.sidebar.width));
@@ -52,11 +51,7 @@ function usePreview(ref: FrameRef, rev: number, view: PreviewView, w: number, h:
   return useMemo(() => backend().previews.frame(ref, rev, { w: pw, h: ph }, null, view), [ref, rev, view, pw, ph]);
 }
 
-/**
- * The whole capture, for the base eyedropper and the frame's corners: the
- * negative (or converted, `N`), zoomed on the eyedropper's rectangle.
- * `controls` are the light table's own, over it, in the table's pixels.
- */
+/** The whole capture, for the base eyedropper and the frame's corners; `controls` in the table's pixels. */
 function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef: FrameRef; controls: Rect[] }) {
   const mode = useApp((s) => s.mode);
   const table = useTableSize();
@@ -65,8 +60,7 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
   const [cw, ch] = layout?.captureSize ?? [3, 2];
   const box = fit(cw / ch, room);
   const negative = mode?.kind === 'base' || mode?.kind === 'corners' ? mode.negative : true;
-  // At the box's pixels unzoomed: a zoom (up to 8×) enlarges it, where the whole capture at its zoom would be the
-  // RAW's full resolution at every step. The corners' zoom lays the part in sight from there over it.
+  // At the box's pixels unzoomed: a zoom enlarges it, where the capture at its zoom would be the RAW's full resolution.
   const view = negative ? 'negative' : 'capture';
   const picture = usePreview(frameRef, frame.rev, view, box.w, box.h);
   const region = (rect: Crop, px: Size) => backend().previews.region(frameRef, frame.rev, rect, px, null, view);
@@ -85,8 +79,7 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
   if (mode?.kind !== 'base' && mode?.kind !== 'corners') return null;
   const zoom = mode.zoom;
   const size = { w: box.w * zoom, h: box.h * zoom };
-  // Zoomed on the eyedropper's rectangle; or on the selected corner or side, then moving only as far as keeps it
-  // in sight, so it holds still under a handle the mouse drags.
+  // On a handle, it moves only as far as keeps it in sight, so it holds still under a handle the mouse drags.
   let origin = zoomOrigin(mode.kind === 'base' ? mode.region : null, zoom);
   if (mode.kind === 'corners') {
     const [x, y] = handleAt(mode.draft, mode.selected);
@@ -203,9 +196,7 @@ export function LightTable() {
     () => (scan && variant && frame ? { scan, variant, frame: frame.id, index: frame.index } : null),
     [scan, variant, frame],
   );
-  // The next frame's detail, or on the GPU its density, ahead of time; at
-  // fit, its sharp density too (§9.4), at the zoom it will fit at, or on the
-  // CPU the frame at its own size there.
+  // The next frame ahead of time, at the zoom it will fit at (§9.4).
   const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
   const atFit = useApp((s) => s.zoom === 'fit');
   const nextOutput = next?.layout?.outputSize;

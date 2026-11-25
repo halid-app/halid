@@ -9,7 +9,6 @@ import { useData } from '../../store/data';
 import { KeyCap } from '../../ui';
 import { cancel, ConfirmDialog, ConfirmNote } from '../app/ConfirmDialog';
 
-/** Where the Paste dialog's keys are looked up. */
 const PASTE_SCOPES = overlayScopes('paste');
 
 /** Paste, choosing what (FR-ROLL-02): the groups, with what was copied in each. */

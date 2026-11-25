@@ -1,6 +1,4 @@
-// The samplers' rectangle (SPEC §10.2: the base eyedropper and Pick
-// neutral): drawn, moved, grown and shrunk, always inside its view and in
-// that view's normalised 0–1 coordinates.
+// The samplers' rectangle (§10.2), always inside its view, in the view's normalised coordinates.
 import type { Crop } from '../backend/contract.gen';
 
 /** A key's move or resize: half a percent of the view; ⇧ moves ten times as far. */
@@ -14,7 +12,6 @@ const ZOOMS = [1, 2, 4, 8] as const;
 
 export type Edge = 'left' | 'right' | 'up' | 'down';
 
-/** The arrows: each one's key, the edge it pushes, and where it moves the rectangle, box or corner. */
 export const ARROWS = [
   { key: 'Left', edge: 'left', dx: -1, dy: 0 },
   { key: 'Right', edge: 'right', dx: 1, dy: 0 },
@@ -27,7 +24,6 @@ export type Quad = [[number, number], [number, number], [number, number], [numbe
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-/** A rectangle kept inside the view and at least the smallest size. */
 function inside(r: Crop): Crop {
   const w = clamp(r.w, MIN, 1);
   const h = clamp(r.h, MIN, 1);
@@ -74,21 +70,14 @@ export function zoomed(zoom: number, inwards: boolean): number {
   return ZOOMS[i];
 }
 
-/**
- * Where a view zoomed `zoom` times sits so the rectangle's centre is in the
- * middle, without showing past the view's edges: the visible part's top
- * left, in the view's normalised coordinates.
- */
+/** The visible part's top left that puts the rectangle's centre in the middle, never past the view's edges. */
 export function zoomOrigin(r: Crop | null, zoom: number): [number, number] {
   const span = 1 / zoom;
   const centre = r ? [r.x + r.w / 2, r.y + r.h / 2] : [0.5, 0.5];
   return [clamp(centre[0] - span / 2, 0, 1 - span), clamp(centre[1] - span / 2, 0, 1 - span)];
 }
 
-/**
- * A zoomed view's origin (its visible part's top left) moved only as far as
- * keeps `p` in sight, a twentieth of the view in from its edges.
- */
+/** The origin moved only as far as keeps `p` in sight, a twentieth of the view in from its edges. */
 export function inView(origin: readonly number[], p: readonly number[], zoom: number): [number, number] {
   const span = 1 / zoom;
   const margin = span / 20;
@@ -96,9 +85,5 @@ export function inView(origin: readonly number[], p: readonly number[], zoom: nu
   return [at(0), at(1)];
 }
 
-/**
- * Where the base eyedropper starts on a frame not rendered yet: the core
- * places it on the rebate (`FrameLayout.baseProbe`) once it knows the
- * frame's capture.
- */
+/** Until the frame renders: then the core puts the eyedropper on the rebate (`FrameLayout.baseProbe`). */
 export const TOP_MIDDLE: Crop = { x: 0.46, y: 0.02, w: 0.08, h: 0.03 };

@@ -1,6 +1,4 @@
-// halid-state compiled to WebAssembly (crates/halid-wasm): the app's rules, run in
-// the browser. Its interface is JSON in, JSON out. Each `loadCore()` makes a
-// new instance with its own memory, so every mock backend has its own core.
+// halid-state as WebAssembly (crates/halid-wasm), JSON in and out; each `loadCore()` is a new instance with its own memory.
 import wasmUrl from './halid_wasm.wasm?url';
 import type { Doc, DocRef, Init, Input, Output } from '../contract.gen';
 
@@ -15,19 +13,18 @@ interface Exports {
   output_len(): number;
 }
 
-/** The core, as the shell drives it. */
 export interface WasmCore {
-  /** Start over from these files (missing ones are empty). IDs count up from `idSeed`. */
+  /** Missing files are empty; IDs count up from `idSeed`. */
   init(init: Partial<Init>, idSeed?: number): void;
   handle(input: Input): Output;
-  /** A `write` effect's document as the core has it now; null once it's gone. */
+  /** As the core has it now; null once it's gone. */
   document(doc: DocRef): Doc | null;
 }
 
 let compiled: Promise<WebAssembly.Module> | null = null;
 let bytes: (() => Promise<BufferSource>) | null = null;
 
-/** Where the module comes from outside a browser (the tests read it from disk). */
+/** Outside a browser: the tests read it from disk. */
 export function setWasmSource(source: () => Promise<BufferSource>) {
   bytes = source;
   compiled = null;

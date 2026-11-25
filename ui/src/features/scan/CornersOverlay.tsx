@@ -37,10 +37,7 @@ function Outline({ quad }: { quad: Quad }) {
   );
 }
 
-/**
- * The edges detection found on the capture (FR-GEO-09), faint: those of the
- * sides the selected handle moves a little less so.
- */
+/** The edges detection found (FR-GEO-09), faint: those of the sides the selected handle moves less so. */
 function FoundEdges({ edges, selected }: { edges: FrameLayout['edges']; selected: Handle }) {
   const k = sideOf(selected);
   const near = k === null ? [(selected / 2 + 3) % 4, selected / 2] : [k];
@@ -71,7 +68,6 @@ function FoundEdges({ edges, selected }: { edges: FrameLayout['edges']; selected
   );
 }
 
-/** One side's handle, at its middle: round, where a corner's is square; the selected one filled. */
 function SideHandle({
   at,
   across,
@@ -98,7 +94,6 @@ function SideHandle({
   );
 }
 
-/** One corner's handle: the selected one filled. */
 function CornerHandle({
   at,
   selected,
@@ -174,13 +169,7 @@ interface CornersOverlayProps {
   onDrop: (run: symbol, tolerance: number | null) => void;
 }
 
-/**
- * The frame's corners on its capture: the outline, the edges detection
- * found, a handle at each corner and at each side's middle, no warped
- * preview, and a loupe on the selected handle, never over one. Drag a
- * handle to move it: let go near an edge, it goes onto it, unless Alt is
- * held.
- */
+/** The frame's corners on the capture itself: no warped preview. */
 export function CornersOverlay({
   quad,
   selected,

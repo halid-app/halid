@@ -1,7 +1,4 @@
-// "Locate…" on the rendered app and the mock backend (FR-LIB-11): the mock's
-// picker goes to v6's places in turn — a folder that holds another scan, the
-// drive renamed, a copy of the RAW files alone, the drive reconnected. And
-// the drive plugged back in while the window was away.
+// "Locate…" (FR-LIB-11) on the rendered app and the mock backend, whose picker goes to its sample places in turn.
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';

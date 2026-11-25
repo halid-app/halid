@@ -1,5 +1,4 @@
-// Rolls, scans and variants as the library and the roll page show them
-// (FR-LIB-01, FR-VER-01…03): names, numbering and the pick.
+// Rolls, scans and variants as the library and the roll page show them (FR-LIB-01, FR-VER-01…03).
 import type {
   FrameId,
   FrameState,
@@ -133,7 +132,6 @@ export interface LibraryRoll {
   info: RowInfo;
 }
 
-/** What a roll's words are made from, besides the roll. */
 export interface RowText {
   sort: Sort;
   formatLabel: string;

@@ -1,6 +1,4 @@
-// The library's months (FR-LIB-14): sorted by a date, its rolls fall into
-// the month of that date, newest first, and those without it come last.
-// The core groups them (halid-state's query.rs); the words are the UI's.
+// The library's months (FR-LIB-14): the core groups them, the words are the UI's.
 import type { LibraryView, Sort } from '../backend/contract.gen';
 import { showMonth } from './dates';
 
@@ -28,7 +26,6 @@ export function libraryMonths(view: LibraryView | null | undefined): Month[] | n
   });
 }
 
-/** The month roll `i` is in. */
 export function monthOf(months: readonly Month[], i: number): number {
   let m = 0;
   while (m + 1 < months.length && months[m + 1].first <= i) m++;

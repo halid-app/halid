@@ -1,10 +1,6 @@
-// Editing the file name template (FR-EXP-04; TemplateField): where the
-// token list opens, and what inserting a token does to the text. The
-// template's grammar and errors are the core's (`name_preview`); this only
-// edits text.
+// Editing the file name template (FR-EXP-04) as text; its grammar and errors are the core's (`name_preview`).
 import type { TemplateProblem, TokenSpec } from '../backend/contract.gen';
 
-/** What opens a token, and its list when typed in the field. */
 export const TOKEN_OPEN = '{';
 
 export interface Completion {
@@ -16,10 +12,7 @@ export interface Completion {
   matches: TokenSpec[];
 }
 
-/**
- * The token list for a caret: open while a `{` before it isn't closed and
- * only a name's letters follow it (`{ro` → roll). None when no token fits.
- */
+/** Open while a `{` before the caret isn't closed and only a name's letters follow it (`{ro` → roll). */
 export function completion(text: string, caret: number, tokens: readonly TokenSpec[]): Completion | null {
   const before = text.slice(0, caret);
   const start = before.lastIndexOf(TOKEN_OPEN);
@@ -31,10 +24,7 @@ export function completion(text: string, caret: number, tokens: readonly TokenSp
   return matches.length ? { start, query, matches } : null;
 }
 
-/**
- * The text with a token at the caret: replacing what an open brace has
- * typed (`{ro` → `{roll}`), or inserted whole. The caret after it.
- */
+/** Replaces what an open brace has typed (`{ro` → `{roll}`), or inserts it whole; the caret goes after it. */
 export function insertToken(text: string, caret: number, name: string): { text: string; caret: number } {
   const open = completion(text, caret, [{ token: 'roll', name, kind: 'text' }]);
   const start = open ? open.start : caret;

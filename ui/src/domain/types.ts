@@ -1,12 +1,8 @@
-// UI-only types. The data model (rolls, scans, variants, frames) is the
-// backend's, generated into src/backend/contract.gen.ts.
+// UI-only types; the data model is the backend's, in contract.gen.ts.
 
 export type Screen = 'library' | 'roll' | 'import' | 'scan' | 'detail';
 
-/**
- * The surrounds Review and Edit show photos on, directly (FR-VIEW-06; hard
- * rule 7), in the order `B` cycles them: each one's name and colour.
- */
+/** What Review and Edit show photos on (FR-VIEW-06), in the order `B` cycles them. */
 export const SURROUNDS = {
   black: { label: 'Black', bg: 'var(--color-surround-black)' },
   dark: { label: 'Dark', bg: 'var(--color-surround-dark)' },

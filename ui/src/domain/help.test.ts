@@ -1,7 +1,4 @@
-// Report a problem (FR-HELP-05) opens one page, and the app can open no
-// other site (NFR-PRIV-01): the capabilities allow the opener's open_url for
-// the issue tracker's new-issue page, and Halid's GitHub pages the changelog
-// links to.
+// Report a problem (FR-HELP-05) opens one page, and the app can open no other site (NFR-PRIV-01).
 import { describe, expect, it } from 'vitest';
 import capabilities from '../../../app/capabilities/default.json';
 import { ISSUES_NEW, REPO, reportUrl } from './help';

@@ -1,6 +1,4 @@
-// The scan-setup library (FR-LENS-02, -03):
-// the setups, the last used first, and the selected one's fields and
-// flat-field. Opened to look, or to pick a setup for an import or a scan.
+// The scan-setup library (FR-LENS-02, -03): opened to look, or to pick a setup for an import or a scan.
 import type { SetupView } from '../../backend/contract.gen';
 import {
   candidateLines,
@@ -32,7 +30,6 @@ import { LibraryDetail, LibraryDialog } from '../app/LibraryDialog';
 
 const app = () => useApp.getState();
 
-/** The footer's keys: ↵ uses the setup when the library was opened to pick one. */
 const hints = (pick: boolean): HintSpec[] => [
   { keys: ['setups.up', 'setups.down'], label: 'choose' },
   show('setups.enter', pick ? 'use' : 'edit name'),
@@ -40,7 +37,6 @@ const hints = (pick: boolean): HintSpec[] => [
   show('dialog.close', 'close'),
 ];
 
-/** A flat-field's badge: the bad ones inverted. */
 function FlatBadge({ status, prefix = '' }: { status: FlatStatus | 'CHECKED'; prefix?: string }) {
   const bad = status === 'CLIPPED' || status === 'UNDEREXPOSED' || status === 'MISSING';
   return (
@@ -83,10 +79,7 @@ function SetupRow({ s, first, selected, flats }: { s: SetupView; first: boolean;
   );
 }
 
-/**
- * A field of the selected setup: what's typed shows until it's left, and
- * goes to the backend as it's typed when it reads as a value.
- */
+/** What's typed shows until it's left, and goes to the backend as it's typed when it reads as a value. */
 function SetupField({
   label,
   value,

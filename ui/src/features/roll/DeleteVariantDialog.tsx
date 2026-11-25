@@ -3,7 +3,7 @@ import { useApp } from '../../store/app';
 import { useCurRoll, useScans } from '../../store/hooks';
 import { cancel, ConfirmDialog, ConfirmNote } from '../app/ConfirmDialog';
 
-/** Delete variant (⌫ on the roll page). A scan's last variant can't be deleted. */
+/** A scan's last variant can't be deleted. */
 export function DeleteVariantDialog() {
   const roll = useCurRoll();
   const scans = useScans(roll);

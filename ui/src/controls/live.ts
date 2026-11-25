@@ -1,5 +1,4 @@
-// The panels' rows from the live stores: as hooks for the components, and
-// read once for the keys (commands/controls.ts), from the same functions.
+// The panels' rows from the live stores: hooks for the components, and read once for the keys, by the same functions.
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type {
@@ -24,13 +23,12 @@ import { sidebarRows, sidebarTabs, type SidebarActions, type SidebarInput } from
 
 const app = () => useApp.getState();
 
-/** What the export settings do: Edit's Export tab's, and the export dialog's. */
+/** Edit's Export tab's, and the export dialog's. */
 const EXPORT_ACTIONS: ExportActions = {
   set: (control, op) => void app().setPreference(control, op),
   chooseFolder: () => void app().chooseExportFolder(),
   exportFrame: () => void app().openExport('frame'),
   exportRoll: () => void app().openExport(),
-  // The presets (FR-EXP-08).
   choosePreset: (preset) => void app().choosePreset(preset),
   savePreset: () => void app().savePreset(),
   savePresetAs: () => void app().savePresetAs(),
@@ -57,7 +55,7 @@ const PREFERENCE_ACTIONS: PreferenceActions = {
   openSetups: () => app().openSetups(),
 };
 
-/** Preferences' input: the keys changed are the preset's in use. */
+/** The keys changed are the preset's in use. */
 const preferenceInput = (
   controls: readonly ControlSpec[],
   d: Pick<DataState, 'preferenceValues' | 'preview' | 'keymap' | 'setups'> & { preferences: Preferences },
@@ -69,7 +67,6 @@ const preferenceInput = (
   setups: d.setups.length,
 });
 
-/** The export presets' input (FR-EXP-08): the list, the chosen one, and whether the settings moved since. */
 const presetsOf = (d: Pick<DataState, 'exportPresets' | 'presetChanged' | 'preferences'>): ExportInput['presets'] => ({
   list: d.exportPresets,
   chosen: d.preferences?.exportPreset ?? null,
@@ -77,14 +74,13 @@ const presetsOf = (d: Pick<DataState, 'exportPresets' | 'presetChanged' | 'prefe
 });
 
 const specsCache = new WeakMap<readonly ControlSpec[], Specs>();
-/** The catalog's specs by control, made once per catalog. */
 function specsOf(controls: readonly ControlSpec[]): Specs {
   let specs = specsCache.get(controls);
   if (!specs) specsCache.set(controls, (specs = specsByControl(controls)));
   return specs;
 }
 
-/** The app store's part: `selected` is how many frames are (FR-ROLL-03). */
+/** `selected`: how many frames are (FR-ROLL-03). */
 type ViewPart = Pick<AppState, 'active' | 'clipping' | 'fineTune' | 'mode' | 'namePreview'> & { selected: number };
 
 const viewPart = (s: AppState): ViewPart => ({
@@ -96,7 +92,6 @@ const viewPart = (s: AppState): ViewPart => ({
   selected: selectedCount(s),
 });
 
-/** The open scan's part: the active frame (clamped to the scan) and its variant. */
 const dataPart = (d: DataState, active: number) => {
   const ids = d.open?.frameIds ?? [];
   const id = ids[Math.max(0, Math.min(ids.length - 1, active))];
@@ -130,7 +125,6 @@ function inputOf(view: ViewPart, data: ReturnType<typeof dataPart>): SidebarInpu
   };
 }
 
-/** Edit's sidebar: every tab, with its rows and changes. Null without an open frame. */
 export function useSidebarTabs() {
   const view = useApp(useShallow(viewPart));
   const data = useData(useShallow((d) => dataPart(d, view.active)));
@@ -160,7 +154,7 @@ export function usePreferenceRows(): Row[] {
   );
 }
 
-/** The export dialog's settings: the Export tab's, without its buttons, named by the plan. */
+/** The Export tab's, without its buttons, named by the plan. */
 function dialogRows(
   plan: ExportPlan | null,
   d: Pick<DataState, 'catalog' | 'preferenceValues' | 'exportPresets' | 'presetChanged' | 'preferences'>,
@@ -192,7 +186,6 @@ export function useExportDialogRows(): Row[] {
 const rollControl = (control: Control, op: Op) => void app().rollControl(control, op);
 const rollRecipe = (recipe: string | null) => void app().rollRecipe(recipe);
 
-/** The roll page's Conversion section: the selected variant's own settings. */
 function rollRows(
   sel: VariantRef | null,
   view: VariantView | null,
@@ -224,7 +217,6 @@ export function useConversionRows(): Row[] {
   );
 }
 
-/** The rows on show now: an open dialog's settings, the roll page's, or Edit's tab's. */
 function liveRows(): Row[] {
   const s = app();
   const d = useData.getState();
@@ -239,5 +231,4 @@ function liveRows(): Row[] {
   return input ? sidebarRows(s.detailTab, input, ACTIONS) : [];
 }
 
-/** A control on show, by its id. */
 export const liveControl = (id: string): ControlModel | undefined => controlsIn(liveRows()).find((c) => c.id === id);

@@ -1,9 +1,4 @@
-// The command palette (`:` or Ctrl K, FR-KEY-09): every entry runs a command,
-// and only one that would run now. Every command a key reaches where you are
-// is in it, as the dispatcher finds it, titled from the registry; the list
-// below adds what has no key or a better name, per-roll and per-value
-// entries from the current library, each where its scope is in play. With
-// no query, only the groups relevant to the page show.
+// The command palette (FR-KEY-09): what a key reaches here and what's listed by hand, if it would run now.
 import type { FilterValues, Preferences, RollEntry } from '../backend/contract.gen';
 import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
 import { libraryMonths, type Month } from '../domain/months';
@@ -28,12 +23,11 @@ export interface PaletteItem {
   hintFrom?: CommandId;
 }
 
-/** An entry listed by hand, and where it's offered: wherever, or where one of `in` is in play. */
+/** Offered wherever, or where one of `in` is in play. */
 interface Listed extends PaletteItem {
   in?: readonly Scope[];
 }
 
-/** An entry: titled as its command is, unless `label` says otherwise. */
 const item = <C extends CommandId>(
   group: string,
   command: C,
@@ -60,7 +54,6 @@ const CONTEXT: Record<Screen, string[]> = {
   detail: ['Mode', 'Frame', 'View', 'This roll', 'Go', 'Edit', 'Roll'],
 };
 
-/** The group of a command a key reaches, by where the key works. */
 const GROUPS: Partial<Record<Scope, string>> = {
   library: 'Library',
   sleeve: 'Sleeve',
@@ -74,11 +67,7 @@ const GROUPS: Partial<Record<Scope, string>> = {
   global: 'Go',
 };
 
-/**
- * Undo and Redo, as the palette names whichever history a key reaches where
- * you are: the frame's in Edit (FR-LAB-11), the mode's in one of its modes,
- * the library's on its pages.
- */
+/** Undo and Redo name whichever history a key reaches here: the frame's, a mode's or the library's. */
 const NAMED: Partial<Record<CommandId, { group: string; label: string }>> = {
   'frame.undo': { group: 'Edit', label: 'Undo' },
   'frame.redo': { group: 'Edit', label: 'Redo' },
@@ -101,26 +90,18 @@ const NOT_OFFERED: ReadonlySet<CommandId> = new Set([
 const SURROUNDS = SURROUND_KEYS;
 
 export interface PaletteContext {
-  /** Every roll, as the library lists them. */
   rolls: readonly RollEntry[];
-  /** The roll on show. */
   roll: RollEntry | undefined;
-  /** Whether the roll on show has a scan offline. */
   offline: boolean;
-  /** The values the library's filters can take. */
   values: FilterValues;
-  /** The library's months, as it's listed and sorted; null when it isn't sorted by a date. */
+  /** Null when the library isn't sorted by a date. */
   months: Month[] | null;
-  /** The scopes a key pressed here would look in: the page's, or a mode's, and `global`. */
   scopes: readonly Scope[];
-  /** The bindings whose keys run their command here now, as the dispatcher finds them. */
   runnable: readonly Binding[];
-  /** Whether an entry listed by hand would run now. */
   runs: (command: CommandId, args: unknown) => boolean;
   prefs: Preferences;
 }
 
-/** Every palette entry for the current library and roll, each one that would run now where you are. */
 export function paletteItems(ctx: PaletteContext): PaletteItem[] {
   const extras = listed(ctx).filter(
     (e) => (!e.in || e.in.some((s) => ctx.scopes.includes(s))) && ctx.runs(e.command, e.args),
@@ -129,10 +110,7 @@ export function paletteItems(ctx: PaletteContext): PaletteItem[] {
   return [...extras, ...keyed(ctx.runnable).filter((c) => !has(c.command))];
 }
 
-/**
- * Every command a key runs here now without arguments, once. A key held
- * for as long as it acts (`\`) isn't one to run from a list.
- */
+/** A key held for as long as it acts (`\`) isn't one to run from a list. */
 function keyed(runnable: readonly Binding[]): PaletteItem[] {
   const seen = new Set<CommandId>();
   const out: PaletteItem[] = [];
@@ -218,7 +196,6 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
     item('View', 'review.open', { label: 'Review roll', hintFrom: 'view.toggleEdit' }),
     item('View', 'edit.open', { label: 'Edit frame', hintFrom: 'view.toggleEdit' }),
     item('View', 'shortcuts.toggle', { label: 'Shortcut sheet' }),
-    // Several frames (FR-ROLL-03, FR-GEO-08): selected in Review, changed in Edit.
     item('Frame', 'select.sync', { in: inEdit }),
     item('Frame', 'geometry.toSelection', { in: inEdit }),
     item('Frame', 'geometry.toRoll', { in: inEdit }),
@@ -257,7 +234,6 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
   ];
 }
 
-/** With a query, the entries matching every word, best first; without one, this page's groups in order. */
 export function filterPalette(all: PaletteItem[], q: string, screen: Screen): PaletteItem[] {
   if (q.trim()) return searchWords(all, q, [(c) => c.label, (c) => c.group], rankings.ACRONYM);
   const ctx = CONTEXT[screen];
@@ -268,7 +244,6 @@ type PaletteData = Pick<DataState, 'rolls' | 'order' | 'offline' | 'view' | 'pre
 
 type PaletteFor = Pick<AppState, 'rollId' | 'screen' | 'mode' | 'sleeveOpen' | 'selection' | 'query'>;
 
-/** What the palette is made from now: the library, where you are, and what would run there. */
 export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
   const roll = (st.rollId ? d.rolls[st.rollId] : undefined) ?? d.rolls[d.order[0]];
   // The palette takes the place of any overlay: the page's, or its mode's.
@@ -286,7 +261,6 @@ export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
   };
 }
 
-/** What the palette lists right now. */
 export const visiblePalette = (st: AppState) =>
   filterPalette(paletteItems(paletteContext(st, useData.getState())), st.palette.q, st.screen);
 

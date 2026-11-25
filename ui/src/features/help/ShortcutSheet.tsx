@@ -5,7 +5,7 @@ import { IDS } from '../../store/dom';
 import { KeyCap, KeyCaps, SectionLabel } from '../../ui';
 import { closeDialog, DialogShell } from '../app/Dialog';
 
-/** The keyboard sheet (`?`): the keys of where it was opened first, then the rest (FR-KEY-03). */
+/** The keys of where it was opened first, then the rest (FR-KEY-03). */
 export function ShortcutSheet() {
   const sheet = useApp((s) => s.sheet);
   const setQuery = useApp((s) => s.setSheetQuery);
@@ -68,8 +68,7 @@ function Groups({ part, groups }: { part: 'here' | 'others'; groups: SheetGroup[
   return (
     <div data-part={part} className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-x-9 gap-y-6">
       {groups.map((g) => (
-        // The keys' column is the group's, so its actions line up: as wide as its widest key when that's
-        // wider than 112px, as a remapped one can be; a row's keys that don't fit wrap, whole.
+        // The keys' column is the group's, so its actions line up; a remapped key can widen it, and keys wrap whole.
         <div
           key={g.title}
           data-group={g.title}

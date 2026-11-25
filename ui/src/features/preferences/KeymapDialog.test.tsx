@@ -1,7 +1,4 @@
-// Keys (FR-KEY-06) on the rendered app and the mock backend: an action's key
-// changed from Preferences works at once, everywhere the key map is read; a
-// key that's taken is refused, naming what has it; and the preset's keys
-// come back, one action or all, or from a key map exported and imported.
+// Keys (FR-KEY-06) on the rendered app and the mock backend.
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { d, openEdit, press, s, settle } from '../../test/edit';

@@ -15,10 +15,7 @@ const HINTS: HintSpec[] = [
   show('dialog.close', 'close'),
 ];
 
-/**
- * Help and About (`F1`, FR-HELP-03): the version and the licence, then its
- * entries, each a command. ↑ ↓ choose, ↵ opens.
- */
+/** Help and About (FR-HELP-03). */
 export function HelpSheet() {
   const open = useApp((s) => s.overlay === 'help');
   const hi = useApp((s) => s.helpHi);

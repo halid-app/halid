@@ -1,6 +1,4 @@
-// Review and Edit view commands: layout, surround, tabs, the before view,
-// the sidebar, Edit's zoom and pan, and the Edit settings that have keys
-// (rotate, flip) and the clipping view.
+// Review and Edit view commands.
 import type { Direction } from '../backend/contract.gen';
 import type { DetailTab, Surround } from '../domain/types';
 import { keyLabel } from '../keys/describe';
@@ -16,7 +14,6 @@ const nudge = (control: 'rotate' | 'flip', direction: Direction) =>
 /** How far Alt+arrows pan, in pixels: a step, and with Shift. */
 const PAN = { near: 120, far: 400 };
 
-/** The sidebar's controls, for Tab from the image. */
 const sidebarControls = () =>
   [...document.querySelectorAll<HTMLElement>('[data-component="EditSidebar"] [data-ctl]')].filter(
     (el) => el.tabIndex >= 0,

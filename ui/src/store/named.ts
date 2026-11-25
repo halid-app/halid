@@ -1,7 +1,4 @@
-// The libraries of things the user names and keeps (recipes, FR-ADJ-06;
-// export presets, FR-EXP-08), a slice of the app store: which one is open,
-// its selected item, and a delete waiting for its confirmation. Each kind
-// says how its items are renamed and deleted; the rules are the backend's.
+// The libraries of things the user names and keeps (recipes, FR-ADJ-06; export presets, FR-EXP-08); the rules are the backend's.
 import type { Command } from '../backend/contract.gen';
 import { clampIndex } from '../lib/lists';
 import { IDS, resetField, selectField } from './dom';
@@ -48,14 +45,12 @@ const KINDS: Record<
   },
 };
 
-/** The names a library lists, in its order. */
 const namesOf = (kind: NamedKind) => KINDS[kind].names();
 
 export interface NamedActions {
   /** Open a library on an item, by its place or its name. */
   openNamed(kind: NamedKind, select?: number | string): void;
   selectNamed(at: number): void;
-  /** ↑ ↓: the item above or below. */
   moveNamed(by: number): void;
   /** ↵: edit its name. */
   enterNamed(): void;

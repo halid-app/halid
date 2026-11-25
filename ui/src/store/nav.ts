@@ -1,7 +1,4 @@
-// Navigation, a slice of the app store: the page on show, the roll and the
-// variant it shows, and the way back. Esc goes back to the page you came
-// from (§7.4), so every page change is recorded here; `Ctrl [` steps up a
-// level (Edit → Review → roll page → library).
+// Navigation: Esc goes back to the page you came from (§7.4); `Ctrl [` steps up a level (Edit → Review → roll page → library).
 import type { NewerSetup, Pick as VariantRef, RollId, ScanId } from '../backend/contract.gen';
 import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import type { Screen } from '../domain/types';
@@ -52,7 +49,6 @@ type Opened = Partial<
 
 export interface NavHost
   extends SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number }, Opened>, OverlayHost<never, Opened> {
-  /** Write the cursor through, so reopening the scan returns to it (FR-DATA-04). */
   reportCursor(): void;
   /** The scan opened, and its setup was edited since: ask about it (FR-LENS-02). */
   offerNewerSetup(scan: ScanId, newer: NewerSetup): void;
@@ -63,17 +59,12 @@ const history: Pick<NavState, 'screen' | 'rollId' | 'view'>[] = [];
 /** Going back: the page change it makes isn't recorded. */
 let popping = false;
 
-/** Forget the pages visited: a new session's. */
 export function resetNav() {
   history.length = 0;
   popping = false;
 }
 
-/**
- * Record every page change, so Esc can return to the page the user came
- * from. The import is a way into a roll, not a page to go back to: leaving
- * it, Esc goes back to where it was started (§7.4).
- */
+/** The import is a way into a roll, not a page to go back to: leaving it, Esc goes back to where it started (§7.4). */
 export function watchNav(app: typeof useApp) {
   app.subscribe((s, prev) => {
     if (s.screen === prev.screen && s.rollId === prev.rollId) return;
@@ -109,9 +100,7 @@ export function navActions(host: NavHost): NavActions {
   };
 
   const openVariant = async (id: RollId, ref: VariantRef, frame?: number) => {
-    // Frames are matched across a roll's scans and variants by number
-    // (FR-VER-04): switching from the roll's open one to another keeps the
-    // frame, even by way of the roll page.
+    // Frames are matched across a roll's scans and variants by number (FR-VER-04), so switching keeps the frame.
     const was = openRef();
     const switching = !!was && !sameVariant(was, ref) && !!data().rolls[id]?.scans.some((e) => e.id === was.scan);
     // Another variant of the scan on show isn't coming to the scan.
@@ -122,8 +111,7 @@ export function navActions(host: NavHost): NavActions {
       { type: 'openScan', scan: ref.scan, variant: ref.variant },
       { offline: OFFLINE.review, notLoaded: OFFLINE.review },
     );
-    // A scan whose settings are damaged shows its roll page instead,
-    // where it can start over.
+    // A scan whose settings are damaged shows its roll page instead, where it can start over.
     if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && host.state().screen !== 'roll') openRoll(id);
     const open = data().open;
     if (!reply || !open) return;

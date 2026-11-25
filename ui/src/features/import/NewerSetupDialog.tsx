@@ -2,10 +2,7 @@ import { setupChangeText } from '../../domain/setups';
 import { useApp } from '../../store/app';
 import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
 
-/**
- * A scan opened whose setup was edited since it was made (FR-LENS-02): what
- * changed, and whether the scan takes it. Not now asks again next time.
- */
+/** A scan opened whose setup was edited since it was made (FR-LENS-02); Not now asks again next time. */
 export function NewerSetupDialog() {
   const offer = useApp((s) => s.newerSetup);
   const changes = offer?.changes ?? [];

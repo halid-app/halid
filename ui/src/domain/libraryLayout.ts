@@ -1,34 +1,23 @@
-// Where everything sits in the library's two views (FR-LIB-07, -08), so a
-// library of any size draws only what's near the screen (NFR-PERF-08). The
-// rows draw themselves with these measures, so where the model puts a row
-// is where it is: keys can scroll to a roll that isn't drawn yet.
+// Every row's place in the library's views, so only rows near the screen draw (NFR-PERF-08).
 import type { FormatSpec } from './formats';
 import type { Month } from './months';
 import type { FrameSummary } from './rolls';
 
 /** The strips view, in CSS pixels. */
 const STRIPS = {
-  /** The list's own padding. */
   padTop: 8,
   padBottom: 40,
-  /** A month's heading, over its first roll (sorted by a date). */
   heading: 26,
   /** Above a roll; less under its month's heading, and above another roll of the same day. */
   gap: 12,
   gapHeaded: 10,
   gapTight: 8,
-  /** The roll's name, its details and its progress. */
   header: 28,
-  /** Under the strip. */
   underStrip: 10,
   padBelow: 4,
 } as const;
 
-/**
- * A strip of thumbnails: sprocket bands (35mm) or a plain edge (120) round
- * the frames, then the edge print. A 120 strip sits `plainLead` lower in its
- * row.
- */
+/** Sprocket bands (35mm) or a plain edge (120) round the frames, then the edge print; 120 sits `plainLead` lower. */
 export const THUMB_STRIP = { sprockets: 13, plainEdge: 8, edgePrint: 16, plainLead: 5 } as const;
 
 /** The sleeves view: pages at least `min` wide fill each row of the grid. */
@@ -39,11 +28,9 @@ export const SLEEVES = {
   padX: 24,
   padTop: 28,
   padBottom: 48,
-  /** Over a row where a month starts: its name, over its pages. */
   label: 30,
   /** A page's width over its height. */
   aspect: 1.2,
-  /** The name and progress under each page. */
   caption: 17,
   captionGap: 10,
 } as const;
@@ -54,7 +41,6 @@ export function stripThumb(format: FormatSpec) {
   return { width: Math.round(height * format.ar), height, gap: format.sp ? 8 : 12 };
 }
 
-/** A strip of a roll's thumbnails, top to bottom. */
 function thumbStripHeight(format: FormatSpec) {
   const edges = format.sp ? 2 * THUMB_STRIP.sprockets : THUMB_STRIP.plainEdge;
   return edges + stripThumb(format).height + THUMB_STRIP.edgePrint;
@@ -75,13 +61,10 @@ export interface LibraryLayout {
   bands: Band[];
   /** Rolls per band, at most. */
   columns: number;
-  /** The whole list's height. */
   total: number;
-  /** The band each roll is in. */
   rollBand: number[];
 }
 
-/** What places a roll in the strips view. */
 export interface StripRow {
   format: FormatSpec;
   /** Shot the same day as the roll above (sorted by shot date). */
@@ -90,7 +73,6 @@ export interface StripRow {
   headed?: boolean;
 }
 
-/** A roll's row in the strips view, top to bottom. */
 export function stripRowParts({ format, tight, headed = false }: StripRow) {
   return {
     gap: headed ? STRIPS.gapHeaded : tight ? STRIPS.gapTight : STRIPS.gap,
@@ -101,7 +83,6 @@ export function stripRowParts({ format, tight, headed = false }: StripRow) {
   };
 }
 
-/** Bands from `top` down: a layout as it's built. */
 function stack(top: number) {
   const bands: Band[] = [];
   const rollBand: number[] = [];
@@ -131,11 +112,9 @@ export function stripsLayout(rows: readonly StripRow[], months: readonly Month[]
   return { bands: list.bands, columns: 1, total: list.top + STRIPS.padBottom, rollBand: list.rollBand };
 }
 
-/** How many pages fit across `width`, the list's inner width. */
 export const sleeveColumns = (width: number) =>
   Math.max(1, Math.floor((width - 2 * SLEEVES.padX + SLEEVES.gapX) / (SLEEVES.min + SLEEVES.gapX)));
 
-/** A page's width when the list is `width` wide. */
 export function sleeveWidth(width: number) {
   const n = sleeveColumns(width);
   return (width - 2 * SLEEVES.padX - (n - 1) * SLEEVES.gapX) / n;
@@ -185,11 +164,7 @@ function firstBelow(bands: readonly Band[], y: number) {
   return lo;
 }
 
-/**
- * The bands to draw, `[first, last]`, when the view shows `top` to
- * `top + height`: those on screen and `overscan` pixels either side. Empty
- * (`last < first`) for an empty list.
- */
+/** The bands on screen and `overscan` pixels either side; `last < first` for an empty list. */
 export function bandsNear(layout: LibraryLayout, top: number, height: number, overscan: number): [number, number] {
   const { bands } = layout;
   const first = firstBelow(bands, top - overscan);
@@ -198,11 +173,7 @@ export function bandsNear(layout: LibraryLayout, top: number, height: number, ov
   return bands.length ? [first, Math.min(last, bands.length - 1)] : [0, -1];
 }
 
-/**
- * Where the view scrolls to show bands `from` to `to` whole, `margin` pixels
- * clear of the view's edge (the first and last bands, with the list's own
- * padding), or null if it shows them.
- */
+/** Where the view scrolls to show bands `from` to `to` whole, `margin` pixels clear; null if it shows them. */
 export function scrollToShow(
   layout: LibraryLayout,
   [from, to]: [number, number],

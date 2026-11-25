@@ -1,5 +1,4 @@
-// An element's inner size (without its scrollbars), kept up to date. Where
-// nothing is laid out (jsdom) it is the window's.
+// Without its scrollbars; where nothing is laid out (jsdom), the window's.
 import { useLayoutEffect, useState } from 'react';
 
 export interface Size {

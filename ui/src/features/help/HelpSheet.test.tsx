@@ -1,8 +1,4 @@
-// Help (§6.13) on the rendered app and the mock backend: F1 and its list;
-// the flat-field guide from Help, the import's notice and the NO FLAT-FIELD
-// badge, each going back where it came from; the welcome once on a first
-// start; the licences; and Report a problem, which opens only the issue
-// tracker's page, with the diagnostics.
+// Help (§6.13) on the rendered app and the mock backend.
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

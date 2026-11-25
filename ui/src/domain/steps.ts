@@ -21,15 +21,10 @@ export const STEP_NAMES = {
 /** A step's command, up or down: `lab.density.increase`, `lab.cyan.decrease`, … */
 export type CorrectionId = `lab.${Lowercase<(typeof STEP_NAMES)[LabControl]>}.${'increase' | 'decrease'}`;
 
-/** The command that steps `k` up or down, e.g. `lab.density.increase`. */
 export const correctionCommand = (k: LabControl, direction: 1 | -1) =>
   `lab.${STEP_NAMES[k].toLowerCase()}.${direction > 0 ? 'increase' : 'decrease'}` as CorrectionId;
 
-/**
- * Steps as the user's convention reads them (FR-LAB-05): D, or C M Y,
- * the other way round when inverted. A frame's come read already
- * (`FrameView.steps`); a recipe's are as stored.
- */
+/** For a recipe's steps, as stored (FR-LAB-05); a frame's come read already (`FrameView.steps`). */
 export const readSteps = (convention: Pick<StepConvention, 'invertDensity' | 'invertColor'>, s: LabCorrection) => {
   const d = convention.invertDensity ? -1 : 1;
   const c = convention.invertColor ? -1 : 1;

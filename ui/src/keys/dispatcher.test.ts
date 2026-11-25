@@ -1,7 +1,4 @@
-// Keyboard behaviour, as specified in the handoff README ("Interactions and
-// behaviour"), driven through the real key map, dispatcher and stores, on
-// the mock backend (the real core, as WebAssembly). Every key that sends a
-// command is awaited: the state is read once the backend is idle.
+// Keyboard behaviour through the real key map, dispatcher and stores, on the mock backend (the real core).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backend, CommandFailure } from '../backend';
 import { EXPORT_MS, READ_MS } from '../backend/mock';
@@ -60,10 +57,8 @@ const pressKey = (key: string, code: string) => onKeyDown(new KeyboardEvent('key
 
 const s = () => useApp.getState();
 const d = () => useData.getState();
-/** The open scan's frame at position `i` (the active one by default). */
 const frame = (i = s().active) => d().frames[d().open!.frameIds[i]];
 const states = () => d().open!.frameIds.map((id) => d().frames[id].edit.state);
-/** A roll's scan's variant names, from the library. */
 const variants = (roll: string, scan: string) =>
   d()
     .rolls[roll].scans.find((x) => x.id === scan)!
@@ -913,9 +908,7 @@ describe('dispatcher', () => {
     input.remove();
   });
 
-  // Chromium marks a key the input method takes `isComposing`; WebKit ends
-  // the composition before the keydown of the ↵ that confirms it, so only
-  // its keyCode, 229, says so.
+  // WebKit ends the composition before the keydown of the ↵ that confirms it: only keyCode 229 says so.
   it.each([{ isComposing: true }, { keyCode: 229 }])('an input method keeps its keys (%o)', (composing) => {
     s().openRoll('pt');
     s().startRename();

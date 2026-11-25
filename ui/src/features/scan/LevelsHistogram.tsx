@@ -19,10 +19,7 @@ function Mark({ d, title }: { d: number; title: string }) {
   );
 }
 
-/**
- * Edit's Levels tab: each channel's uncorrected density, 0 to 2.2 D, with
- * the black and white points the render drew on it, and their values.
- */
+/** Edit's Levels tab: each channel's uncorrected density, with the points the render drew on it. */
 export function LevelsHistogram({ stats, locked }: { stats: RenderStats | null | undefined; locked: boolean }) {
   const channels = channelPaths(stats?.density ?? []);
   const points: Levels | null = stats?.points ?? null;

@@ -5,26 +5,19 @@ import { SprocketBand } from './SprocketBand';
 import { EdgePrint } from './EdgePrint';
 
 interface FilmStripProps {
-  /** One key per frame, in order. */
   keys: readonly string[];
   width: number;
   gap: number;
-  /** 35mm perforations; 120 has a plain edge. */
   sprockets: boolean;
-  /**
-   * `thumb`: library and roll-page strips (small print, no active marking).
-   * `review`: Review strips, on the film base edge to edge.
-   */
   variant?: 'thumb' | 'review';
   frame: (i: number) => ReactNode;
-  /** Its print along the edge: an `EdgeLabel`. */
+  /** An `EdgeLabel`. */
   label: (i: number) => ReactNode;
-  /** Rendered under the film (the Review caption rail). */
+  /** Rendered under the film. */
   children?: ReactNode;
   className?: string;
 }
 
-/** A length of film: the frames on the base, the sprockets and the edge print. Each frame draws itself. */
 export function FilmStrip({
   keys,
   width,

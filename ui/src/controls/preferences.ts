@@ -24,11 +24,8 @@ const setupsText = (n: number) =>
 
 export interface PreferenceActions {
   set(control: Control, op: Op): void;
-  /** Run the GPU self-test again. */
   selfTest(): void;
-  /** Open Keys, to change an action's keys. */
   changeKeys(): void;
-  /** Open the scan-setup library (FR-LENS-02). */
   openSetups(): void;
 }
 
@@ -38,7 +35,6 @@ export interface PreferenceInput {
   preview: PreviewMode;
   /** How many of the preset's actions have the user's keys. */
   keysChanged: number;
-  /** How many scan setups the library has. */
   setups: number;
 }
 

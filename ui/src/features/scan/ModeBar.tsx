@@ -20,7 +20,6 @@ interface BarButton {
   disabled?: boolean;
 }
 
-/** What the bar says and offers, by mode. */
 function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
   const apply = (label: string, disabled = false): BarButton => ({
     label,
@@ -100,10 +99,7 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
   }
 }
 
-/**
- * Under the light table while a mode is open: what it's working on, and its
- * actions with their keys. ↵ applies, never accepting the frame.
- */
+/** ↵ applies, never accepting the frame. */
 export function ModeBar() {
   const mode = useApp((s) => s.mode);
   const frame = useFrame(useActive().id);

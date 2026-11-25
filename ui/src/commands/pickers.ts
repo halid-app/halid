@@ -1,7 +1,4 @@
-// Keyboard control of the stock picker, the date picker and a field's
-// suggestions. Focus stays in their text fields, so these run from the
-// fields' key scopes, which a field declares only while its list is open:
-// otherwise its keys are the text field's.
+// Focus stays in the pickers' text fields, which declare their list's scope only while it's open.
 import { pickerStocks } from '../domain/stocks';
 import { useApp } from '../store/app';
 import { blurActive } from '../store/dom';

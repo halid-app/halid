@@ -1,7 +1,4 @@
-// The GPU's formats across the two languages: the patches the core writes
-// (halid_core::gpu, through the mock's WebAssembly build of it), read by
-// the renderer's decoder. A change on one side fails here on every PR,
-// not only in the real app's GPU tests.
+// The core's GPU patches, read by the renderer's decoder: a change on one side fails here, not only in the real app.
 import { describe, expect, it } from 'vitest';
 import { backend } from '../backend';
 import { bufferOf, decodeDensity, decodeLook, FormatError } from './format';

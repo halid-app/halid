@@ -1,14 +1,7 @@
-// The settings' controls as the UI shows them (SPEC §9.3). What each one is
-// (its scope, its range or choices, its paste group) comes from the
-// backend's catalog, the settings registry; its words and where it sits are
-// here, one entry per control.
+// Each control's words and place; what it is comes from the backend's settings registry (SPEC §9.3).
 import type { BeforeShows, Control, ControlKind, ControlValue, Scope, Surface, Unit } from '../backend/contract.gen';
 
-/**
- * Where a control sits: one of Edit's sidebar tabs, the roll page's
- * Conversion section, Preferences, or the export settings (Edit's Export
- * tab and the export dialog's) (SPEC §10.2, §10.5, §10.6).
- */
+/** Edit's sidebar tabs, the roll page's Conversion, Preferences, or the export settings (SPEC §10.2, §10.5, §10.6). */
 export type Place = 'base' | 'levels' | 'frame' | 'conversion' | 'preferences' | 'export';
 
 /** Words that depend on the value: by choice name, or `on` and `off` for a toggle. */
@@ -17,14 +10,10 @@ type ByValue = Readonly<Record<string, string>>;
 export interface ControlText {
   label: string;
   place: Place;
-  /**
-   * How the tab row's list of changes (`TabDiff`) names it, before its
-   * value: "LV Locked". Empty for the value alone; none to leave it out.
-   */
+  /** Its name in the tab row's changes (`TabDiff`): "LV Locked". Empty for the value alone; none to leave it out. */
   short?: string;
   /** What it does, on its label (`LabelTip`); by value where that changes it. */
   tip?: string | ByValue;
-  /** A choice's words, by its name in the catalog. */
   choices?: ByValue;
   /** A toggle's words when on and off, where On/Off won't do. */
   toggle?: { on: string; off: string };
@@ -224,7 +213,6 @@ export const BEFORE_BADGE = {
   uncorrected: 'BEFORE · UNCORRECTED',
 } as const satisfies Record<BeforeShows, string>;
 
-/** How a range's numbers are written: a unit before or after the number. */
 export const UNITS = {
   density: { after: ' D' },
   percent: { after: '%' },
@@ -254,26 +242,19 @@ const text = (control: Control): ControlText => CONTROLS[control];
 /** A choice's words; every choice in the catalog has some (checked in the tests). */
 export const choiceLabel = (control: Control, choice: string): string | undefined => text(control).choices?.[choice];
 
-/** The line under a control on what its value does, if it has one. */
 export const noteOf = (control: Control, value: ControlValue | undefined): string | undefined =>
   value === undefined ? undefined : text(control).notes?.[String(value)];
 
-/** A toggle's words: "Linked", or "On". */
 const toggleLabel = (control: Control, on: boolean) => text(control).toggle?.[on ? 'on' : 'off'] ?? (on ? 'On' : 'Off');
 
-/** The key a value's words are filed under: a choice's name, or `on`/`off`. */
 const valueKey = (value: ControlValue) => (typeof value === 'boolean' ? (value ? 'on' : 'off') : String(value));
 
-/** What a control does, at this value. */
 export function tipOf(control: Control, value: ControlValue): string | undefined {
   const tip = text(control).tip;
   return typeof tip === 'string' ? tip : tip?.[valueKey(value)];
 }
 
-/**
- * Decimal places a range shows: its step's. The step comes from an f32,
- * so 0.05 may arrive as 0.0500000007: the fewest places that write it.
- */
+/** A range shows its step's decimals; the step is an f32, so 0.05 may arrive as 0.0500000007. */
 const decimals = (step: number) => {
   let d = 0;
   while (d < 6 && Math.abs(Math.round(step * 10 ** d) - step * 10 ** d) > 1e-4) d++;

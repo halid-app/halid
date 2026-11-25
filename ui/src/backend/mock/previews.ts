@@ -1,6 +1,4 @@
-// The mock's renders: placeholder photos with a faked look, and generated
-// histograms. They read the frames' settings from the mock disk, as the app's
-// renderer reads them from the engine.
+// The mock's renders read the frames' settings from its disk, as the app's read them from the engine.
 import type { BeforeShows, FolderListing, FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
 import type { FrameRef, Picture, Previews } from '../previews';
 import { captureBackdrop, mockCapture } from '../../mock/capture';
@@ -18,24 +16,20 @@ import {
 import { FLAT_FILES } from '../../mock/seed';
 import type { MockDisk, ScanFolder } from './disk';
 
-/** A format as the core's catalog has it. */
 export type Formats = (format: FormatInfo['format']) => FormatInfo | undefined;
 
-/** Where the frame lies on the mock's capture of a roll of this format. */
 export const captureOf = (formats: Formats, format: FormatInfo['format']) => {
   const info = formats(format);
   return mockCapture(info?.aspect ?? 1.5, info?.sprockets ?? true);
 };
 
-/** Whether a sample flat-field file is portrait: its check finds it turned from the scans. */
 function portraitFlat(path: string) {
   const flat = FLAT_FILES[path];
   return flat !== 'missing' && !!flat?.warnings.some((w) => w.type === 'orientationMismatch' && w.flat[0] < w.flat[1]);
 }
 
-/** A C-41 negative's orange mask, multiplied over the mock's inverted photo. */
+/** A C-41 negative's orange mask. */
 const NEGATIVE_TINT = 'rgb(232,150,92)';
-/** The mock's photo turned back into its negative. */
 const NEGATIVE_FILTER = 'invert(1) contrast(0.8)';
 
 class MockPixelsCache {
@@ -87,8 +81,6 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
       const p = picture(ref, before, size !== 'tile');
       const r = resolve(ref);
       if (!r || (view !== 'negative' && view !== 'capture')) return p;
-      // The whole capture: the photo on its strip in the holder, as the
-      // negative (turned round, under the film's mask) or converted.
       const negative = view === 'negative';
       const roll = r.folder.file.roll;
       const capture = captureOf(formats, roll.format);
@@ -102,9 +94,7 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
       return { src: p.src, ...film, backdrop, inset: capture.frame };
     },
     ahead: (ref, rev, px) => previews.frame(ref, rev, px, null),
-    // The detail's photo, drawn so the region fills the picture. The mock
-    // has no full resolution of the capture: the corners' loupe and zoom
-    // show its picture.
+    // The mock has no full resolution of the capture: the corners' loupe and zoom show its picture.
     region: (ref, _rev, rect, _px, before, view = 'final') =>
       view === 'final'
         ? {
@@ -139,7 +129,6 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
     },
   };
 
-  /** What rendering frame `index` of the scan in `folder` with these settings finds. */
   const render = (folder: string, index: number, edit: FrameEdit, bw: boolean): RenderStats | undefined => {
     const f = disk.folder(folder);
     const px = f && pixels.get(f.pixels.pixels, f.file.scan.frames.length, bw)[index - 1];

@@ -1,8 +1,4 @@
-// The scan-setup library (FR-LENS-02, -03), a slice of the app store: which
-// setup is selected, what it was opened to pick for (an import, or a scan's
-// "Change setup…"), a new flat-field checked before it's used, a delete
-// waiting for its confirmation, and an opened scan's question about its
-// setup, edited since. The rules are the backend's.
+// The scan-setup library (FR-LENS-02, -03); the rules are the backend's.
 import { backend } from '../backend';
 import type {
   FlatWarning,
@@ -64,7 +60,6 @@ export interface SetupActions {
   /** Open the library: to look, or to pick a setup for an import or a scan. */
   openSetups(pickFor?: SetupPick): void;
   selectSetup(id: string): void;
-  /** ↑ ↓: the setup above or below. */
   moveSetup(by: number): void;
   /** ↵: pick it, or edit its name. */
   enterSetup(): void;
@@ -92,9 +87,7 @@ export interface SetupHost
   extends
     SliceHost<SetupState, Partial<SetupState>>,
     OverlayHost<'setups' | 'confirmSetup' | 'newerSetup', Partial<SetupState>> {
-  /** The import's scan setup changed (FR-IMP-06). */
   changeImport(patch: ImportPatch): Promise<void>;
-  /** The folder of a scan, and what it holds: frames and variants. */
   scan(scan: ScanId): { folder: string; frames: number; variants: number } | null;
 }
 

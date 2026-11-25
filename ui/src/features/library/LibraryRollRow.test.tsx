@@ -1,6 +1,4 @@
-// What the library shows of each roll (FR-LIB-01, -11): its pick as
-// thumbnails, its name, stock, format, shot dates, scans and progress, on
-// the rendered app and the mock backend.
+// What the library shows of each roll (FR-LIB-01, -11), on the rendered app and the mock backend.
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

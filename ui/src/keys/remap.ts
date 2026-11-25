@@ -1,6 +1,4 @@
-// Remapping (FR-KEY-06): which actions can be rebound, why a key can't be
-// an action's, and the user's overrides changed. The rules are the key
-// map's; the core keeps the overrides as they are (keymap.json).
+// Remapping (FR-KEY-06): the rules are the key map's; the core keeps the overrides as they are.
 import type { KeyOverride, KeyPreset } from '../backend/contract.gen';
 import { commandTitle, type CommandId } from '../commands';
 import { ARROWS } from '../domain/region';
@@ -23,12 +21,7 @@ import { MENU_COMMANDS, MENU_ITEMS } from './menuKeys';
 import { DIALOG_SCOPES, STATE_CHAINS, type Scope } from './scopes';
 import { shortcutSheet } from './sheet';
 
-/**
- * The scopes whose keys can be rebound: the pages', a mode's, the sleeve
- * page's, the dialogs' and everywhere's. A focused control's (FR-KEY-07), a
- * picker's, the palette's and text fields' keys are those components' own;
- * the Keys dialog's stay put, so no change can lock it.
- */
+/** Not the components' own keys (FR-KEY-07), nor the Keys dialog's, so no change can lock it. */
 const REBINDABLE: readonly Scope[] = [
   'global',
   'library',
@@ -55,7 +48,6 @@ const collide = (a: KeySequence, b: KeySequence) => a.slice(0, b.length).every((
 /** Whether keys in these scopes are looked up together: in one chain (a focused element's aside). */
 const meet = (a: Scope, b: Scope) => a === b || STATE_CHAINS.some((c) => c.includes(a) && c.includes(b));
 
-/** The actions a key map's keys can be rebound for, in its order, each with its keys. */
 export function rebindable(keymap: readonly Binding[]): { action: Action; keys: KeySequence[] }[] {
   const out: { action: Action; keys: KeySequence[] }[] = [];
   for (const b of keymap) {
@@ -68,7 +60,6 @@ export function rebindable(keymap: readonly Binding[]): { action: Action; keys: 
   return out;
 }
 
-/** Why a key can't be an action's. */
 export type Refusal =
   | { type: 'taken'; by: Action }
   | { type: 'menu'; item: string }
@@ -80,7 +71,6 @@ export type Refusal =
 
 const isCorrection = (a: Action) => a.scope === 'edit' && a.command.startsWith('lab.');
 
-/** Why `keys` can't be `action`'s in `keymap`, if they can't (FR-KEY-06). */
 export function refusal(keymap: readonly Binding[], action: Action, keys: KeySequence): Refusal | null {
   const [first] = keys;
   // The clipboard's first: Copy and Paste are the menu's too.
@@ -94,17 +84,13 @@ export function refusal(keymap: readonly Binding[], action: Action, keys: KeySeq
   return by ? { type: 'taken', by: actionOf(by) } : null;
 }
 
-/**
- * The bindings `keys` would clash with as `action`'s: another action's,
- * on the same keys or one starting the other, where a key is looked up in
- * both. The presets' own clashes are the ones keymap.test.ts lists.
- */
+/** The presets' own clashes are the ones keymap.test.ts lists. */
 export const clashes = (keymap: readonly Binding[], action: Action, keys: KeySequence): Binding[] =>
   keymap.filter(
     (b) => !YIELDING.has(b.command) && !sameAction(b, action) && meet(b.scope, action.scope) && collide(b.keys, keys),
   );
 
-/** `overrides` with `action`'s keys in `preset` set to `keys`: none left when they are the preset's own. */
+/** None left when they are the preset's own. */
 export function withKeys(
   overrides: readonly KeyOverride[],
   preset: KeyPreset,
@@ -125,7 +111,7 @@ export function withKeys(
   ];
 }
 
-/** `overrides` with `action`'s back to the preset's keys (null: every action's). */
+/** `null`: every action's. */
 export const withPresetKeys = (
   overrides: readonly KeyOverride[],
   preset: KeyPreset,
@@ -135,14 +121,9 @@ export const withPresetKeys = (
 const sameKeys = (a: readonly KeySequence[], b: readonly KeySequence[]) =>
   a.length === b.length && a.every((s, i) => s.length === b[i].length && s.every((c, j) => sameChord(c, b[i][j])));
 
-/** A chord pressed to be an action's key, in the notation: null for one it has no name for. */
 export const captured = (c: Chord): string | null => chordNotation(c);
 
-/**
- * What of a key map read from a file this app can take: for actions it has,
- * with a key, and keys that parse and that clash with nothing, each checked
- * on the ones taken before it. The rest are skipped, to say so.
- */
+/** Each checked on the ones taken before it; the rest are skipped, to say so. */
 export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[]; skipped: KeyOverride[] } {
   const kept: KeyOverride[] = [];
   const skipped: KeyOverride[] = [];
@@ -166,7 +147,6 @@ export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[];
   return { kept, skipped };
 }
 
-/** An action's name for the user: its command's title and what its arguments say. */
 function actionLabel(a: Action): string {
   const args = a.args && typeof a.args === 'object' ? argsText(a.args as Record<string, unknown>) : '';
   return args ? `${commandTitle(a.command)} ${args}` : commandTitle(a.command);
@@ -185,7 +165,6 @@ function argsText(args: Record<string, unknown>): string {
   return words.filter(Boolean).join(', ');
 }
 
-/** Where an action's keys work, for the user. */
 const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   global: 'everywhere',
   library: 'library',
@@ -203,7 +182,6 @@ const SCOPE_NAMES: Partial<Record<Scope, string>> = {
 
 const scopeName = (s: Scope) => SCOPE_NAMES[s] ?? s;
 
-/** A row of the Keys dialog: an action, its keys now, and whether they're the user's. */
 export interface KeyRow {
   action: Action;
   label: string;
@@ -220,11 +198,7 @@ export interface KeyGroup {
   rows: KeyRow[];
 }
 
-/**
- * The Keys dialog's list for a preset: every action that can be rebound,
- * grouped as the shortcut sheet groups them (the rest under OTHER), each
- * matching every word of `query` in its name, where it works, or its keys.
- */
+/** Grouped as the shortcut sheet groups them, the rest under OTHER. */
 export function keyGroups(name: KeyPreset, overrides: readonly KeyOverride[], query = ''): KeyGroup[] {
   const sheet = shortcutSheet();
   const groupOf = (a: Action) =>
@@ -247,13 +221,12 @@ export function keyGroups(name: KeyPreset, overrides: readonly KeyOverride[], qu
   return [...groups].filter(([, rows]) => rows.length).map(([title, rows]) => ({ title, rows }));
 }
 
-/** Whether `keys` are the action's keys as `name` ships them: setting them is going back to the preset. */
+/** Setting them is going back to the preset. */
 export function shipped(name: KeyPreset, action: Action, keys: readonly KeySequence[]): boolean {
   const own = rebindable(keymapFor(name)).find((a) => sameAction(a.action, action));
   return !!own && sameKeys(own.keys, keys);
 }
 
-/** Why a key couldn't be taken, in words. */
 export function refusalText(r: Refusal, keys: KeySequence | null): string {
   const k = keys ? formatKeys(keys) : 'That key';
   switch (r.type) {

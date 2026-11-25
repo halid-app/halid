@@ -1,7 +1,4 @@
-// The key map is the single source of every key label: these tests pin the
-// derived hint lines and the shortcut sheet to the v6 handoff's copy, for the
-// keys the app has so far (and ↵ moves on in Edit only, not in Review), and
-// check the map itself for conflicts.
+// Pins the hint lines and the shortcut sheet to the v6 handoff's copy, and checks the key map for clashes.
 import { describe, expect, it } from 'vitest';
 import { formatKeys, sameChord } from './chord';
 import { keyLabel } from './describe';
@@ -20,11 +17,7 @@ const prefer = (change: (p: Preferences) => Preferences) => useData.setState({ p
 
 const keysOf = (hints: { k: string }[]) => hints.map((h) => h.k);
 
-/**
- * The keys an inner place takes from everywhere, on purpose: Esc closes or
- * leaves what's inside before it goes back, Tab and ⇧Tab move inside Edit
- * and its corners, and Ctrl I imports a new scan of the roll on show.
- */
+/** On purpose: Esc leaves what's inside first, Tab moves within Edit, Ctrl I scans the roll on show. */
 const TAKEN_FROM_EVERYWHERE = ['Esc', 'Tab', '⇧ Tab', 'Ctrl I'];
 
 describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
@@ -46,8 +39,6 @@ describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
         ).toBe(false);
   });
 
-  // The rule remapping refuses a key by (keys/remap.ts): what it finds in a
-  // preset is an inner place's key shadowing everywhere's on purpose.
   it('clashes only where an inner place takes one of everywhere’s keys on purpose', () => {
     for (const b of keymap)
       for (const c of clashes(keymap, actionOf(b), b.keys)) {
@@ -158,8 +149,7 @@ describe('shortcut sheet', () => {
 
   it('has a row for every key of the library, the roll page, Review, Edit and its modes', () => {
     const onSheet = new Set(shortcutSheet().flatMap((g) => g.rows.flatMap((r) => r.commands ?? [])));
-    // Shown otherwise: the library's own undo is the frame's row's (one pair of keys);
-    // Shift+Tab is Tab's way back, as Edit's Tab into the sidebar is.
+    // Shown otherwise: the library's undo is the frame's row's keys; Shift+Tab is Tab's way back.
     const elsewhere = new Set(['library.undo', 'library.redo', 'focus.previous', 'edit.focusControls']);
     const main = ['global', 'library', 'roll', 'libraryPages', 'sleeve', 'selection', 'scan', 'review', 'edit', 'mode'];
     const missing = LETTERS.filter(
@@ -385,7 +375,6 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['⌫'], 'Delete the variant'],
     ],
   },
-  // v7 (M3).
   {
     t: 'EXPORT',
     rows: [

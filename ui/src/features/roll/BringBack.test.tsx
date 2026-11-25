@@ -1,7 +1,4 @@
-// Bringing back earlier settings (FR-DATA-08), on the rendered app and the
-// mock: CineStill's folder, its roll removed and the folder imported again
-// with Start over, so its settings were set aside. The new scan's roll page
-// offers them, and brings them back in its place, its own set aside in turn.
+// Bringing back earlier settings (FR-DATA-08) on the rendered app and the mock: CineStill's folder, started over.
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

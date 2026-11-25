@@ -79,8 +79,6 @@ export function FolderStep() {
   const folder = useData((d) => d.importFolder);
   const frames = useData((d) => d.importView?.frames.length ?? 0);
   const { reading, listing: l } = folder;
-  // The folder being read shows at once, with how far it has got; its
-  // frames once they're read, the folder before dimmed meanwhile.
   const shown = reading?.path ?? l?.path;
   const summary: [string, string][] = l
     ? [
@@ -119,7 +117,6 @@ export function FolderStep() {
             ))}
           </div>
           {l.settings && <FolderSettingsNotice settings={l.settings} />}
-          {/* Each frame's base follows its exposure only as well as the camera's nominal settings (FR-IMP-10). */}
           {l.variedExposure && (
             <Notice label="EXPOSURE">
               This roll was scanned at different exposures, {exposureText(l.variedExposure)}, as when the camera chooses
@@ -134,12 +131,7 @@ export function FolderStep() {
   );
 }
 
-/**
- * How far the folder being read has got (FR-IMP-01), at the end of its
- * path: its RAW files read, of all of them, and a bar along the box's
- * foot. It takes no room of its own, so stepping through folders moves
- * nothing on the page.
- */
+/** It takes no room of its own, so stepping through folders moves nothing on the page. */
 function ReadingFolder({ reading }: { reading: FolderReading }) {
   return (
     <>
@@ -154,11 +146,7 @@ function ReadingFolder({ reading }: { reading: FolderReading }) {
   );
 }
 
-/**
- * The folders beside this one (FR-IMP-01): ← and → step to the one before
- * or after it, its frames showing as it's reached, as one goes through a
- * box of rolls.
- */
+/** The folders beside this one (FR-IMP-01), stepped through as one goes through a box of rolls. */
 function BesideFolders({ folder }: { folder: ImportFolder }) {
   const l = folder.listing;
   if (!l || l.beside.length < 2) return null;
@@ -192,12 +180,7 @@ function BesideFolders({ folder }: { folder: ImportFolder }) {
   );
 }
 
-/**
- * What the folder holds (FR-IMP-01): each file's own thumbnail, in frame
- * order, the negative as the camera saw it. It tells whether this is the
- * roll before anything is imported, on Windows too, whose folder picker
- * shows no files.
- */
+/** It tells whether this is the roll before anything is imported, on Windows too, whose picker shows no files. */
 function FolderContents({ listing }: { listing: FolderListing }) {
   const previews = backend().previews;
   return (
@@ -216,7 +199,6 @@ function FolderContents({ listing }: { listing: FolderListing }) {
   );
 }
 
-/** What the folder is to the library. */
 const MODES = {
   new: { title: 'New roll', sub: 'Start a new roll in the library from this folder.' },
   existing: {
@@ -257,10 +239,7 @@ export function RollStep({ imp }: { imp: ImportState }) {
   );
 }
 
-/**
- * The recipe the roll starts with (FR-ADJ-06): the one last used with its
- * stock, until one is chosen. Only when the library has recipes.
- */
+/** The recipe last used with the stock, until one is chosen (FR-ADJ-06). */
 function RecipeChoice({ imp }: { imp: ImportState }) {
   const recipes = useData((d) => d.recipes);
   const name = useData((d) => importRecipe(imp, d));
@@ -383,10 +362,6 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
   );
 }
 
-/**
- * Where the flat-field's picture has got to: what shows in its place, and
- * whether it sits on the film base, or in an outline when there's none.
- */
 const FLAT_PICTURE = {
   none: { text: 'No flat-field', outline: true },
   unreadable: { text: 'Can’t be read', outline: true },
@@ -395,12 +370,7 @@ const FLAT_PICTURE = {
   shown: { text: null, outline: false },
 } as const;
 
-/**
- * The chosen flat-field's picture (FR-IMP-06): the light it recorded, as a
- * positive, so a frame of the roll or a picture shows before it's used. It
- * comes once the flat's check has, which keeps it for the backend to serve,
- * and it's always the chosen flat's: while another's loads, none shows.
- */
+/** As a positive (FR-IMP-06), once the flat's check has kept it for the backend to serve; only ever the chosen flat's. */
 function FlatFieldPicture({ flat, check }: { flat: string | null; check: FlatReport | null }) {
   const [loaded, setLoaded] = useState<{ flat: string; ok: boolean } | null>(null);
   const unreadable = check?.type === 'refused';
@@ -439,19 +409,13 @@ function FlatFieldPicture({ flat, check }: { flat: string | null; check: FlatRep
   );
 }
 
-/**
- * The film's sides to the camera (FR-GEO-03), each with the frames as
- * they'll come out: as shot, or flipped back.
- */
+/** The film's side to the camera (FR-GEO-03). */
 const FILM_SIDES = [
   { value: false, title: 'Base side', sub: 'The shiny side · frames as shot' },
   { value: true, title: 'Emulsion side', sub: 'The matte side · frames flipped back' },
 ] as const;
 
-/**
- * A frame of the roll as it will come out, flipped back or not: the one
- * in the middle, as the first is often the leader, blank or fogged.
- */
+/** The frame in the middle, as the first is often the leader, blank or fogged. */
 function FilmSidePicture({
   listing,
   frames,
@@ -477,11 +441,7 @@ function FilmSidePicture({
   );
 }
 
-/**
- * The first setup's name, as it's typed (the library has none yet): the
- * field keeps what's typed, and the core hears each change. Empty, it shows
- * what the core will call the setup.
- */
+/** The first setup's name (the library has none yet); empty, it shows what the core will call it. */
 function SetupName({ name, unnamed }: { name: string; unnamed: string }) {
   const [typed, setTyped] = useState(name);
   const changeImport = useApp.getState().changeImport;
@@ -665,7 +625,6 @@ function checkText(check: readonly string[]) {
   return `${n.length} to check · ${which} no clear edge`;
 }
 
-/** The import's stages: reading, detecting and rendering. */
 function ImportStages({
   read,
   detected,

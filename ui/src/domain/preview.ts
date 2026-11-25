@@ -1,12 +1,7 @@
-// What the app says of GPU previews (FR-VIEW-05): the self-test's result in
-// Preferences, and the toast after running it again.
+// What the app says of GPU previews (FR-VIEW-05).
 import type { PreviewMode } from '../backend/contract.gen';
 
-/**
- * A GPU's name as people know it, from what WebGL reports: ANGLE's wrapping
- * taken off ("ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified
- * Version)" is "Apple M5 Pro").
- */
+/** ANGLE's wrapping taken off: "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, …)" is "Apple M5 Pro". */
 export function gpuName(reported: string): string {
   const angle = /^ANGLE \([^,]*, (.*?)(?:, [^,]*)?\)$/.exec(reported);
   const name = (angle ? angle[1] : reported)
@@ -36,7 +31,6 @@ export function selfTestText(m: PreviewMode): string {
   }
 }
 
-/** Whether that line is a warning. */
 export const selfTestFailed = (m: PreviewMode) =>
   m.status.type !== 'untested' && !(m.status.type === 'tested' && m.status.passed);
 

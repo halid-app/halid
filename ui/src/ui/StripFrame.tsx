@@ -1,6 +1,4 @@
-// A frame in its place on a strip: Review's, and the thumbnails' in the
-// library, on the roll page and in the sleeves (SPEC §5.1). The place has
-// the format's shape; the picture shows whole in it at its own.
+// A frame in its place on a strip (§5.1): the place has the format's shape, the picture shows whole in it at its own.
 import { memo, useState, type MouseEventHandler } from 'react';
 import type { Picture } from '../backend';
 import type { RenderStats } from '../backend/contract.gen';
@@ -8,12 +6,12 @@ import { pictureBox, placed, sameShape, shownOutput, type Size } from '../domain
 import { cn } from '../lib/cn';
 import { Frame } from './Frame';
 
-/** The place: fixed pixels, or the format's aspect when the layout gives it its width. */
+/** Fixed pixels, or the format's aspect when the layout gives it its width. */
 type Place = { width: number; height: number; aspect?: never } | { aspect: number; width?: never; height?: never };
 
 type StripFrameProps = Place & {
   picture: Picture;
-  /** The output's size, once the core has said it. Until then, and in its stead, the picture on show tells its shape. */
+  /** Until the core has said it, the picture on show tells its shape. */
   output?: Size | null;
   dim?: boolean;
   active?: boolean;
@@ -23,7 +21,6 @@ type StripFrameProps = Place & {
   onClick?: MouseEventHandler;
   onDoubleClick?: MouseEventHandler;
   onShown?: (img: HTMLImageElement) => void;
-  /** The frame's latest render: a picture that wasn't there yet is asked for again when one lands. */
   latestRender?: RenderStats | null;
 };
 
@@ -45,10 +42,7 @@ export const StripFrame = memo(function StripFrame({
 }: StripFrameProps) {
   const place = aspect === undefined ? { w: width, h: height } : { w: aspect, h: 1 };
   const latest = output ?? place;
-  // The picture on show, in pixels once it has loaded, and the frame's own
-  // shape until then: a picture of the shape it has sets nothing, so a
-  // screen of thumbnails arriving renders no frame again. Only one of
-  // another shape does (a portrait frame in a landscape place).
+  // A picture of the shape it has sets nothing, so a screen of thumbnails arriving renders no frame again.
   const [drawn, setDrawn] = useState<readonly [number, number]>(() => [latest.w, latest.h]);
   const shape = shownOutput(latest, drawn);
   // In a place of known pixels, on whole device pixels: a picture asked for at its box shows one to one.

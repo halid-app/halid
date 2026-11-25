@@ -1,6 +1,4 @@
-// Key-hint lines ("↵ accept · X skip …") as data. A hint names
-// commands, never keys, so its caps follow the key map; clicking a hint runs
-// its command, which is how the hint line doubles as a toolbar.
+// Key-hint lines as data: a hint names commands, never keys, and clicking one runs it, so the line is a toolbar.
 import { runRef, type CommandRef } from '../commands';
 import { modifierCap, type Modifier } from './chord';
 import { keysText, type Family } from './describe';
@@ -23,17 +21,15 @@ export type HintSpec = {
   | { modifier: Modifier }
 );
 
-/** A resolved hint, ready to render. */
 export interface KeyHint {
   k: string;
   t: string;
   onClick?: () => void;
 }
 
-/** A hint showing a command's keys. */
 export const show = (command: CommandRef, label: string): HintSpec => ({ keys: [command], label });
 
-/** A hint showing a command's keys that runs the command when clicked. */
+/** Clicking it runs the command. */
 export const act = (command: CommandRef, label: string): HintSpec => ({ keys: [command], label, run: command });
 
 /** Help (F1, FR-HELP-03): first on every hint line, so it's found. */

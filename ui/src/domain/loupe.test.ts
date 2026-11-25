@@ -118,8 +118,7 @@ describe('placeLoupe', () => {
   });
 
   it('keeps clear of what it shows round the corner, not only its handle', () => {
-    // A corner 108 px below the top right spot's centre: its handle is clear
-    // of the ring (88 + 8 px), what the loupe shows round it (17.6 px) isn't.
+    // 108 px below the spot's centre, the handle clears the ring (88 + 8 px), what's shown round it (17.6 px) doesn't.
     const centre = [(CAPTURE.w + TABLE.w) / 2 - 12 - 88, (CAPTURE.h - TABLE.h) / 2 + 12 + 88];
     const corners: Point[] = [
       DETECTED[0],

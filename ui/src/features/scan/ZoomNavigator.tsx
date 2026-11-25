@@ -11,16 +11,12 @@ interface ZoomNavigatorProps {
   aspect: number;
   /** The part of the frame the light table shows. */
   visible: Crop;
-  /** Centre the view on this point of the frame. */
   onCentre: (centre: [number, number]) => void;
   /** The frame's latest render: a picture that wasn't there yet is asked for again when one lands. */
   latestRender?: RenderStats | null;
 }
 
-/**
- * The whole frame, small, with the part on show outlined, while zoomed in
- * past the light table (FR-VIEW-03): click or drag to move around.
- */
+/** The whole frame, small, with the part on show outlined (FR-VIEW-03). */
 export function ZoomNavigator({ picture, aspect, visible, onCentre, latestRender }: ZoomNavigatorProps) {
   const w = Math.min(tokens.size.zoomNavigatorMax, 110 * aspect);
   const h = w / aspect;

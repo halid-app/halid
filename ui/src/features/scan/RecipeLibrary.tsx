@@ -1,6 +1,4 @@
-// The recipe library (FR-ADJ-06): the recipes in the order they were made,
-// and the selected one's name and steps. A recipe comes from a frame's own
-// steps; each variant keeps its own copy of the one it uses.
+// The recipe library (FR-ADJ-06): each variant keeps its own copy of the recipe it uses.
 import { useShallow } from 'zustand/react/shallow';
 import { runCommand } from '../../commands';
 import { lastUsedText, recipeSteps } from '../../domain/recipes';

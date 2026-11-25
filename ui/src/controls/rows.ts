@@ -1,6 +1,4 @@
-// A panel of controls as data: Edit's sidebar tabs and the Preferences
-// sheet are lists of rows, rendered by one component (DetailControls) and
-// driven by one set of keys (commands/controls.ts).
+// Edit's sidebar tabs and Preferences are rows: one component draws them, one set of keys drives them.
 import type { Control, ControlSpec, ControlValue, NamePreview, Op, TokenSpec } from '../backend/contract.gen';
 import { applies, settingControl, type ControlModel, type Overrides, type Specs } from './model';
 
@@ -43,11 +41,7 @@ export const group = (text: string, all = false): Row => ({ type: 'group', key: 
 
 export const controlRow = (control: ControlModel): Row => ({ type: 'control', key: control.id, control });
 
-/**
- * A panel's settings: `setting(control, over?)` is a setting's row, its
- * value from `valuesOf` its spec, `over` on the panel's `defaults`; none
- * when the catalog hasn't the setting or it doesn't apply (`applies`).
- */
+/** None when the catalog hasn't the setting or it doesn't apply; `over` goes on the panel's `defaults`. */
 export const settingRows =
   (
     specs: Specs,

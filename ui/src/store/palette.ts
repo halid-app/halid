@@ -1,6 +1,4 @@
-// The command palette (`:`, `Ctrl K`), a slice of the app store: open or
-// not, the query typed and the command chosen. What it lists is
-// commands/palette.ts's.
+// The command palette (`:`, `Ctrl K`); what it lists is commands/palette.ts's.
 import type { OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
 

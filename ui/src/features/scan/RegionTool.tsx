@@ -12,12 +12,7 @@ interface RegionToolProps {
   onSet: (region: Crop, run: symbol) => void;
 }
 
-/**
- * The samplers' rectangle over a view: drag to draw one, drag inside it to
- * move it, click to put it there. Neutral white with a dark outline:
- * nothing on a photo is orange. It fills the view it sits in, and works in
- * that view's normalised coordinates.
- */
+/** Neutral white, as nothing on a photo is orange; in the normalised coordinates of the view it fills. */
 export function RegionTool({ region, onSet }: RegionToolProps) {
   const box = useRef<HTMLDivElement>(null);
 

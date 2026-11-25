@@ -1,15 +1,9 @@
-// Word search: with ranking, for the command palette; as a plain filter, for
-// the shortcut sheet, Keys and the stock picker.
 import { matchSorter, rankings, type KeyOption } from 'match-sorter';
 
 export { rankings };
 export type Ranking = (typeof rankings)[keyof typeof rankings];
 
-/**
- * The items that match every word of `query` in one of `keys`, best match
- * first (match-sorter's ranking: equal, starts with, a word starts with,
- * contains, …, down to `threshold`). Equal matches keep their input order.
- */
+/** Every word of `query` matched, best first by match-sorter's ranking down to `threshold`; ties keep input order. */
 export function searchWords<T>(
   items: readonly T[],
   query: string,

@@ -1,20 +1,11 @@
-// The overlays (dialogs and sheets), a slice of the app store: the one on
-// show, and the ones it was opened over, to go back to. One registry says
-// how each opens, where its focus starts, and which of the store's state
-// lives only while it's open.
+// The overlays (dialogs and sheets): the one on show and those under it, to go back to.
 
 interface OverlaySpec {
   /** Its name for the user: where its keys work, in the Keys dialog. */
   readonly name: string;
   /** The id of the element its focus starts on: its main button, or its list. */
   readonly primary?: string;
-  /**
-   * What it opens over, to go back to when it closes: whatever is open
-   * (`'over'`); whatever is open but another page, whose place it takes
-   * (`'page'`: Help's pages, which go back where the first one would); or
-   * one overlay, taking the place of any other. Left out, it takes the
-   * place of whatever is open.
-   */
+  /** `'over'`: whatever is open; `'page'`: in place of another page (Help's); `{ over }`: that one, in place of any other; none: in place of whatever is open. */
   readonly opens?: 'over' | 'page' | { readonly over: string };
   /** The store's state that lives only while it's open: it goes once no open overlay owns it. */
   readonly owns?: readonly string[];
@@ -55,16 +46,13 @@ export type Overlay = OverlayId | null;
 
 export const OVERLAY_IDS = Object.keys(OVERLAYS) as readonly OverlayId[];
 
-/** Each overlay's name for the user. */
 export const overlayName = (o: OverlayId): string => OVERLAYS[o].name;
 
 /** Help's pages: one is open at a time, over what the first was opened from. */
 export type Page = { [O in OverlayId]: Overlays[O] extends { opens: 'page' } ? O : never }[OverlayId];
 
-/** The state the overlays own, by its field in the store. */
 type Owned = { [O in OverlayId]: Overlays[O] extends { owns: readonly (infer F)[] } ? F : never }[OverlayId];
 
-/** Each overlay's primary element, by overlay: the ones that name one. */
 export const PRIMARY = Object.fromEntries(
   Object.entries(OVERLAYS).flatMap(([o, spec]: [string, OverlaySpec]) => (spec.primary ? [[o, spec.primary]] : [])),
 ) as { readonly [O in OverlayId as Overlays[O] extends { primary: string } ? O : never]: string };
@@ -111,24 +99,18 @@ export function opened(st: OverlayState, o: OverlayId, at?: 'root'): OverlayPatc
   return stacked(st, [...under, o]);
 }
 
-/** The overlay on show closed: the one it was opened over shows again. */
 export const closed = (st: OverlayState): OverlayPatch => stacked(st, st.under);
 
 export const allClosed = (st: OverlayState): OverlayPatch => stacked(st, []);
 
-/** What a slice that opens overlays needs from the app store it lives in. */
 export interface OverlayHost<O extends OverlayId, P> {
-  /** Open `o` as OVERLAYS says, or over nothing (`'root'`), on `p`: the state it shows. */
+  /** `p`: the state it shows. */
   open(o: O, p?: P, at?: 'root'): void;
-  /**
-   * Close every overlay, with `p`: a dialog's work done, or another page
-   * shown, leaves nothing open, whatever was opened over it meanwhile.
-   */
+  /** Every overlay, whatever was opened over it meanwhile: a dialog's work done, or another page shown. */
   close(p?: P): void;
 }
 
 export interface OverlayActions {
-  /** Open `o` as OVERLAYS says: over what's open, or in its place. */
   openOverlay(o: OverlayId): void;
   /** Esc, Close: the overlay on show closes, back to the one it was opened over. */
   closeOverlay(): void;

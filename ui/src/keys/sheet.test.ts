@@ -1,5 +1,4 @@
-// The shortcut sheet by context (FR-KEY-03): where `?` is pressed, its keys
-// come first, then every other key; and it can be searched by action or key.
+// The shortcut sheet by context (FR-KEY-03): where `?` is pressed, its keys come first; it can be searched.
 import { describe, expect, it } from 'vitest';
 import { writeKeysAsMac } from './platform';
 import { SCREEN_SCOPES, type Scope } from './scopes';

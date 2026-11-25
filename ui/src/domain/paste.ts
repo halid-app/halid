@@ -1,6 +1,4 @@
-// Copy and paste between frames (FR-ROLL-01, -02): the groups a paste takes,
-// as the paste dialog lists them with what was copied in each, and what the
-// toasts say. What a group holds is the core's (`controls::paste`).
+// Copy and paste between frames (FR-ROLL-01, -02); what a group holds is the core's (`controls::paste`).
 import type { Copied, FilmType, LevelsMode, PasteGroup } from '../backend/contract.gen';
 import { readoutText } from './steps';
 

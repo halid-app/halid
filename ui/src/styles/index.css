@@ -1,11 +1,7 @@
 @import 'tailwindcss';
 @import './tokens.css';
 
-/*
- * Greys the v3 prototype uses that are not in design-tokens.json, named by
- * role so components never need raw hex values. Keep this list short: a new
- * colour belongs in the design tokens first.
- */
+/* Greys not in design-tokens.json, by role; a new colour belongs in the design tokens first. */
 @theme {
   --color-fg-soft: #cfcfcc; /* unselected roll names, sheet rows */
   --color-cap: #c9c9c6; /* key-cap glyphs (not `keycap`: that name is a type size) */
@@ -58,14 +54,7 @@
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
-  /*
-   * An app, not a page (NFR-PLAT-02): a drag, a double-click or Select All
-   * selects nothing, and an image doesn't drag off. WebKit, the webview on
-   * macOS and Linux, still shows the I-beam over text it won't select, so
-   * the cursor is set too; and macOS's knows only the -webkit- names. Text
-   * fields (TEXT_FIELDS, src/keys/scopes.ts) select as they always do, and
-   * text worth copying is CopyableText (src/ui).
-   */
+  /* An app, not a page (NFR-PLAT-02): WebKit shows an I-beam over text it won't select, so the cursor is set too. */
   html {
     -webkit-user-select: none;
     user-select: none;

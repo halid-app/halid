@@ -17,7 +17,6 @@ const tick = (state: FrameState) => {
 };
 
 interface RollNavigatorProps {
-  /** Each frame's state, in frame order. */
   states: readonly FrameState[];
   per: number;
   active: number;

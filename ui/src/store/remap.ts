@@ -1,8 +1,4 @@
-// Preferences' Keys (FR-KEY-06), a slice of the app store: the action chosen
-// in the list, the search, a key being captured, and why the last one
-// couldn't be taken. It opens over Preferences, to go back to
-// (store/overlays.ts). The rules are keys/remap.ts's; the overrides are the
-// core's to keep (keymap.json), sent whole on every change.
+// Preferences' Keys (FR-KEY-06): the rules are keys/remap.ts's; the core keeps the overrides (keymap.json), sent whole on every change.
 import { backend } from '../backend';
 import type { KeyOverride } from '../backend/contract.gen';
 import { baseName } from '../lib/paths';
@@ -51,7 +47,6 @@ export interface RemapActions {
   changeKey(): void;
   /** The chosen action's keys back to the preset's. */
   resetKey(): void;
-  /** Every action's keys back to the preset's. */
   resetAllKeys(): Promise<void>;
   exportKeys(): Promise<void>;
   /** Take a key map from a file: it replaces the user's changes. */
@@ -62,7 +57,6 @@ export interface RemapHost extends SliceHost<RemapState>, OverlayHost<'keymap', 
 
 const overrides = () => useData.getState().keymap;
 
-/** The rows the dialog lists now. */
 const remapRows = (q: string): KeyRow[] => keyGroups(preferences().keys, overrides(), q).flatMap((g) => g.rows);
 
 let waiting: (() => void) | null = null;

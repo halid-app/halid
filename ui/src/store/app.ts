@@ -1,12 +1,4 @@
-// UI state and actions. What's on screen, the cursor, the layout, overlays,
-// pickers, the palette and the library query being typed are the UI's own.
-// Everything about rolls, scans and frames is the backend's (SPEC §9.3):
-// actions send it commands, and the data comes back through `useData`.
-//
-// One store, in slices: this file assembles them and keeps what they share
-// (the cursor and the frame actions, Review and Edit's view and Edit's
-// sidebar). Each slice's reactions to the stores are its own (`watchX`),
-// started here.
+// UI state and actions, in slices; rolls, scans and frames are the backend's (SPEC §9.3), read through `useData`.
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
@@ -107,7 +99,6 @@ export interface AppState
   /** The Levels tab's fine-tune shown before any point has moved. */
   fineTune: boolean;
 
-  /** The import wizard (store/import.ts). */
   imp: ImportState;
 
   toastMsg: string | null;
@@ -140,7 +131,6 @@ export interface Actions
     ClipboardActions {
   toast(msg: string): void;
 
-  // frames (Review and Edit)
   /** A Lab step on the active frame; `held`: its key is held down. */
   step(k: LabControl, direction: 1 | -1, coarse: boolean, held?: boolean): void;
   accept(): void;
@@ -157,7 +147,6 @@ export interface Actions
   go(i: number): void;
   strip(delta: number): void;
 
-  // review and edit view
   setReviewMode(m: ReviewMode): void;
   cycleReviewMode(): void;
   setSurround(which: 'review' | 'edit', v: Surround): void;
@@ -165,7 +154,6 @@ export interface Actions
   setDetailTab(t: DetailTab): void;
   setBefore(on: boolean): void;
 
-  // Edit's settings and sidebar
   /** A setting changed with its control: a frame's or the variant's, from the active frame. */
   control(control: Control, op: Op, drag?: boolean): Promise<void>;
   resetColour(): void;
@@ -194,11 +182,8 @@ export interface Actions
 
 export type Store = AppState & Actions;
 
-// ---- selectors ---------------------------------------------------------------
-
 const data = () => useData.getState();
 
-/** The roll on show: the roll page's or the open scan's, else the library's first. */
 export const curRoll = (s: Pick<AppState, 'rollId'>) => rollOnShow(data(), s.rollId);
 
 export const activeFrame = (s: Pick<AppState, 'active'>) => frameAt(data(), s.active);
@@ -218,8 +203,6 @@ function exportSubject(s: AppState): VariantRef | null {
   if (onScan(s) && d.open) return { scan: d.open.scan.id, variant: d.open.variant.meta.id };
   return curRoll(s)?.pick ?? null;
 }
-
-// ---- module-level effects ------------------------------------------------------
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -260,16 +243,10 @@ const initialState = (): AppState => ({
 export const useApp = create<Store>()((set, get) => {
   /** The last Lab step sent, while a run of them can go on: its frame and control, and the run's number. */
   let lastStep: (Run & { run: number }) | null = null;
-  /** The runs' numbers for the backend (`RunId`): a new one for each run. */
   let runs = 0;
   const newRun = () => ++runs;
-  /** The run of the drag going on, if any: its number. */
   let dragRun = 0;
 
-  /**
-   * Send a command. Resolves with its reply once the data has caught up, or
-   * with null after telling the user why the backend refused it.
-   */
   const send: Send = async (command, messages) => {
     // Anything but a Lab step ends a run of them.
     if (command.type !== 'applyAction' || command.action.type !== 'step') lastStep = null;
@@ -289,7 +266,6 @@ export const useApp = create<Store>()((set, get) => {
     close: (p) => set({ ...allClosed(get()), ...p }),
   };
 
-  /** What every slice gets (store/slice.ts): the state, the backend, the toast and the overlays. */
   const host = { state: get, set, send, toast: (msg: string) => get().toast(msg), ...overlays };
 
   /** A roll's page, with `row` selected: where an import or a bring back ends. */
@@ -298,7 +274,6 @@ export const useApp = create<Store>()((set, get) => {
     set({ rowSel: row });
   };
 
-  /** A Lab-mode action on the active frame. */
   const act = (action: Action) => {
     const frame = activeFrame(get());
     if (!frame) return Promise.resolve(null);
@@ -317,13 +292,7 @@ export const useApp = create<Store>()((set, get) => {
     if (frame) void send({ type: 'setActiveFrame', frame });
   };
 
-  /**
-   * A frame accepted or skipped (FR-LAB-06). In Edit, where frames are
-   * corrected one at a time, the next frame comes up at once, so a key
-   * pressed straight after acts on it; refused, the frame comes back
-   * (unless the user has moved on since). Review decides in place, the
-   * strip in view.
-   */
+  /** In Edit the next frame comes up at once, so a key pressed straight after acts on it; refused, the frame comes back. */
   const decided = async (action: Action, moves: boolean) => {
     const before = get();
     const reply = act(action); // for this frame, taken now
@@ -344,11 +313,8 @@ export const useApp = create<Store>()((set, get) => {
 
     ...navActions({ ...host, reportCursor, offerNewerSetup: (scan, newer) => get().offerNewerSetup(scan, newer) }),
 
-    // ---- frames --------------------------------------------------------------
-
     step(k, direction, coarse, held = false) {
-      // A run: one control's steps on one frame, its key held or pressed
-      // again quickly. The backend makes it one step to undo.
+      // A run: one control's steps on one frame, its key held or pressed again quickly; one step to undo.
       const frame = activeFrame(get());
       const id = `${frame} ${k}`;
       const now = Date.now();
@@ -424,8 +390,6 @@ export const useApp = create<Store>()((set, get) => {
       s.go(st * per + (s.active % per));
     },
 
-    // ---- review and edit view ------------------------------------------------
-
     setReviewMode(reviewMode) {
       set({ reviewMode });
     },
@@ -445,8 +409,6 @@ export const useApp = create<Store>()((set, get) => {
     setBefore(before) {
       if (get().before !== before) set({ before });
     },
-
-    // ---- Edit's settings and sidebar -------------------------------------------
 
     async control(control, op, drag = false) {
       // A drag's first change begins its run, and the rest go on with it.
@@ -508,11 +470,7 @@ export const useApp = create<Store>()((set, get) => {
       );
     },
 
-    // ---- Edit's zoom ------------------------------------------------------------
-
     ...zoomActions(host),
-
-    // ---- the scan-setup library -----------------------------------------------
 
     ...setupActions({
       ...host,
@@ -527,8 +485,6 @@ export const useApp = create<Store>()((set, get) => {
         };
       },
     }),
-
-    // ---- the named libraries: recipes and export presets -----------------------
 
     ...namedActions(host),
     ...recipeActions({
@@ -553,11 +509,7 @@ export const useApp = create<Store>()((set, get) => {
       },
     }),
 
-    // ---- Edit's modes ----------------------------------------------------------
-
     ...modeActions({ ...host, frame: () => activeFrame(get()), act, newRun }),
-
-    // ---- the library, the roll page and the pickers --------------------------
 
     ...libraryActions(host),
 
@@ -576,8 +528,6 @@ export const useApp = create<Store>()((set, get) => {
       impSet: (p) => get().impSet(p),
     }),
 
-    // ---- import ----------------------------------------------------------------
-
     ...importActions({
       ...host,
       goImport: () => get().goImport(),
@@ -585,8 +535,6 @@ export const useApp = create<Store>()((set, get) => {
       openRoll: openRollAt,
       newVariant: () => get().newVariant('auto'),
     }),
-
-    // ---- export ----------------------------------------------------------------
 
     ...exportActions({
       ...host,
@@ -630,8 +578,6 @@ export const useApp = create<Store>()((set, get) => {
     ...failureActions(host),
     ...clipboardActions({ ...host, frame: () => activeFrame(get()) }),
 
-    // ---- the variant on show, and the preferences ----------------------------
-
     async duplicateOpen() {
       const s = get();
       const open = data().open;
@@ -656,8 +602,6 @@ export const useApp = create<Store>()((set, get) => {
     async setPreference(control, op) {
       await send({ type: 'setPreference', control, op });
     },
-
-    // ---- overlays ------------------------------------------------------------
 
     openOverlay(o) {
       overlays.open(o);

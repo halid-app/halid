@@ -14,12 +14,7 @@ interface CaptureRegionProps {
   dataRole: string;
 }
 
-/**
- * Part of the capture from its full resolution, where it lies on the capture
- * drawn under it (FR-GEO-10): asked for once the part has stayed put for
- * 150 ms; the drawn capture shows meanwhile. Each part is a new element, so
- * an old picture is never stretched over a new place.
- */
+/** Each part is a new element, so an old picture is never stretched over a new place (FR-GEO-10). */
 export function CaptureRegion({ part, size, region, dataRole }: CaptureRegionProps) {
   const key = part && `${Object.values(part.rect).join(',')}|${part.px.w}x${part.px.h}`;
   const settled = useSettled(key, SETTLE_MS) === key ? part : null;

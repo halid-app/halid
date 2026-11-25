@@ -1,7 +1,4 @@
-// The settings a folder to import already has (FR-IMP-09): what the folder
-// step says of them, the dialog Continue opens to ask what to do with them,
-// and what starting over will do. One table says each, for each kind the
-// core reads them as.
+// The settings a folder to import already has (FR-IMP-09): one table says each kind's notice and question.
 import type { ReactNode } from 'react';
 import type { FoundSettings, SettingsAnswer } from '../../backend/contract.gen';
 import { showDay, showMoment } from '../../domain/dates';
@@ -23,7 +20,6 @@ const asideAt = (name: string | null | undefined) => `.halid.${name ?? ''}`;
 interface Said {
   /** The folder step's notice label, and the dialog's badge. */
   label: string;
-  /** What the folder step says. */
   notice: ReactNode;
   /** The dialog Continue opens, when the settings take an answer (`settingsAnswers`). */
   ask?: { heading: string; text: ReactNode; details?: [string, string][] };
@@ -37,7 +33,6 @@ const BUTTONS = {
   newVariant: { label: 'New variant from auto', command: 'importSettings.newVariant' },
 } as const satisfies Record<SettingsAnswer, { label: string; command: CommandId }>;
 
-/** The dialog's buttons: Cancel, the other answers, and the main one, highlighted. */
 function buttons(answers: readonly SettingsAnswer[]): DialogAction[] {
   const [main, ...others] = answers;
   if (!main) return [];
@@ -103,25 +98,20 @@ const SAID: { [K in Kind]: (s: Of<K>, rollName: string, aside: string) => Said }
   blocked: ({ problem }) => ({ label: 'CAN’T IMPORT', notice: <>{stateProblemText(problem)}.</> }),
 };
 
-/**
- * What the folder's settings say, by their kind; `rollName` names a library
- * scan's roll, and `aside` what start over moves them aside to.
- */
 const said = (s: FoundSettings, rollName: string, aside = '') =>
   (SAID[s.type] as (s: FoundSettings, r: string, a: string) => Said)(s, rollName, aside);
 
-/** The name of the roll a library scan's folder is, as the library has it now. */
+/** As the library names the roll now. */
 function useRollName(s: FoundSettings | null) {
   return useData((d) => (s?.type === 'inLibrary' ? (d.rolls[s.roll]?.name ?? '') : ''));
 }
 
-/** The folder step's word on the settings the folder has. */
 export function FolderSettingsNotice({ settings }: { settings: FoundSettings }) {
   const { label, notice } = said(settings, useRollName(settings));
   return <Notice label={label}>{notice}</Notice>;
 }
 
-/** Continue on a folder that has settings: what to do with them, asked before anything changes. */
+/** Asked at Continue, before anything changes. */
 export function FolderSettingsDialog() {
   const listing = useData((d) => d.importFolder.listing);
   const onImport = useApp((s) => s.screen === 'import');
@@ -158,7 +148,7 @@ export function FolderSettingsDialog() {
   );
 }
 
-/** The last step, once starting over was chosen: what the import will do to the settings, before it does. */
+/** The last step, once starting over was chosen: said before the import does it. */
 export function StartOverNotice({ imp }: { imp: ImportState }) {
   const aside = useData((d) => d.importFolder.listing?.setAsideAs);
   if (imp.settings !== 'startOver' || !aside) return null;

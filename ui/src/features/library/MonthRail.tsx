@@ -9,17 +9,12 @@ const LABEL_ROOM = 14;
 interface MonthRailProps {
   months: readonly Month[];
   layout: LibraryLayout;
-  /** The list it follows, and how tall its view is. */
   scroller: HTMLElement | null;
   height: number;
   onGo: (month: number) => void;
 }
 
-/**
- * A long library's months down its right edge (FR-LIB-14): the years, a mark
- * per month, and where the view is. Pointing names a month; a click or a drag
- * goes to it.
- */
+/** A long library's months down its right edge (FR-LIB-14). */
 export function MonthRail({ months, layout, scroller, height, onGo }: MonthRailProps) {
   const [top, setTop] = useState(0);
   const [pointed, setPointed] = useState<{ month: number; y: number } | null>(null);

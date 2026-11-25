@@ -44,11 +44,9 @@ interface DateRangeFieldProps {
   single?: boolean;
   onFrom: (v: string) => void;
   onTo: (v: string) => void;
-  /** Extra controls after the field (Single day/Range switch, Clear, "Optional"). */
   children?: ReactNode;
 }
 
-/** Shot-date start–end fields with the calendar popover. */
 export function DateRangeField({ target, from, to, single = false, onFrom, onTo, children }: DateRangeFieldProps) {
   const dp = useApp((s) => s.dp);
   const { dpClose } = useApp.getState();

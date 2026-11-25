@@ -1,7 +1,4 @@
-// A text field's suggestions (FR-LIB-06), a slice of the app store: the
-// list a focused camera or lens field offers, and the one chosen, so the key
-// map's ↑ ↓ ↵ and Esc reach it. The core says what a field offers
-// (halid-state's suggest.rs); the field gives the way to take one.
+// A text field's suggestions (FR-LIB-06): the core says what a field offers (halid-state's suggest.rs).
 import type { NameField, RollId } from '../backend/contract.gen';
 import { clampIndex } from '../lib/lists';
 import type { SliceHost } from './slice';
@@ -14,10 +11,7 @@ export interface SuggestState {
 export const initialSuggest = (): SuggestState => ({ suggest: null });
 
 export interface SuggestActions {
-  /**
-   * Offer under `field` what the core says `names` offers for `typed`, from the library's rolls but `roll`;
-   * `take` fills it with one. None to offer closes the list.
-   */
+  /** What the core says `names` offers for `typed`, from the library's rolls but `roll`; none closes the list. */
   offerSuggestions(
     field: string,
     ask: { names: NameField; typed: string; roll: RollId | null },
@@ -25,7 +19,6 @@ export interface SuggestActions {
   ): Promise<void>;
   hideSuggestions(field?: string): void;
   moveSuggestion(by: number): void;
-  /** Fill the field with the chosen one. */
   takeSuggestion(item?: string): void;
 }
 

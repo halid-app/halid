@@ -1,7 +1,4 @@
-// Preferences (FR-DATA-06): the sheet (`Ctrl ,`), and from the palette the
-// key preset and the step sign conventions. Every change is a preference's
-// control, set or nudged; the backend saves them. And the Keys dialog
-// (FR-KEY-06), where an action's keys are changed.
+// Preferences (FR-DATA-06) and Keys (FR-KEY-06): every change is a preference's control, set or nudged.
 import type { KeyPreset } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { focusById, IDS } from '../store/dom';

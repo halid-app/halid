@@ -7,10 +7,7 @@ import { Button } from '../../ui';
 import type { ButtonProps } from '../../ui';
 import { DialogActions, DialogShell } from './Dialog';
 
-/**
- * One of a confirmation's buttons: a command, with its key beside it, as
- * ModeBar's are; or, for a button no key runs, what it does.
- */
+/** A command, its key shown beside it as ModeBar's are; or, for a button no key runs, what it does. */
 export type DialogAction = {
   label: string;
   /** Ghost unless said; the primary action's is primary (orange), or confirm for a destructive one. */
@@ -20,7 +17,7 @@ export type DialogAction = {
   disabled?: boolean;
 } & ({ command: CommandRef } | { run: () => void });
 
-/** Esc's button: the dialog closes, back to what it was opened over. */
+/** Esc's button: back to what the dialog was opened over. */
 export const cancel = (label = 'Cancel'): DialogAction => ({ label, command: 'dialog.close' });
 
 interface ConfirmDialogProps {
@@ -30,29 +27,19 @@ interface ConfirmDialogProps {
   /** Accessible title; also the heading, unless `heading` says otherwise. */
   title: string;
   heading?: ReactNode;
-  /** Before the heading: RELINKED, NOT THIS SCAN. */
   badge?: ReactNode;
-  /** Under the heading: where Paste's settings come from. */
   sub?: ReactNode;
-  /** What it does, and what stays. */
   text?: ReactNode;
-  /** Its width, a Tailwind class. */
   width?: string;
-  /** Its data-component, for the tests: PasteDialog, UpdateDialog … */
+  /** Its data-component, for the tests. */
   component?: string;
   screenLabel?: string;
   actions: readonly DialogAction[];
-  /** Left of the buttons: Paste's keys. */
   footnote?: ReactNode;
-  /** Between the text and the buttons: notes, lists, what was found. */
   children?: ReactNode;
 }
 
-/**
- * A confirmation: a heading, what it does, and its buttons, each a command
- * with its key, the primary one focused as it opens. Esc closes it, as
- * Cancel does.
- */
+/** Esc closes it, as Cancel does. */
 export function ConfirmDialog({
   overlay,
   when,

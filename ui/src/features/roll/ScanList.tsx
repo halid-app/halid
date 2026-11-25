@@ -11,14 +11,9 @@ import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { Badge, Button, ProgressBar, SectionLabel, SelectionMarker } from '../../ui';
 
-/** A scan's flat-field, as its card says it. */
 const FLAT_BADGE = { flat: 'FLAT-FIELD', missing: 'FLAT-FIELD MISSING', none: 'NO FLAT-FIELD' } as const;
 
-/**
- * A scan's earlier settings, set aside by start over (FR-DATA-08): each
- * that can come back, newest first, with what it is and when it was last
- * saved.
- */
+/** A scan's earlier settings, set aside by start over (FR-DATA-08). */
 function EarlierSettingsRows({ scan }: { scan: ScanId }) {
   const earlier = useBackendQuery(
     { type: 'earlierSettings', scan },

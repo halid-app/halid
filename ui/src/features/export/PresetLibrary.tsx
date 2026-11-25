@@ -1,5 +1,4 @@
-// The export presets (FR-EXP-08): each a name for every export setting,
-// made from the settings in use. Choosing one is the Export tab's.
+// The export presets (FR-EXP-08); choosing one is the Export tab's.
 import { useShallow } from 'zustand/react/shallow';
 import { Fragment } from 'react';
 import { runCommand } from '../../commands';
