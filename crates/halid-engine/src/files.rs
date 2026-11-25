@@ -143,10 +143,12 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Written, StoreError> {
         Doc::KeyMap { file } => library_store::save(&dirs.config, file).map(app),
         Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(|at| scan(folder, at)),
         Doc::Variant {
-            folder, variant, ..
+            folder,
+            scan: id,
+            variant,
         } => dirs
             .scan(folder)
-            .save_variant(variant)
+            .save_variant(id, variant)
             .map(|at| scan(folder, at)),
     }
 }
@@ -163,9 +165,10 @@ fn kept_at(dirs: &Dirs, folder: &Path, written: &Path) -> Option<PathBuf> {
 pub fn delete_variant(
     dirs: &Dirs,
     folder: &Path,
+    scan: &ScanId,
     variant: &halid_core::model::VariantId,
 ) -> Result<(), StoreError> {
-    dirs.scan(folder).delete_variant(variant)
+    dirs.scan(folder).delete_variant(scan, variant)
 }
 
 /// A scan folder, as the shell read it.
@@ -315,23 +318,25 @@ pub fn bring_back(dirs: &Dirs, folder: &Path, name: &str) -> Result<Option<Strin
 /// which may never answer.
 pub type Look = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
 
-/// Each scan's folder looked for (FR-LIB-11), with the RAW files in it now
-/// for a scan given its frames, whose folder is there (FR-DATA-07). The
-/// looks are taken side by side: on a network share each is a round trip.
+/// Each scan's folder looked for (FR-LIB-11), with the scan whose state it
+/// holds and the RAW files in it now for a scan given its frames, whose
+/// folder is there (FR-DATA-07). The looks are taken side by side: on a
+/// network share each is a round trip.
 /// `there` is the look.
 pub fn check_folders(
+    dirs: &Dirs,
     scans: &[(ScanId, PathBuf, Option<&[ScanFrame]>)],
     there: impl Fn(&Path) -> bool + Sync,
 ) -> Vec<FolderCheck> {
     on_threads(scans, |(scan, folder, frames)| {
         let there = there(folder);
+        let read = frames.filter(|_| there);
         FolderCheck {
             scan: scan.clone(),
             folder: folder.clone(),
             there,
-            files: frames
-                .filter(|_| there)
-                .map(|frames| raw_files(folder, frames)),
+            holds: read.and_then(|_| dirs.scan(folder).holder()),
+            files: read.map(|frames| raw_files(folder, frames)),
         }
     })
 }
@@ -382,7 +387,7 @@ pub fn file_problem(e: &StoreError) -> FileProblem {
     match e {
         StoreError::Io { source, .. } => FileProblem::of(source),
         StoreError::ReadOnly { .. } => FileProblem::ReadOnly,
-        StoreError::Missing { .. } => FileProblem::NotFound,
+        StoreError::Missing { .. } | StoreError::NotThisScan { .. } => FileProblem::NotFound,
         StoreError::TooNew { .. } | StoreError::Invalid { .. } | StoreError::InUse { .. } => {
             FileProblem::Other
         }
@@ -407,6 +412,7 @@ pub fn state_problem(e: StoreError) -> StateProblem {
         StoreError::Io { path, .. }
         | StoreError::ReadOnly { path }
         | StoreError::Missing { path }
+        | StoreError::NotThisScan { path, .. }
         | StoreError::InUse { path } => StateProblem::Unreadable {
             file: path,
             problem,
@@ -449,7 +455,8 @@ mod tests {
         let together = rayon::current_num_threads().min(scans.len());
         // Looks under way, and the most at once.
         let (looking, changed) = (Mutex::new((0, 0)), Condvar::new());
-        let checks = check_folders(&scans, |_| {
+        let dirs = Dirs::under(Path::new("/nowhere"));
+        let checks = check_folders(&dirs, &scans, |_| {
             let mut n = looking.lock().unwrap();
             n.0 += 1;
             n.1 = n.1.max(n.0);
@@ -466,7 +473,9 @@ mod tests {
             true
         });
         assert_eq!(looking.lock().unwrap().1, together, "at once");
-        assert!(checks.iter().all(|c| c.there && c.files.is_none()));
+        assert!(checks
+            .iter()
+            .all(|c| c.there && c.holds.is_none() && c.files.is_none()));
     }
 
     #[test]

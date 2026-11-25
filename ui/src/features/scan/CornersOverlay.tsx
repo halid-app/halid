@@ -2,12 +2,12 @@ import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Picture } from '../../backend';
 import type { Crop, FrameLayout } from '../../backend/contract.gen';
 import { acrossSide, handleAt, HANDLES, movedSide, sideOf, type Handle } from '../../domain/corners';
-import { LOUPE_ZOOM, loupeRegion, placeLoupe, type LoupePlace, type LoupeSpot, type Rect } from '../../domain/loupe';
+import { inSight, LOUPE_ZOOM, placeLoupe, type LoupePlace, type LoupeSpot, type Rect } from '../../domain/loupe';
 import type { Quad } from '../../domain/region';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
-import { SETTLE_MS, useSettled } from '../../lib/settled';
 import { Frame } from '../../ui';
+import { CaptureRegion } from './CaptureRegion';
 
 /** A corner's handle, in CSS pixels. */
 const HANDLE = 10;
@@ -230,11 +230,9 @@ export function CornersOverlay({
   });
   const place = room && placeLoupe({ room, handles, selected, controls }, kept);
   if (place && (place.spot !== kept?.spot || place.size !== kept.size)) setKept({ spot: place.spot, size: place.size });
-  // The capture round the corner at its full resolution, once the loupe has settled: over the drawn capture,
-  // magnified, which shows meanwhile.
-  const sharp = place && loupeRegion(at, size, place.d, window.devicePixelRatio || 1);
-  const sharpKey = sharp && `${Object.values(sharp.rect).join(',')}|${sharp.px.w}x${sharp.px.h}`;
-  const settled = useSettled(sharpKey, SETTLE_MS) === sharpKey ? sharp : null;
+  // The capture round the corner at its full resolution, over the drawn capture magnified.
+  const magnified = { w: size.w * LOUPE_ZOOM, h: size.h * LOUPE_ZOOM };
+  const sharp = place && inSight(at, magnified, { w: place.d, h: place.d }, window.devicePixelRatio || 1);
   return (
     <div ref={view} data-component="CornersOverlay" className="absolute inset-0">
       <FoundEdges edges={edges} selected={selected} />
@@ -255,22 +253,8 @@ export function CornersOverlay({
       })}
       {place && (
         <Loupe at={at} size={size} place={place}>
-          <Frame picture={picture} width={size.w * LOUPE_ZOOM} height={size.h * LOUPE_ZOOM} />
-          {settled && (
-            <Frame
-              key={sharpKey}
-              dataRole="loupe-full-res"
-              picture={region(settled.rect, settled.px)}
-              width={settled.rect.w * size.w * LOUPE_ZOOM}
-              height={settled.rect.h * size.h * LOUPE_ZOOM}
-              className="absolute bg-transparent"
-              style={{
-                left: settled.rect.x * size.w * LOUPE_ZOOM,
-                top: settled.rect.y * size.h * LOUPE_ZOOM,
-                outline: 'none',
-              }}
-            />
-          )}
+          <Frame picture={picture} width={magnified.w} height={magnified.h} />
+          <CaptureRegion part={sharp} size={magnified} region={region} dataRole="loupe-full-res" />
           <FoundEdges edges={edges} selected={selected} />
           <Outline quad={quad} />
         </Loupe>

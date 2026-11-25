@@ -149,7 +149,13 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
             shown.length > 0 && shown.every((im) => im.src.includes('/thumb/') && im.complete && im.naturalWidth > 0)
           );
         }),
-      { interval: 20, timeout: 60_000, timeoutMsg: 'the converted thumbnails never showed' },
+      {
+        interval: 20,
+        timeout: 60_000,
+        // A roll of leader or blank frames never shows them: every frame is skipped, with no roll levels.
+        timeoutMsg:
+          'the converted thumbnails never showed: is FC_PERF_RAW a frame with a picture, from mid-roll, not the leader or a blank?',
+      },
     );
     imported = Date.now() - t;
     await press('KeyO');

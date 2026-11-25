@@ -170,7 +170,7 @@ pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
             }
             let store = ScanStore::new(&folder, Some(&dirs.data));
             store.save_scan(&ScanFile::new(scan.clone(), meta.clone()))?;
-            store.save_variant(&variant)?;
+            store.save_variant(&scan.id, &variant)?;
         }
 
         // The summary the core would keep, and the thumbnails its looks name.

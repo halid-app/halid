@@ -179,6 +179,7 @@ fn an_offline_scans_variant_isnt_deleted() {
                 scan: SCAN.into(),
                 folder: "/scans/portra".into(),
                 there,
+                holds: None,
                 files: None,
             }],
         })

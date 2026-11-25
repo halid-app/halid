@@ -1189,14 +1189,8 @@ impl Core {
             }
             Fact::FoldersChecked { folders } => {
                 let again = std::mem::take(&mut self.folder_look) == FolderLook::Again;
-                for FolderCheck {
-                    scan,
-                    folder,
-                    there,
-                    files,
-                } in folders
-                {
-                    self.folder_checked(&scan, &folder, there, files.as_deref(), tx);
+                for check in folders {
+                    self.folder_checked(check, tx);
                 }
                 self.find_flats(tx);
                 // Their flat-field files too: one gone is left out of the

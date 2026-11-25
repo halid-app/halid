@@ -4,6 +4,7 @@
 // one space, the capture's as the light table draws it.
 import type { Crop } from '../backend/contract.gen';
 import tokens from '../styles/design-tokens.json';
+import type { Size } from './shape';
 
 /** A rectangle in CSS pixels. */
 export interface Rect {
@@ -17,27 +18,24 @@ export interface Rect {
 export const LOUPE_ZOOM = 5;
 
 /**
- * What the loupe shows of the capture, `at` (normalised to it) in its
- * middle, for a capture drawn `size` CSS pixels and a loupe `d` across:
- * `rect`, the part in sight, normalised to the capture and never past its
- * edges, and `px`, the device pixels that covers at the loupe's zoom. What
- * it asks for of the capture's full resolution.
+ * What a window `win` CSS pixels across shows of the capture drawn `size`
+ * CSS pixels, `at` (normalised to it) in its middle: `rect`, the part in
+ * sight, normalised to the capture and never past its edges, and `px`, the
+ * device pixels that covers. What the loupe, and the corners mode zoomed,
+ * ask for of the capture's full resolution (FR-GEO-10).
  */
-export function loupeRegion(
-  at: readonly [number, number],
-  size: { w: number; h: number },
-  d: number,
-  dpr: number,
-): { rect: Crop; px: { w: number; h: number } } {
-  const zoomed = { w: size.w * LOUPE_ZOOM, h: size.h * LOUPE_ZOOM };
-  const span = (c: number, across: number) => [Math.max(0, c - d / 2 / across), Math.min(1, c + d / 2 / across)];
-  const [[x0, x1], [y0, y1]] = [span(at[0], zoomed.w), span(at[1], zoomed.h)];
+export function inSight(at: readonly [number, number], size: Size, win: Size, dpr: number): { rect: Crop; px: Size } {
+  const span = (c: number, across: number, seen: number) => [
+    Math.max(0, c - seen / 2 / across),
+    Math.min(1, c + seen / 2 / across),
+  ];
+  const [[x0, x1], [y0, y1]] = [span(at[0], size.w, win.w), span(at[1], size.h, win.h)];
   const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   return {
     rect,
     px: {
-      w: Math.max(1, Math.round(rect.w * zoomed.w * dpr)),
-      h: Math.max(1, Math.round(rect.h * zoomed.h * dpr)),
+      w: Math.max(1, Math.round(rect.w * size.w * dpr)),
+      h: Math.max(1, Math.round(rect.h * size.h * dpr)),
     },
   };
 }

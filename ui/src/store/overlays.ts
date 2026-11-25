@@ -35,7 +35,7 @@ const OVERLAYS = {
   welcome: { name: 'Welcome', primary: 'dlg-welcome', opens: 'page' },
   licences: { name: 'Licences', primary: 'dlg-licences', opens: 'page' },
   whatsNew: { name: 'What’s new', primary: 'dlg-whats-new', opens: 'page' },
-  setups: { name: 'the setup library', owns: ['setupLib'] },
+  setups: { name: 'the setup library', opens: { over: 'prefs' }, owns: ['setupLib'] },
   confirmSetup: { name: 'Use this setup', primary: 'dlg-setup-ok', owns: ['pendingSetup'] },
   importSettings: { name: 'A folder with Halid settings', primary: 'dlg-import-settings' },
   newerSetup: { name: 'A setup edited since', primary: 'dlg-newer-setup', owns: ['newerSetup'] },

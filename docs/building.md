@@ -97,7 +97,11 @@ A few need more than the code:
   starts a dev server of its own on `HALID_UI_PORT` (5173 by default), so it
   stops when another server holds the port: pick another one
   (`HALID_UI_PORT=5180 just e2e`), or name the port of a `just web` you
-  started in the same checkout to reuse it.
+  started in the same checkout to reuse it. `just e2e-app` drives the app
+  through WebDriver on `TAURI_WEBDRIVER_PORT` (4445 by default), and would
+  drive whichever app answers there. So it stops when the port is taken,
+  and names the process holding it, often another checkout's test app:
+  quit that, or pick another port (`TAURI_WEBDRIVER_PORT=4480 just e2e-app`).
 - `just golden-detect` checks frame detection on the synthetic captures, and
   with `--manifest` on your own rolls, against crops you checked
   ([tests/golden/README.md](../tests/golden/README.md#frame-detection)).

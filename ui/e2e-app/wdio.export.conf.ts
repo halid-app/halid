@@ -1,7 +1,9 @@
 // NFR-PERF-05 and FR-EXP-05 on the real app: a roll of RAW files
 // (36 copies of `FC_PERF_RAW`) exported whole at full resolution, and
 // Edit's keys while it runs. Report-only: the numbers go in
-// docs/performance.md.
+// docs/performance.md. `FC_PERF_RAW` is a frame with a picture, from
+// mid-roll: the analysis skips a roll of leader or blank frames whole,
+// and it never gets roll levels.
 //
 //   npm run app:build:e2e
 //   FC_PERF_RAW=path/to/24mp.NEF npm run e2e:app:export

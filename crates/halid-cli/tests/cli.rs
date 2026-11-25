@@ -713,7 +713,7 @@ fn renders_the_picked_or_named_variant() {
         &scan.scan,
     );
     warm.frames.get_mut(&"f001".into()).unwrap().state = FrameState::Skipped;
-    store.save_variant(&warm).unwrap();
+    store.save_variant(&scan.scan.id, &warm).unwrap();
     let library = LibraryFile::new(vec![RollEntry {
         meta: scan.roll.clone(),
         scans: vec![ScanEntry {

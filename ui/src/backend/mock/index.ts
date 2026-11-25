@@ -287,14 +287,19 @@ class MockShell implements Transport {
             .map((o) => ({ scan: o.scan, folder: this.disk.found(o.folder) })),
         }),
     },
-    // Which folders are there: the core decides what follows (FR-LIB-11).
-    // The mock's RAW files are never renamed, so they aren't listed again.
+    // Which folders are there, and whose state a loaded scan's holds: the
+    // core decides what follows (FR-LIB-11). The mock's RAW files are never
+    // renamed, so they aren't listed again.
     checkFolders: {
       phase: 0,
       run: ({ folders }) =>
         this.answers.push({
           type: 'foldersChecked',
-          folders: folders.map(({ scan, folder }) => ({ scan, folder, there: this.disk.exists(folder), files: null })),
+          folders: folders.map(({ scan, folder, frames }) => {
+            const there = this.disk.exists(folder);
+            const holds = frames && there ? (this.disk.read(folder)?.file.scan.id ?? null) : null;
+            return { scan, folder, there, holds, files: null };
+          }),
         }),
     },
     // The mock writes at once: nothing waits to be saved again.
@@ -632,7 +637,7 @@ const RENAMED_DRIVE = '/Volumes/ARCHIVE-2026';
 interface MockOptions {
   /** The sample library, then older rolls up to this many (NFR-PERF-08). */
   rolls?: number;
-  /** A first start (FR-HELP-01), no rolls; the folders to import stay. */
+  /** A first start (FR-HELP-01), no rolls and no scan setups; the folders to import stay. */
   fresh?: boolean;
   /** The first roll's scan has damaged settings with no good copy. */
   damaged?: boolean;
@@ -679,6 +684,7 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   const library = seed(options.rolls);
   const version = options.version ?? (updatedFrom ? SAMPLE_NEWEST : 'mock');
   const disk = new MockDisk(fresh ? { ...library, rolls: [], folders: [], offline: [] } : library);
+  if (fresh) disk.setups = [];
   // The rest are the core's defaults.
   if (updatedFrom) disk.preferences = { lastVersion: updatedFrom } as Preferences;
   inUse = disk;

@@ -1217,6 +1217,11 @@ pub struct FolderCheck {
     /// nothing of it.
     pub folder: PathBuf,
     pub there: bool,
+    /// The scan whose saved state the folder holds, for a scan the core has
+    /// read whose folder is there: another scan's means it isn't this
+    /// scan's folder any more (FR-LIB-11). `None` when it holds none, it
+    /// can't be read, or it wasn't read.
+    pub holds: Option<ScanId>,
     /// The RAW files in it now, for a scan the core has read whose folder
     /// is there: what its frames are matched to again (FR-DATA-07). `None`
     /// when they weren't listed.
@@ -1864,6 +1869,13 @@ pub struct ImportView {
     /// The setup's name: the one chosen, or the last used setup's; empty
     /// when the library has none yet.
     pub setup: String,
+    /// What a new setup is called when none is typed: after the camera the
+    /// folder's files name, "Nikon Z 6II setup", or else "Scan setup".
+    pub new_name: String,
+    /// The library's setup of that name as the scan will have it, with the
+    /// flat-field and the side chosen: what its frames are corrected with
+    /// (FR-LENS-02). None for a new setup's name.
+    pub copy: Option<ScanSetup>,
     /// The flat-field it suggests (FR-IMP-06): the folder's own, when one
     /// of its files looks like one (FR-IMP-02), or else the setup's.
     pub suggested: Option<SuggestedFlat>,
@@ -2875,6 +2887,8 @@ pub struct Source {
 pub struct AnalyseFrame {
     pub frame: FrameId,
     pub file: String,
+    /// Where it lies on its capture ([`Geometry::for_roll`]): not how it's
+    /// framed, which the roll's statistics don't follow (FR-LVL-05).
     pub geometry: Geometry,
     /// Skipped frames are left out of the base and the roll levels (FR-LAB-08).
     pub skipped: bool,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LOUPE_SPOTS,
   LOUPE_ZOOM,
-  loupeRegion,
+  inSight,
   placeLoupe,
   type LoupeLayout,
   type LoupePlace,
@@ -234,10 +234,14 @@ describe('placeLoupe', () => {
   });
 });
 
-describe('what the loupe shows of the capture', () => {
+/** The loupe's window on the capture, 200 px across at 5×. */
+const loupe = (at: Point) =>
+  inSight(at, { w: CAPTURE.w * LOUPE_ZOOM, h: CAPTURE.h * LOUPE_ZOOM }, { w: 200, h: 200 }, 2);
+
+describe('what the corners’ loupe and zoom show of the capture', () => {
   it('the part in sight round the corner, at the device pixels it covers 5× up (#321)', () => {
     // 200 px across at 5×: 40 of the capture's 1012 CSS pixels, either side of the middle.
-    const { rect, px } = loupeRegion([0.5, 0.5], CAPTURE, 200, 2);
+    const { rect, px } = loupe([0.5, 0.5]);
     expect(rect.x).toBeCloseTo(0.5 - 20 / 1012, 6);
     expect(rect.w).toBeCloseTo(40 / 1012, 6);
     expect(rect.h).toBeCloseTo(40 / 675, 6);
@@ -245,10 +249,17 @@ describe('what the loupe shows of the capture', () => {
   });
 
   it('never past the capture’s edges: at a corner, the quarter in sight', () => {
-    const { rect, px } = loupeRegion([0, 1], CAPTURE, 200, 2);
+    const { rect, px } = loupe([0, 1]);
     expect(rect.x).toBe(0);
     expect(rect.y + rect.h).toBe(1);
     expect(rect.w).toBeCloseTo(20 / 1012, 6);
     expect(px).toEqual({ w: 200, h: 200 });
+  });
+
+  it('zoomed on the corners, the light table’s box: the part in sight at the box’s device pixels (#469)', () => {
+    // 4× from a quarter across and down: a quarter of the capture, 1012 × 675 CSS pixels at 2×.
+    const { rect, px } = inSight([0.25 + 0.125, 0.5 + 0.125], { w: CAPTURE.w * 4, h: CAPTURE.h * 4 }, CAPTURE, 2);
+    [rect.x, rect.y, rect.w, rect.h].forEach((v, i) => expect(v).toBeCloseTo([0.25, 0.5, 0.25, 0.25][i], 9));
+    expect(px).toEqual({ w: 2024, h: 1350 });
   });
 });

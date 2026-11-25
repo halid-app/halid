@@ -1567,6 +1567,7 @@ fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
                 scan: SCAN.into(),
                 folder: "/scans/portra".into(),
                 there: true,
+                holds: None,
                 files: Some(files.to_vec()),
             }],
         })
@@ -1857,8 +1858,8 @@ fn change(core: &mut Core, patch: ImportPatch) -> Output {
     ok(command(core, Command::ChangeImport { patch }))
 }
 
-/// A setup in the library of this name, flat-field and film side.
-fn stand(core: &mut Core, name: &str, flat: &str, mirrored: bool) {
+/// A setup in the library of this name, flat-field and film side: its ID.
+fn stand(core: &mut Core, name: &str, flat: &str, mirrored: bool) -> String {
     let Outcome::Ok(Reply::Setup { setup }) =
         ok(command(core, Command::CreateSetup { name: name.into() }))
             .response
@@ -1876,13 +1877,14 @@ fn stand(core: &mut Core, name: &str, flat: &str, mirrored: bool) {
     ok(command(
         core,
         Command::UpdateSetup {
-            setup: setup.id,
+            setup: setup.id.clone(),
             patch: SetupPatch {
                 mirrored: Some(mirrored),
                 ..Default::default()
             },
         },
     ));
+    setup.id
 }
 
 /// #344: the setup step's flat-field, its frames and its film side follow
@@ -1989,6 +1991,74 @@ fn an_imports_film_side_follows_its_setup_unless_chosen() {
     let v = import_view(&mut core);
     assert_eq!(v.chosen, ImportSetup::default());
     assert_eq!(v.setup, "Stand", "neither used yet: the first");
+}
+
+/// #367: the setup the scan gets, as the setup step sums it up: the
+/// library's of the name chosen, with the import's flat-field and side;
+/// none for a new setup's name.
+#[test]
+fn an_imports_setup_is_the_librarys_with_the_flat_and_side_chosen() {
+    let mut core = opened(1);
+    let id = stand(&mut core, "Stand", "/flats/stand.NEF", false);
+    ok(command(
+        &mut core,
+        Command::UpdateSetup {
+            setup: id.clone(),
+            patch: SetupPatch {
+                lens: Some("Nikkor 60mm".into()),
+                magnification: Some(1.0),
+                ..Default::default()
+            },
+        },
+    ));
+    listed(
+        &mut core,
+        "/scans/b",
+        &["B1.NEF", "FLAT.NEF", "B2.NEF"],
+        Some("FLAT.NEF"),
+    );
+    change(
+        &mut core,
+        ImportPatch {
+            mirrored: Some(true),
+            ..Default::default()
+        },
+    );
+    let copy = import_view(&mut core).copy.expect("the library's");
+    assert_eq!(
+        (copy.id.as_str(), copy.lens.as_deref(), copy.magnification),
+        (id.as_str(), Some("Nikkor 60mm"), Some(1.0))
+    );
+    assert_eq!(copy.flat_field.as_deref(), Some("/scans/b/FLAT.NEF"));
+    assert!(copy.mirrored, "the side chosen");
+    change(
+        &mut core,
+        ImportPatch {
+            flat: Some(FlatChoice::None),
+            ..Default::default()
+        },
+    );
+    assert_eq!(import_view(&mut core).copy.unwrap().flat_field, None);
+    change(
+        &mut core,
+        ImportPatch {
+            setup: Some("New rig".into()),
+            ..Default::default()
+        },
+    );
+    assert_eq!(import_view(&mut core).copy, None, "a new setup");
+}
+
+/// #367: a new setup the import names none of is named after the camera
+/// the folder's files name, as the setup step shows it, or "Scan setup".
+#[test]
+fn an_unnamed_setup_is_named_after_the_camera() {
+    let mut core = opened(1);
+    assert_eq!(import_view(&mut core).new_name, "Scan setup", "no folder");
+    listed(&mut core, "/scans/new", &["A1.NEF", "A2.NEF"], None);
+    assert_eq!(import_view(&mut core).new_name, "Nikon Z 6II setup");
+    import_with(&mut core, Some(draft("", Some("/flats/a.NEF"))));
+    assert_eq!(setups(&mut core)[0], "Nikon Z 6II setup");
 }
 
 /// #344: the setup step's flat-field is checked once against the folder,

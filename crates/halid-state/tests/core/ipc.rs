@@ -119,6 +119,7 @@ fn start_up_looks_for_every_scans_folder() {
             scan: SCAN.into(),
             folder: "/scans/portra".into(),
             there: false,
+            holds: None,
             files: None,
         }],
     })));

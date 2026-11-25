@@ -39,7 +39,7 @@ use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, Variant
 use halid_core::synth::{textured_scene, SyntheticFilm};
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, LinearFrame, PrepareParams};
 use halid_engine::analysis::FrameMeta;
-use halid_engine::previews::{render_frame, Previews, Size, View};
+use halid_engine::previews::{render_frame, PixelSize, Previews, Proxy, View};
 use halid_engine::BeforeShows;
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, Source};
@@ -333,7 +333,7 @@ fn crop_commit(c: &mut Criterion) {
             previews
                 .frame(
                     &key,
-                    Size::Detail,
+                    Proxy::Detail,
                     rev,
                     None,
                     View::Final,
@@ -433,7 +433,7 @@ fn rendered() -> (
     previews
         .frame(
             &key,
-            Size::Detail,
+            Proxy::Detail,
             1,
             None,
             View::Final,
@@ -454,7 +454,14 @@ fn region(c: &mut Criterion) {
         h: 512.0 / 4000.0,
     };
     previews
-        .region(&key, rect, [512, 512], None, View::Final, None)
+        .region(
+            &key,
+            rect,
+            PixelSize::new(512, 512),
+            None,
+            View::Final,
+            None,
+        )
         .expect("a region");
     let mut g = c.benchmark_group("region");
     g.sample_size(20);
@@ -462,7 +469,14 @@ fn region(c: &mut Criterion) {
         b.iter(|| {
             black_box(
                 previews
-                    .region(&key, rect, [512, 512], None, View::Final, None)
+                    .region(
+                        &key,
+                        rect,
+                        PixelSize::new(512, 512),
+                        None,
+                        View::Final,
+                        None,
+                    )
                     .expect("a region"),
             )
         })
@@ -474,31 +488,31 @@ fn region(c: &mut Criterion) {
         b.iter(|| {
             black_box(
                 previews
-                    .sized(&key, [1140, 760], 1, before, View::Final)
+                    .sized(&key, PixelSize::new(1140, 760), 1, before, View::Final)
                     .expect("a strip's frame"),
             )
         })
     });
     previews
-        .sharp_density(&key, &digest, [2100, 1400], false)
+        .sharp_density(&key, &digest, PixelSize::new(2100, 1400), false)
         .expect("fit's sharp density");
     g.bench_function("sharp_fit", |b| {
         b.iter(|| {
             black_box(
                 previews
-                    .sharp_density(&key, &digest, [2100, 1400], false)
+                    .sharp_density(&key, &digest, PixelSize::new(2100, 1400), false)
                     .expect("fit's sharp density"),
             )
         })
     });
     previews
-        .sized(&key, [2100, 1400], 1, before, View::Final)
+        .sized(&key, PixelSize::new(2100, 1400), 1, before, View::Final)
         .expect("fit's picture");
     g.bench_function("fit_correction", |b| {
         b.iter(|| {
             black_box(
                 previews
-                    .sized(&key, [2100, 1400], 1, before, View::Final)
+                    .sized(&key, PixelSize::new(2100, 1400), 1, before, View::Final)
                     .expect("fit's picture"),
             )
         })

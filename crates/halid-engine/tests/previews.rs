@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLook};
 use halid_core::synth::SyntheticFilm;
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, RgbImage};
-use halid_engine::previews::{FrameKey, Previews, Size, View};
+use halid_engine::previews::{FrameKey, PixelSize, Previews, Proxy, View};
 use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, SampleError};
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, FlatState, RenderFrame, Source};
@@ -453,7 +453,7 @@ fn a_burst_of_revisions_renders_only_the_latest() {
         .previews
         .frame(
             &key,
-            Size::Tile,
+            Proxy::Tile,
             20,
             None,
             View::Final,
@@ -465,7 +465,7 @@ fn a_burst_of_revisions_renders_only_the_latest() {
         .previews
         .frame(
             &key,
-            Size::Detail,
+            Proxy::Detail,
             20,
             None,
             View::Final,
@@ -476,7 +476,7 @@ fn a_burst_of_revisions_renders_only_the_latest() {
         lab.previews
             .frame(
                 &key,
-                Size::Tile,
+                Proxy::Tile,
                 20,
                 Some(BeforeShows::Auto),
                 View::Final,
@@ -606,7 +606,7 @@ fn the_frame_and_capture_views_render_on_request() {
     let size = |view| {
         png_size(
             &lab.previews
-                .frame(&key, Size::Tile, 1, None, view, Duration::from_secs(5))
+                .frame(&key, Proxy::Tile, 1, None, view, Duration::from_secs(5))
                 .expect("a view"),
         )
     };
@@ -909,7 +909,7 @@ fn a_render_let_go_over_the_budget_is_made_again_when_asked_for_not_waited_on() 
         .previews
         .frame(
             &key(1),
-            Size::Tile,
+            Proxy::Tile,
             1,
             None,
             View::Final,
@@ -927,7 +927,7 @@ fn a_render_let_go_over_the_budget_is_made_again_when_asked_for_not_waited_on() 
             &lab.previews
                 .frame(
                     &key(3),
-                    Size::Tile,
+                    Proxy::Tile,
                     3,
                     None,
                     View::Final,
@@ -1336,7 +1336,7 @@ fn tile_with(
     lab.previews
         .frame(
             &key,
-            Size::Tile,
+            Proxy::Tile,
             rev,
             before,
             View::Final,
@@ -1364,7 +1364,7 @@ fn a_raw_gone_renders_from_the_proxies_it_last_had_after_a_restart_too() {
         lab.previews
             .frame(
                 &key,
-                Size::Detail,
+                Proxy::Detail,
                 2,
                 None,
                 View::Final,
@@ -1401,7 +1401,7 @@ fn a_raw_gone_renders_from_the_proxies_it_last_had_after_a_restart_too() {
     let again = previews
         .frame(
             &key,
-            Size::Tile,
+            Proxy::Tile,
             3,
             None,
             View::Final,
@@ -1556,7 +1556,7 @@ fn a_region_renders_from_the_full_resolution_frame() {
     let (base, roll) = analyse(&lab, &[false]);
     tile_with(&lab, look(base, roll), 1, FrameEdit::default(), None);
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
-    let region = |rect: Crop, px: [u32; 2]| {
+    let region = |rect: Crop, px: PixelSize| {
         png_size(
             &lab.previews
                 .region(&key, rect, px, None, View::Final, None)
@@ -1565,7 +1565,7 @@ fn a_region_renders_from_the_full_resolution_frame() {
     };
     // The synthetic capture is 192 × 128, its frame the whole of it.
     assert_eq!(
-        region(Crop::WHOLE, [192, 128]),
+        region(Crop::WHOLE, PixelSize::new(192, 128)),
         (192, 128),
         "1:1 with the capture"
     );
@@ -1577,11 +1577,11 @@ fn a_region_renders_from_the_full_resolution_frame() {
                 w: 0.5,
                 h: 0.5
             },
-            [96, 64]
+            PixelSize::new(96, 64)
         ),
         (96, 64)
     );
-    assert_eq!(region(Crop::WHOLE, [96, 64]), (96, 64));
+    assert_eq!(region(Crop::WHOLE, PixelSize::new(96, 64)), (96, 64));
     assert_eq!(
         region(
             Crop {
@@ -1590,13 +1590,13 @@ fn a_region_renders_from_the_full_resolution_frame() {
                 w: 0.33,
                 h: 0.25
             },
-            [37, 19]
+            PixelSize::new(37, 19)
         ),
         (37, 19),
         "the pixels the view shows, however the rect rounds"
     );
     assert_eq!(
-        region(Crop::WHOLE, [384, 256]),
+        region(Crop::WHOLE, PixelSize::new(384, 256)),
         (192, 128),
         "never more than the frame's own"
     );
@@ -1604,11 +1604,25 @@ fn a_region_renders_from_the_full_resolution_frame() {
     assert_eq!(lab.previews.rev(&key), Some(1));
     assert!(lab
         .previews
-        .region(&key, Crop::WHOLE, [96, 64], None, View::Final, Some(1))
+        .region(
+            &key,
+            Crop::WHOLE,
+            PixelSize::new(96, 64),
+            None,
+            View::Final,
+            Some(1)
+        )
         .is_some());
     assert!(
         lab.previews
-            .region(&key, Crop::WHOLE, [96, 64], None, View::Final, Some(0))
+            .region(
+                &key,
+                Crop::WHOLE,
+                PixelSize::new(96, 64),
+                None,
+                View::Final,
+                Some(0)
+            )
             .is_none(),
         "stale"
     );
@@ -1653,11 +1667,11 @@ fn a_region_of_the_capture_is_that_part_of_the_whole_capture() {
     let compare = |view: View| {
         let (w, _, whole) = rgb(&lab
             .previews
-            .sized(&key, [192, 128], 1, None, view)
+            .sized(&key, PixelSize::new(192, 128), 1, None, view)
             .expect("the whole"));
         let (pw, ph, part) = rgb(&lab
             .previews
-            .region(&key, rect, [96, 64], None, view, None)
+            .region(&key, rect, PixelSize::new(96, 64), None, view, None)
             .expect("a region"));
         assert_eq!((pw, ph), (96, 64));
         let at = |x: usize, y: usize| whole[(y + 32) * w + x + 96];
@@ -1698,7 +1712,7 @@ fn a_region_of_the_capture_is_that_part_of_the_whole_capture() {
     }
     assert!(
         lab.previews
-            .region(&key, rect, [96, 64], None, View::Frame, None)
+            .region(&key, rect, PixelSize::new(96, 64), None, View::Frame, None)
             .is_none(),
         "crop mode's view is shown whole: it has no regions"
     );
@@ -1715,45 +1729,53 @@ fn a_view_gets_a_frame_at_exactly_the_pixels_it_shows_it_at() {
     edit.geometry.straighten = 1.5;
     tile_with(&lab, look.clone(), 1, edit, None);
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
-    let sized = |px: [u32; 2], view| {
+    let sized = |px: PixelSize, view| {
         lab.previews
             .sized(&key, px, 1, None, view)
             .map(|p| png_size(&p))
     };
     // The synthetic capture is 192 × 128: its proxies are 96 × 64 and the
     // full-resolution frame 192 × 128.
-    for px in [[21, 31], [43, 65], [77, 115]] {
+    for px in [
+        PixelSize::new(21, 31),
+        PixelSize::new(43, 65),
+        PixelSize::new(77, 115),
+    ] {
         assert_eq!(
             sized(px, View::Final),
-            Some((px[0], px[1])),
+            Some((px.across, px.down)),
             "a view's box: from the proxies, then the decoded frame"
         );
     }
     assert_eq!(
-        sized([500, 700], View::Final).map(|(w, h)| w < 500 && h < 700),
+        sized(PixelSize::new(500, 700), View::Final).map(|(w, h)| w < 500 && h < 700),
         Some(true),
         "never more than the frame's own"
     );
     for view in [View::Frame, View::CaptureNegative, View::CaptureConverted] {
-        assert_eq!(sized([90, 61], view), Some((90, 61)), "{view:?}");
+        assert_eq!(
+            sized(PixelSize::new(90, 61), view),
+            Some((90, 61)),
+            "{view:?}"
+        );
     }
     // Asked for at a revision the frame has moved on from: what's kept of it, else out of date, and nothing is rendered.
     tile_with(&lab, look, 2, FrameEdit::default(), None);
     assert!(
         lab.previews
-            .sized(&key, [43, 65], 1, None, View::Final)
+            .sized(&key, PixelSize::new(43, 65), 1, None, View::Final)
             .is_some(),
         "kept"
     );
     assert!(
         lab.previews
-            .sized(&key, [44, 66], 1, None, View::Final)
+            .sized(&key, PixelSize::new(44, 66), 1, None, View::Final)
             .is_none(),
         "stale"
     );
     assert!(lab
         .previews
-        .sized(&key, [65, 43], 2, None, View::Final)
+        .sized(&key, PixelSize::new(65, 43), 2, None, View::Final)
         .is_some());
 }
 
@@ -1775,22 +1797,22 @@ fn a_view_at_its_own_size_is_kept_so_one_fetched_ahead_is_there_at_once() {
     // decode takes its place, and the RAW files go.
     let ahead = lab
         .previews
-        .sized(&key(1), [150, 100], 1, None, View::Final)
+        .sized(&key(1), PixelSize::new(150, 100), 1, None, View::Final)
         .expect("made from the RAW");
     assert!(lab
         .previews
-        .sized(&key(2), [150, 100], 1, None, View::Final)
+        .sized(&key(2), PixelSize::new(150, 100), 1, None, View::Final)
         .is_some());
     std::fs::rename(&lab.folder, lab.folder.with_file_name("roll moved")).unwrap();
     assert_eq!(
         lab.previews
-            .sized(&key(1), [150, 100], 1, None, View::Final),
+            .sized(&key(1), PixelSize::new(150, 100), 1, None, View::Final),
         Some(ahead),
         "kept"
     );
     assert!(
         lab.previews
-            .sized(&key(1), [151, 101], 1, None, View::Final)
+            .sized(&key(1), PixelSize::new(151, 101), 1, None, View::Final)
             .is_none(),
         "another size needs the RAW"
     );
@@ -1816,22 +1838,22 @@ fn the_next_frame_made_ahead_is_kept_and_leaves_the_frame_on_show_its_decode() {
     // Frame 1 on show at its own size, from its decoded RAW; frame 2 ahead.
     assert!(lab
         .previews
-        .sized(&key(1), [150, 100], 1, None, View::Final)
+        .sized(&key(1), PixelSize::new(150, 100), 1, None, View::Final)
         .is_some());
     let ahead = lab
         .previews
-        .ahead(&key(2), [150, 100], 1)
+        .ahead(&key(2), PixelSize::new(150, 100), 1)
         .expect("made from the RAW");
     std::fs::rename(&lab.folder, lab.folder.with_file_name("roll moved")).unwrap();
     assert_eq!(
         lab.previews
-            .sized(&key(2), [150, 100], 1, None, View::Final),
+            .sized(&key(2), PixelSize::new(150, 100), 1, None, View::Final),
         Some(ahead),
         "kept for the step"
     );
     assert!(
         lab.previews
-            .sized(&key(1), [151, 101], 1, None, View::Final)
+            .sized(&key(1), PixelSize::new(151, 101), 1, None, View::Final)
             .is_some(),
         "frame 1's decode is still the one kept"
     );
@@ -1861,7 +1883,7 @@ fn a_correction_redraws_a_view_from_the_density_it_kept_as_rendering_it_again_wo
     two_frames(&fresh, 1, -40);
     let expected = fresh
         .previews
-        .sized(&key(1), [150, 100], 1, None, View::Final)
+        .sized(&key(1), PixelSize::new(150, 100), 1, None, View::Final)
         .expect("made from the RAW");
     // Asked for, then corrected with the RAW gone, and frame 2's decode in
     // the place of frame 1's: drawn from frame 1's density, as it was kept.
@@ -1869,11 +1891,11 @@ fn a_correction_redraws_a_view_from_the_density_it_kept_as_rendering_it_again_wo
     let look = two_frames(&lab, 1, 0);
     assert!(lab
         .previews
-        .sized(&key(1), [150, 100], 1, None, View::Final)
+        .sized(&key(1), PixelSize::new(150, 100), 1, None, View::Final)
         .is_some_and(|png| png != expected));
     assert!(lab
         .previews
-        .sized(&key(2), [150, 100], 1, None, View::Final)
+        .sized(&key(2), PixelSize::new(150, 100), 1, None, View::Final)
         .is_some());
     std::fs::rename(&lab.folder, lab.folder.with_file_name("roll moved")).unwrap();
     lab.previews.render(
@@ -1887,7 +1909,7 @@ fn a_correction_redraws_a_view_from_the_density_it_kept_as_rendering_it_again_wo
     rendered(&lab, 2);
     assert!(
         lab.previews
-            .sized(&key(1), [150, 100], 2, None, View::Final)
+            .sized(&key(1), PixelSize::new(150, 100), 2, None, View::Final)
             == Some(expected),
         "drawn from the density kept"
     );
@@ -1905,7 +1927,7 @@ fn a_correction_redraws_a_view_from_the_density_it_kept_as_rendering_it_again_wo
     rendered(&lab, 3);
     assert!(lab
         .previews
-        .sized(&key(1), [100, 150], 3, None, View::Final)
+        .sized(&key(1), PixelSize::new(100, 150), 3, None, View::Final)
         .is_none());
 }
 
@@ -1950,7 +1972,7 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
         Some(halid_core::DensityImage::Rgb(d)) => d,
         other => panic!("{other:?}"),
     };
-    let sharp = |i: u32, px: [u32; 2], ahead: bool| {
+    let sharp = |i: u32, px: PixelSize, ahead: bool| {
         rgb(lab
             .previews
             .sharp_density(&key(i), &digest, px, ahead)
@@ -1970,18 +1992,18 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
     let size = |d: &RgbImage| (d.width, d.height);
 
     // The synthetic captures are 192 × 128, each frame the whole of it.
-    let half = sharp(1, [96, 64], false);
-    let full = sharp(1, [192, 128], false);
+    let half = sharp(1, PixelSize::new(96, 64), false);
+    let full = sharp(1, PixelSize::new(192, 128), false);
     // The next frame's, made ahead: its decode doesn't take the place of
     // the frame on show's, which has the pixels for half as well.
-    let ahead = sharp(2, [96, 64], true);
-    let halved = sharp(1, [96, 64], false);
+    let ahead = sharp(2, PixelSize::new(96, 64), true);
+    let halved = sharp(1, PixelSize::new(96, 64), false);
     assert_eq!(
         [size(&half), size(&full), size(&ahead), size(&halved)],
         [(96, 64), (192, 128), (96, 64), (96, 64)]
     );
     assert_eq!(
-        size(&sharp(1, [73, 49], false)),
+        size(&sharp(1, PixelSize::new(73, 49), false)),
         (73, 49),
         "the screen's own pixels"
     );
@@ -2000,7 +2022,7 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
     // At a density key the frame has moved on from: out of date, nothing.
     assert!(lab
         .previews
-        .sharp_density(&key(1), "an-older-key", [96, 64], false)
+        .sharp_density(&key(1), "an-older-key", PixelSize::new(96, 64), false)
         .is_none());
 }
 
