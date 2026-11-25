@@ -45,8 +45,7 @@ describe('a box on whole device pixels', () => {
 
   it('a strip frame’s picture covers the pixels its shape gives it in its place', () => {
     expect(boxPixels(pictureBox({ w: 6000, h: 4000 }, { w: 444, h: 296 }, 2))).toEqual({ w: 888, h: 592 });
-    // Turned to portrait in a landscape place: as tall as the place, four ninths of its width (197.3 CSS
-    // pixels from 123.3), its edges on device pixels 247 and 641.
+    // Portrait in a landscape place: as tall, four ninths as wide, its edges on device pixels 247 and 641.
     expect(boxPixels(pictureBox({ w: 4000, h: 6000 }, { w: 444, h: 296 }, 2))).toEqual({ w: 394, h: 592 });
   });
 });

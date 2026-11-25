@@ -3,7 +3,7 @@ import type { BeforeShows } from '../backend/contract.gen';
 import { BEFORE_BADGE } from '../domain/controls';
 import { cn } from '../lib/cn';
 
-/** Mono uppercase section label: "ROLL", "SCANS", "FLAT-FIELD FRAME"; a heading where it heads a section. */
+/** A heading where it heads a section. */
 export function SectionLabel({
   as: Tag = 'div',
   className,
@@ -14,15 +14,11 @@ export function SectionLabel({
   );
 }
 
-/**
- * Text the user can select and copy: a full path, an error. The rest of the
- * app selects nothing (index.css, NFR-PLAT-02), so this is the one way back in.
- */
+/** The rest of the app selects nothing (NFR-PLAT-02): this is the one way back in. */
 export function CopyableText({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
   return <span data-component="CopyableText" className={cn('cursor-auto select-text', className)} {...props} />;
 }
 
-/** The ▸ that marks the selected row, roll or step. Transparent when not selected. */
 export function SelectionMarker({ on, className }: { on: boolean; className?: string }) {
   return (
     <span
@@ -38,19 +34,17 @@ export function SelectionMarker({ on, className }: { on: boolean; className?: st
   );
 }
 
-/** A 1px vertical rule between header items. */
 export function VDivider({ className }: { className?: string }) {
   return <span aria-hidden className={cn('h-4.5 w-px flex-none bg-selected', className)} />;
 }
 
-/** The "|" separator in the scan header. */
 export const Pipe = () => (
   <span aria-hidden className="text-line-strong">
     |
   </span>
 );
 
-/** The label shown while `\` is held: what the before shows. */
+/** Shown while `\` is held. */
 export function BeforeBadge({ shows, className }: { shows: BeforeShows; className?: string }) {
   return (
     <div
@@ -83,7 +77,6 @@ export function ProgressBar({
   );
 }
 
-/** A radio circle with an accent dot when selected. */
 export function RadioDot({ on, className }: { on: boolean; className?: string }) {
   return (
     <span

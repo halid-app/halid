@@ -1,10 +1,7 @@
-// Recipes (FR-ADJ-06) as the UI words them: a recipe's steps, the stocks
-// it was last used with, and the one an import of a stock starts with. The
-// rules are the backend's; a variant keeps its own copy of its recipe.
+// Recipes (FR-ADJ-06) as the UI words them; the rules are the backend's.
 import type { FilmType, Recipe, StepConvention, Stock } from '../backend/contract.gen';
 import { correctionsText, readSteps, STEP_KEYS } from './steps';
 
-/** What the recipes hold, as the data store has them. */
 export interface Recipes {
   recipes: readonly Recipe[];
   recipeByStock: Partial<Record<string, string>>;
@@ -33,10 +30,7 @@ export function lastUsedText(name: string, r: Recipes, stockName: (id: string) =
   return `Last used with ${list}`;
 }
 
-/**
- * How a variant's copy stands against the library (FR-ADJ-06): the same,
- * changed there since, or no longer there. Either way it renders with its own.
- */
+/** How a variant's copy stands against the library's; either way it renders with its own. */
 export function copyState(copy: Recipe, recipes: readonly Recipe[]): 'same' | 'changed' | 'gone' {
   const there = recipes.find((r) => r.name === copy.name);
   if (!there) return 'gone';

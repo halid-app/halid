@@ -7,11 +7,8 @@ const keyCap = cva(
   {
     variants: {
       size: {
-        /** Key-hint lines. */
         sm: 'h-keycap min-w-4.5 bg-raised px-1 text-cap',
-        /** Shortcut sheet. */
         md: 'h-5 min-w-5 bg-toast px-1.25 text-fg',
-        /** Clickable caps under the large readout. */
         deck: 'h-5 min-w-6.5 bg-raised px-1 hover:bg-hover',
       },
     },
@@ -21,16 +18,11 @@ const keyCap = cva(
 
 type KeyCapProps = ComponentProps<'span'> & VariantProps<typeof keyCap>;
 
-/** A key cap glyph, e.g. "Q", "Ctrl", "↵". */
 export function KeyCap({ size, className, ...props }: KeyCapProps) {
   return <span className={cn(keyCap({ size }), className)} {...props} />;
 }
 
-/**
- * Several keys, each as its caps, with "/" between them: ⌘ Z / ⌘ ⇧ Z. A
- * key's caps stay on one line; keys that don't fit wrap whole, each "/"
- * with the key before it.
- */
+/** ⌘ Z / ⌘ ⇧ Z: keys that don't fit wrap whole, each "/" with the key before it. */
 export function KeyCaps({ keys, className }: { keys: readonly (readonly string[])[]; className?: string }) {
   return (
     <span className={cn('flex flex-wrap items-center gap-1', className)}>

@@ -6,14 +6,13 @@ interface RadioCardText {
   title: ReactNode;
   sub?: ReactNode;
   titleClassName?: string;
-  /** What the option looks like, above its text (the film's side at import). */
   picture?: ReactNode;
 }
 
 interface RadioCardProps extends RadioCardText {
   selected: boolean;
   onSelect: () => void;
-  /** `stacked`: title over sub (import roll choice); `inline`: side by side (flat-field). */
+  /** `stacked`: title over sub; `inline`: side by side. */
   layout?: 'stacked' | 'inline';
 }
 
@@ -60,20 +59,18 @@ function RadioCard({ selected, onSelect, title, sub, layout = 'stacked', titleCl
   );
 }
 
-/** One of a radio group's options, and what its card says. */
 interface RadioOption<T> extends RadioCardText {
   value: T;
 }
 
 interface RadioCardsProps<T> {
   options: readonly RadioOption<T>[];
-  /** The option chosen: none, while nothing is. */
   value: T | null;
   onChange: (v: T) => void;
   layout?: RadioCardProps['layout'];
 }
 
-/** A radio group's cards, one per option, in their order. The group around them is the caller's, with its heading. */
+/** The group around them is the caller's, with its heading. */
 export function RadioCards<T>({ options, value, onChange, layout }: RadioCardsProps<T>) {
   return options.map((o) => (
     <RadioCard

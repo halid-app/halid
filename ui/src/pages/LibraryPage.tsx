@@ -103,10 +103,7 @@ export function LibraryPage() {
         : sleevesLayout(rows.length, size.width, months),
     [libView, rows, months, size.width],
   );
-  // Each strip scrolls sideways (FR-LIB-07) without being a scroller of its
-  // own: in WebKit, every one of those costs a layer as it scrolls into view
-  // (NFR-PERF-08). A sideways wheel or trackpad, or Shift and the wheel,
-  // moves the strip under the pointer.
+  // Strips aren't scrollers: in WebKit each costs a layer as it scrolls into view (NFR-PERF-08).
   useEffect(() => {
     if (!element) return;
     const wheel = (e: WheelEvent) => {
@@ -120,13 +117,11 @@ export function LibraryPage() {
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
   }, [element]);
-  // Back where the view was, then the selection in view: when it moves, the
-  // view switches or the pages reflow, not when the list was scrolled away.
+  // Back where the view was; the selection comes into view only when it moves, the view switches or pages reflow.
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = scrolledTo[libView];
   }, [element, libView]);
-  // At the layout and height as they are: a resize alone doesn't move it. A
-  // jump to a month puts it at the top.
+  // A resize alone doesn't move it; a jump to a month puts it at the top.
   const jumped = useRef(jumps);
   const showSelection = useEffectEvent(() => {
     const el = scroller.current;

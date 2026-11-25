@@ -1,5 +1,4 @@
-// A frame's shape as it's drawn: in Edit's light table (FR-VIEW-03), and in
-// its place on a strip, which has its format's shape.
+// A frame's shape as drawn: in Edit's light table (FR-VIEW-03), and on a strip at its format's shape.
 import type { Crop } from '../backend/contract.gen';
 
 export interface Size {
@@ -10,12 +9,7 @@ export interface Size {
 /** Within 2% of each other's width over height: the same shape, as drawn. */
 export const sameShape = (a: Size, b: Size) => Math.abs(a.w / a.h / (b.w / b.h) - 1) < 0.02;
 
-/**
- * The output as the picture on show (`drawn`, its pixels) has it. A new
- * shape (a quarter turn) waits for its picture:
- * until then the frame keeps the shape of the one on show, at the same long
- * edge, so it's never stretched into the new one.
- */
+/** A new shape (a quarter turn) waits for its picture: till then it keeps the drawn one's, so it's never stretched. */
 export function shownOutput(latest: Size, drawn: readonly [number, number] | null): Size {
   if (!drawn || drawn[0] <= 0 || drawn[1] <= 0) return latest;
   const picture = { w: drawn[0], h: drawn[1] };
@@ -25,13 +19,7 @@ export function shownOutput(latest: Size, drawn: readonly [number, number] | nul
   return shape >= 1 ? { w: long, h: long / shape } : { w: long * shape, h: long };
 }
 
-/**
- * Where a frame's output sits in its place on a strip (`place`, at the
- * format's shape), normalised to the place. At that shape it fills it.
- * Another shape (turned to portrait, cropped square) shows whole, as large
- * as fits, in the middle: a portrait 35mm frame stands as tall as the
- * others, with the film either side.
- */
+/** Normalised to the place; another shape shows whole in the middle: a portrait 35mm frame as tall as the others. */
 export function placed(output: Size, place: Size): Crop {
   if (sameShape(output, place)) return { x: 0, y: 0, w: 1, h: 1 };
   const wider = output.w / output.h / (place.w / place.h);
@@ -39,12 +27,7 @@ export function placed(output: Size, place: Size): Crop {
   return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
 }
 
-/**
- * A stretch from `a` to `b` CSS pixels with its ends on whole device pixels,
- * as the screen draws a box: where it starts and how long it is in CSS
- * pixels, and how many device pixels it covers. A picture of exactly `px`
- * pixels then shows one to one, never resampled (SPEC §9.4).
- */
+/** Ends on whole device pixels, so a picture of exactly `px` pixels shows one to one, never resampled (§9.4). */
 export interface Span {
   at: number;
   size: number;
@@ -62,7 +45,6 @@ export interface PixelBox {
   y: Span;
 }
 
-/** The device pixels a box covers, across and down. */
 export const boxPixels = (box: PixelBox): Size => ({ w: box.x.px, h: box.y.px });
 
 /** A frame's picture in its place on a strip (`placed`), `place` CSS pixels, on whole device pixels. */

@@ -1,5 +1,4 @@
-// Export presets (FR-EXP-08) as the UI words them: what a preset's
-// settings are, in the words of the Export tab's controls.
+// Export presets (FR-EXP-08) in the words of the Export tab's controls.
 import type { ExportSettings } from '../backend/contract.gen';
 import { choiceLabel, CONTROLS } from './controls';
 

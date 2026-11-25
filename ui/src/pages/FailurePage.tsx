@@ -1,7 +1,4 @@
-// What takes the window when the app can't go on (NFR-REL-03): the engine
-// stopped, the UI hit an error it can't draw past, or the start failed. It
-// says what happened, that saved work is safe, and what to do; and offers
-// what a bug report needs.
+// What takes the window when the app can't go on (NFR-REL-03).
 import type { NotStarted } from '../backend/client';
 import { notStartedText } from '../domain/problems';
 import { Button, CopyableText } from '../ui';
@@ -36,10 +33,7 @@ const shown = (f: Fatal): Words & { detail?: string } =>
       }
     : { ...WORDS[f.kind], detail: 'message' in f ? f.message : undefined };
 
-/**
- * The window, taken by a failure. `copyDiagnostics` and `quit` are there
- * once the backend is: a start that failed may have none.
- */
+/** `copyDiagnostics` and `quit` come with the backend: a start that failed may have none. */
 export function FailurePage({
   failure,
   copyDiagnostics,

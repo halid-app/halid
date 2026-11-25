@@ -1,5 +1,4 @@
-// A query of the backend from a component (the mock, the real core as
-// WebAssembly): its answer, asked again when the query changes; a refusal.
+// A backend query from a component: its answer, asked again when the query changes; a refusal.
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Command } from '../backend/contract.gen';

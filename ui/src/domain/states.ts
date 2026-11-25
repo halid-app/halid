@@ -1,5 +1,4 @@
-// Frame states as the UI shows them: badges, counts and progress. Which
-// state a frame is in is the backend's to decide (halid-state).
+// Frame states as the UI shows them; which state a frame is in is the backend's.
 import type { Blank, FrameEdit, FrameState } from '../backend/contract.gen';
 
 /** Written out as text, never as a colour alone. */

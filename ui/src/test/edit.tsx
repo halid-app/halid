@@ -1,7 +1,4 @@
-// Driving the real app by keyboard in tests (NFR-KEY-01): rendered on the
-// mock backend (the real core, as WebAssembly), keys pressed on whatever
-// has focus, as a browser sends them, and the state read once the backend
-// is idle.
+// Driving the real app by keyboard in tests (NFR-KEY-01), on the mock backend: the real core, as WebAssembly.
 import { act, render } from '@testing-library/react';
 import { expect, onTestFinished, vi } from 'vitest';
 import { App } from '../App';
@@ -12,10 +9,8 @@ import { useData } from '../store/data';
 
 export const s = () => useApp.getState();
 export const d = () => useData.getState();
-/** The open scan's active frame. */
 export const frame = () => d().frames[d().open!.frameIds[s().active]];
 export const variant = () => d().open!.variant;
-/** The focused control's ID. */
 export const focused = () => document.activeElement?.closest('[data-ctl]')?.getAttribute('data-ctl') ?? null;
 
 const KEYS: Record<string, string> = {
@@ -61,8 +56,7 @@ export async function press(combo: string) {
     cancelable: true,
   };
   const target = document.activeElement ?? document.body;
-  // A browser activates a focused button with Enter (and Space, on its way
-  // up) when no key binding took the key; jsdom doesn't.
+  // A browser clicks a focused button on Enter (and Space, on keyup) when no binding took the key; jsdom doesn't.
   const button = target instanceof HTMLButtonElement && !init.ctrlKey && !init.altKey ? target : null;
   await act(async () => {
     const down = new KeyboardEvent('keydown', init);
@@ -90,11 +84,7 @@ export async function focusControl(id: string) {
   expect(focused()).toBe(id);
 }
 
-/**
- * The clock held still for the rest of the test, so keys pressed one after
- * another are one run however slowly a busy machine presses them; `later`
- * moves it on past a run (domain/runs.ts).
- */
+/** The clock held still, so keys pressed one after another are one run however slow the machine; `later` ends a run. */
 export function holdClock() {
   let now = Date.now();
   vi.spyOn(Date, 'now').mockImplementation(() => now);

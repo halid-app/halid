@@ -5,37 +5,24 @@ import type { Crop, RenderStats } from '../backend/contract.gen';
 
 interface FrameProps {
   picture: Picture;
-  /** Skipped frames are dimmed. */
   dim?: boolean;
   width?: number;
   height?: number;
-  /** Size by aspect ratio instead of fixed pixels (sleeves, import grid). */
   aspect?: number;
-  /**
-   * The active frame's outline: 1px highlight, 3px out. Never orange: the
-   * accent must not touch a photo.
-   */
+  /** Never orange: the accent must not touch a photo. */
   active?: boolean;
-  /** One of many thumbnails: loaded when near the screen, decoded off the main thread. */
   lazy?: boolean;
-  /** What it is where it's one of several (`data-role`): "full-res", a tile of Edit's zoomed frame. */
   dataRole?: string;
   title?: string;
   className?: string;
   style?: CSSProperties;
   onClick?: MouseEventHandler;
   onDoubleClick?: MouseEventHandler;
-  /** Its image has been decoded. */
   onShown?: (img: HTMLImageElement) => void;
-  /**
-   * The frame's latest render, by its statistics: a new one each time a
-   * render lands. A picture that wasn't there when asked for (its render
-   * not made in time) is asked for again then.
-   */
+  /** A new one each time a render lands: a picture that wasn't there yet is asked for again then. */
   latestRender?: RenderStats | null;
 }
 
-/** Where a picture's image sits: all of the frame, or the part the mock's capture puts it in. */
 const at = (inset: Crop | undefined): CSSProperties | undefined =>
   inset && {
     left: `${inset.x * 100}%`,
@@ -44,7 +31,6 @@ const at = (inset: Crop | undefined): CSSProperties | undefined =>
     height: `${inset.h * 100}%`,
   };
 
-/** One photo: the image, and (in the mock) its faked look and colour tint. */
 export const Frame = memo(function Frame({
   picture,
   dim = false,
@@ -64,8 +50,7 @@ export const Frame = memo(function Frame({
 }: FrameProps) {
   // A fallback is fetched only once its picture can't be.
   const [failed, setFailed] = useState<string | null>(null);
-  // Asked for again, a picture gets a new element: WebKit fetches a URL
-  // that failed once more, and one that loaded comes from memory.
+  // A new element each attempt: WebKit fetches a URL that failed again, and one that loaded from memory.
   const [attempt, setAttempt] = useState(0);
   const [render, setRender] = useState(latestRender);
   if (render !== latestRender) {
@@ -106,8 +91,7 @@ export const Frame = memo(function Frame({
         />
       )}
       <img
-        // Over a placeholder, a new image starts out see-through, so the
-        // placeholder shows until it has loaded (Edit: the tile, then the detail).
+        // Over a placeholder a new image starts see-through, so the placeholder shows until it has loaded.
         key={under ? `${attempt}:${picture.src}` : attempt}
         src={picture.src || undefined}
         alt=""

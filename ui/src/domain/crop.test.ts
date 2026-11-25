@@ -1,5 +1,4 @@
-// Crop mode's box as the hand moves it (SPEC §10.2): what the frame keeps
-// of it is the backend's; these say where the hand put it.
+// Crop mode's box where the hand puts it (§10.2); what the frame keeps of it is the backend's.
 import { describe, expect, it } from 'vitest';
 import { dragCorner, edgeHold } from './crop';
 

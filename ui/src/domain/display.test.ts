@@ -1,5 +1,4 @@
-// The display (NFR-ACC-01): the window's minimum at 100% is the page the
-// layout is made for, and when a theme is high contrast.
+// The window's minimum and the high-contrast theme (NFR-ACC-01).
 import { describe, expect, it } from 'vitest';
 import tauri from '../../../app/tauri.conf.json';
 import { isHighContrast, MIN_PAGE } from './display';

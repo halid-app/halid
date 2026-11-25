@@ -1,7 +1,4 @@
-// A trackpad over an element: a pinch zooms about its point, two fingers
-// pan. WebKit (macOS) reports a pinch as gesture events, Chromium (Windows'
-// WebView2) and WebKitGTK as wheel events with Ctrl held, as a mouse wheel
-// with Ctrl is too. Either way the webview never zooms the page itself.
+// WebKit (macOS) reports a pinch as gesture events, WebView2 and WebKitGTK as Ctrl+wheel, like a mouse wheel.
 
 /** What the element allows now: read at each event. */
 export interface TrackpadCan {

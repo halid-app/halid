@@ -1,8 +1,4 @@
-// How the library's filters and sort orders are labelled (FR-LIB-09, -10).
-// What they match is the backend's (crates/halid-state/src/query.rs); these
-// tables are checked against its types, so a filter or sort order added
-// there without a label here fails the type check. The filter bar, the sort
-// menu and the command palette are all drawn from them.
+// The library's filter and sort labels (FR-LIB-09, -10): typed by the backend's, so one without a label fails.
 import type { FilterValues, Filters, LibraryQuery, Sort } from '../backend/contract.gen';
 
 export type FilterKey = keyof Filters;

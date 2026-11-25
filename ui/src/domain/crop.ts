@@ -1,8 +1,4 @@
-// Crop mode's box as the user moves it (SPEC §10.2): its edges and corners
-// dragged, keeping its shape in pixels. What the frame keeps of it (the
-// format's aspect, inside the picture) is the backend's `fit_crop`; these
-// only say where the hand put it, and what it held on to. Boxes are
-// normalised in the frame view, whose size in pixels is `size`.
+// Crop mode's box where the hand puts it (§10.2), normalised in a frame view `size` pixels; `fit_crop` fits it.
 import type { Crop, CropHold } from '../backend/contract.gen';
 import type { Edge } from './region';
 
@@ -55,12 +51,7 @@ export const anchorOf = (c: Crop, corner: Corner): [number, number] => [
   corner === 'tl' || corner === 'tr' ? c.y + c.h : c.y,
 ];
 
-/**
- * `corner` dragged to the pointer, the opposite one held, at this aspect in
- * pixels. The box stays on its side of the held corner, down to its
- * smallest, rather than flipping over it: a held corner on the picture's
- * edge has no room on the other side.
- */
+/** It stays on its side of the held corner, not flipping: a held corner on the picture's edge has no room past it. */
 export function dragCorner(
   c: Crop,
   corner: Corner,
@@ -76,7 +67,6 @@ export function dragCorner(
   return { x: sx < 0 ? anchor[0] - w : anchor[0], y: sy < 0 ? anchor[1] - h : anchor[1], w, h };
 }
 
-/** Ratios a crop is named by. */
 const RATIOS: [number, string][] = [
   [1, '1:1'],
   [5 / 4, '5:4'],

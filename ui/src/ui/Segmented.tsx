@@ -4,13 +4,9 @@ import { cn } from '../lib/cn';
 const option = cva('rounded-badge border-0', {
   variants: {
     size: {
-      /** Header switches (Review/Edit, layout, surround). */
       xs: 'h-5 px-2.25 text-caption',
-      /** Filter bar. */
       sm: 'h-5 px-2 text-meta',
-      /** Library view switch, Edit tab controls. */
       md: 'h-5.5 px-2.5 text-meta',
-      /** Forms. */
       lg: 'h-6 px-2.5 text-small',
     },
   },
@@ -33,11 +29,7 @@ interface SegmentedProps<T extends string> extends VariantProps<typeof option> {
   optionClassName?: string;
   className?: string;
   'aria-label'?: string;
-  /**
-   * A setting's control (Edit's sidebar, Preferences): focusable as one,
-   * with the keys of the key map's `controls` scope; its options aren't
-   * Tab stops.
-   */
+  /** A setting's control: focusable as one, with the `controls` scope's keys; its options aren't Tab stops. */
   control?: { id: string; disabled?: boolean };
   /** Switched by a key of its own (the export dialog's scope): its options aren't Tab stops either. */
   keyed?: boolean;

@@ -3,7 +3,7 @@ import { cn } from '../lib/cn';
 import { KeyCap } from './KeyCap';
 
 interface KeyHintLineProps {
-  /** Help's hint (`helpHint`), first and never dropped: the rest are the page's. */
+  /** Help's hint (`helpHint`), first: the rest are the page's. */
   help: KeyHint;
   hints: KeyHint[];
   /** "SCANS" / "EDITING" on the roll page. */
