@@ -215,23 +215,19 @@ fn write_directory<W: Write + Seek>(
 
 /// White, `alpha` its coverage: the clipping warnings' masks (§9.4).
 pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<u8>> {
-    use std::io::Write;
     assert_eq!(
         alpha.len(),
         width as usize * height as usize,
         "one byte per pixel"
     );
-    // Grey and alpha, 8 bits each: every row a filter byte (none), then its pixels.
-    let mut raw = Vec::with_capacity(alpha.len() * 2 + height as usize);
-    for row in alpha.chunks(width.max(1) as usize) {
-        raw.push(0);
-        for &a in row {
-            raw.extend_from_slice(&[255, a]);
-        }
-    }
-    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
-    z.write_all(&raw)?;
-    Ok(png(width, height, PNG_GREY_ALPHA, &z.finish()?))
+    let grey_alpha: Vec<u8> = alpha.iter().flat_map(|&a| [255, a]).collect();
+    encode_png(
+        width,
+        height,
+        png::ColorType::GrayscaleAlpha,
+        png::DeflateCompression::Level(1),
+        &grey_alpha,
+    )
 }
 
 /// Stored, not compressed: the webview is on this machine, and a copy is fastest (§9.4).
@@ -241,74 +237,33 @@ pub fn encode_png_rgb(width: u32, height: u32, rgb: &[u8]) -> io::Result<Vec<u8>
         width as usize * height as usize * 3,
         "three bytes per pixel"
     );
-    let mut raw = Vec::with_capacity(rgb.len() + height as usize);
-    for row in rgb.chunks(width.max(1) as usize * 3) {
-        raw.push(0);
-        raw.extend_from_slice(row);
-    }
-    Ok(png(width, height, PNG_RGB, &stored(&raw)))
+    encode_png(
+        width,
+        height,
+        png::ColorType::Rgb,
+        png::DeflateCompression::NoCompression,
+        rgb,
+    )
 }
 
-/// `flate2`'s level 0 makes the same stream five times slower.
-fn stored(raw: &[u8]) -> Vec<u8> {
-    const BLOCK: usize = 65535;
-    let mut out = Vec::with_capacity(raw.len() + raw.len() / BLOCK * 5 + 11);
-    // Deflate with a 32 KB window, the fastest level: a multiple of 31.
-    out.extend_from_slice(&[0x78, 0x01]);
-    let blocks = raw.chunks(BLOCK).count().max(1);
-    for (i, block) in raw
-        .chunks(BLOCK)
-        .chain(raw.is_empty().then_some(&[][..]))
-        .enumerate()
-    {
-        let len = block.len() as u16;
-        out.push(u8::from(i + 1 == blocks));
-        out.extend_from_slice(&len.to_le_bytes());
-        out.extend_from_slice(&(!len).to_le_bytes());
-        out.extend_from_slice(block);
-    }
-    out.extend_from_slice(&adler32(raw).to_be_bytes());
-    out
-}
-
-/// 5552 bytes is the most `b` sums before it must be reduced to stay within 32 bits.
-fn adler32(data: &[u8]) -> u32 {
-    const MOD: u32 = 65521;
-    let (mut a, mut b) = (1u32, 0u32);
-    for chunk in data.chunks(5552) {
-        for &x in chunk {
-            a += u32::from(x);
-            b += a;
-        }
-        (a, b) = (a % MOD, b % MOD);
-    }
-    (b << 16) | a
-}
-
-/// PNG colour types.
-const PNG_RGB: u8 = 2;
-const PNG_GREY_ALPHA: u8 = 4;
-
-/// `idat` is its rows, each after its filter byte, as a zlib stream.
-fn png(width: u32, height: u32, colour: u8, idat: &[u8]) -> Vec<u8> {
-    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        out.extend_from_slice(kind);
-        out.extend_from_slice(data);
-        let mut crc = flate2::Crc::new();
-        crc.update(kind);
-        crc.update(data);
-        out.extend_from_slice(&crc.sum().to_be_bytes());
-    }
-    let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&width.to_be_bytes());
-    ihdr.extend_from_slice(&height.to_be_bytes());
-    ihdr.extend_from_slice(&[8, colour, 0, 0, 0]);
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-    chunk(&mut out, b"IHDR", &ihdr);
-    chunk(&mut out, b"IDAT", idat);
-    chunk(&mut out, b"IEND", &[]);
-    out
+/// Rows unfiltered; not `StreamWriter`, whose stored stream is flate2's level 0, five times slower.
+fn encode_png(
+    width: u32,
+    height: u32,
+    colour: png::ColorType,
+    compression: png::DeflateCompression,
+    pixels: &[u8],
+) -> io::Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(pixels.len() + height as usize + 1024);
+    let mut enc = png::Encoder::new(&mut out, width, height);
+    enc.set_color(colour);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_deflate_compression(compression);
+    enc.set_filter(png::Filter::NoFilter);
+    let mut writer = enc.write_header()?;
+    writer.write_image_data(pixels)?;
+    writer.finish()?;
+    Ok(out)
 }
 
 /// EXIF, ICC, then XMP; an XMP packet over one segment (about 64 KB) is left out, and logged.
@@ -463,76 +418,35 @@ mod tests {
         write_atomic(path, overwrite, |w| w.write_all(&out))
     }
 
-    #[test]
-    fn a_png_mask_is_white_with_its_alpha() {
-        let png = encode_png_mask(2, 1, &[0, 255]).unwrap();
-        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
-        // IHDR: 2 × 1, 8-bit grey and alpha, and its CRC.
-        assert_eq!(
-            &png[8..33],
-            &[
-                0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 2, 0, 0, 0, 1, 8, 4, 0, 0, 0, 0x5e,
-                0x2b, 0xb7, 0x01
-            ]
-        );
-        let idat_len = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
-        assert_eq!(&png[37..41], b"IDAT");
-        let mut raw = Vec::new();
-        use std::io::Read;
-        flate2::read::ZlibDecoder::new(&png[41..41 + idat_len])
-            .read_to_end(&mut raw)
-            .unwrap();
-        assert_eq!(
-            raw,
-            [0, 255, 0, 255, 255],
-            "no filter, then grey and alpha per pixel"
-        );
-        assert_eq!(
-            &png[png.len() - 12..],
-            &[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]
-        );
+    fn decoded(png: &[u8]) -> (png::OutputInfo, Vec<u8>) {
+        let mut reader = png::Decoder::new(io::Cursor::new(png)).read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        (info, pixels)
     }
 
     #[test]
-    fn a_stored_stream_is_its_bytes_in_blocks_and_their_checksum() {
-        use std::io::Read;
-        assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398, "RFC 1950's example");
-        // More than one block, and none.
-        for raw in [
-            (0..200_000u32)
-                .map(|i| (i * 31 % 256) as u8)
-                .collect::<Vec<_>>(),
-            Vec::new(),
-        ] {
-            let mut back = Vec::new();
-            flate2::read::ZlibDecoder::new(&stored(&raw)[..])
-                .read_to_end(&mut back)
-                .unwrap();
-            assert_eq!(back, raw);
-        }
+    fn a_png_mask_is_white_with_its_alpha() {
+        let (info, pixels) = decoded(&encode_png_mask(2, 1, &[0, 255]).unwrap());
+        assert_eq!(
+            (info.width, info.height, info.color_type, info.bit_depth),
+            (2, 1, png::ColorType::GrayscaleAlpha, png::BitDepth::Eight)
+        );
+        assert_eq!(pixels, [255, 0, 255, 255]);
     }
 
     #[test]
     fn an_rgb_png_has_every_sample_as_it_was() {
-        let rgb: Vec<u8> = (0..3 * 2 * 3).map(|i| i as u8 * 11).collect();
-        let png = encode_png_rgb(3, 2, &rgb).unwrap();
-        // IHDR: 3 × 2, 8-bit RGB.
-        assert_eq!(&png[16..29], &[0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
-        let idat_len = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
-        let mut raw = Vec::new();
-        use std::io::Read;
-        flate2::read::ZlibDecoder::new(&png[41..41 + idat_len])
-            .read_to_end(&mut raw)
-            .unwrap();
-        let rows: Vec<&[u8]> = raw.chunks(1 + 9).collect();
-        assert!(rows.iter().all(|r| r[0] == 0), "no filter");
-        assert_eq!(
-            rows.iter()
-                .flat_map(|r| &r[1..])
-                .copied()
-                .collect::<Vec<_>>(),
-            rgb
-        );
+        // One stored block, and more than one.
+        for (w, h) in [(3, 2), (200, 150)] {
+            let rgb: Vec<u8> = (0..w * h * 3).map(|i| (i * 11) as u8).collect();
+            let (info, pixels) = decoded(&encode_png_rgb(w, h, &rgb).unwrap());
+            assert_eq!(
+                (info.width, info.height, info.color_type, info.bit_depth),
+                (w, h, png::ColorType::Rgb, png::BitDepth::Eight)
+            );
+            assert_eq!(pixels, rgb);
+        }
     }
 
     #[test]
