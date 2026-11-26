@@ -10,8 +10,9 @@ import type {
   SetupView,
 } from '../backend/contract.gen';
 import { findScan } from '../domain/rolls';
-import { fileName, flatWarningText } from '../domain/setups';
+import { flatWarningText } from '../domain/setups';
 import { clampIndex } from '../lib/lists';
+import { baseName } from '../lib/paths';
 import { focusById, IDS, selectField } from './dom';
 import { useData } from './data';
 import type { Messages } from './messages';
@@ -170,7 +171,7 @@ export function setupActions(host: SetupHost): SetupActions {
         const r = await backend().call({ type: 'checkFlat', flat, folder: setup.folder });
         if (r.type === 'flatChecked') patchLib({ candidate: { setup: setup.id, flat, ...r } });
       } catch {
-        patchLib({ candidate: { setup: setup.id, flat, error: `Can’t read ${fileName(flat)} as a RAW file` } });
+        patchLib({ candidate: { setup: setup.id, flat, error: `Can’t read ${baseName(flat)} as a RAW file` } });
       }
     },
     async useCandidate() {
@@ -215,10 +216,10 @@ export function setupActions(host: SetupHost): SetupActions {
         const r = await backend().call({ type: 'checkFlat', flat, folder: held.folder });
         if (r.type === 'flatChecked') problems = r.warnings.map(flatWarningText);
       } catch {
-        return host.toast(`Can’t read ${fileName(flat)} as a RAW file`);
+        return host.toast(`Can’t read ${baseName(flat)} as a RAW file`);
       }
       if (!(await host.send({ type: 'relinkFlat', scan, flat }))) return;
-      host.toast(`Found ${fileName(flat)} — ${name} relinked${problems.length ? `. ${problems[0]}` : ''}`);
+      host.toast(`Found ${baseName(flat)} — ${name} relinked${problems.length ? `. ${problems[0]}` : ''}`);
     },
     offerNewerSetup(scan, newer) {
       host.open('newerSetup', { newerSetup: { scan, ...newer } });
