@@ -3,7 +3,6 @@ import type { SetupView } from '../../backend/contract.gen';
 import {
   candidateLines,
   deleteText,
-  fileName,
   flatProblems,
   flatStatus,
   k1Text,
@@ -21,6 +20,7 @@ import { useDraft } from '../../hooks/useDraft';
 import { keyLabel } from '../../keys/describe';
 import { show, type HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
+import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
@@ -165,7 +165,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
       >
         <div className="flex items-center gap-2.5">
           <span className="font-mono text-label font-semibold tracking-[.14em] text-fg-muted">FLAT-FIELD</span>
-          <span className="truncate font-mono text-control">{s.flatField ? fileName(s.flatField) : 'none'}</span>
+          <span className="truncate font-mono text-control">{s.flatField ? baseName(s.flatField) : 'none'}</span>
           <FlatBadge status={status} />
         </div>
         {problems.map((p) => (
@@ -179,7 +179,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
               <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-muted">
                 NEW FILE · CHECKED
               </span>
-              <span className="truncate font-mono text-small">{fileName(candidate.flat)}</span>
+              <span className="truncate font-mono text-small">{baseName(candidate.flat)}</span>
               <FlatBadge status={'error' in candidate ? 'MISSING' : warnedStatus(candidate.warnings)} />
             </div>
             {('error' in candidate
