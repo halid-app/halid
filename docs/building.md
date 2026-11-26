@@ -51,6 +51,7 @@ just setup       # once per clone: the git hooks, the WebAssembly target, the te
 just build-cli   # the developer tool (golden images, detection checks, synthetic rolls), in target/release/halid
 just dev         # the app in a native window, with hot reload
 just app         # a release build and installers in target/release/bundle/
+just install     # that build, installed in /Applications as install.sh installs a release (macOS)
 just run         # opens that release build
 ```
 
