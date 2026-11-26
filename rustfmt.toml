@@ -1,3 +1,6 @@
 # rustfmt's defaults: 100 columns. The style edition is pinned, so a newer
 # rustfmt doesn't reformat the code by itself.
 style_edition = "2021"
+# A struct variant takes a line per field, as a struct does: else a doc comment
+# on one variant splits the enum's others (rustfmt#5151), in every style edition.
+struct_variant_width = 0

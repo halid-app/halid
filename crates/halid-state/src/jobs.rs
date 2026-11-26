@@ -49,13 +49,22 @@ pub struct ExportFrame {
 )]
 pub enum FrameOutcome {
     /// `renamed`: a file was there and both were kept, the new one as the next free `_N`.
-    Written { path: PathBuf, renamed: bool },
+    Written {
+        path: PathBuf,
+        renamed: bool,
+    },
     /// A file was there, and was replaced.
-    Replaced { path: PathBuf },
+    Replaced {
+        path: PathBuf,
+    },
     /// A file was there, and stays; the frame wasn't written.
-    Skipped { path: PathBuf },
+    Skipped {
+        path: PathBuf,
+    },
     /// It couldn't be written: a full disk, a read-only folder, a RAW file gone.
-    Failed { reason: ExportFailure },
+    Failed {
+        reason: ExportFailure,
+    },
     /// The job was cancelled before it was written.
     Cancelled,
 }
@@ -70,11 +79,18 @@ pub enum FrameOutcome {
 )]
 pub enum ExportFailure {
     /// Its RAW file isn't there: its drive or folder is gone.
-    RawGone { file: String },
+    RawGone {
+        file: String,
+    },
     /// Its RAW file or the flat-field can't be read.
-    Unreadable { file: String, problem: FileProblem },
+    Unreadable {
+        file: String,
+        problem: FileProblem,
+    },
     /// A full disk, or a folder that can't be written to.
-    NotWritten { problem: FileProblem },
+    NotWritten {
+        problem: FileProblem,
+    },
     /// Something went wrong in the app.
     Internal,
 }

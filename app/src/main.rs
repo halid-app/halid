@@ -39,7 +39,9 @@ enum Refused {
     /// It stopped, after a panic.
     Stopped,
     /// One of the app's own files can't be read: every command gets this, so the window says why.
-    NotStarted { problem: StateProblem },
+    NotStarted {
+        problem: StateProblem,
+    },
     /// Another copy of Halid has the library open, and the two would write over each other.
     AlreadyOpen,
 }

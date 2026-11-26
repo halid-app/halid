@@ -262,9 +262,14 @@ pub struct ControlSpec {
 )]
 pub enum Op {
     /// Set it: a number is clamped to its range, a choice must be one.
-    Set { value: ControlValue },
+    Set {
+        value: ControlValue,
+    },
     /// A step (`coarse`: the coarse step) or the next choice either way; a toggle flips.
-    Nudge { direction: Direction, coarse: bool },
+    Nudge {
+        direction: Direction,
+        coarse: bool,
+    },
     /// Back to its default.
     Reset,
 }

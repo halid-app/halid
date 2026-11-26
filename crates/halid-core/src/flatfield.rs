@@ -47,7 +47,10 @@ pub enum FlatFieldError {
     Empty,
     /// The grid needs two cells a side and a pixel a cell.
     #[error("flat-field image is too small: {width}×{height} pixels")]
-    TooSmall { width: usize, height: usize },
+    TooSmall {
+        width: usize,
+        height: usize,
+    },
     #[error("flat-field channel {0} has no signal")]
     NoSignal(usize),
 }
@@ -245,11 +248,18 @@ pub struct SourceInfo {
 )]
 pub enum FlatWarning {
     /// This share of its pixels is clipped in the RAW.
-    Clipped { fraction: f32 },
+    Clipped {
+        fraction: f32,
+    },
     /// Its brightest channel peaks at this share of full scale.
-    Underexposed { brightest: f32 },
+    Underexposed {
+        brightest: f32,
+    },
     /// Shot with another camera than the frames.
-    CameraMismatch { flat: String, roll: String },
+    CameraMismatch {
+        flat: String,
+        roll: String,
+    },
     /// The frames' size turned 90°.
     OrientationMismatch {
         flat: (usize, usize),

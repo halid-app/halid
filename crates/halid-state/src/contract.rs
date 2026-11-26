@@ -420,7 +420,9 @@ pub enum FlatState {
     /// Well exposed.
     Ok,
     /// Clipped or underexposed: its warnings.
-    Warned { warnings: Vec<FlatWarning> },
+    Warned {
+        warnings: Vec<FlatWarning>,
+    },
     /// Not there, or not readable: scans render without it.
     Missing,
 }
@@ -490,7 +492,9 @@ pub struct FlatCheck {
 )]
 pub enum GpuReport {
     /// No WebGL2, or no renderer could be made on it.
-    Unavailable { reason: String },
+    Unavailable {
+        reason: String,
+    },
     /// Read-back pixels of [`Command::GpuFixtures`], 8-bit RGBA, rows top first.
     SelfTest {
         renderer: String,
@@ -580,13 +584,22 @@ pub enum Fact {
         kept_at: Option<PathBuf>,
     },
     /// A scan's folder is missing (FR-LIB-11).
-    ScanUnavailable { scan: ScanId },
+    ScanUnavailable {
+        scan: ScanId,
+    },
     /// The scans whose folders are gone, of those looked for.
-    LookedFor { gone: Vec<ScanId> },
+    LookedFor {
+        gone: Vec<ScanId>,
+    },
     /// Which scans' folders are there: the core decides what follows.
-    FoldersChecked { folders: Vec<FolderCheck> },
+    FoldersChecked {
+        folders: Vec<FolderCheck>,
+    },
     /// The scan doesn't open, and nothing is written there (NFR-REL-02).
-    ScanUnreadable { scan: ScanId, problem: StateProblem },
+    ScanUnreadable {
+        scan: ScanId,
+        problem: StateProblem,
+    },
     /// The folder chosen for `scan`, and where other offline scans would be if they moved too.
     Relink {
         scan: ScanId,
@@ -625,7 +638,10 @@ pub enum Fact {
         capture: [u32; 2],
     },
     /// Saving a document failed: a full disk, a folder that went away.
-    SaveFailed { doc: DocRef, problem: SaveProblem },
+    SaveFailed {
+        doc: DocRef,
+        problem: SaveProblem,
+    },
     /// The file is still there, and would come back.
     VariantNotDeleted {
         scan: ScanId,
@@ -633,15 +649,25 @@ pub enum Fact {
         problem: SaveProblem,
     },
     /// The fallback a scan's state was saved to (FR-DATA-02); `None` once it's in its folder again.
-    KeptAt { scan: ScanId, at: Option<PathBuf> },
+    KeptAt {
+        scan: ScanId,
+        at: Option<PathBuf>,
+    },
     /// Everything still to save is saved, or was tried: what failed is reported on its own.
     SavedAll,
     /// Damaged files came back from their `.bak` (NFR-REL-02), which now stands in their place.
-    Restored { files: Vec<PathBuf> },
+    Restored {
+        files: Vec<PathBuf>,
+    },
     /// A damaged scan's folder's RAW files now, to make it anew from.
-    StartingOver { scan: ScanId, files: Vec<RawFile> },
+    StartingOver {
+        scan: ScanId,
+        files: Vec<RawFile>,
+    },
     /// A flat-field frame checked (FR-LENS-03).
-    FlatChecked { check: FlatReport },
+    FlatChecked {
+        check: FlatReport,
+    },
     /// The key map written to `path`, or why it couldn't be.
     KeyMapWritten {
         path: PathBuf,
@@ -659,9 +685,13 @@ pub enum Fact {
         problem: SampleProblem,
     },
     /// The camera a RAW file's metadata names.
-    CameraRead { camera: Option<String> },
+    CameraRead {
+        camera: Option<String>,
+    },
     /// The newest saved first.
-    EarlierRead { earlier: Vec<EarlierSettings> },
+    EarlierRead {
+        earlier: Vec<EarlierSettings>,
+    },
     /// A folder's state set aside, or why it couldn't be: nothing moved then.
     SetAside {
         folder: PathBuf,
@@ -753,9 +783,13 @@ pub enum Fact {
         apply: bool,
     },
     /// Whether each is there ([`FlatState::Found`] or missing), then how each one there is exposed.
-    FlatsChecked { flats: Vec<FlatCheck> },
+    FlatsChecked {
+        flats: Vec<FlatCheck>,
+    },
     /// Found beside their RAW files, not where their setups say: the scans point to them now.
-    FlatsBeside { flats: Vec<FlatBeside> },
+    FlatsBeside {
+        flats: Vec<FlatBeside>,
+    },
     /// The import's flat-field checked against its folder at `rev`.
     ImportFlatChecked {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -763,9 +797,15 @@ pub enum Fact {
         check: FlatReport,
     },
     /// The folder, or its nearest existing parent when it isn't there yet.
-    DestinationChecked { folder: PathBuf, writable: bool },
+    DestinationChecked {
+        folder: PathBuf,
+        writable: bool,
+    },
     /// The shell started writing a frame of an export.
-    ExportFrameStarted { job: JobId, frame: FrameId },
+    ExportFrameStarted {
+        job: JobId,
+        frame: FrameId,
+    },
     /// A frame of an export ended.
     ExportFrameEnded {
         job: JobId,
@@ -859,11 +899,15 @@ pub enum Action {
     /// The black and white points by hand back to 0 (fine-tune off).
     ResetFineTune,
     /// Normalised in the frame view (§9.4), at the format's aspect inside the picture (FR-GEO-02).
-    SetCrop { crop: Crop },
+    SetCrop {
+        crop: Crop,
+    },
     /// The largest crop again.
     ResetCrop,
     /// TL, TR, BR, BL normalised in the capture view (FR-GEO-01); they may teach too (FR-GEO-11).
-    PlaceCorners { corners: [[f32; 2]; 4] },
+    PlaceCorners {
+        corners: [[f32; 2]; 4],
+    },
     /// Teach the run of the roll the frame's size, or stop (FR-GEO-11).
     TeachRoll,
 }
@@ -1005,9 +1049,13 @@ pub enum FolderState {
     /// None yet: a scan made from its RAW files.
     Fresh,
     /// Migrated first if they were older.
-    Saved { scan: Box<ExistingScan> },
+    Saved {
+        scan: Box<ExistingScan>,
+    },
     /// Never written over.
-    Unreadable { problem: StateProblem },
+    Unreadable {
+        problem: StateProblem,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1026,9 +1074,14 @@ pub enum StateProblem {
         supported: u32,
     },
     /// Damaged, and its `.bak` too, or it has none.
-    Damaged { file: PathBuf },
+    Damaged {
+        file: PathBuf,
+    },
     /// There, but it can't be read: its permissions, a failing drive.
-    Unreadable { file: PathBuf, problem: FileProblem },
+    Unreadable {
+        file: PathBuf,
+        problem: FileProblem,
+    },
 }
 
 /// For the UI to word (NFR-REL-03); what the system said is in the log (FR-HELP-04).
@@ -1066,7 +1119,9 @@ impl FileProblem {
 )]
 pub enum SaveProblem {
     /// Writing its file failed.
-    File { problem: FileProblem },
+    File {
+        problem: FileProblem,
+    },
     /// The file there is a newer version's, which this one doesn't write over (NFR-REL-02).
     Newer {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -1085,8 +1140,12 @@ pub enum SaveProblem {
     rename_all_fields = "camelCase"
 )]
 pub enum FrameProblem {
-    Unreadable { problem: FileProblem },
-    NotRendered { problem: FileProblem },
+    Unreadable {
+        problem: FileProblem,
+    },
+    NotRendered {
+        problem: FileProblem,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1142,9 +1201,13 @@ pub struct FoundScan {
 )]
 pub enum ImportTarget {
     /// Its ID is assigned on import: the `id` given here is ignored.
-    NewRoll { meta: RollMeta },
+    NewRoll {
+        meta: RollMeta,
+    },
     /// Another scan of an existing roll (FR-VER-01).
-    ExistingRoll { roll: RollId },
+    ExistingRoll {
+        roll: RollId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1155,7 +1218,9 @@ pub enum ImportTarget {
     rename_all_fields = "camelCase"
 )]
 pub enum VariantSource {
-    Duplicate { variant: VariantId },
+    Duplicate {
+        variant: VariantId,
+    },
     Auto,
 }
 
@@ -1167,8 +1232,12 @@ pub enum VariantSource {
     rename_all_fields = "camelCase"
 )]
 pub enum RemoveTarget {
-    Roll { roll: RollId },
-    Scan { scan: ScanId },
+    Roll {
+        roll: RollId,
+    },
+    Scan {
+        scan: ScanId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1400,7 +1469,9 @@ pub enum FolderSettings {
         saved: Option<u64>,
     },
     /// Saved state that can't be read (NFR-REL-02).
-    Unreadable { problem: StateProblem },
+    Unreadable {
+        problem: StateProblem,
+    },
 }
 
 /// Set aside in a scan's folder by start over (FR-DATA-08), as `<.halid>.<name>`.
@@ -1430,11 +1501,18 @@ pub enum FoundSettings {
         saved: Option<u64>,
     },
     /// In the library: the one to work on, not imported again.
-    InLibrary { roll: RollId, scan: ScanId },
+    InLibrary {
+        roll: RollId,
+        scan: ScanId,
+    },
     /// Damaged with no good copy (NFR-REL-02): only set aside, as `.halid.damaged`.
-    Damaged { problem: StateProblem },
+    Damaged {
+        problem: StateProblem,
+    },
     /// Saved by a newer version, or unreadable: not the app's to import or move.
-    Blocked { problem: StateProblem },
+    Blocked {
+        problem: StateProblem,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1519,7 +1597,9 @@ pub enum FlatReport {
         camera: Option<String>,
     },
     /// Why it can't be checked: it can't be read, say.
-    Refused { error: CommandError },
+    Refused {
+        error: CommandError,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1611,55 +1691,85 @@ pub struct CaptureWindow {
 )]
 pub enum CommandError {
     #[error("no such {what:?}: {id}")]
-    NotFound { what: Thing, id: String },
+    NotFound {
+        what: Thing,
+        id: String,
+    },
     /// The scan's folder is offline: frames can't be edited (FR-LIB-11).
     #[error("scan {scan} is offline")]
-    Offline { scan: ScanId },
+    Offline {
+        scan: ScanId,
+    },
     #[error("no scan is open")]
     NoOpenScan,
     /// C, M, Y and S do nothing on B&W (FR-LAB-13).
     #[error("{control:?} is inactive on B&W")]
-    Inactive { control: LabControl },
+    Inactive {
+        control: LabControl,
+    },
     #[error("a scan keeps at least one variant")]
     LastVariant,
     #[error("a name can't be empty")]
     EmptyName,
     #[error("a setup is already called {name}")]
-    NameTaken { name: String },
+    NameTaken {
+        name: String,
+    },
     #[error("the folder holds no RAW files")]
     EmptyFolder,
     #[error("{file}: {problem:?}")]
-    Unreadable { file: String, problem: FileProblem },
+    Unreadable {
+        file: String,
+        problem: FileProblem,
+    },
     #[error("{file:?} couldn't be written: {problem:?}")]
-    NotWritten { file: PathBuf, problem: FileProblem },
+    NotWritten {
+        file: PathBuf,
+        problem: FileProblem,
+    },
     #[error("the region has no pixels to sample")]
     EmptyRegion,
     #[error("scan {scan} is already in the library")]
-    AlreadyInLibrary { scan: ScanId },
+    AlreadyInLibrary {
+        scan: ScanId,
+    },
     /// The folder was listed without them; nothing changed, and the UI asks (FR-IMP-09).
     #[error("the folder has settings the import didn't ask about")]
     SettingsFound,
     #[error("scan {scan} isn't loaded")]
-    NotLoaded { scan: ScanId },
+    NotLoaded {
+        scan: ScanId,
+    },
     /// Out of its choices, or of the wrong kind.
     #[error("{control:?} doesn't take that value")]
-    BadValue { control: Control },
+    BadValue {
+        control: Control,
+    },
     /// Another scope's command changes it: preferences go through `set_preference`.
     #[error("{control:?} is a {scope:?} setting")]
-    WrongScope { control: Control, scope: Scope },
+    WrongScope {
+        control: Control,
+        scope: Scope,
+    },
     /// A control that does nothing here: the B&W source on C-41.
     #[error("{control:?} does nothing here")]
-    InactiveControl { control: Control },
+    InactiveControl {
+        control: Control,
+    },
     /// Locking levels takes those of the frame's last render, and there's none yet.
     #[error("the frame hasn't rendered yet")]
     NotRendered,
     #[error("the region is on the {on:?}, not the rebate")]
-    NotOnRebate { on: Surface },
+    NotOnRebate {
+        on: Surface,
+    },
     #[error("nothing is copied")]
     NothingCopied,
     /// The sample is taken through the roll's base and levels, not found yet (FR-LAB-18).
     #[error("scan {scan} isn't analysed yet")]
-    NotAnalysed { scan: ScanId },
+    NotAnalysed {
+        scan: ScanId,
+    },
     #[error("the frame's capture hasn't rendered yet")]
     NoCapture,
     /// "Locate…" chose another scan's folder, or RAW files that aren't this scan's.
@@ -1670,15 +1780,23 @@ pub enum CommandError {
     },
     /// A scan to open, a folder to import or "Locate…"'s choice; nothing is written there.
     #[error("the saved state can't be read: {problem:?}")]
-    UnreadableState { problem: StateProblem },
+    UnreadableState {
+        problem: StateProblem,
+    },
     /// The core hasn't loaded its state either: its corrections would be lost.
     #[error("the folder has scan {scan}'s RAW files but not its saved state")]
-    NoSavedState { scan: ScanId },
+    NoSavedState {
+        scan: ScanId,
+    },
     /// It reads, or can't for a reason starting over won't mend: a newer version, permissions.
     #[error("scan {scan}'s saved state isn't damaged")]
-    NotDamaged { scan: ScanId },
+    NotDamaged {
+        scan: ScanId,
+    },
     #[error("the export can't start: {block:?}")]
-    ExportBlocked { block: ExportBlock },
+    ExportBlocked {
+        block: ExportBlock,
+    },
     #[error("nothing to export")]
     NothingToExport,
 }
@@ -1739,7 +1857,9 @@ pub struct Batch {
 )]
 pub enum Suggestion {
     /// A second frame flipped by hand: the captures may be mirrored (FR-GEO-03).
-    FlipScan { scan: ScanId },
+    FlipScan {
+        scan: ScanId,
+    },
 }
 
 /// What opening a scan asks about: `SetScanSetup` takes it, `KeepScanSetup` keeps the copy.
@@ -1761,9 +1881,13 @@ pub struct NewerSetup {
 )]
 pub enum SetupChange {
     /// Its captures are mirror images now, or no longer (FR-GEO-03).
-    Mirrored { now: bool },
+    Mirrored {
+        now: bool,
+    },
     /// Another flat-field file, or none (FR-LENS-03).
-    FlatField { now: Option<String> },
+    FlatField {
+        now: Option<String>,
+    },
     /// Another lens distortion (FR-LENS-05).
     Distortion,
 }
@@ -2035,8 +2159,13 @@ pub enum DocRef {
     ExportPresets,
     Preferences,
     KeyMap,
-    Scan { scan: ScanId },
-    Variant { scan: ScanId, variant: VariantId },
+    Scan {
+        scan: ScanId,
+    },
+    Variant {
+        scan: ScanId,
+        variant: VariantId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2048,19 +2177,33 @@ pub enum DocRef {
 )]
 pub enum Doc {
     /// `library.json` (FR-LIB-02).
-    Library { file: LibraryFile },
+    Library {
+        file: LibraryFile,
+    },
     /// The config directory's `stocks.json` (FR-LIB-03).
-    CustomStocks { file: StocksFile },
+    CustomStocks {
+        file: StocksFile,
+    },
     /// The config directory's `setups.json` (FR-LENS-02).
-    Setups { file: SetupsFile },
+    Setups {
+        file: SetupsFile,
+    },
     /// The config directory's `recipes.json` (FR-ADJ-06).
-    Recipes { file: RecipesFile },
+    Recipes {
+        file: RecipesFile,
+    },
     /// The config directory's `export-presets.json` (FR-EXP-08).
-    ExportPresets { file: ExportPresetsFile },
+    ExportPresets {
+        file: ExportPresetsFile,
+    },
     /// The config directory's `preferences.json` (FR-DATA-06).
-    Preferences { file: PreferencesFile },
+    Preferences {
+        file: PreferencesFile,
+    },
     /// The config directory's `keymap.json` (FR-KEY-06).
-    KeyMap { file: KeyMapFile },
+    KeyMap {
+        file: KeyMapFile,
+    },
     /// `<folder>/.halid/scan.json`.
     Scan {
         folder: PathBuf,
@@ -2104,7 +2247,9 @@ impl Doc {
 )]
 pub enum Effect {
     /// Debounced (FR-DATA-03); the content comes from the core when it's written (NFR-PERF-08).
-    Write { doc: DocRef },
+    Write {
+        doc: DocRef,
+    },
     /// `files` none when the core never had them loaded: the shell looks.
     DropPreviews {
         scan: ScanId,
@@ -2124,13 +2269,19 @@ pub enum Effect {
         unreadable: Option<StateProblem>,
     },
     /// [`Fact::LookedFor`] at once, so a folder gone since is offline before the command.
-    LookFor { folders: Vec<ScanToLoad> },
+    LookFor {
+        folders: Vec<ScanToLoad>,
+    },
     /// [`Fact::DestinationChecked`] at once, creating nothing (FR-EXP-10).
-    CheckDestination { folder: PathBuf },
+    CheckDestination {
+        folder: PathBuf,
+    },
     /// [`Fact::SavedAll`] after the batch that asked (FR-DATA-03).
     SaveAll,
     /// At start: thumbnails of scans not in `scans` go (§9.4).
-    KeepThumbs { scans: Vec<ScanId> },
+    KeepThumbs {
+        scans: Vec<ScanId>,
+    },
     /// [`Fact::Analysed`]; once a newer one is asked for, the shell may stop this one.
     Analyse {
         scan: ScanId,
@@ -2157,9 +2308,13 @@ pub enum Effect {
         frames: Vec<ScanFrame>,
     },
     /// [`Fact::FlatsChecked`], first as soon as it knows which are there: renders wait for that.
-    CheckFlats { flats: Vec<PathBuf> },
+    CheckFlats {
+        flats: Vec<PathBuf>,
+    },
     /// [`Fact::FlatsBeside`] after the batch; one that moved with the folder is there by name.
-    FindFlats { flats: Vec<FlatBeside> },
+    FindFlats {
+        flats: Vec<FlatBeside>,
+    },
     /// [`Fact::ImportFlatChecked`]; its picture is kept for the setup step (`fc://flat`, §9.4).
     CheckImportFlat {
         flat: PathBuf,
@@ -2187,7 +2342,9 @@ pub enum Effect {
         overrides: Vec<KeyOverride>,
     },
     /// [`Fact::KeyMapRead`] at once.
-    ReadKeyMap { path: PathBuf },
+    ReadKeyMap {
+        path: PathBuf,
+    },
     /// [`Fact::NeutralSampled`] or [`Fact::SampleFailed`] at once (FR-LAB-18).
     SampleNeutral {
         job: Box<SampleJob>,
@@ -2207,11 +2364,17 @@ pub enum Effect {
         others: Vec<ScanToLoad>,
     },
     /// [`Fact::FoldersChecked`], off the thread: a share that doesn't answer waits its timeout.
-    CheckFolders { folders: Vec<FolderToCheck> },
+    CheckFolders {
+        folders: Vec<FolderToCheck>,
+    },
     /// What the shell couldn't save while their folders were gone.
-    SaveAgain { scans: Vec<ScanId> },
+    SaveAgain {
+        scans: Vec<ScanId>,
+    },
     /// The shell reports [`Fact::FolderFound`] at once: none when it can't be listed.
-    ListFolder { path: PathBuf },
+    ListFolder {
+        path: PathBuf,
+    },
     /// [`Fact::EarlierPeeked`] at once, nothing changed (FR-DATA-08).
     PeekEarlier {
         scan: ScanId,
@@ -2240,22 +2403,36 @@ pub enum Effect {
         settings: Option<SettingsChoice>,
     },
     /// [`Fact::StartingOver`] at once (NFR-REL-02).
-    StartOver { scan: ScanId, folder: PathBuf },
+    StartOver {
+        scan: ScanId,
+        folder: PathBuf,
+    },
     /// [`Fact::CameraRead`] at once.
-    ReadCamera { raw: PathBuf },
+    ReadCamera {
+        raw: PathBuf,
+    },
     /// [`Fact::EarlierRead`] at once, nothing changed (FR-DATA-08).
-    ReadEarlier { folder: PathBuf },
+    ReadEarlier {
+        folder: PathBuf,
+    },
     /// [`Fact::SetAside`] at once; nothing deleted, and if one can't move, those moved go back.
-    SetAside { folder: PathBuf, name: String },
+    SetAside {
+        folder: PathBuf,
+        name: String,
+    },
     /// The shell serves its thumbnails (`listed`, §9.4) before the UI hears of the listing.
     ShowFolder {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         rev: u64,
     },
     /// [`Fact::ExportFrameStarted`] and [`Fact::ExportFrameEnded`] for each frame (§9.5).
-    Export { job: Box<ExportJob> },
+    Export {
+        job: Box<ExportJob>,
+    },
     /// After the frames being written, which the shell still reports; the rest are cancelled.
-    CancelExport { job: JobId },
+    CancelExport {
+        job: JobId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

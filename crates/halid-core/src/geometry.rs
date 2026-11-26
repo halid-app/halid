@@ -82,9 +82,14 @@ pub enum CropHold {
     /// Its size: a moved box stops at the picture's edge and slides along it.
     Size,
     /// A side kept on its line as the opposite edge is dragged; `at` is x or y in the view.
-    Side { side: CropSide, at: f32 },
+    Side {
+        side: CropSide,
+        at: f32,
+    },
     /// A point kept in place, in the view, as the opposite corner is dragged.
-    Point { at: [f32; 2] },
+    Point {
+        at: [f32; 2],
+    },
 }
 
 /// How the frame view is turned and flipped: a box drawn in it is in its coordinates.
@@ -394,7 +399,11 @@ enum Placement {
     /// From the unit square: the frame scaled to 1 × 1.
     Projective(Homography),
     /// Turned by an angle about `centre`, the frame's centre landing on it.
-    Turned { centre: P2, cos: f64, sin: f64 },
+    Turned {
+        centre: P2,
+        cos: f64,
+        sin: f64,
+    },
 }
 
 impl Placement {

@@ -41,9 +41,13 @@ pub enum ExportOffer {
     /// Every frame, skipped ones included.
     All,
     /// This frame, even a skipped one.
-    Frame { frame: FrameId },
+    Frame {
+        frame: FrameId,
+    },
     /// These frames, in frame order.
-    Frames { frames: Vec<FrameId> },
+    Frames {
+        frames: Vec<FrameId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,9 +76,13 @@ pub enum ExportNote {
 pub enum ExportBlock {
     Offline,
     NotAnalysed,
-    Template { error: TemplateError },
+    Template {
+        error: TemplateError,
+    },
     NoFolder,
-    NotWritable { folder: PathBuf },
+    NotWritable {
+        folder: PathBuf,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

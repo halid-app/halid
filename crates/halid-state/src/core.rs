@@ -189,7 +189,10 @@ struct FolderRead {
 /// What goes on once a folder's state is set aside.
 enum Aside {
     Import(Box<FolderImport>),
-    StartOver { scan: ScanId, files: Vec<RawFile> },
+    StartOver {
+        scan: ScanId,
+        files: Vec<RawFile>,
+    },
 }
 
 /// A command held until the shell has answered what it needs first.

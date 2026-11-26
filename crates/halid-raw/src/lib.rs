@@ -16,11 +16,20 @@ use rawler::rawimage::{CFAConfig, RawImage, RawImageData, RawPhotometricInterpre
 #[derive(Debug, thiserror::Error)]
 pub enum RawError {
     #[error("could not read {path}: {error}")]
-    Io { path: String, error: std::io::Error },
+    Io {
+        path: String,
+        error: std::io::Error,
+    },
     #[error("rawler could not decode {path}: {message}")]
-    Decode { path: String, message: String },
+    Decode {
+        path: String,
+        message: String,
+    },
     #[error("unsupported RAW layout in {path}: {what}")]
-    Unsupported { path: String, what: String },
+    Unsupported {
+        path: String,
+        what: String,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, RawError>;
