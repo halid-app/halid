@@ -1,10 +1,12 @@
 //! The schema history of Halid's files (§9.6): a table per file kind, a file per step.
 //! A released step never changes: files on people's disks depend on what it did.
 
+mod preferences_v1_to_v2;
 pub(crate) mod scan_v1_split;
 mod variant_v2_to_v3;
 mod variant_v3_to_v4;
 
+use preferences_v1_to_v2::preferences_v1_to_v2;
 use variant_v2_to_v3::variant_v2_to_v3;
 use variant_v3_to_v4::variant_v3_to_v4;
 
@@ -21,6 +23,15 @@ pub(crate) fn with_variant<R>(
     let v3 = |file| variant_v3_to_v4(file, scan_mirrored()?);
     run(&[(2, &variant_v2_to_v3), (3, &v3)])
 }
+
+pub(crate) const LIBRARY: &[(u64, Migration<'static>)] = &[];
+
+/// For `stocks.json`, `setups.json`, `recipes.json` and `export-presets.json`.
+pub(crate) const CONFIG: &[(u64, Migration<'static>)] = &[];
+
+pub(crate) const PREFERENCES: &[(u64, Migration<'static>)] = &[(1, &preferences_v1_to_v2)];
+
+pub(crate) const KEYMAP: &[(u64, Migration<'static>)] = &[];
 
 #[cfg(test)]
 mod tests {
