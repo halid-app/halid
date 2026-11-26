@@ -39,13 +39,13 @@ describe('earlier settings, set aside by start over', () => {
   it('show on the scan’s card, and come back in its place, its own set aside in turn', async () => {
     const { roll, scan } = await startedOver();
     expect(earlier()).toHaveLength(1);
-    expect(earlier()[0]).toMatch(
-      /^EARLIER SETTINGSCineStill 400D · Sep 2026 · 36 frames · last saved 24 Sep 2026 · \d\d:40Bring back…$/,
-    );
-    screen.getByRole('button', { name: 'Bring back…' }).click();
+    expect(earlier()).toEqual(['Bring back settings from 24 Sep 2026…']);
+    screen.getByRole('button', { name: 'Bring back settings from 24 Sep 2026…' }).click();
     await settle();
     expect(s().overlay).toBe('bringBack');
     expect(dialog()).toContain('Bring back Scan 1’s earlier settings?');
+    // What they are is the dialog's to say.
+    expect(dialog()).toMatch(/CineStill 400D · Sep 2026.*36.*24 Sep 2026 · \d\d:40/);
     expect(dialog()).toContain(`${FOLDER}/.halid.previous`);
     await press('Enter');
     expect(s().overlay).toBeNull();
