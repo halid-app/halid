@@ -168,9 +168,13 @@ pub enum TemplateProblem {
     /// A `}` with no `{`.
     StrayClose,
     /// A width on a token that isn't a number: `{roll:02}`.
-    WidthOnText { token: Token },
+    WidthOnText {
+        token: Token,
+    },
     /// A width that isn't 1 to 9 digits' worth: `{frame:x}`.
-    BadWidth { token: Token },
+    BadWidth {
+        token: Token,
+    },
     /// The name comes out empty.
     Empty,
 }
@@ -178,7 +182,10 @@ pub enum TemplateProblem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Part {
     Text(String),
-    Token { token: Token, width: Option<u8> },
+    Token {
+        token: Token,
+        width: Option<u8>,
+    },
 }
 
 impl Part {

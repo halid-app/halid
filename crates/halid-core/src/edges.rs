@@ -10,9 +10,13 @@ pub type Edges = [Vec<[[f32; 2]; 2]>; 4];
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum CornersHold {
     /// 0–3: TL, TR, BR, BL.
-    Corner { corner: u8 },
+    Corner {
+        corner: u8,
+    },
     /// 0–3: top, right, bottom, left, from corner `side` to the next.
-    Side { side: u8 },
+    Side {
+        side: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -22,9 +26,13 @@ pub enum CornersFit {
     /// Where the hand put them, inside the capture.
     Free,
     /// `tolerance` is a share of the capture's width; both of a side's ends must lie within it.
-    Snap { tolerance: f32 },
+    Snap {
+        tolerance: f32,
+    },
     /// Outwards is away from the frame's middle; with no edge there, the side stays.
-    Next { outward: bool },
+    Next {
+        outward: bool,
+    },
 }
 
 impl CornersHold {

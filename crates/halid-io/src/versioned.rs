@@ -13,9 +13,15 @@ use crate::atomic::{write_atomic, Overwrite};
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error("I/O error on {path}: {source}")]
-    Io { path: PathBuf, source: io::Error },
+    Io {
+        path: PathBuf,
+        source: io::Error,
+    },
     #[error("{path}: invalid file: {message}")]
-    Invalid { path: PathBuf, message: String },
+    Invalid {
+        path: PathBuf,
+        message: String,
+    },
     #[error("{path}: schemaVersion {found} is newer than this build supports ({supported})")]
     TooNew {
         path: PathBuf,
@@ -23,16 +29,25 @@ pub enum StoreError {
         supported: u32,
     },
     #[error("{path}: the folder is read-only")]
-    ReadOnly { path: PathBuf },
+    ReadOnly {
+        path: PathBuf,
+    },
     /// Its state is never written to a folder made in its place (FR-LIB-11).
     #[error("{path}: the folder is gone")]
-    Missing { path: PathBuf },
+    Missing {
+        path: PathBuf,
+    },
     /// It isn't this scan's folder any more, and the other's isn't written over (FR-LIB-11).
     #[error("{path}: the folder holds scan {found}'s state")]
-    NotThisScan { path: PathBuf, found: ScanId },
+    NotThisScan {
+        path: PathBuf,
+        found: ScanId,
+    },
     /// Another copy of Halid holds the data directory: they'd write over each other.
     #[error("{path}: another copy of Halid has this library open")]
-    InUse { path: PathBuf },
+    InUse {
+        path: PathBuf,
+    },
 }
 
 impl StoreError {
