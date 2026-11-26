@@ -1,81 +1,7 @@
 // NFR-PERF-02 on the real app, report-only (docs/performance.md): timed in the page, key to screen.
 import { browser, expect } from '@wdio/globals';
 import type { ImportTarget } from '../src/backend/contract.gen';
-import { dispatch, percentile, press, toLibrary } from './app';
-
-/** Until the frame shows a newer revision: at `full` detail, or at all (`first`, a tile). */
-const timed = (steps: readonly string[], mode: 'gpu' | 'cpu', until: 'first' | 'full' = 'full') =>
-  browser.executeAsync(
-    (steps: string[], mode: string, until: string, done: (ms: number) => void) => {
-      // Newer than any on show: closing a mode redraws the frame before first.
-      const table = document.querySelector('[data-component="LightTable"]')!;
-      const revOf = (src: string) => Number(/[?&]rev=(\d+)/.exec(src)?.[1] ?? -1);
-      const imgs = (selector: string) => [...table.querySelectorAll<HTMLImageElement>(selector)];
-      const all = () => imgs('img').filter((im) => /\/(preview|region)\//.test(im.src));
-      const before = Math.max(-1, ...all().map((im) => revOf(im.src)));
-      const fresh = (im: HTMLImageElement) => revOf(im.src) > before && im.complete && im.naturalWidth > 0;
-      // On top: full-resolution tiles, else the frame at its own size, else the detail over its tile.
-      const shown = () => {
-        const tiles = imgs('[data-role="full-res"] img');
-        const top = tiles.length ? tiles : imgs('[data-role="own-size"] img');
-        if (top.length) return top.every(fresh);
-        const frame = all().filter((im) => im.src.includes('/preview/') && !im.src.includes('view='));
-        return frame.some((im) => fresh(im) && (until === 'first' || im.src.includes('size=detail')));
-      };
-      // Crop mode isn't the GPU's: the canvas is back on the page by the draw.
-      const drawnRev = window.halidGpu.drawnRev();
-      const drawn =
-        mode === 'gpu'
-          ? new Promise<void>((resolve) => {
-              const on = (e: Event) => {
-                if ((e as CustomEvent<{ rev: number }>).detail.rev <= drawnRev) return;
-                document.removeEventListener('fc-drawn', on);
-                resolve();
-              };
-              document.addEventListener('fc-drawn', on);
-            })
-          : null;
-      const t = performance.now();
-      for (const step of steps) {
-        const target = document.activeElement ?? document.body;
-        if (step === 'paste') {
-          target.dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
-          continue;
-        }
-        const parts = step.split('+');
-        const code = parts.pop()!;
-        const letter = /^Key([A-Z])$/.exec(code)?.[1];
-        const init = {
-          key: letter ? letter.toLowerCase() : code === 'Space' ? ' ' : code,
-          code,
-          shiftKey: parts.includes('Shift'),
-          altKey: parts.includes('Alt'),
-          ctrlKey: parts.includes('Ctrl'),
-          bubbles: true,
-          cancelable: true,
-        };
-        for (const type of ['keydown', 'keyup']) target.dispatchEvent(new KeyboardEvent(type, init));
-      }
-      const end = () => done(performance.now() - t);
-      if (drawn) void drawn.then(end);
-      else {
-        // Events, not a timer: a window that isn't in front gets its timers slowed.
-        const check = () => {
-          if (!shown()) return;
-          observer.disconnect();
-          table.removeEventListener('load', check, true);
-          end();
-        };
-        const observer = new MutationObserver(check);
-        observer.observe(table, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
-        table.addEventListener('load', check, true);
-        check();
-      }
-    },
-    [...steps],
-    mode,
-    until,
-  );
+import { dispatch, percentile, press, timedInEdit, toLibrary } from './app';
 
 /** Tab until the control `id` has focus. */
 async function focusControl(id: string) {
@@ -166,7 +92,7 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
     await press('Digit1');
     const tiles: number[] = [];
     for (let i = 0; i < N; i++) {
-      tiles.push(await timed([i % 2 ? 'KeyS' : 'KeyW'], 'cpu', 'first'));
+      tiles.push(await timedInEdit([i % 2 ? 'KeyS' : 'KeyW'], 'cpu', 'first'));
       await settle();
     }
     report('cpu', 'step → shown', tiles);
@@ -219,7 +145,7 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
         const times: number[] = [];
         for (let i = 0; i < N; i++) {
           await before?.(i);
-          times.push(await timed(each(i), mode));
+          times.push(await timedInEdit(each(i), mode));
           await settle();
         }
         return report(mode, name, times);
@@ -274,7 +200,7 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
             await browser.execute(() =>
               document.body.dispatchEvent(new Event('copy', { bubbles: true, cancelable: true })),
             );
-            await timed(['KeyW'], mode);
+            await timedInEdit(['KeyW'], mode);
             await settle();
           },
         ),
