@@ -3,11 +3,11 @@
 use std::io::{self, Cursor, Seek, Write};
 
 use halid_core::model::{Format, Fraction, Process, RollMeta, ScanExif};
-use tiff::encoder::{DirectoryEncoder, Rational, TiffEncoder, TiffKindStandard};
+use tiff::encoder::{Rational, TiffEncoder};
 use tiff::tags::{Tag, Type};
 use tiff::TiffResult;
 
-use crate::image_io::to_io;
+use crate::image_io::{to_io, Ifd};
 
 /// The `Software` tag, and XMP's `CreatorTool`.
 pub(crate) const SOFTWARE: &str = concat!("Halid ", env!("CARGO_PKG_VERSION"));
@@ -64,11 +64,7 @@ pub(crate) fn tag(n: u16) -> Tag {
 }
 
 /// Left out when empty, or not ASCII, which EXIF's ASCII type can't hold.
-fn ascii<W: Write + Seek>(
-    dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
-    tag: Tag,
-    text: &str,
-) -> TiffResult<()> {
+fn ascii<W: Write + Seek>(dir: &mut Ifd<'_, W>, tag: Tag, text: &str) -> TiffResult<()> {
     let text = text.trim();
     if text.is_empty() || !text.is_ascii() || text.contains('\0') {
         return Ok(());
@@ -81,7 +77,7 @@ fn rational(f: Fraction) -> Rational {
 }
 
 pub(crate) fn write_camera<W: Write + Seek>(
-    dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
+    dir: &mut Ifd<'_, W>,
     exif: &ScanExif,
 ) -> TiffResult<()> {
     ascii(dir, Tag::Make, &exif.make)?;
@@ -93,9 +89,8 @@ pub(crate) fn write_exif_ifd<W: Write + Seek>(
     enc: &mut TiffEncoder<W>,
     exif: &ScanExif,
 ) -> TiffResult<u32> {
-    let mut dir = enc.extra_directory()?;
-    let version = dir.write_entry_bytes(Type::UNDEFINED, EXIF_VERSION)?;
-    dir.extend_from(&[(Tag::ExifVersion, version)].into_iter().collect());
+    let mut dir = Ifd::extra(enc)?;
+    dir.write_bytes(Tag::ExifVersion, Type::UNDEFINED, EXIF_VERSION)?;
     for (n, value) in [
         (tags::EXPOSURE_TIME, exif.exposure_time),
         (tags::F_NUMBER, exif.f_number),
@@ -128,16 +123,11 @@ pub(crate) fn write_exif_ifd<W: Write + Seek>(
         tag(tags::LENS_MODEL),
         exif.lens_model.as_deref().unwrap_or_default(),
     )?;
-    Ok(dir.finish_with_offsets()?.offset)
+    dir.finish()
 }
 
-pub(crate) fn write_xmp<W: Write + Seek>(
-    dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
-    xmp: &str,
-) -> TiffResult<()> {
-    let entry = dir.write_entry_bytes(Type::BYTE, xmp.as_bytes())?;
-    dir.extend_from(&[(tag(tags::XMP), entry)].into_iter().collect());
-    Ok(())
+pub(crate) fn write_xmp<W: Write + Seek>(dir: &mut Ifd<'_, W>, xmp: &str) -> TiffResult<()> {
+    dir.write_bytes(tag(tags::XMP), Type::BYTE, xmp.as_bytes())
 }
 
 /// A TIFF structure: the camera's IFD pointing to the EXIF IFD, offsets from its start.
@@ -145,7 +135,7 @@ pub(crate) fn exif_block(exif: &ScanExif) -> io::Result<Vec<u8>> {
     let mut out = Cursor::new(Vec::new());
     let mut enc = TiffEncoder::new(&mut out).map_err(to_io)?;
     let pointer = write_exif_ifd(&mut enc, exif).map_err(to_io)?;
-    let mut ifd0 = enc.image_directory().map_err(to_io)?;
+    let mut ifd0 = Ifd::image(&mut enc).map_err(to_io)?;
     write_camera(&mut ifd0, exif).map_err(to_io)?;
     ifd0.write_tag(Tag::Software, SOFTWARE).map_err(to_io)?;
     ifd0.write_tag(Tag::ExifDirectory, pointer).map_err(to_io)?;
@@ -282,6 +272,9 @@ pub(crate) mod tests {
     /// A tag's type, count and value bytes.
     pub(crate) type Field = (u16, u32, Vec<u8>);
 
+    /// By type, BYTE (1) to DOUBLE (12).
+    const TYPE_BYTES: [usize; 13] = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
+
     /// The fields of the little-endian IFD at `at` in a TIFF structure.
     pub(crate) fn ifd(tiff: &[u8], at: usize) -> BTreeMap<u16, Field> {
         let u16_at = |i: usize| u16::from_le_bytes([tiff[i], tiff[i + 1]]);
@@ -290,7 +283,7 @@ pub(crate) mod tests {
             .map(|k| {
                 let e = at + 2 + k * 12;
                 let (ty, count) = (u16_at(e + 2), u32_at(e + 4));
-                let size = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8][ty as usize] * count as usize;
+                let size = TYPE_BYTES[ty as usize] * count as usize;
                 let data = if size <= 4 {
                     tiff[e + 8..e + 8 + size].to_vec()
                 } else {
@@ -304,6 +297,31 @@ pub(crate) mod tests {
     pub(crate) fn first_ifd(tiff: &[u8]) -> usize {
         assert_eq!(&tiff[..4], b"II*\0");
         u32::from_le_bytes(tiff[4..8].try_into().unwrap()) as usize
+    }
+
+    /// TIFF 6.0: every IFD, and every value outside its entry, starts on a word boundary.
+    pub(crate) fn assert_word_aligned(tiff: &[u8]) {
+        let u16_at = |i: usize| u16::from_le_bytes([tiff[i], tiff[i + 1]]);
+        let u32_at = |i: usize| u32::from_le_bytes(tiff[i..i + 4].try_into().unwrap()) as usize;
+        let mut ifds = vec![first_ifd(tiff)];
+        while let Some(at) = ifds.pop() {
+            assert_eq!(at % 2, 0, "the IFD at {at}");
+            let n = u16_at(at) as usize;
+            for e in (0..n).map(|k| at + 2 + k * 12) {
+                let (tag, count) = (u16_at(e), u32_at(e + 4));
+                let size = TYPE_BYTES[u16_at(e + 2) as usize] * count;
+                let values = if size <= 4 { e + 8 } else { u32_at(e + 8) };
+                assert!(
+                    size <= 4 || values % 2 == 0,
+                    "tag {tag}'s value at {values}"
+                );
+                // SubIFDs, ExifDirectory.
+                if matches!(tag, 330 | 0x8769) {
+                    ifds.extend((0..count).map(|i| u32_at(values + 4 * i)));
+                }
+            }
+            ifds.extend(Some(u32_at(at + 2 + n * 12)).filter(|&next| next != 0));
+        }
     }
 
     pub(crate) fn ascii_of(f: &Field) -> &str {
@@ -356,6 +374,18 @@ pub(crate) mod tests {
         let ifd0 = ifd(&block, first_ifd(&block));
         check_exif(&block, &ifd0);
         assert_eq!(ascii_of(&ifd0[&305]), SOFTWARE);
+    }
+
+    #[test]
+    fn a_jpeg_exif_blocks_ifds_and_values_start_on_a_word_boundary() {
+        // Makes of both lengths' parity.
+        for make in ["Panasonic", "Sony"] {
+            let exif = ScanExif {
+                make: make.into(),
+                ..scan_exif()
+            };
+            assert_word_aligned(&exif_block(&exif).unwrap());
+        }
     }
 
     #[test]
