@@ -9,9 +9,9 @@ use halid_core::model::{
 };
 
 use crate::dirs::Renamed;
-use crate::migrate_v1::{self, RollFileV1};
-use crate::versioned::{self, is_read_only, Loaded, Migration, StoreError};
-use crate::{migrate_v2, migrate_v3};
+use crate::migrate::scan_v1_split::{self, RollFileV1};
+use crate::migrate::{self, with_variant};
+use crate::versioned::{self, is_read_only, Loaded, StoreError};
 
 pub const STATE_DIR: &str = ".halid";
 pub const OLD_STATE_DIR: &str = ".filmconv";
@@ -21,25 +21,12 @@ pub const VARIANTS_DIR: &str = "variants";
 pub const V1_FILE: &str = "roll.json";
 pub const V1_KEPT: &str = "roll.json.v1";
 
-/// From v2, the first of these files; v1→v2 splits M0's `roll.json` ([`ScanStore::load_scan`]).
-pub const SCAN_MIGRATIONS: &[(u64, Migration<'static>)] =
-    &[(2, versioned::UNCHANGED), (3, versioned::UNCHANGED)];
-
-/// From v3 a step needs to know whether the scan is mirrored: `scan_mirrored`, read only then.
-pub(crate) fn with_variant_migrations<R>(
-    scan_mirrored: &dyn Fn() -> Result<bool, String>,
-    run: impl FnOnce(&[(u64, Migration<'_>)]) -> R,
-) -> R {
-    let v3 = |file| migrate_v3::variant_v3_to_v4(file, scan_mirrored()?);
-    run(&[(2, &migrate_v2::variant_v2_to_v3), (3, &v3)])
-}
-
 pub fn parse_variant(
     bytes: &[u8],
     path: &Path,
     scan_mirrored: &dyn Fn() -> Result<bool, String>,
 ) -> Result<VariantFile, StoreError> {
-    with_variant_migrations(scan_mirrored, |steps| {
+    with_variant(scan_mirrored, |steps| {
         versioned::parse(bytes, path, steps, SCHEMA_VERSION)
     })
 }
@@ -151,7 +138,7 @@ impl ScanStore {
             let Some(Loaded {
                 value: file,
                 restored,
-            }) = versioned::read(&path, SCAN_MIGRATIONS, SCHEMA_VERSION)?
+            }) = versioned::read(&path, migrate::SCAN, SCHEMA_VERSION)?
             else {
                 return Ok(None);
             };
@@ -167,7 +154,7 @@ impl ScanStore {
         let Some((v1_path, v1)) = self.read_v1()? else {
             return Ok(None);
         };
-        let (file, variant) = migrate_v1::split(v1, ids);
+        let (file, variant) = scan_v1_split::split(v1, ids);
         // The variant first: scan.json is the commit point, so a crash between migrates again.
         self.save_variant(&file.scan.id, &variant)?;
         let path = self.save_scan(&file)?;
@@ -188,7 +175,7 @@ impl ScanStore {
     pub fn peek_scan(&self) -> Result<Option<ScanFile>, StoreError> {
         if let Some(path) = self.locate(Path::new(SCAN_FILE))? {
             let file = versioned::peek(&path, |bytes, path| {
-                versioned::parse(bytes, path, SCAN_MIGRATIONS, SCHEMA_VERSION)
+                versioned::parse(bytes, path, migrate::SCAN, SCHEMA_VERSION)
             })?;
             return Ok(file.map(|f| self.loaded(f)));
         }
@@ -196,7 +183,7 @@ impl ScanStore {
             return Ok(None);
         };
         Ok(Some(
-            migrate_v1::split(v1, &mut halid_core::model::CountingIds::default()).0,
+            scan_v1_split::split(v1, &mut halid_core::model::CountingIds::default()).0,
         ))
     }
 
@@ -267,7 +254,7 @@ impl ScanStore {
     pub fn holder(&self) -> Option<ScanId> {
         let path = self.locate(Path::new(SCAN_FILE)).ok()??;
         let file: ScanFile = versioned::peek(&path, |bytes, path| {
-            versioned::parse(bytes, path, SCAN_MIGRATIONS, SCHEMA_VERSION)
+            versioned::parse(bytes, path, migrate::SCAN, SCHEMA_VERSION)
         })
         .ok()??;
         Some(file.scan.id)
@@ -744,7 +731,7 @@ mod tests {
     use halid_core::LabCorrection;
 
     use super::*;
-    use crate::migrate_v1::tests::V1_EXAMPLE;
+    use crate::migrate::scan_v1_split::tests::V1_EXAMPLE;
 
     const SCAN: &str = "s-000000000001";
 
