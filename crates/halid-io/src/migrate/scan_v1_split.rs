@@ -11,7 +11,7 @@ use halid_core::LabCorrection;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::scan_store::with_variant_migrations;
+use super::with_variant;
 use crate::versioned;
 
 /// The v1 file: `{ "schemaVersion": 1, "roll": {...}, "base": ..., ... }`.
@@ -144,7 +144,7 @@ pub(crate) fn split(v1: RollFileV1, ids: &mut dyn IdSource) -> (ScanFile, Varian
         "frames": frames,
     });
     // M0 scans had no setup, so none is mirrored.
-    let current = with_variant_migrations(&|| Ok(false), |steps| {
+    let current = with_variant(&|| Ok(false), |steps| {
         versioned::migrate(v2, steps, SCHEMA_VERSION)
     })
     .expect("a split v1 folder is a valid v2 variant");

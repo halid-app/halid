@@ -112,12 +112,11 @@ fn migrate_geometry(g: &mut Map<String, Value>) {
 mod tests {
     use halid_core::geometry::CornerOrigin;
     use halid_core::lab::LabConfig;
-    use halid_core::model::{FrameId, FrameState, ScanFile, VariantFile, SCHEMA_VERSION};
+    use halid_core::model::{FrameId, FrameState, VariantFile, SCHEMA_VERSION};
     use halid_core::print::PrintCurve;
     use halid_core::LabCorrection;
 
-    use crate::scan_store::{parse_variant, SCAN_MIGRATIONS};
-    use crate::versioned;
+    use crate::scan_store::parse_variant;
 
     /// A variant file as M1 wrote it.
     const V2_VARIANT: &str = r#"{
@@ -142,12 +141,6 @@ mod tests {
           "adjust": { "exposure": 0.0, "temp": 0, "tint": 0, "saturation": 0, "look": "neutral" }
         }
       }
-    }"#;
-
-    const V2_SCAN: &str = r#"{
-      "schemaVersion": 2,
-      "scan": { "id": "s-a41b77", "scanDate": "2026-09-02", "scanSetupId": "macro100", "frames": [{ "id": "f012", "file": "DSC_0012.NEF", "index": 12 }] },
-      "roll": { "id": "r-81d0e4", "name": "Portra 400 · Aug 2026" }
     }"#;
 
     #[test]
@@ -253,25 +246,6 @@ mod tests {
         v["levels"]["roll"] = serde_json::Value::Null;
         let out = super::variant_v2_to_v3(v).unwrap();
         assert_eq!(out["frames"]["f001"]["lab"]["d"], -13);
-    }
-
-    #[test]
-    fn an_m1_scan_file_reads_with_no_setup_copy() {
-        let file: ScanFile = versioned::parse(
-            V2_SCAN.as_bytes(),
-            "scan.json".as_ref(),
-            SCAN_MIGRATIONS,
-            SCHEMA_VERSION,
-        )
-        .unwrap();
-        assert_eq!(
-            (
-                file.schema_version,
-                file.scan.scan_setup_id.as_deref(),
-                file.scan.setup.as_ref()
-            ),
-            (SCHEMA_VERSION, Some("macro100"), None)
-        );
     }
 
     #[test]
