@@ -96,7 +96,7 @@ test('settings set aside by starting over come back from the roll page (FR-DATA-
   await expect(page.locator('[data-screen-label="Edit frame"], [data-screen-label="Review"]').first()).toBeVisible();
   await page.keyboard.press('Control+BracketLeft');
   await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
-  await expect(page.locator('[data-component="EarlierSettings"]')).toContainText('CineStill 400D · Sep 2026');
+  await expect(page.locator('[data-component="EarlierSettings"]')).toContainText('Bring back settings from');
   await page.keyboard.press('Shift+Semicolon');
   await page.keyboard.type('bring back');
   await page.keyboard.press('Enter');

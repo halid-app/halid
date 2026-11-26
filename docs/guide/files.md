@@ -24,7 +24,8 @@ Each scan's settings are kept in a hidden folder in the scan's own folder:
   `.halid.damaged`, deleting nothing, and reads the RAW files again as a new scan of the same roll: every frame starts
   from auto, and the roll's details stay.
 - Settings that starting over moved aside, at import or from the roll page, are the scan's **earlier settings**. Its
-  card on the roll page lists them, with the roll and when they were last saved, and **Bring back…** puts them back:
+  card on the roll page has a **Bring back settings from…** button for each, with the day they were last saved; it says
+  which roll they're for before it puts them back:
   the settings it has now move aside in their place, deleting nothing, so they can come back the same way.
 - On a read-only drive, a scan's settings go to Halid's data folder instead, and the scan says where.
 
