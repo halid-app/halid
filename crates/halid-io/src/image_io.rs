@@ -5,7 +5,7 @@ use std::path::Path;
 
 pub use halid_core::Channels;
 
-use tiff::encoder::TiffEncoder;
+use tiff::encoder::{DirectoryEncoder, TiffEncoder, TiffKindStandard, TiffValue};
 use tiff::tags::{
     CompressionMethod, PhotometricInterpretation, PlanarConfiguration, Predictor, Tag, Type,
 };
@@ -19,6 +19,52 @@ pub(crate) fn to_io(e: tiff::TiffError) -> io::Error {
     match e {
         tiff::TiffError::IoError(e) => e,
         other => io::Error::other(other.to_string()),
+    }
+}
+
+/// A TIFF directory whose values and IFD start on a word boundary, as TIFF 6.0 says.
+// shortcut: tiff 0.11 pads only where a directory's data starts; drop this once it pads them all.
+pub(crate) struct Ifd<'a, W: Write + Seek>(DirectoryEncoder<'a, W, TiffKindStandard>);
+
+impl<'a, W: Write + Seek> Ifd<'a, W> {
+    pub(crate) fn image(enc: &'a mut TiffEncoder<W>) -> TiffResult<Self> {
+        Ok(Self(enc.image_directory()?))
+    }
+
+    pub(crate) fn extra(enc: &'a mut TiffEncoder<W>) -> TiffResult<Self> {
+        Ok(Self(enc.extra_directory()?))
+    }
+
+    /// Pixels, which need no alignment; returns where they went.
+    pub(crate) fn write_data<T: TiffValue>(&mut self, data: T) -> TiffResult<u32> {
+        let at = self.0.write_data(data)?;
+        Ok(u32::try_from(at).map_err(|_| io::Error::other("TIFF larger than 4 GiB"))?)
+    }
+
+    pub(crate) fn write_tag<T: TiffValue>(&mut self, tag: Tag, value: T) -> TiffResult<()> {
+        self.align()?;
+        self.0.write_tag(tag, value)
+    }
+
+    pub(crate) fn write_bytes(&mut self, tag: Tag, ty: Type, data: &[u8]) -> TiffResult<()> {
+        self.align()?;
+        let entry = self.0.write_entry_bytes(ty, data)?;
+        self.0.extend_from(&[(tag, entry)].into_iter().collect());
+        Ok(())
+    }
+
+    /// Where the IFD went.
+    pub(crate) fn finish(mut self) -> TiffResult<u32> {
+        self.align()?;
+        Ok(self.0.finish_with_offsets()?.offset)
+    }
+
+    fn align(&mut self) -> TiffResult<()> {
+        // Writing nothing is how the crate tells where it is.
+        if self.0.write_data::<&[u8]>(&[])? % 2 == 1 {
+            self.0.write_data(&[0u8][..])?;
+        }
+        Ok(())
     }
 }
 
@@ -158,13 +204,11 @@ fn write_directory<W: Write + Seek>(
         .exif
         .map(|exif| metadata::write_exif_ifd(&mut enc, exif))
         .transpose()?;
-    let mut dir = enc.image_directory()?;
+    let mut dir = Ifd::image(&mut enc)?;
     let mut offsets = Vec::with_capacity(strips.len());
     let mut counts = Vec::with_capacity(strips.len());
     for strip in strips {
-        let offset = dir.write_data(&strip[..])?;
-        offsets
-            .push(u32::try_from(offset).map_err(|_| io::Error::other("TIFF larger than 4 GiB"))?);
+        offsets.push(dir.write_data(&strip[..])?);
         counts.push(strip.len() as u32);
     }
     let (method, predictor) = compression_tags(compression);
@@ -198,8 +242,7 @@ fn write_directory<W: Write + Seek>(
     dir.write_tag(Tag::Software, metadata::SOFTWARE)?;
     if let Some(icc) = embedded.icc {
         // ICC profiles are type UNDEFINED (TIFF/EP, ICC.1 Annex B).
-        let entry = dir.write_entry_bytes(Type::UNDEFINED, icc)?;
-        dir.extend_from(&[(Tag::IccProfile, entry)].into_iter().collect());
+        dir.write_bytes(Tag::IccProfile, Type::UNDEFINED, icc)?;
     }
     if let Some(exif) = embedded.exif {
         metadata::write_camera(&mut dir, exif)?;
@@ -210,7 +253,8 @@ fn write_directory<W: Write + Seek>(
     if let Some(xmp) = embedded.xmp {
         metadata::write_xmp(&mut dir, xmp)?;
     }
-    dir.finish()
+    dir.finish()?;
+    Ok(())
 }
 
 /// White, `alpha` its coverage: the clipping warnings' masks (§9.4).
@@ -597,6 +641,34 @@ mod tests {
             ifd0.keys().copied().collect::<Vec<_>>().is_sorted(),
             "tags ascend"
         );
+    }
+
+    #[test]
+    fn an_exports_ifds_and_values_start_on_a_word_boundary() {
+        use crate::metadata::tests::{assert_word_aligned, scan_exif};
+        let exif = scan_exif();
+        for channels in [Channels::Rgb, Channels::Grey] {
+            let layout = Layout {
+                width: 3,
+                height: 2,
+                channels,
+            };
+            let samples: Vec<u16> = (0..layout.samples() as u16).collect();
+            let icc = crate::icc::icc_bytes(OutputSpace::AdobeRgb, channels).unwrap();
+            // XMP packets of both lengths' parity.
+            for xmp in ["<x/>", "<xx/>"] {
+                for compression in [TiffCompression::None, TiffCompression::Deflate] {
+                    let embedded = Embedded {
+                        icc: Some(&icc),
+                        exif: Some(&exif),
+                        xmp: Some(xmp),
+                    };
+                    let mut out = io::Cursor::new(Vec::new());
+                    encode_tiff16(&mut out, layout, &samples, &embedded, compression).unwrap();
+                    assert_word_aligned(out.get_ref());
+                }
+            }
+        }
     }
 
     #[test]

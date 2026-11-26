@@ -11,6 +11,7 @@ use tiff::tags::{CompressionMethod, PhotometricInterpretation, PlanarConfigurati
 use tiff::TiffResult;
 
 use crate::atomic::{write_atomic, Overwrite};
+use crate::image_io::Ifd;
 use crate::metadata::{self, tag};
 
 #[derive(Clone, Debug)]
@@ -131,8 +132,8 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
 fn write_dng<W: Write + Seek>(w: W, d: &CfaDng) -> TiffResult<()> {
     let mut enc = TiffEncoder::new(w)?;
     let preview = d.preview.map(|p| write_preview(&mut enc, p)).transpose()?;
-    let mut dir = enc.image_directory()?;
-    let raw_at = dir.write_data(d.data)? as u32;
+    let mut dir = Ifd::image(&mut enc)?;
+    let raw_at = dir.write_data(d.data)?;
     dir.write_tag(Tag::NewSubfileType, 0u32)?;
     dir.write_tag(Tag::ImageWidth, d.width)?;
     dir.write_tag(Tag::ImageLength, d.height)?;
@@ -200,14 +201,15 @@ fn write_dng<W: Write + Seek>(w: W, d: &CfaDng) -> TiffResult<()> {
     if let Some(at) = preview {
         dir.write_tag(Tag::SubIfd, at)?;
     }
-    dir.finish()
+    dir.finish()?;
+    Ok(())
 }
 
 /// 8-bit RGB, `NewSubFileType` 1.
 fn write_preview<W: Write + Seek>(enc: &mut TiffEncoder<W>, p: Preview) -> TiffResult<u32> {
     assert_eq!(p.rgb.len(), p.width as usize * p.height as usize * 3);
-    let mut dir = enc.extra_directory()?;
-    let rgb_at = dir.write_data(p.rgb)? as u32;
+    let mut dir = Ifd::extra(enc)?;
+    let rgb_at = dir.write_data(p.rgb)?;
     dir.write_tag(Tag::NewSubfileType, 1u32)?;
     dir.write_tag(Tag::ImageWidth, p.width)?;
     dir.write_tag(Tag::ImageLength, p.height)?;
@@ -225,7 +227,7 @@ fn write_preview<W: Write + Seek>(enc: &mut TiffEncoder<W>, p: Preview) -> TiffR
         Tag::PlanarConfiguration,
         PlanarConfiguration::Chunky.to_u16(),
     )?;
-    Ok(dir.finish_with_offsets()?.offset)
+    dir.finish()
 }
 
 pub fn write(path: &Path, d: &CfaDng, overwrite: Overwrite) -> io::Result<()> {
@@ -310,5 +312,24 @@ mod tests {
         );
         // R G / G B, the last over white.
         assert_eq!(mosaic(&img, Cfa::Bayer), [BLACK, 8448, 8448, WHITE]);
+    }
+
+    #[test]
+    fn a_dngs_ifds_and_values_start_on_a_word_boundary() {
+        let dir = tempfile::tempdir().unwrap();
+        // A preview of an odd length, and models of both lengths' parity.
+        let img = RgbImage::from_vec(3, 1, vec![[0.5; 3]; 3]);
+        for model in ["G9", "G9X"] {
+            let p = dir.path().join(format!("{model}.dng"));
+            let synthetic = Synthetic {
+                cfa: Cfa::Bayer,
+                make: "Halid",
+                model,
+                captured: Some("2026:11:26 10:00:00"),
+                exposure: None,
+            };
+            write_linear(&p, &img, &synthetic).unwrap();
+            crate::metadata::tests::assert_word_aligned(&std::fs::read(&p).unwrap());
+        }
     }
 }
