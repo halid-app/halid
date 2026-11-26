@@ -53,6 +53,12 @@ run:
 run:
     HALID_DIR={{ quote(halid_dir) }} target/release/halid-app
 
+# Builds the app and installs it in /Applications as install.sh installs a release: Halid asked to quit first, the signature checked (HALID_INSTALL_DIR for another folder)
+[group('app')]
+[macos]
+install: (app "--bundles" "app")
+    bash install.sh --from target/release/bundle/macos/Halid.app
+
 # The UI in a browser, on the mock backend, on HALID_UI_PORT or the port given (5173 by default)
 [group('app')]
 [working-directory('ui')]
