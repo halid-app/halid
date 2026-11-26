@@ -559,6 +559,8 @@ M3 left this open: on 8 threads, in the app, keys during an export gave p95s fro
 
 The keys are quicker on 8 threads, likely because the export then leaves the machine's other seven cores free. In the engine (`examples/export.rs --keys`, 8 threads, two runs), a key's tile JPEG came at p95 9.3–9.4 ms and its detail at p95 24.9–25.8 ms (M3: 8.1 and 21.4 ms).
 
+Since #317 the frame at fit on the CPU is one picture at its own size, and the tile and the detail under it keep their revision, so this test waited for a detail that never came and gave no numbers (#539). It now times what `edit.perf.ts` times: a key → the frame on top at the key's revision. On 2026-11-26, 15 cores, with other builds running (load average 17), two runs: the export took 8.70 s and 12.76 s, and a key → the frame on screen came at p95 54 ms and 111 ms (p50 30 and 45 ms, 56 and 86 keys).
+
 ## Behind another window (#201)
 
 **Question.** Does an export or an import left running behind another app take as long as one in front? Since #220 the app holds an activity (`NSProcessInfo`, `app/src/nap.rs`) while the engine works, and ends it with the work.

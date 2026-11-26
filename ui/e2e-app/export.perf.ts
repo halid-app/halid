@@ -1,45 +1,7 @@
 // NFR-PERF-05 and FR-EXP-05 on the real app, report-only (docs/performance.md).
 import { browser, expect } from '@wdio/globals';
 import type { ImportTarget } from '../src/backend/contract.gen';
-import { dispatch, percentile, press, toLibrary, waitForExportable } from './app';
-
-/** A step on the active frame: until its new tile, and its new detail, are on screen. */
-const step = (code: string) =>
-  browser.executeAsync((code: string, done: (ms: { tile: number; detail: number }) => void) => {
-    const table = document.querySelector('[data-component="LightTable"]')!;
-    const imgs = (size: string) => [...table.querySelectorAll('img')].filter((im) => im.src.includes(`size=${size}`));
-    const before = new Set(
-      imgs('tile')
-        .concat(imgs('detail'))
-        .map((im) => im.src),
-    );
-    const loaded = (size: string) => imgs(size).some((im) => !before.has(im.src) && im.complete && im.naturalWidth > 0);
-    const t = performance.now();
-    let tile = 0;
-    // Events, not a timer: a window that isn't in front gets its timers slowed.
-    const check = () => {
-      if (!tile && loaded('tile')) tile = performance.now() - t;
-      if (!loaded('detail')) return;
-      observer.disconnect();
-      table.removeEventListener('load', check, true);
-      clearTimeout(timer);
-      const detail = performance.now() - t;
-      done({ tile: tile || detail, detail });
-    };
-    const observer = new MutationObserver(check);
-    observer.observe(table, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
-    table.addEventListener('load', check, true);
-    // A key that changed nothing fails the run, not hangs it.
-    const timer = setTimeout(() => {
-      observer.disconnect();
-      done({ tile: NaN, detail: NaN });
-    }, 10_000);
-    const target = document.activeElement ?? document.body;
-    for (const type of ['keydown', 'keyup'])
-      target.dispatchEvent(
-        new KeyboardEvent(type, { key: code.slice(3).toLowerCase(), code, bubbles: true, cancelable: true }),
-      );
-  }, code);
+import { dispatch, percentile, press, timedInEdit, toLibrary, waitForExportable } from './app';
 
 /** Ctrl E, then A once the dialog shows: the plan comes from the engine. */
 async function exportAll() {
@@ -108,18 +70,14 @@ describe('exporting a roll (NFR-PERF-05, FR-EXP-05)', function () {
   it('keeps Edit’s keys quick while it exports', async () => {
     await exportAll();
     await browser.waitUntil(exporting, { interval: 20 });
-    const tile: number[] = [];
-    const detail: number[] = [];
+    const shown: number[] = [];
     for (let i = 0; await exporting(); i++) {
-      const t = await step(i % 2 ? 'KeyS' : 'KeyW');
-      tile.push(t.tile);
-      detail.push(t.detail);
+      shown.push(await timedInEdit([i % 2 ? 'KeyS' : 'KeyW'], 'cpu'));
       // A person's pace: about eight keys a second.
       await browser.pause(120);
     }
-    expect(detail.every((t) => t > 0)).toBe(true);
-    report('while exporting: step → tile', tile);
-    report('while exporting: step → detail', detail);
-    expect(tile.length).toBeGreaterThan(5);
+    expect(shown.every((t) => t > 0)).toBe(true);
+    report('while exporting: step → shown', shown);
+    expect(shown.length).toBeGreaterThan(5);
   });
 });
