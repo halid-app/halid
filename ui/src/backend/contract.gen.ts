@@ -359,7 +359,7 @@ export type FolderCheck = { scan: ScanId,
  */
 folder: string, there: boolean, 
 /**
- * Another scan's means it isn't this scan's folder any more (FR-LIB-11).
+ * Another scan's means it isn't this scan's folder any more; with none, its RAW files say (FR-LIB-11).
  */
 holds: ScanId | null, 
 /**

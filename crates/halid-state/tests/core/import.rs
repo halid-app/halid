@@ -1526,7 +1526,7 @@ fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
                 scan: SCAN.into(),
                 folder: "/scans/portra".into(),
                 there: true,
-                holds: None,
+                holds: Some(SCAN.into()),
                 files: Some(files.to_vec()),
             }],
         })

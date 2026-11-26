@@ -950,7 +950,7 @@ pub struct FolderCheck {
     /// The folder looked at: one the scan has left since, relinked, says nothing of it.
     pub folder: PathBuf,
     pub there: bool,
-    /// Another scan's means it isn't this scan's folder any more (FR-LIB-11).
+    /// Another scan's means it isn't this scan's folder any more; with none, its RAW files say (FR-LIB-11).
     pub holds: Option<ScanId>,
     /// What a read scan's frames are matched to again (FR-DATA-07); `None` when not listed.
     pub files: Option<Vec<RawFile>>,

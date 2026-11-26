@@ -1283,6 +1283,123 @@ fn an_offline_scans_save_does_not_go_into_another_scan_found_where_it_was() {
     saved_with(&folder.join(".halid/scan.json"), "Back from the lab");
 }
 
+/// A roll never imported, at `folder`: RAW files of these names, and no saved state.
+fn never_imported(folder: &Path, names: [&str; 2]) {
+    std::fs::create_dir_all(folder).unwrap();
+    for name in names {
+        std::fs::write(folder.join(name), b"another raw").unwrap();
+    }
+}
+
+/// #526: another drive of the same name, its roll never imported: this scan stays offline.
+#[test]
+fn a_loaded_scans_folder_back_with_other_raw_files_and_no_state_is_not_taken() {
+    let lab = Lab::new();
+    let folder = lab.folder("CARD/roll-01", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    app.ok(Command::CloseScan);
+    let away = lab.root.join("unplugged");
+    move_folder(&folder, &away);
+    app.check_scans();
+    never_imported(&folder, ["IMG_0001.CR3", "IMG_0002.CR3"]);
+    let from = app.batches.lock().unwrap().len();
+    app.check_scans();
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!came_online(&app, from, &scan), "never online");
+    assert!(!folder.join(".halid").exists(), "nothing written there");
+    // Its own drive back in place of the other.
+    std::fs::remove_dir_all(&folder).unwrap();
+    move_folder(&away, &folder);
+    app.check_scans();
+    assert!(app.offline().is_empty());
+    saved_with(&folder.join(".halid/variants/default.json"), "\"d\": 1");
+}
+
+/// #526: folders reorganised while the scan is open: it goes offline until "Locate…" finds it.
+#[test]
+fn a_folder_of_other_raw_files_put_where_a_scans_was_takes_it_offline() {
+    let lab = Lab::new();
+    let folder = lab.folder("roll-01", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    std::thread::sleep(AUTOSAVE_DELAY * 2);
+    let moved = lab.root.join("scans/2026/roll-01");
+    std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    move_folder(&folder, &moved);
+    never_imported(&folder, ["IMG_0001.CR3", "IMG_0002.CR3"]);
+    app.check_scans();
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!folder.join(".halid").exists(), "nothing written there");
+    assert_eq!(
+        app.relink(&scan, &moved),
+        Ok(Reply::Relinked {
+            scan: scan.clone(),
+            others: vec![],
+            wrote_state: false
+        })
+    );
+    assert!(app.offline().is_empty());
+}
+
+/// Two DNGs named `DSC_0001.NEF` and `DSC_0002.NEF` in a new folder, captured at `hour`.
+fn shot_at(folder: &Path, hour: u8, width: usize) {
+    std::fs::create_dir_all(folder).unwrap();
+    for i in 1..=2 {
+        let grey = RgbImage::from_vec(width, 48, vec![[0.3; 3]; width * 48]);
+        halid_io::dng::write_linear(
+            &folder.join(format!("DSC_{i:04}.NEF")),
+            &grey,
+            &Synthetic {
+                cfa: Cfa::Bayer,
+                make: "Halid",
+                model: "synthetic",
+                captured: Some(&format!("2026:09:20 {hour:02}:00:{i:02}")),
+                exposure: None,
+            },
+        )
+        .unwrap();
+    }
+}
+
+/// #526: the same camera's names on another drive, captured at other times, aren't its frames.
+#[test]
+fn a_loaded_scan_doesnt_take_another_rolls_files_by_their_names() {
+    let lab = Lab::new();
+    let folder = lab.root.join("scans/CARD/roll-01");
+    shot_at(&folder, 10, 64);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.ok(Command::CloseScan);
+    std::thread::sleep(AUTOSAVE_DELAY * 2);
+    let mine = std::fs::read_to_string(folder.join(".halid/scan.json")).unwrap();
+    let away = lab.root.join("unplugged");
+    move_folder(&folder, &away);
+    app.check_scans();
+    shot_at(&folder, 11, 66);
+    let from = app.batches.lock().unwrap().len();
+    app.check_scans();
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!came_online(&app, from, &scan), "never online");
+    assert!(!folder.join(".halid").exists(), "nothing written there");
+    std::fs::remove_dir_all(&folder).unwrap();
+    move_folder(&away, &folder);
+    app.check_scans();
+    assert!(app.offline().is_empty());
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert_eq!(
+        std::fs::read_to_string(folder.join(".halid/scan.json")).unwrap(),
+        mine,
+        "its frames still its own files"
+    );
+}
+
 /// Quoted, with Windows' backslashes escaped.
 fn json_path(p: &Path) -> String {
     serde_json::to_string(&p.display().to_string()).unwrap()
