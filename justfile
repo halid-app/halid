@@ -100,6 +100,12 @@ contract:
 contract-update:
     FC_UPDATE_CONTRACT=1 cargo test -p halid-state --features ts --test contract
 
+# Generates the UI's tokens.css and DESIGN.md again, after a change to its design tokens (ui/src/styles) or SPEC §10's visual direction
+[group('check')]
+[working-directory('ui')]
+tokens:
+    npm run tokens
+
 # The UI's checks: tokens, format, types, lint, unit tests, and files, exports and dependencies nothing uses
 [group('check')]
 [working-directory('ui')]

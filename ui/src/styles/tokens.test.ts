@@ -12,7 +12,7 @@ const css =
 const names = (ns: string) => new Set([...css.matchAll(new RegExp(`--${ns}-([a-z0-9-]+):`, 'g'))].map((m) => m[1]));
 
 describe('design tokens', () => {
-  it('tokens.css is generated from design-tokens.json', () => {
+  it('tokens.css and DESIGN.md are generated from the tokens', () => {
     expect(() => execFileSync('node', ['scripts/gen-tokens.mjs', '--check'], { stdio: 'pipe' })).not.toThrow();
   });
 
