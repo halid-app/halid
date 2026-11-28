@@ -1,6 +1,6 @@
 // The Preferences sheet as rows (FR-DATA-06).
 import type { BeforeShows, Control, LabControl, Op, PreviewMode } from '../backend/contract.gen';
-import { BEFORE_BADGE } from '../domain/controls';
+import { BEFORE_BADGE, choiceLabel, CONTROLS } from '../domain/controls';
 import { selfTestFailed, selfTestText } from '../domain/preview';
 import { correctionCommand, STEP_GROUPS } from '../domain/steps';
 import { keyLabel } from '../keys/describe';
@@ -21,6 +21,25 @@ const setupsText = (n: number) =>
   n
     ? `${n} setup${n === 1 ? '' : 's'} · the rig you scan with: light, lens, flat-field and film side`
     : 'None yet · make one here, or when you import a roll';
+
+const back = (value: string) => `${value} again in Preferences ${keyLabel('prefs.open')}`;
+
+const turned = (control: 'invertDensity' | 'invertColor', what: string, on: boolean) => {
+  const { toggle } = CONTROLS[control];
+  const [now, before] = on ? [toggle.on, toggle.off] : [toggle.off, toggle.on];
+  return `${what} now makes the picture ${now.toLowerCase()}; frames keep their look · ${back(before.toLowerCase())}`;
+};
+
+/** Said after a change to what every key does, from the sheet or the palette, with the way back. */
+export const KEYS_CHANGED: Partial<Record<Control, (v: Values) => string>> = {
+  keyPreset: (v) => {
+    const other = v.keyPreset === 'numpad' ? 'letters' : 'numpad';
+    const plus = keyLabel(correctionCommand('d', 1), ['edit']);
+    return `${choiceLabel('keyPreset', String(v.keyPreset))} keys: ${plus} is +D · ${back(choiceLabel('keyPreset', other) ?? other)}`;
+  },
+  invertDensity: (v) => turned('invertDensity', '+D', v.invertDensity === true),
+  invertColor: (v) => turned('invertColor', '+C', v.invertColor === true),
+};
 
 export interface PreferenceActions {
   set(control: Control, op: Op): void;

@@ -204,11 +204,13 @@ describe('the Preferences sheet', () => {
     await press('ArrowDown');
     expect(d().preferences!.theme).toBe('auto');
     await focusControl('keyPreset');
-    // ↓ stops at the first choice: the preset stays.
+    // ↓ stops at the first choice: the preset stays, and nothing is said.
     await press('ArrowDown');
     expect(d().preferences!.keys).toBe('letters');
+    expect(s().toastMsg).toBeNull();
     await press('ArrowUp');
     expect(d().preferences!.keys).toBe('numpad');
+    expect(s().toastMsg).toMatch(/^Numpad keys: Num 7 is \+D · Letters again in Preferences/);
     await focusControl('stepDensity');
     await press('ArrowUp');
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.055);
