@@ -14,7 +14,7 @@ import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
 import { Button } from '../../ui';
-import { ExposureReadout } from './ExposureReadout';
+import { ExposureHint, ExposureReadout } from './ExposureReadout';
 import { FrameHeading } from './FrameHeading';
 import { Histogram } from './Histogram';
 import { LevelsHistogram } from './LevelsHistogram';
@@ -220,6 +220,7 @@ function SidebarFrame() {
           </span>
         )}
       </div>
+      <ExposureHint verdict={verdict} />
       <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
       <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
         <Button variant="primary" size="30" className="px-0 text-small" onClick={() => runCommand('frame.accept')}>

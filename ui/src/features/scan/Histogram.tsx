@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
-import { clipPct, clips, type Assessment, type HistogramChannel, type HistogramData } from '../../domain/exposure';
+import { keyLabel } from '../../keys/describe';
+import {
+  clipPct,
+  EFFECTS,
+  tryText,
+  type Assessment,
+  type HistogramChannel,
+  type HistogramData,
+} from '../../domain/exposure';
 
 /** One channel well. Neutral grey only: channels are told apart by position. */
 export function ChannelWell({
@@ -28,21 +36,21 @@ export function ChannelWell({
   );
 }
 
-/** Clipping pips: lit when more than 3% of pixels clip at that end. */
+/** Clipping pips: lit where the verdict says that end clips. */
 function ClipPips({ h, pip }: { h: HistogramData; pip: number }) {
   return (
     <>
       <div
         className={cn(
           'absolute -bottom-px -left-px border border-line-emphasis',
-          clips(h.lo) ? 'bg-fg' : 'bg-transparent',
+          h.clipsLo ? 'bg-fg' : 'bg-transparent',
         )}
         style={{ width: pip, height: pip }}
       />
       <div
         className={cn(
           'absolute -right-px -bottom-px border border-line-emphasis',
-          clips(h.hi) ? 'bg-fg' : 'bg-transparent',
+          h.clipsHi ? 'bg-fg' : 'bg-transparent',
         )}
         style={{ width: pip, height: pip }}
       />
@@ -65,7 +73,10 @@ export function MiniHistogram({ h, verdict }: { h: HistogramData; verdict: Asses
         <span className={cn('text-control', verdict.warn ? 'font-medium text-fg' : 'text-fg-tertiary')}>
           {verdict.text}
         </span>
-        <span className="text-meta text-fg-muted">{verdict.sub}</span>
+        <span className="text-meta text-fg-muted">
+          {/* The steps are Edit's: Review changes no frame (FR-LAB-20). */}
+          {tryText(verdict, (r) => EFFECTS[r.effect], ` in Edit (${keyLabel('view.toggleEdit', ['scan'])})`)}
+        </span>
       </div>
     </div>
   );
@@ -73,7 +84,7 @@ export function MiniHistogram({ h, verdict }: { h: HistogramData; verdict: Asses
 
 /** Edit deck: channels as a parade with labels and clipping percentages. */
 export function Histogram({ h, bw, className }: { h: HistogramData; bw: boolean; className?: string }) {
-  const clipCls = (v: number) => (clips(v) ? 'text-fg' : 'text-fg-faint');
+  const clipCls = (clips: boolean) => (clips ? 'text-fg' : 'text-fg-faint');
   return (
     <div
       data-component="Histogram"
@@ -84,8 +95,8 @@ export function Histogram({ h, bw, className }: { h: HistogramData; bw: boolean;
         <span>HISTOGRAM</span>
         <span className="text-fg-faint">{bw ? 'LUMINANCE' : 'R · G · B'}</span>
         <div className="flex-1" />
-        <span className={clipCls(h.lo)}>◂ {clipPct(h.lo)}</span>
-        <span className={clipCls(h.hi)}>{clipPct(h.hi)} ▸</span>
+        <span className={clipCls(h.clipsLo)}>◂ {clipPct(h.lo)}</span>
+        <span className={clipCls(h.clipsHi)}>{clipPct(h.hi)} ▸</span>
       </div>
       <div className="flex min-h-0 flex-1 gap-1.5">
         {h.channels.map((ch) => (

@@ -1,6 +1,7 @@
 // Edit's sidebar, its samplers and the Preferences sheet by keyboard alone (NFR-KEY-01; FR-KEY-05, -07).
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { backend } from '../../backend';
 import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
@@ -233,6 +234,25 @@ describe('the Preferences sheet', () => {
     await focusControl('skipBlanks');
     await press('ArrowUp');
     expect(d().preferences!.skipBlanks).toBe(false);
+  });
+});
+
+describe('the exposure hint', () => {
+  const hint = () => document.querySelector('[data-component="ExposureHint"]')?.textContent;
+  it('names the steps to try by their keys, in the sign convention in use (FR-LAB-05)', async () => {
+    await openEdit('Lab');
+    expect(hint()).toBe('No clipping');
+    for (let i = 0; i < 3; i++) await press('Shift+KeyW');
+    expect(hint()).toBe('Try S (lighter) or D (less contrast)');
+    const prefs = d().preferences!;
+    await act(async () => {
+      await backend().call({
+        type: 'setPreferences',
+        preferences: { ...prefs, steps: { ...prefs.steps, invertDensity: true } },
+      });
+    });
+    await settle();
+    expect(hint()).toBe('Try W (lighter) or D (less contrast)');
   });
 });
 

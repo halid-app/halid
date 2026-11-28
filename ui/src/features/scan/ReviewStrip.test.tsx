@@ -135,7 +135,10 @@ describe('Review tiles', () => {
     fireEvent.error(own);
     const f = useData.getState().frames.f016;
     act(() =>
-      applyBatch({ seq: 1000, events: [{ type: 'frameRendered', frame: 'f016', rev: f.rev, stats: { ...f.stats! } }] }),
+      applyBatch({
+        seq: 1000,
+        events: [{ type: 'frameRendered', frame: 'f016', rev: f.rev, stats: { ...f.stats! }, verdict: f.verdict! }],
+      }),
     );
     const again = [...shown()].at(-1)!;
     expect(again).not.toBe(own);

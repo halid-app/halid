@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import type { FilmType, FrameId } from '../../backend/contract.gen';
-import { assess, histogramData } from '../../domain/exposure';
+import { assess } from '../../domain/exposure';
 import { checkCrop, stateLabel } from '../../domain/states';
 import { correctionsText } from '../../domain/steps';
 import { cn } from '../../lib/cn';
@@ -32,8 +32,9 @@ const FrameCaption = memo(function FrameCaption({
 }: FrameCaptionProps) {
   const frame = useFrame(id);
   const stats = frame?.stats;
+  const tone = frame?.verdict;
   // Not rendered yet: no verdict to give.
-  const verdict = useMemo(() => (stats ? assess(histogramData(stats)) : null), [stats]);
+  const verdict = useMemo(() => (stats && tone ? assess(stats, tone) : null), [stats, tone]);
   if (!frame) return null;
   const corrections = correctionsText(film, frame.steps);
   const check = checkCrop(frame.edit);

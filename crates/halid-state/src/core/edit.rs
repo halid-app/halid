@@ -15,6 +15,7 @@ use crate::actions::{self, Context};
 use crate::contract::*;
 use crate::controls::{self, PasteGroup, Scope};
 use crate::history::Step;
+use crate::verdict::Verdict;
 
 /// Two, as one alone is a frame loaded the other way (FR-GEO-03).
 const FLIPS_TO_OFFER: usize = 2;
@@ -117,6 +118,9 @@ impl Core {
             can_undo: history.is_some_and(|h| h.can_undo(frame)),
             can_redo: history.is_some_and(|h| h.can_redo(frame)),
             stats: docs.stats(variant, frame).cloned(),
+            verdict: docs
+                .stats(variant, frame)
+                .map(|s| Verdict::of(s, &self.prefs.steps)),
             layout: self.layout(scan, frame, &edit_geometry),
             density,
             controls,

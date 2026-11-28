@@ -180,13 +180,14 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
 - A slim **header** shows the roll, stock, scan, variant, film type, levels mode, the variant's recipe when it has one (FR-ADJ-06), a *No flat-field* badge when there's no flat, and progress ("14/36 accepted").
 - **Review's bottom bar** holds:
   - The active frame's number and state.
-  - **A small RGB histogram** of the active frame, with clipping indicators at both ends, and an **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try.
+  - **A small RGB histogram** of the active frame, with clipping indicators at both ends, and an **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try: "Try lighter in Edit (Z)", since Review changes no frame.
+- **The exposure verdict** is the core's, from a render's statistics: shadows clipping, highlights clipping, looks dark, looks bright, or balanced, checked in that order (the thresholds are in `halid-state`'s `verdict.rs`). Each but balanced comes with the steps to try, the likeliest first: lighter for shadows clipping or looking dark, darker for highlights clipping or looking bright, and less contrast too when an end clips. The core gives each step in the user's sign convention (FR-LAB-05). In Edit the hint names each step by its key in the key map in use ("Try S (lighter) or D (less contrast)").
   - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the current strip outlined.
   - The export button.
 - **Edit's sidebar** (§10.2), on the right of the frame, holds:
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
   - An RGB histogram.
-  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout, the roll navigator, and the accept, previous, skip and auto buttons.
+  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout with its hint on a line of its own, the roll navigator, and the accept, previous, skip and auto buttons.
 - Both views end in a **key-hint line**, and each hint can be clicked.
 
 ### 5.2 Step corrections
@@ -714,7 +715,8 @@ flowchart LR
   - `folder_listed { listing }`: the folder to import, summed up (`scan_folder`), with the scan date it suggests and the answers its settings take, the main one first; none once a new import lets it go
   - `import { import }`: the import being set up (`change_import`): its scan setup as chosen, the setup's name, the flat-field suggested and the one it uses, the film's side, the files it makes frames of, and its flat-field's check once it's in
   - `import_progress { scan_id, total, read, detected, rendered, failed, check, done }`: an import's progress by stage (FR-IMP-04): of its frames, how many were read (their proxies made or found in the cache), found on their captures (`check` lists those detection was unsure of, FR-GEO-01) and rendered. The files that couldn't be read (`failed`) count in every stage. The import is done once every frame is read: the roll opens, and its frames are found and rendered as they're used (FR-IMP-04). It's reported until every frame is rendered.
-  - `frame_rendered`, `roll_stats_updated`
+  - `frame_rendered`: a frame's render statistics and the exposure verdict on them; a frame's latest comes with it in `frame_updated` too
+  - `roll_stats_updated`
   - `exports`: every export job, with its title, destination and settings, its state (running, waiting, done, done with failures, cancelled), the frame being written, and its counts: written, kept both, skipped, replaced, and failed, with the reasons (FR-EXP-05)
   - `save_failed { doc, problem }`: a document couldn't be saved (its file, a newer version's file there, or its folder gone); the change stays in memory, and the shell tries again when everything is saved
   - `restored { files }`: files that were damaged came back from their `.bak` (NFR-REL-02); the UI says so, and that the latest change may be missing
