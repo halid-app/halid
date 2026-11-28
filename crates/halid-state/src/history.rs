@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
-use halid_core::model::{FrameEdit, FrameId, VariantLook};
+use halid_core::model::{FrameEdit, FrameId, FrameState, VariantLook};
 
-use crate::contract::RunId;
+use crate::contract::{Decision, Only, RunId};
 
 #[derive(Clone, Debug, PartialEq)]
 struct Entry<T> {
@@ -82,8 +82,39 @@ const DEPTH: usize = 500;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    Frames(Vec<(FrameId, FrameEdit)>),
+    /// Stepped from `from`: each frame it changed, with its settings before and after the change.
+    Frames {
+        from: FrameId,
+        changes: Vec<(FrameId, FrameEdit, FrameEdit)>,
+    },
     Variant(VariantLook),
+}
+
+/// The newest change, made on `from`, moved the cursor on to `at`.
+#[derive(Clone, Debug)]
+struct Landed {
+    from: FrameId,
+    at: FrameId,
+}
+
+/// An accept or a skip, or one taken back: only the frame's state changed (FR-LAB-06, -08).
+pub fn decision(before: &FrameEdit, after: &FrameEdit) -> Option<Decision> {
+    use FrameState::{Accepted, Auto, Corrected, Skipped};
+    let decision = match (before.state, after.state) {
+        (Accepted, Accepted) | (Skipped, Skipped) | (Auto | Corrected, Auto | Corrected) => {
+            return None
+        }
+        (_, Accepted) => Decision::Accept,
+        (_, Skipped) => Decision::Skip,
+        (Accepted, Auto | Corrected) => Decision::Unaccept,
+        (Skipped, Auto | Corrected) => Decision::Unskip,
+    };
+    let only_state = FrameEdit {
+        state: after.state,
+        skip_by: after.skip_by,
+        ..before.clone()
+    } == *after;
+    only_state.then_some(decision)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -91,6 +122,7 @@ pub struct History {
     frames: HashMap<FrameId, Stacks<FrameEdit>>,
     variant: Stacks<VariantLook>,
     next_batch: u64,
+    landed: Option<Landed>,
 }
 
 impl History {
@@ -103,15 +135,31 @@ impl History {
         self.push(from, changes, None);
     }
 
+    /// As `record`, the cursor moving on to `to` with it: an undo there takes it back while it is the newest.
+    pub fn record_moved(
+        &mut self,
+        from: (&FrameId, &FrameEdit),
+        changes: &[(FrameId, FrameEdit, FrameEdit)],
+        to: &FrameId,
+    ) {
+        if self.push(Some(from), changes, None) {
+            self.landed = Some(Landed {
+                from: from.0.clone(),
+                at: to.clone(),
+            });
+        }
+    }
+
     fn push(
         &mut self,
         from: Option<(&FrameId, &FrameEdit)>,
         changes: &[(FrameId, FrameEdit, FrameEdit)],
         run: Option<RunId>,
-    ) {
+    ) -> bool {
         if changes.is_empty() {
-            return;
+            return false;
         }
+        self.landed = None;
         self.next_batch += 1;
         let source = from
             .filter(|(id, _)| changes.iter().all(|(c, _, _)| c != *id))
@@ -124,6 +172,7 @@ impl History {
                 after: after.clone(),
             });
         }
+        true
     }
 
     /// Amends the run's change while that is the latest, on these frames alone: a run is one step.
@@ -143,7 +192,8 @@ impl History {
                 .iter()
                 .all(|(id, _, _)| self.frames.get(id).is_some_and(|s| latest(s) && runs(s)))
         {
-            return self.push(from, changes, Some(run));
+            self.push(from, changes, Some(run));
+            return;
         }
         for (id, _, after) in changes {
             self.frames
@@ -171,6 +221,7 @@ impl History {
     }
 
     fn push_variant(&mut self, before: VariantLook, after: VariantLook, run: Option<RunId>) {
+        self.landed = None;
         self.next_batch += 1;
         self.variant.push(Entry {
             batch: self.next_batch,
@@ -218,45 +269,66 @@ impl History {
         }
     }
 
-    /// On every frame of its batch where it's still the latest; with `run`, only the run's change.
-    pub fn undo(&mut self, frame: &FrameId, run: Option<RunId>) -> Option<Step> {
-        self.step(frame, true, run)
+    /// On every frame of its batch where it's still the latest. On the frame the newest change
+    /// moved the cursor on to, that change, from the frame it was made on.
+    pub fn undo(&mut self, frame: &FrameId, only: Option<Only>) -> Option<Step> {
+        self.step(frame, true, only)
     }
 
-    /// On every frame of its batch where nothing has changed since; with `run`, only the run's.
-    pub fn redo(&mut self, frame: &FrameId, run: Option<RunId>) -> Option<Step> {
-        self.step(frame, false, run)
+    /// On every frame of its batch where nothing has changed since.
+    pub fn redo(&mut self, frame: &FrameId, only: Option<Only>) -> Option<Step> {
+        self.step(frame, false, only)
     }
 
-    fn step(&mut self, frame: &FrameId, undo: bool, run: Option<RunId>) -> Option<Step> {
-        let (batch, made_by, variant) = self.next(frame, undo)?;
-        if run.is_some_and(|r| made_by != Some(r)) {
+    fn step(&mut self, frame: &FrameId, undo: bool, only: Option<Only>) -> Option<Step> {
+        let from = match &self.landed {
+            Some(l) if undo && l.at == *frame && !matches!(only, Some(Only::Run(_))) => {
+                l.from.clone()
+            }
+            _ => frame.clone(),
+        };
+        let (batch, made_by, variant) = self.next(&from, undo)?;
+        let in_batch = |s: &Stacks<FrameEdit>| s.top(undo).is_some_and(|e| e.batch == batch);
+        let allowed = match only {
+            None => true,
+            Some(Only::Run(run)) => made_by == Some(run),
+            Some(Only::Decision) => {
+                !variant
+                    && self
+                        .frames
+                        .values()
+                        .filter(|s| in_batch(s))
+                        .filter_map(|s| s.top(undo))
+                        .all(|e| e.before == e.after || decision(&e.before, &e.after).is_some())
+            }
+        };
+        if !allowed {
             return None;
         }
+        self.landed = None;
         if variant {
             return Some(Step::Variant(
                 self.variant.shift(undo).restores(undo).clone(),
             ));
         }
-        let mut out = Vec::new();
+        let mut changes = Vec::new();
         for (id, stacks) in &mut self.frames {
-            if stacks.top(undo).map(|e| e.batch) != Some(batch) {
+            if !in_batch(stacks) {
                 continue;
             }
             let entry = stacks.shift(undo);
             // The entry on the frame a change was made from may change nothing.
             if entry.before != entry.after {
-                out.push((id.clone(), entry.restores(undo).clone()));
+                changes.push((id.clone(), entry.before.clone(), entry.after.clone()));
             }
         }
-        out.sort_by(|a, b| a.0.cmp(&b.0));
-        Some(Step::Frames(out))
+        changes.sort_by(|a, b| a.0.cmp(&b.0));
+        Some(Step::Frames { from, changes })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use halid_core::model::FrameState;
     use halid_core::LabCorrection;
 
     use super::*;
@@ -281,12 +353,23 @@ mod tests {
         FrameId::for_index(n)
     }
 
-    fn frames(step: Option<Step>) -> Vec<(FrameId, FrameEdit)> {
+    fn frames(step: Option<Step>, undo: bool) -> Vec<(FrameId, FrameEdit)> {
         match step {
-            Some(Step::Frames(f)) => f,
+            Some(Step::Frames { changes, .. }) => changes
+                .into_iter()
+                .map(|(id, before, after)| (id, if undo { before } else { after }))
+                .collect(),
             Some(Step::Variant(_)) => panic!("a variant step"),
             None => Vec::new(),
         }
+    }
+
+    fn undone(step: Option<Step>) -> Vec<(FrameId, FrameEdit)> {
+        frames(step, true)
+    }
+
+    fn redone(step: Option<Step>) -> Vec<(FrameId, FrameEdit)> {
+        frames(step, false)
     }
 
     #[test]
@@ -295,10 +378,10 @@ mod tests {
         assert!(!h.can_undo(&id(1)) && h.undo(&id(1), None).is_none());
         h.record(None, &[(id(1), steps(0), steps(1))]);
         h.record(None, &[(id(1), steps(1), steps(2))]);
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), steps(1))]);
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), steps(0))]);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(1))]);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(0))]);
         assert!(!h.can_undo(&id(1)) && h.can_redo(&id(1)));
-        assert_eq!(frames(h.redo(&id(1), None)), [(id(1), steps(1))]);
+        assert_eq!(redone(h.redo(&id(1), None)), [(id(1), steps(1))]);
         // A new change clears the redo.
         h.record(None, &[(id(1), steps(1), steps(5))]);
         assert!(!h.can_redo(&id(1)));
@@ -314,12 +397,12 @@ mod tests {
         h.record_run(None, &[(id(1), steps(1), steps(2))], RUN);
         h.record_run(None, &[(id(1), steps(2), steps(3))], RUN);
         h.record_run(None, &[(id(1), steps(3), steps(4))], RUN);
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), steps(1))]);
-        assert_eq!(frames(h.redo(&id(1), None)), [(id(1), steps(4))]);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(1))]);
+        assert_eq!(redone(h.redo(&id(1), None)), [(id(1), steps(4))]);
         // After another frame's change, a run's step is a change of its own.
         h.record(None, &[(id(2), steps(0), steps(1))]);
         h.record_run(None, &[(id(1), steps(4), steps(5))], RUN);
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), steps(4))]);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(4))]);
         // Dragged back to where it started, there is nothing to undo.
         h.record_run(None, &[(id(3), steps(0), steps(1))], RunId(2));
         h.record_run(None, &[(id(3), steps(1), steps(0))], RunId(2));
@@ -333,12 +416,12 @@ mod tests {
         h.record(None, &[(id(1), steps(0), steps(1))]);
         h.record_run(None, &[], RUN);
         h.record_run(None, &[(id(1), steps(1), steps(2))], RUN);
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), steps(1))]);
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), steps(0))]);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(1))]);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(0))]);
         // Nor does another run's step amend it.
         h.record_run(None, &[(id(2), steps(0), steps(1))], RunId(2));
         h.record_run(None, &[(id(2), steps(1), steps(2))], RunId(3));
-        assert_eq!(frames(h.undo(&id(2), None)), [(id(2), steps(1))]);
+        assert_eq!(undone(h.undo(&id(2), None)), [(id(2), steps(1))]);
     }
 
     /// #358: Edit's modes undo their own runs' steps, never a change made outside them since.
@@ -347,11 +430,17 @@ mod tests {
         let mut h = History::default();
         h.record_run(None, &[(id(1), steps(0), steps(1))], RUN);
         h.record(None, &[(id(1), steps(1), steps(2))]);
-        assert_eq!(h.undo(&id(1), Some(RUN)), None);
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), steps(1))]);
-        assert_eq!(frames(h.undo(&id(1), Some(RUN))), [(id(1), steps(0))]);
-        assert_eq!(h.redo(&id(1), Some(RunId(2))), None);
-        assert_eq!(frames(h.redo(&id(1), Some(RUN))), [(id(1), steps(1))]);
+        assert_eq!(h.undo(&id(1), Some(Only::Run(RUN))), None);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(1))]);
+        assert_eq!(
+            undone(h.undo(&id(1), Some(Only::Run(RUN)))),
+            [(id(1), steps(0))]
+        );
+        assert_eq!(h.redo(&id(1), Some(Only::Run(RunId(2)))), None);
+        assert_eq!(
+            redone(h.redo(&id(1), Some(Only::Run(RUN)))),
+            [(id(1), steps(1))]
+        );
     }
 
     #[test]
@@ -384,7 +473,7 @@ mod tests {
         h.record(None, &[(id(1), steps(0), steps(1))]);
         h.record(None, &[(id(2), steps(0), steps(3))]);
         // Undoing on frame 1 leaves frame 2's later change alone.
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), steps(0))]);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(0))]);
         assert!(h.can_undo(&id(2)));
     }
 
@@ -402,13 +491,13 @@ mod tests {
         // Frame 3 changed again since.
         h.record(None, &[(id(3), steps(2), steps(4))]);
         assert_eq!(
-            frames(h.undo(&id(1), None)),
+            undone(h.undo(&id(1), None)),
             [(id(1), steps(0)), (id(2), steps(0))]
         );
         assert!(h.can_undo(&id(3)), "frame 3's own change is left");
         // Redo brings the batch back on the frames it was undone on.
         assert_eq!(
-            frames(h.redo(&id(2), None)),
+            redone(h.redo(&id(2), None)),
             [(id(1), steps(2)), (id(2), steps(2))]
         );
     }
@@ -424,12 +513,12 @@ mod tests {
         );
         assert!(h.can_undo(&id(1)));
         assert_eq!(
-            frames(h.undo(&id(1), None)),
+            undone(h.undo(&id(1), None)),
             [(id(2), steps(0)), (id(3), steps(0))],
             "frame 1 itself has nothing to restore"
         );
         assert_eq!(
-            frames(h.redo(&id(1), None)),
+            redone(h.redo(&id(1), None)),
             [(id(2), steps(3)), (id(3), steps(3))]
         );
     }
@@ -448,14 +537,14 @@ mod tests {
         h.record_variant(look(0.1), look(0.2));
         h.record(None, &[(id(2), steps(0), steps(2))]);
         // Frame 2's own change is its newest; frame 1's is the variant's.
-        assert_eq!(frames(h.undo(&id(2), None)), [(id(2), steps(0))]);
+        assert_eq!(undone(h.undo(&id(2), None)), [(id(2), steps(0))]);
         assert_eq!(h.undo(&id(1), None), Some(Step::Variant(look(0.1))));
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), steps(0))]);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(0))]);
         assert!(!h.can_undo(&id(1)) && !h.can_undo(&id(2)));
         // Redo: the one undone last first.
-        assert_eq!(frames(h.redo(&id(1), None)), [(id(1), steps(1))]);
+        assert_eq!(redone(h.redo(&id(1), None)), [(id(1), steps(1))]);
         assert_eq!(h.redo(&id(1), None), Some(Step::Variant(look(0.2))));
-        assert_eq!(frames(h.redo(&id(2), None)), [(id(2), steps(2))]);
+        assert_eq!(redone(h.redo(&id(2), None)), [(id(2), steps(2))]);
     }
 
     #[test]
@@ -473,11 +562,79 @@ mod tests {
             flip(&mut e);
             e
         };
-        assert_eq!(frames(h.undo(&id(1), None)), [(id(1), rebased(&a))]);
+        assert_eq!(undone(h.undo(&id(1), None)), [(id(1), rebased(&a))]);
         assert_eq!(
-            frames(h.redo(&id(2), None)),
+            redone(h.redo(&id(2), None)),
             [(id(2), rebased(&flipped(&b)))]
         );
+    }
+
+    fn accepted(d: i32) -> FrameEdit {
+        FrameEdit {
+            state: FrameState::Accepted,
+            ..steps(d)
+        }
+    }
+
+    #[test]
+    fn an_undo_where_the_newest_change_left_the_cursor_takes_it_back_from_where_it_was_made() {
+        let mut h = History::default();
+        h.record(None, &[(id(2), steps(0), steps(1))]);
+        h.record_moved(
+            (&id(1), &steps(0)),
+            &[(id(1), steps(0), accepted(0))],
+            &id(2),
+        );
+        // A mode's undo is its run's alone.
+        assert_eq!(h.undo(&id(2), Some(Only::Run(RUN))), None);
+        assert_eq!(
+            h.undo(&id(2), Some(Only::Decision)),
+            Some(Step::Frames {
+                from: id(1),
+                changes: vec![(id(1), steps(0), accepted(0))]
+            })
+        );
+        // Taken back, frame 2's undo is its own again; redone, it moved no cursor.
+        assert_eq!(redone(h.redo(&id(1), None)), [(id(1), accepted(0))]);
+        assert_eq!(undone(h.undo(&id(2), None)), [(id(2), steps(0))]);
+        // Any change after it, the frame's own included, ends it.
+        h.record_moved(
+            (&id(1), &accepted(0)),
+            &[(id(1), accepted(0), steps(0))],
+            &id(3),
+        );
+        h.record_variant(VariantLook::default(), VariantLook::default());
+        assert!(matches!(h.undo(&id(3), None), Some(Step::Variant(_))));
+        assert_eq!(h.undo(&id(3), None), None);
+        // A decision that changed nothing leaves the one before standing.
+        h.record_moved(
+            (&id(3), &steps(0)),
+            &[(id(3), steps(0), accepted(0))],
+            &id(4),
+        );
+        h.record_moved((&id(4), &steps(0)), &[], &id(5));
+        assert_eq!(h.undo(&id(5), None), None);
+        assert_eq!(undone(h.undo(&id(4), None)), [(id(3), steps(0))]);
+    }
+
+    #[test]
+    fn a_decision_changes_the_state_alone() {
+        let skipped = FrameEdit {
+            state: FrameState::Skipped,
+            skip_by: halid_core::model::SkipBy::Operator,
+            ..steps(1)
+        };
+        assert_eq!(decision(&steps(1), &accepted(1)), Some(Decision::Accept));
+        assert_eq!(decision(&accepted(1), &skipped), Some(Decision::Skip));
+        assert_eq!(decision(&accepted(1), &steps(1)), Some(Decision::Unaccept));
+        assert_eq!(decision(&skipped, &steps(1)), Some(Decision::Unskip));
+        assert_eq!(
+            decision(&accepted(1), &steps(2)),
+            None,
+            "a step opens the frame too"
+        );
+        assert_eq!(decision(&steps(0), &steps(1)), None);
+        assert_eq!(decision(&steps(1), &steps(1)), None);
     }
 
     #[test]

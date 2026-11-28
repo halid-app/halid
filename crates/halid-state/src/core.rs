@@ -365,6 +365,8 @@ enum Record {
     Not,
     /// A change of its own, made from this frame, with its settings before.
     From((FrameId, FrameEdit)),
+    /// As `From`, the cursor moving on to the other frame with it.
+    Moved((FrameId, FrameEdit), FrameId),
     /// A step of a run, made from this frame: amending the change the run made.
     Run(RunId, (FrameId, FrameEdit)),
 }
@@ -985,7 +987,11 @@ impl Core {
                 tx.effects.push(Effect::SaveAll);
                 Ok(Reply::Done)
             }
-            Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
+            Command::ApplyAction {
+                frame,
+                action,
+                moves_to,
+            } => self.apply_action(&frame, action, moves_to, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
             Command::FlipScan { frame } => self.flip_scan(&frame, tx),
             Command::FitCrop {
@@ -1008,8 +1014,8 @@ impl Core {
                 groups,
             } => self.sync(&from, &frames, groups, tx),
             Command::ApplyGeometry { from, frames } => self.apply_geometry(&from, &frames, tx),
-            Command::Undo { frame, run } => self.undo(&frame, true, run, tx),
-            Command::Redo { frame, run } => self.undo(&frame, false, run, tx),
+            Command::Undo { frame, only } => self.undo(&frame, true, only, tx),
+            Command::Redo { frame, only } => self.undo(&frame, false, only, tx),
             Command::SetActiveFrame { frame } => self.set_active_frame(&frame, tx),
         }
     }

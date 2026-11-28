@@ -89,6 +89,7 @@ impl Shell {
             Command::ApplyAction {
                 frame,
                 action: Action::Accept | Action::ToggleAccept | Action::AcceptStrip,
+                ..
             } => Some(frame.clone()),
             _ => None,
         };

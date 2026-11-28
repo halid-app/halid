@@ -262,6 +262,11 @@ pub enum Command {
     ApplyAction {
         frame: FrameId,
         action: Action,
+        /// The frame the cursor moves on to with it, as Edit's accept and skip do: an undo there
+        /// takes it back, while nothing has changed since (FR-LAB-11).
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moves_to: Option<FrameId>,
     },
     /// Keep a frame's settings to paste (FR-ROLL-01), for the session.
     CopySettings {
@@ -314,18 +319,17 @@ pub enum Command {
     FlipScan {
         frame: FrameId,
     },
-    /// With `run`, only the change that run made: how Edit's modes undo their own steps.
     Undo {
         frame: FrameId,
         #[cfg_attr(feature = "ts", ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        run: Option<RunId>,
+        only: Option<Only>,
     },
     Redo {
         frame: FrameId,
         #[cfg_attr(feature = "ts", ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        run: Option<RunId>,
+        only: Option<Only>,
     },
     /// The UI owns the cursor; this writes it through so reopening returns to it (FR-DATA-04).
     SetActiveFrame {
@@ -934,6 +938,49 @@ impl Action {
     }
 }
 
+/// What an undo or redo may take; without it, the newest change (FR-LAB-11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Only {
+    /// The change that run made: how Edit's modes undo their own steps.
+    Run(RunId),
+    /// An accept or a skip, or one taken back: Review's undo (FR-LAB-20).
+    Decision,
+}
+
+/// The change an undo or redo took back or brought back, for its message.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Change {
+    Decision {
+        decision: Decision,
+    },
+    /// The Lab steps alone, by as much on every frame, as the user reads them (FR-LAB-05).
+    Steps {
+        by: LabCorrection,
+    },
+    /// Any other change to frames.
+    Frames,
+    /// The variant's own settings, which every frame has.
+    Variant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Decision {
+    Accept,
+    Skip,
+    Unaccept,
+    Unskip,
+}
+
 /// A run of changes, as the UI numbers it: one step to undo (FR-LAB-11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
@@ -1361,7 +1408,13 @@ pub enum Reply {
     },
     /// An undo or redo with nothing to undo or redo.
     Nothing,
-    /// How many frames an action, undo or redo changed.
+    /// An undo or redo, stepped from `frame`, where the cursor goes: the frames it changed, by number.
+    Stepped {
+        frame: FrameId,
+        frames: Vec<u32>,
+        change: Change,
+    },
+    /// How many frames an action changed.
     Changed {
         frames: u32,
     },
@@ -2535,6 +2588,7 @@ mod tests {
                 coarse: true,
                 run: None,
             },
+            moves_to: None,
         };
         let json = serde_json::to_string(&Input::Command(c.clone())).unwrap();
         assert_eq!(

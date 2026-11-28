@@ -240,7 +240,7 @@ fn a_new_format_renders_every_frame_at_its_aspect_and_changes_no_frames_settings
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(frames(&mut core)[0].geometry.crop, None);

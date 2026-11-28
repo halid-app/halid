@@ -62,6 +62,7 @@ impl App {
         self.ok(Command::ApplyAction {
             frame: FrameId::for_index(frame),
             action,
+            moves_to: None,
         });
     }
 
@@ -1085,7 +1086,8 @@ fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_m
     assert_eq!(
         app.send(Command::ApplyAction {
             frame: frame.clone(),
-            action: STEP_D
+            action: STEP_D,
+            moves_to: None,
         }),
         Err(CommandError::Offline { scan: scan.clone() })
     );
@@ -1118,7 +1120,8 @@ fn an_edit_after_the_folder_went_is_refused_at_once_and_makes_no_folder() {
     assert_eq!(
         app.send(Command::ApplyAction {
             frame: FrameId::for_index(1),
-            action: STEP_D
+            action: STEP_D,
+            moves_to: None,
         }),
         Err(CommandError::Offline { scan: scan.clone() })
     );
@@ -1661,7 +1664,8 @@ fn a_folder_gone_since_it_was_looked_at_is_offline_before_it_opens() {
     assert_eq!(
         app.send(Command::ApplyAction {
             frame: FrameId::for_index(1),
-            action: STEP_D
+            action: STEP_D,
+            moves_to: None,
         }),
         Err(CommandError::Offline { scan })
     );

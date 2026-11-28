@@ -674,6 +674,7 @@ fn a_renamed_raw_keeps_its_settings_and_a_deleted_one_shows_as_missing() {
         app.ok(Command::ApplyAction {
             frame: FrameId::for_index(2),
             action: Action::Accept,
+            moves_to: None,
         });
         app.engine.shutdown();
         scan
@@ -743,6 +744,7 @@ fn a_raw_renamed_or_deleted_while_the_scan_is_open_is_found_at_focus() {
     app.ok(Command::ApplyAction {
         frame: FrameId::for_index(2),
         action: Action::Accept,
+        moves_to: None,
     });
     app.wait_for(|e| {
         matches!(
