@@ -65,8 +65,8 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
           ))}
         </Select>
       </div>
-      <label className="flex h-7 w-90 min-w-0 items-center gap-2 rounded-control border border-line bg-field px-2.5 focus-within:border-accent">
-        <KeyCap size="sm" className="@max-4xl:hidden">
+      <label className="flex h-7 w-90 min-w-0 items-center rounded-control border border-line bg-field focus-within:border-accent">
+        <KeyCap size="sm" className="ml-2.5 @max-4xl:hidden">
           {keyLabel('library.search')}
         </KeyCap>
         <input
@@ -75,7 +75,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
           onChange={(e) => setSearch(e.target.value)}
           data-key-scope="librarySearch"
           placeholder="Search names, stocks, cameras, lenses, notes"
-          className="h-full min-w-0 flex-1 bg-transparent text-control text-ellipsis text-fg outline-none"
+          className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-control text-ellipsis text-fg outline-none"
         />
       </label>
       <Button
