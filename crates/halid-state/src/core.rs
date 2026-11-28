@@ -1352,6 +1352,8 @@ impl Core {
 
     /// Turn what the input changed into events and effects.
     fn finish(&mut self, tx: &mut Tx) {
+        // A new roll's format starts from the last roll's (FR-LIB-06).
+        let rolls_changed = !tx.rolls.is_empty() || !tx.removed.is_empty();
         let changed: Vec<RollEntry> = tx
             .rolls
             .iter()
@@ -1401,8 +1403,8 @@ impl Core {
             tx.effects
                 .extend(self.render_effect(&scan, &variant, &frames));
         }
-        // The import being set up, when it or the setups it's made from changed.
-        if tx.import || tx.dirty.contains(&DocRef::Setups) {
+        // The import being set up, when it, the setups it's made from or the rolls changed.
+        if tx.import || rolls_changed || tx.dirty.contains(&DocRef::Setups) {
             let view = self.import_view();
             if self.last_import.as_ref() != Some(&view) {
                 self.last_import = Some(view.clone());

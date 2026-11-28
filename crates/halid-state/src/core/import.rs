@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use halid_core::model::{
-    Date, FilmType, FrameId, Pick, RawFile, Recipe, RollEntry, RollId, RollMeta, Scan, ScanEntry,
-    ScanFile, ScanId, ScanSetup, ScanSummary, Variant, VariantId, VariantMeta,
+    Date, FilmType, Format, FrameId, Pick, RawFile, Recipe, RollEntry, RollId, RollMeta, Scan,
+    ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary, Variant, VariantId, VariantMeta,
 };
 
 use super::{
@@ -339,6 +339,11 @@ impl Core {
         let mirrored = chosen
             .mirrored
             .unwrap_or_else(|| setup.is_some_and(|s| s.mirrored));
+        // A format the segments can't show isn't one to start from.
+        let last = self
+            .rolls
+            .first()
+            .filter(|r| Format::NAMED.contains(&r.meta.format));
         ImportView {
             copy: setup.map(|s| ScanSetup {
                 flat_field: flat.as_ref().map(|f| f.display().to_string()),
@@ -353,6 +358,8 @@ impl Core {
             flat,
             frames,
             check,
+            format: last.map(|r| r.meta.format).unwrap_or_default(),
+            format_from: last.map(|r| r.meta.id.clone()),
         }
     }
 
