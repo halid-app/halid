@@ -28,6 +28,7 @@ export function SleeveOverlay() {
   const pick = usePick(roll);
   const list = useLibList();
   const stockNamed = useData((d) => !!id && !!d.view?.stockNamed.includes(id));
+  const cameraShown = useData((d) => !!id && !!d.view?.cameraShown.includes(id));
   const { w: W, h: H } = useWindowSize();
   const { closeSleeve, openScan } = useApp.getState();
   const info = useMemo(() => {
@@ -38,8 +39,9 @@ export function SleeveOverlay() {
       formatLabel: fmt(roll.format).label,
       shot: shotText(roll.shot),
       stockNamed,
+      cameraShown,
     });
-  }, [list, roll, sort, stockNamed]);
+  }, [list, roll, sort, stockNamed, cameraShown]);
   if (!id || !roll || !info || !pick.scan || !pick.variant) return null;
 
   const F = fmt(roll.format);

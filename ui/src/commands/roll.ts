@@ -95,7 +95,7 @@ export const rollCommands = defineCommands({
       s().openOverlay('remove');
     },
   },
-  'roll.locate': { title: 'Locate drive…', run: (a: { id: RollId }) => void s().locate(a.id) },
+  'roll.locate': { title: 'Locate folder…', run: (a: { id: RollId }) => void s().locate(a.id) },
   // FR-LIB-11: what "Locate…" found.
   'relink.ok': { title: 'OK', run: () => s().closeOverlay() },
   'relink.another': { title: 'Choose another folder…', run: () => void s().locateAgain() },

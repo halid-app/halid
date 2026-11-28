@@ -15,6 +15,7 @@ describe('libraryRowInfo', () => {
       formatLabel: fmt(list[i].format).label,
       shot: shotText(list[i].shot),
       stockNamed: !!d().view?.stockNamed.includes(id),
+      cameraShown: !!d().view?.cameraShown.includes(id),
     });
   };
 
@@ -67,9 +68,9 @@ describe('scans and variants', () => {
 });
 
 describe('offline', () => {
-  it('a roll is offline when one of its scans is, and the drive is named', () => {
-    expect(isOffline(d().rolls.tx, d().offline)).toBe(true);
-    expect(isOffline(d().rolls.cs, d().offline)).toBe(false);
+  it('a roll is offline as the core says, and the drive is named', () => {
+    expect(isOffline(d().view, 'tx')).toBe(true);
+    expect(isOffline(d().view, 'cs')).toBe(false);
     expect(driveOf('/Volumes/ARCHIVE-02/2026/trix-june')).toBe('ARCHIVE-02');
   });
 });

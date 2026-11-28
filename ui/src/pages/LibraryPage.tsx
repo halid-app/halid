@@ -30,7 +30,15 @@ import {
 } from '../domain/libraryLayout';
 import { activeFilterCount } from '../domain/library';
 import { libraryMonths, wantsRail, type Month } from '../domain/months';
-import { isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf, type LibraryRoll } from '../domain/rolls';
+import {
+  isOffline,
+  libraryRowInfo,
+  offlineText,
+  scansOf,
+  summaryFrames,
+  variantOf,
+  type LibraryRoll,
+} from '../domain/rolls';
 import type { LibView } from '../domain/types';
 import { helpHint, resolveHints, show, type HintSpec } from '../keys/hints';
 import { SCREEN_SCOPES } from '../keys/scopes';
@@ -62,7 +70,8 @@ export function LibraryPage() {
   const rows = useMemo(
     () =>
       list.map((roll, i): LibraryRoll => {
-        const { scan, variant } = variantOf(scansOf(roll, setups, flats), roll.pick);
+        const scans = scansOf(roll, setups, flats);
+        const { scan, variant } = variantOf(scans, roll.pick);
         const format = fmt(roll.format);
         return {
           roll,
@@ -70,12 +79,13 @@ export function LibraryPage() {
           variant,
           format,
           frames: summaryFrames(scan, variant),
-          offline: isOffline(roll, offline),
+          offline: isOffline(view, roll.id) ? offlineText(scans, scan, offline) : null,
           info: libraryRowInfo(list, roll, i, {
             sort,
             formatLabel: format.label,
             shot: shotText(roll.shot),
             stockNamed: !!view?.stockNamed.includes(roll.id),
+            cameraShown: !!view?.cameraShown.includes(roll.id),
           }),
         };
       }),

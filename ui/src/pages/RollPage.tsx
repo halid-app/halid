@@ -57,6 +57,7 @@ export function RollPage() {
   const formFocus = useApp((s) => s.formFocus);
   const customStock = useApp((s) => !!s.stock.custom);
   const offlineScans = useData((d) => d.offline);
+  const offline = useData((d) => !!roll && isOffline(d.view, roll.id));
   const unreadable = useData((d) => d.unreadable);
   const scans = useScans(roll);
   const pick = usePick(roll);
@@ -70,7 +71,6 @@ export function RollPage() {
     : formFocus
       ? resolveHints(FORM, FORM_SCOPES)
       : resolveHints(SCANS, SCREEN_SCOPES.roll);
-  const offline = isOffline(roll, offlineScans);
   const missing = roll.scans.find((s) => offlineScans[s.id]);
   const unread = roll.scans.find((s) => unreadable[s.id]);
   const problem = unread && unreadable[unread.id];

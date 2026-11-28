@@ -92,7 +92,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           {offline && (
             <span className="flex items-center gap-2">
               <Badge>OFFLINE</Badge>
-              <span className="text-small text-fg-tertiary">drive not connected · cached thumbnails</span>
+              <span className="text-small text-fg-tertiary">{offline}</span>
               <Button
                 size="22"
                 onClick={(e) => {

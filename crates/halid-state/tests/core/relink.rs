@@ -19,6 +19,12 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
         scan: SCAN.into(),
         offline: true
     }));
+    assert!(
+        gone.batch.events.iter().any(
+            |e| matches!(e, Event::LibraryView { view } if view.offline == [RollId::from(ROLL)])
+        ),
+        "its roll is offline in the library's view"
+    );
     let back = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),

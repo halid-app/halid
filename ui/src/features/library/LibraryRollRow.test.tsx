@@ -19,7 +19,7 @@ describe('a roll in the library', () => {
     // Offline: its cached thumbnails, and Locate….
     const tx = row('Tri-X · Jun 2026');
     expect(tx.textContent).toContain('OFFLINE');
-    expect(tx.textContent).toContain('drive not connected · cached thumbnails');
+    expect(tx.textContent).toContain('folder not found · cached thumbnails');
     expect(tx.querySelectorAll('[data-component="Frame"]')).toHaveLength(36);
   });
 });
