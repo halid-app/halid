@@ -77,7 +77,7 @@ name: string, process: Process, iso: number, formats: Array<FilmSize>, };
 /**
  * The change an undo or redo took back or brought back, for its message.
  */
-export type Change = { "type": "decision", decision: Decision, } | { "type": "steps", by: LabCorrection, } | { "type": "frames" } | { "type": "variant" };
+export type Change = { "type": "accept" } | { "type": "skip" } | { "type": "unaccept" } | { "type": "unskip" } | { "type": "steps", by: LabCorrection, } | { "type": "frames" } | { "type": "variant" };
 
 /**
  * The core's commands (§9.3); one needing I/O first is held until the shell has answered.
@@ -153,8 +153,6 @@ export type CropHold = { "type": "centre" } | { "type": "size" } | { "type": "si
  * A side of a crop box, as the frame view shows it.
  */
 export type CropSide = "left" | "right" | "top" | "bottom";
-
-export type Decision = "accept" | "skip" | "unaccept" | "unskip";
 
 export type Destination = "beside" | "folder";
 

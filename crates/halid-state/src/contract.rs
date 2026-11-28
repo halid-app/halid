@@ -958,9 +958,11 @@ pub enum Only {
     rename_all_fields = "camelCase"
 )]
 pub enum Change {
-    Decision {
-        decision: Decision,
-    },
+    /// An accept, a skip, or one taken back (FR-LAB-06, -08).
+    Accept,
+    Skip,
+    Unaccept,
+    Unskip,
     /// The Lab steps alone, by as much on every frame, as the user reads them (FR-LAB-05).
     Steps {
         by: LabCorrection,
@@ -969,16 +971,6 @@ pub enum Change {
     Frames,
     /// The variant's own settings, which every frame has.
     Variant,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(TS))]
-#[serde(rename_all = "camelCase")]
-pub enum Decision {
-    Accept,
-    Skip,
-    Unaccept,
-    Unskip,
 }
 
 /// A run of changes, as the UI numbers it: one step to undo (FR-LAB-11).

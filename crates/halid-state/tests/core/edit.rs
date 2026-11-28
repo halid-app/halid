@@ -195,10 +195,6 @@ fn took(frame: u32, frames: &[u32], change: Change) -> Reply {
     }
 }
 
-fn decision(decision: Decision) -> Change {
-    Change::Decision { decision }
-}
-
 #[test]
 fn an_undo_right_after_a_decision_takes_it_back_from_the_frame_it_was_made_on() {
     let mut core = opened(4);
@@ -208,7 +204,7 @@ fn an_undo_right_after_a_decision_takes_it_back_from_the_frame_it_was_made_on() 
     // On frame 3, where the accept moved the cursor: the accept, not frame 3's own step.
     assert_eq!(
         stepped(&mut core, true, 3, None),
-        took(2, &[2], decision(Decision::Accept))
+        took(2, &[2], Change::Accept)
     );
     let f = frames(&mut core);
     assert_eq!((f[1].state, f[2].lab.d), (FrameState::Corrected, 1));
@@ -223,7 +219,7 @@ fn an_undo_right_after_a_decision_takes_it_back_from_the_frame_it_was_made_on() 
     );
     assert_eq!(
         stepped(&mut core, false, 2, None),
-        took(2, &[2], decision(Decision::Accept))
+        took(2, &[2], Change::Accept)
     );
     assert_eq!(frames(&mut core)[1].state, FrameState::Accepted);
     // Redone, it no longer moved the cursor: frame 3's undo is its own again.
@@ -258,7 +254,7 @@ fn only_right_after_the_decision_nothing_changed_since() {
     assert_eq!(stepped(&mut core, true, 5, None), Reply::Nothing);
     assert_eq!(
         stepped(&mut core, true, 4, None),
-        took(3, &[3], decision(Decision::Accept))
+        took(3, &[3], Change::Accept)
     );
 }
 
@@ -269,7 +265,7 @@ fn a_strip_accept_that_moved_on_undoes_as_one_from_where_it_left_the_cursor() {
     ok(decide(&mut core, 2, Action::AcceptStrip, 7));
     assert_eq!(
         stepped(&mut core, true, 7, None),
-        took(2, &[1, 3, 4, 5, 6], decision(Decision::Accept)),
+        took(2, &[1, 3, 4, 5, 6], Change::Accept),
         "the skipped frame stays out of it"
     );
     assert!(frames(&mut core)
@@ -285,20 +281,20 @@ fn reviews_undo_takes_only_an_accept_or_a_skip() {
     assert_eq!(stepped(&mut core, true, 1, only), Reply::Nothing);
     assert_eq!(frames(&mut core)[0].lab.d, 1, "a step is Edit's to undo");
     for (action, done) in [
-        (Action::ToggleSkip, Decision::Skip),
-        (Action::ToggleSkip, Decision::Unskip),
-        (Action::ToggleAccept, Decision::Accept),
-        (Action::ToggleAccept, Decision::Unaccept),
+        (Action::ToggleSkip, Change::Skip),
+        (Action::ToggleSkip, Change::Unskip),
+        (Action::ToggleAccept, Change::Accept),
+        (Action::ToggleAccept, Change::Unaccept),
     ] {
         ok(act(&mut core, 1, action));
         let state = frames(&mut core)[0].state;
         assert_eq!(
             stepped(&mut core, true, 1, only),
-            took(1, &[1], decision(done))
+            took(1, &[1], done.clone())
         );
         assert_eq!(
             stepped(&mut core, false, 1, only),
-            took(1, &[1], decision(done))
+            took(1, &[1], done.clone())
         );
         assert_eq!(frames(&mut core)[0].state, state);
     }
@@ -313,7 +309,7 @@ fn reviews_undo_takes_only_an_accept_or_a_skip() {
     ok(decide(&mut core, 1, Action::AcceptStrip, 3));
     assert_eq!(
         stepped(&mut core, true, 3, only),
-        took(1, &[1, 2, 3], decision(Decision::Accept))
+        took(1, &[1, 2, 3], Change::Accept)
     );
 }
 

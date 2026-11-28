@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use halid_core::model::{FrameEdit, FrameId, FrameState, VariantLook};
 
-use crate::contract::{Decision, Only, RunId};
+use crate::contract::{Change, Only, RunId};
 
 #[derive(Clone, Debug, PartialEq)]
 struct Entry<T> {
@@ -97,24 +97,24 @@ struct Landed {
     at: FrameId,
 }
 
-/// An accept or a skip, or one taken back: only the frame's state changed (FR-LAB-06, -08).
-pub fn decision(before: &FrameEdit, after: &FrameEdit) -> Option<Decision> {
+/// An accept or a skip, or one taken back, when only the frame's state changed (FR-LAB-06, -08).
+pub fn decision(before: &FrameEdit, after: &FrameEdit) -> Option<Change> {
     use FrameState::{Accepted, Auto, Corrected, Skipped};
-    let decision = match (before.state, after.state) {
+    let change = match (before.state, after.state) {
         (Accepted, Accepted) | (Skipped, Skipped) | (Auto | Corrected, Auto | Corrected) => {
             return None
         }
-        (_, Accepted) => Decision::Accept,
-        (_, Skipped) => Decision::Skip,
-        (Accepted, Auto | Corrected) => Decision::Unaccept,
-        (Skipped, Auto | Corrected) => Decision::Unskip,
+        (_, Accepted) => Change::Accept,
+        (_, Skipped) => Change::Skip,
+        (Accepted, Auto | Corrected) => Change::Unaccept,
+        (Skipped, Auto | Corrected) => Change::Unskip,
     };
     let only_state = FrameEdit {
         state: after.state,
         skip_by: after.skip_by,
         ..before.clone()
     } == *after;
-    only_state.then_some(decision)
+    only_state.then_some(change)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -624,10 +624,10 @@ mod tests {
             skip_by: halid_core::model::SkipBy::Operator,
             ..steps(1)
         };
-        assert_eq!(decision(&steps(1), &accepted(1)), Some(Decision::Accept));
-        assert_eq!(decision(&accepted(1), &skipped), Some(Decision::Skip));
-        assert_eq!(decision(&accepted(1), &steps(1)), Some(Decision::Unaccept));
-        assert_eq!(decision(&skipped, &steps(1)), Some(Decision::Unskip));
+        assert_eq!(decision(&steps(1), &accepted(1)), Some(Change::Accept));
+        assert_eq!(decision(&accepted(1), &skipped), Some(Change::Skip));
+        assert_eq!(decision(&accepted(1), &steps(1)), Some(Change::Unaccept));
+        assert_eq!(decision(&skipped, &steps(1)), Some(Change::Unskip));
         assert_eq!(
             decision(&accepted(1), &steps(2)),
             None,

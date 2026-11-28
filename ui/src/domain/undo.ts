@@ -8,8 +8,11 @@ export function steppedText(undo: boolean, frames: readonly number[], change: Ch
   const verb = undo ? 'Undid' : 'Redid';
   const on = frames.length === 1 ? `on frame ${frames[0]}` : `on frames ${frameRanges(frames)}`;
   switch (change.type) {
-    case 'decision':
-      return `${verb} ${change.decision} ${on}`;
+    case 'accept':
+    case 'skip':
+    case 'unaccept':
+    case 'unskip':
+      return `${verb} ${change.type} ${on}`;
     case 'steps':
       return `${verb} ${correctionsText(film, change.by)} ${on}`;
     case 'frames':

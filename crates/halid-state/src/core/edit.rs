@@ -796,8 +796,8 @@ fn change_of(
     let decided = changes
         .iter()
         .all(|(_, b, a)| history::decision(b, a).is_some());
-    if let Some(decision) = history::decision(before, after).filter(|_| decided) {
-        return Change::Decision { decision };
+    if let Some(change) = history::decision(before, after).filter(|_| decided) {
+        return change;
     }
     let by = |b: &FrameEdit, a: &FrameEdit| {
         let by = |c| (a.lab.get(c) - b.lab.get(c)) * steps.sign(c);
