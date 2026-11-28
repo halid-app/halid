@@ -127,6 +127,23 @@ const SCENARIOS = [
     ],
   },
   // FR-DATA-08: started over at import, then on the new roll's page.
+  // Export: a read-only scan folder (Harbour), files already there to replace, the queue and the toast.
+  { name: 'export-blocked-folder', jump: '01', steps: [{ key: 'KeyJ' }, { key: 'KeyJ' }, { key: 'Control+KeyE' }] },
+  {
+    name: 'export-replace',
+    jump: '10',
+    app: true,
+    steps: [{ key: 'KeyS' }, { click: 'button', text: 'Replace' }, { key: 'KeyS' }],
+  },
+  { name: 'export-cancel-twice', jump: '10', steps: [{ key: 'KeyA' }, { key: 'Control+KeyJ' }, { key: 'Backspace' }] },
+  { name: 'export-finished-toast', jump: '10', app: true, steps: [{ key: 'KeyA', wait: 6500 }] },
+  { name: 'export-queue-retry', jump: '10', app: true, steps: [{ key: 'KeyA', wait: 6500 }, { key: 'Control+KeyJ' }] },
+  {
+    name: 'export-presets',
+    jump: '01',
+    app: true,
+    steps: [{ key: 'Shift+Semicolon' }, { type: 'save the export settings' }, ENTER, { key: 'Escape', wait: 400 }],
+  },
   { name: 'roll-earlier-settings', jump: '01', app: true, steps: STARTED_OVER },
   {
     name: 'roll-bring-back',
