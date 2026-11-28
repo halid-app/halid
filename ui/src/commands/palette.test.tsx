@@ -7,6 +7,7 @@ import { keyLabel } from '../keys/describe';
 import { resolve } from '../keys/dispatcher';
 import { activeKeymap } from '../keys/keymap';
 import { stateScopes } from '../keys/scopes';
+import { libraryRolls } from '../store/data';
 import { startSession } from '../store/session';
 import { d, openEdit, press, s, settle } from '../test/edit';
 import { isEnabled, releaseOf } from './index';
@@ -168,5 +169,29 @@ describe('an empty library', () => {
       await press('Escape');
     }
     expect(items().map((i) => i.command)).toEqual(expect.arrayContaining(['import.open', 'prefs.open', 'help.open']));
+  });
+});
+
+describe('on the library, the roll on show is the selected one', () => {
+  it('so Export and the palette’s Remove act on it, not on the roll opened last (FR-KEY-09)', async () => {
+    render(<App />);
+    await settle();
+    s().openRoll('pt');
+    await press('Ctrl+KeyL');
+    expect(s().screen).toBe('library');
+    await press('KeyJ');
+    await press('KeyJ');
+    const selected = libraryRolls()[s().libSel];
+    expect(selected.id).not.toBe('pt');
+    await press('Ctrl+KeyE');
+    expect([s().overlay, s().exportPlan?.roll]).toEqual(['export', selected.id]);
+    await press('Escape');
+    const remove = items().find((i) => i.command === 'roll.remove');
+    expect(remove?.label).toBe(`Remove ${selected.name} from library…`);
+    await press('Shift+Semicolon');
+    s().setPaletteQuery('remove from library');
+    await press('Enter');
+    await settle();
+    expect([s().screen, s().rollId, s().overlay]).toEqual(['roll', selected.id, 'remove']);
   });
 });

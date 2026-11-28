@@ -12,7 +12,7 @@ import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type 
 import { selfTest } from '../gpu/selftest';
 import { clampIndex, cycle } from '../lib/lists';
 import { keyLabel } from '../keys/describe';
-import { frameAt, libraryRolls, openStates, rollOnShow, useData } from './data';
+import { frameAt, openStates, rollOnShow, useData, type OnShow } from './data';
 import { errorText } from './messages';
 import {
   exportActions,
@@ -184,7 +184,7 @@ export type Store = AppState & Actions;
 
 const data = () => useData.getState();
 
-export const curRoll = (s: Pick<AppState, 'rollId'>) => rollOnShow(data(), s.rollId);
+export const curRoll = (s: OnShow) => rollOnShow(data(), s);
 
 export const activeFrame = (s: Pick<AppState, 'active'>) => frameAt(data(), s.active);
 
@@ -197,7 +197,7 @@ export const surroundOf = (s: AppState) => (s.screen === 'detail' ? s.surroundEd
 
 const onScan = (s: AppState) => s.screen === 'scan' || s.screen === 'detail';
 
-/** What Export acts on: the open variant in Review and Edit, else the roll's pick. */
+/** What Export acts on: the open variant in Review and Edit, else the pick of the roll on show. */
 function exportSubject(s: AppState): VariantRef | null {
   const d = data();
   if (onScan(s) && d.open) return { scan: d.open.scan.id, variant: d.open.variant.meta.id };
@@ -538,16 +538,7 @@ export const useApp = create<Store>()((set, get) => {
 
     ...exportActions({
       ...host,
-      subject() {
-        const s = get();
-        if (s.screen === 'library') {
-          const lib = libraryRolls();
-          const r = lib[Math.min(s.libSel, lib.length - 1)];
-          if (!r) return null;
-          set({ rollId: r.id });
-        }
-        return exportSubject(get());
-      },
+      subject: () => exportSubject(get()),
       onScan: () => onScan(get()),
       frame: () => activeFrame(get()),
       selected: () => selectedFrames(get()),

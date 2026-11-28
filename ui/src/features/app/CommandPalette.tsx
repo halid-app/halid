@@ -23,6 +23,7 @@ export function CommandPalette() {
   const palette = useApp((s) => s.palette);
   const screen = useApp((s) => s.screen);
   const rollId = useApp((s) => s.rollId);
+  const libSel = useApp((s) => s.libSel);
   const mode = useApp((s) => s.mode);
   const sleeveOpen = useApp((s) => s.sleeveOpen);
   const selection = useApp((s) => s.selection);
@@ -40,8 +41,10 @@ export function CommandPalette() {
   const { closePalette, setPaletteQuery, setPaletteHi } = useApp.getState();
   const all = useMemo(
     () =>
-      palette.open ? paletteItems(paletteContext({ rollId, screen, mode, sleeveOpen, selection, query }, data)) : [],
-    [palette.open, rollId, screen, mode, sleeveOpen, selection, query, data],
+      palette.open
+        ? paletteItems(paletteContext({ rollId, libSel, screen, mode, sleeveOpen, selection, query }, data))
+        : [],
+    [palette.open, rollId, libSel, screen, mode, sleeveOpen, selection, query, data],
   );
   const list = filterPalette(all, palette.q, screen);
   const hi = Math.min(palette.hi, Math.max(0, list.length - 1));

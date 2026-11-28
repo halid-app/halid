@@ -9,8 +9,10 @@ import { useApp } from './app';
 import { frameAt, libraryRolls, openStates, preferences, rollOnShow, useData } from './data';
 
 export const useCurRoll = (): RollEntry | undefined => {
-  const id = useApp((s) => s.rollId);
-  return useData((d) => rollOnShow(d, id));
+  const onShow = useApp(
+    useShallow((s) => ({ screen: s.screen, rollId: s.rollId, libSel: s.libSel, sleeveOpen: s.sleeveOpen })),
+  );
+  return useData((d) => rollOnShow(d, onShow));
 };
 
 export const useRoll = (id: RollId | null | undefined) => useData((d) => (id ? d.rolls[id] : undefined));

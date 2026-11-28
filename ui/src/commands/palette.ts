@@ -10,7 +10,7 @@ import { stateScopes, type Scope } from '../keys/scopes';
 import { clampIndex } from '../lib/lists';
 import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
-import { preferences, useData, type DataState } from '../store/data';
+import { preferences, rollOnShow, useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
 import { commandTitle, isEnabled, releaseOf, type ArgsOf, type CommandId } from './index';
 
@@ -242,10 +242,10 @@ export function filterPalette(all: PaletteItem[], q: string, screen: Screen): Pa
 
 type PaletteData = Pick<DataState, 'rolls' | 'order' | 'offline' | 'view' | 'preferences'>;
 
-type PaletteFor = Pick<AppState, 'rollId' | 'screen' | 'mode' | 'sleeveOpen' | 'selection' | 'query'>;
+type PaletteFor = Pick<AppState, 'rollId' | 'libSel' | 'screen' | 'mode' | 'sleeveOpen' | 'selection' | 'query'>;
 
 export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
-  const roll = (st.rollId ? d.rolls[st.rollId] : undefined) ?? d.rolls[d.order[0]];
+  const roll = rollOnShow(d, st);
   // The palette takes the place of any overlay: the page's, or its mode's.
   const scopes = stateScopes({ ...st, overlay: null });
   return {
