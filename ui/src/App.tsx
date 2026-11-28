@@ -28,7 +28,6 @@ import { BringBackDialog } from './features/roll/BringBackDialog';
 import { StartOverDialog } from './features/roll/StartOverDialog';
 import { PasteDialog } from './features/scan/PasteDialog';
 import { RecipeLibrary } from './features/scan/RecipeLibrary';
-import { runCommand } from './commands';
 import { listenForClipboard } from './keys/clipboard';
 import { listenForContextMenu } from './keys/contextMenu';
 import { listenForKeys } from './keys/dispatcher';
@@ -50,14 +49,7 @@ export function App() {
   useEffect(() => listenForClipboard(), []);
   useEffect(() => listenForContextMenu(), []);
   const failure = useApp((s) => s.failure);
-  if (failure)
-    return (
-      <FailurePage
-        failure={failure}
-        copyDiagnostics={() => runCommand('app.copyDiagnostics')}
-        quit={() => runCommand('app.quit')}
-      />
-    );
+  if (failure) return <FailurePage failure={failure} keys />;
 
   return (
     <Fragment key={keys}>
