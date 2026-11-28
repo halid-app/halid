@@ -5,6 +5,7 @@ import { pageSize, useApp } from '../../store/app';
 import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
 import { BeforeBadge } from '../../ui';
 import { useEffect } from 'react';
+import { OfflineBanner } from './OfflineBanner';
 import { fetchAhead, ReviewStrip } from './ReviewStrip';
 
 /** Review, Strip and Single layouts: 3 frames (35mm) or 2 (120), or one, as large as the window allows. */
@@ -34,6 +35,9 @@ export function ReviewFocus() {
       style={{ background: SURROUNDS[surround].bg }}
     >
       {before && <BeforeBadge shows={before} className="absolute top-3 left-4" />}
+      <div className="absolute inset-x-0 top-0">
+        <OfflineBanner />
+      </div>
       <ReviewStrip
         ids={open.frameIds.slice(start, start + count)}
         first={start}

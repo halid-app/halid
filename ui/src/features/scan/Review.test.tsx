@@ -93,3 +93,18 @@ describe('a frame not converted yet', () => {
     expect(caption().querySelector('[data-component="Converting"]')).toBeNull();
   });
 });
+
+describe('a scan whose drive goes', () => {
+  it('shows Locate… over the frames in Strip and Single too', async () => {
+    await review();
+    await press('KeyV');
+    expect(document.querySelector('[data-component="OfflineBanner"]')).toBeNull();
+    act(() => useData.setState((x) => ({ open: x.open && { ...x.open, offline: true } })));
+    for (const layout of ['ReviewFocus', 'ReviewFocus', 'ReviewGrid']) {
+      expect(
+        document.querySelector(`[data-component="${layout}"] [data-component="OfflineBanner"]`)?.textContent,
+      ).toContain('Locate…');
+      await press('KeyV');
+    }
+  });
+});
