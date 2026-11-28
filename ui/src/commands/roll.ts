@@ -2,7 +2,7 @@
 import type { RollId, ScanId, SettingsAnswer } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
-import { focusById, IDS } from '../store/dom';
+import { focusById, focusedChoice, IDS } from '../store/dom';
 import { besideFolder, prevStep, settingsAnswers, stepChoice } from '../store/import';
 import { defineCommands } from './define';
 
@@ -23,7 +23,7 @@ const damagedScan = (): ScanId | undefined => {
   return roll?.scans.find((e) => unreadable[e.id]?.type === 'damaged')?.id;
 };
 
-const choosable = () => !!stepChoice(s().imp);
+const choosable = () => !!(focusedChoice() ?? stepChoice(s().imp));
 
 const listed = () => useData.getState().importFolder.listing;
 
@@ -131,6 +131,17 @@ export const rollCommands = defineCommands({
   },
   'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => s().impChoose(-1) },
   'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => s().impChoose(1) },
+  // The ways out of a flat-field the check found fault with (FR-IMP-06).
+  'import.chooseFlatFile': {
+    title: 'Choose another flat-field file…',
+    enabled: () => s().imp.step === 'setup',
+    run: () => void s().chooseFlatFile(),
+  },
+  'import.withoutFlat': {
+    title: 'Import without a flat-field',
+    enabled: () => s().imp.step === 'setup',
+    run: () => s().impWithoutFlat(),
+  },
   // FR-IMP-09: ↵ gives the main answer, the dialog's highlighted button.
   'importSettings.main': {
     title: 'The highlighted answer',

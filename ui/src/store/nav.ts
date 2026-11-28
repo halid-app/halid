@@ -5,7 +5,8 @@ import type { Screen } from '../domain/types';
 import { clampIndex } from '../lib/lists';
 import type { useApp } from './app';
 import { libraryRolls, useData } from './data';
-import { initialImport, type ImportState } from './import';
+import { keyLabel } from '../keys/describe';
+import { importKept, initialImport, type ImportState } from './import';
 import type { LibraryState } from './library';
 import { OFFLINE } from './messages';
 import type { OverlayHost } from './overlays';
@@ -34,7 +35,10 @@ export interface NavActions {
   /** Esc: back to the page you came from. False when there's none to go back to. */
   goPrev(): boolean;
   goLibrary(): void;
+  /** The import left before it was done, when it's the one asked for (a new roll's, or of `target`); else a new one. */
   goImport(mode?: ImportState['mode'], target?: RollId): void;
+  /** A new import, the one under way let go: of a new roll, or of a new scan of `target`. */
+  newImport(mode?: ImportState['mode'], target?: RollId): void;
   setScreen(screen: 'scan' | 'detail'): void;
   toggleEdit(): void;
 }
@@ -48,7 +52,9 @@ type Opened = Partial<
 >;
 
 export interface NavHost
-  extends SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number }, Opened>, OverlayHost<never, Opened> {
+  extends
+    SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number; imp: ImportState }, Opened>,
+    OverlayHost<never, Opened> {
   reportCursor(): void;
   /** The scan opened, and its setup was edited since: ask about it (FR-LENS-02). */
   offerNewerSetup(scan: ScanId, newer: NewerSetup): void;
@@ -130,7 +136,14 @@ export function navActions(host: NavHost): NavActions {
     if (!staying && reply.type === 'opened' && reply.newerSetup) host.offerNewerSetup(ref.scan, reply.newerSetup);
   };
 
+  /** Said as the import is left, so a habitual Esc loses nothing. */
+  const leaving = () => {
+    if (host.state().screen === 'import' && importKept(host.state().imp, data()))
+      host.toast(`Import kept: ${keyLabel('import.open')} goes back to it`);
+  };
+
   const back = () => {
+    leaving();
     const s = host.state();
     if (s.screen === 'detail') host.set({ screen: 'scan' });
     else if (s.screen === 'scan') {
@@ -138,6 +151,19 @@ export function navActions(host: NavHost): NavActions {
     } else if (s.screen === 'import') {
       host.set({ screen: s.from === 'roll' ? 'roll' : 'library' });
     } else host.close({ screen: 'library' });
+  };
+
+  const newImport = (mode?: ImportState['mode'], target?: RollId) => {
+    const s = host.state();
+    const sel = libraryRolls()[s.libSel]?.id;
+    // A new import starts with no folder: one being read stops.
+    void host.send({ type: 'closeFolder' });
+    host.close({
+      screen: 'import',
+      from: s.screen === 'import' ? s.from : s.screen,
+      sleeveOpen: null,
+      imp: initialImport(mode, target ?? (s.screen === 'library' ? sel : (s.rollId ?? undefined))),
+    });
   };
 
   return {
@@ -164,6 +190,7 @@ export function navActions(host: NavHost): NavActions {
         }
         return false;
       }
+      leaving();
       const scanPage = prev.screen === 'scan' || prev.screen === 'detail';
       if (scanPage && prev.view && prev.rollId && !sameVariant(prev.view, openRef())) {
         // Back to a variant that's no longer open: open it again.
@@ -179,16 +206,12 @@ export function navActions(host: NavHost): NavActions {
     },
     goImport(mode, target) {
       const s = host.state();
-      const sel = libraryRolls()[s.libSel]?.id;
-      // A new import starts with no folder: one being read stops.
-      void host.send({ type: 'closeFolder' });
-      host.close({
-        screen: 'import',
-        from: s.screen,
-        sleeveOpen: null,
-        imp: initialImport(mode, target ?? (s.screen === 'library' ? sel : (s.rollId ?? undefined))),
-      });
+      const asked = !mode || (s.imp.mode === mode && s.imp.target === target);
+      // On the import page, `Ctrl+I` starts over.
+      if (s.screen === 'import' || !asked || !importKept(s.imp, data())) return newImport(mode, target);
+      host.close({ screen: 'import', from: s.screen, sleeveOpen: null });
     },
+    newImport,
     setScreen(screen) {
       host.set({ screen });
     },

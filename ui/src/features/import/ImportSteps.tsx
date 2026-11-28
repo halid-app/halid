@@ -10,20 +10,30 @@ import type {
   Neighbour,
   Span,
 } from '../../backend/contract.gen';
-import { showDay, showTime, toIso } from '../../domain/dates';
+import { dayForm, showDay, showTime, toIso, unreadDay } from '../../domain/dates';
 import { flatWarningText, setupLine, setupOption } from '../../domain/setups';
-import { formatOptions } from '../../domain/formats';
+import { fmt, formatOptions } from '../../domain/formats';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { baseName, parentOf } from '../../lib/paths';
 import { useApp } from '../../store/app';
-import { besideFolder, IMPORT_CHOICES, importProgress, importRecipe, type ImportState } from '../../store/import';
+import {
+  besideFolder,
+  choiceOptions,
+  IMPORT_CHOICES,
+  importFormat,
+  importProgress,
+  importRecipe,
+  shownFlat,
+  type ImportState,
+} from '../../store/import';
 import { preferences, useData, type ImportFolder } from '../../store/data';
 import { errorText } from '../../store/messages';
 import {
   Badge,
   Button,
+  ButtonKey,
   CopyableText,
   Frame,
   ProgressBar,
@@ -96,12 +106,13 @@ export function FolderStep() {
           className={`relative flex h-8.5 flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-control ${shown ? 'text-fg' : 'text-fg-faint'}`}
         >
           <span className="min-w-0 flex-1 truncate">
-            {shown ? <CopyableText>{shown}</CopyableText> : 'No folder chosen'}
+            {shown ? <CopyableText>{shown}</CopyableText> : 'No folder chosen: choose one, or drop it on the window'}
           </span>
           {reading && <ReadingFolder reading={reading} />}
         </div>
         <Button className="h-8.5 px-3.5" onClick={() => runCommand('import.chooseFolder')}>
-          {`${shown ? 'Choose another folder…' : 'Choose folder…'}  ${keyLabel('import.chooseFolder')}`}
+          {shown ? 'Choose another folder…' : 'Choose folder…'}
+          <ButtonKey>{keyLabel('import.chooseFolder')}</ButtonKey>
         </Button>
       </div>
       <BesideFolders folder={folder} />
@@ -118,7 +129,7 @@ export function FolderStep() {
           </div>
           {l.settings && <FolderSettingsNotice settings={l.settings} />}
           {l.variedExposure && (
-            <Notice label="EXPOSURE">
+            <Notice label="EXPOSURE" tone="warn">
               This roll was scanned at different exposures, {exposureText(l.variedExposure)}, as when the camera chooses
               them. Halid follows each frame’s exposure, so it comes out as the film was exposed, but only to about a
               tenth of a stop. For the best result, scan in manual exposure, every frame at the same settings.
@@ -210,15 +221,31 @@ const MODES = {
 export function RollStep({ imp }: { imp: ImportState }) {
   const order = useData((d) => d.order);
   const rolls = useData((d) => d.rolls);
+  const view = useData((d) => d.importView);
+  const offered = choiceOptions('mode', { order, importView: view });
   const impSet = useApp.getState().impSet;
+  const none = { sub: 'There are no rolls in your library yet to add it to.', disabled: true };
   return (
-    <div className="flex flex-col gap-3.5" role="radiogroup" aria-label="What is this folder?">
+    <div className="flex flex-col gap-3.5">
       <Title>What is this folder?</Title>
-      <RadioCards
-        options={IMPORT_CHOICES.mode.map((value) => ({ value, ...MODES[value] }))}
-        value={imp.mode}
-        onChange={(mode) => impSet({ mode })}
-      />
+      <div
+        className="flex flex-col gap-3.5"
+        role="radiogroup"
+        aria-label="What is this folder?"
+        data-key-scope="importChoice"
+        data-choice="mode"
+      >
+        <RadioCards
+          keyed
+          options={IMPORT_CHOICES.mode.map((value) => ({
+            value,
+            ...MODES[value],
+            ...(offered.includes(value) ? {} : none),
+          }))}
+          value={imp.mode}
+          onChange={(mode) => impSet({ mode })}
+        />
+      </div>
       {imp.mode === 'existing' && (
         <div className="flex items-center gap-3 pl-11">
           <span className="text-control text-fg-tertiary">Roll</span>
@@ -268,7 +295,7 @@ function RecipeChoice({ imp }: { imp: ImportState }) {
         <span className="truncate text-small text-fg-muted">
           {recipe
             ? `${recipeSteps(recipe, 'c41', convention)}${imp.recipe === 'stock' ? ' · last used with this stock' : ''}`
-            : 'Optional · standing Lab steps under every frame’s own'}
+            : 'Standing Lab steps under every frame’s own'}
         </span>
       </div>
     </>
@@ -286,9 +313,34 @@ function useSuggestedName(imp: ImportState) {
   return name?.value ?? null;
 }
 
+/** A date typed that can't be read says so as it's typed, and how to type it; Continue waits for it. */
+function DateHint({ typed, children }: { typed: readonly string[]; children: ReactNode }) {
+  return typed.some(unreadDay) ? (
+    <span data-part="date-unread" className="text-small text-fg">
+      Can’t read it: type it as {dayForm()}
+    </span>
+  ) : (
+    children
+  );
+}
+
+/** Where the format came from, until one is chosen: a format nobody chose crops every frame (FR-LIB-04). */
+function FormatFrom() {
+  const from = useData((d) => {
+    const id = d.importView?.formatFrom;
+    return id ? (d.rolls[id]?.name ?? null) : null;
+  });
+  return (
+    <span data-part="format-from" className="truncate text-small text-fg-secondary">
+      {from ? `From your last roll, ${from}` : 'Not chosen yet: it sets every frame’s crop'}
+    </span>
+  );
+}
+
 export function MetadataStep({ imp }: { imp: ImportState }) {
   const order = useData((d) => d.order);
   const rolls = useData((d) => d.rolls);
+  const format = useData((d) => importFormat(imp, d.importView));
   const impSet = useApp.getState().impSet;
   const isNew = imp.mode === 'new';
   const start = toIso(imp.from);
@@ -296,21 +348,32 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
   const suggested = useSuggestedName(imp);
   return (
     <div className="flex flex-col gap-4">
-      <Title>{isNew ? 'About this roll' : 'About this scan'}</Title>
+      <div className="flex flex-col gap-1.5">
+        <Title>{isNew ? 'About this roll' : 'About this scan'}</Title>
+        {isNew && (
+          <p className="max-w-160 leading-[1.55] text-pretty text-fg-secondary">
+            Only the format is needed now: it sets every frame’s crop. The rest can be left empty, and all of it can be
+            changed on the roll page.
+          </p>
+        )}
+      </div>
       <FormGrid>
         {isNew && (
           <>
             <FormLabel>Film stock</FormLabel>
             <StockPicker target="import" stock={imp.stock} maxHeight={300} />
             <FormLabel>Format</FormLabel>
-            <Segmented
-              size="lg"
-              options={formatOptions()}
-              value={imp.format}
-              onChange={(format) => impSet({ format })}
-              className="max-w-full flex-wrap justify-self-start"
-              aria-label="Format"
-            />
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+              <Segmented
+                size="lg"
+                options={formatOptions()}
+                value={format}
+                onChange={(format) => impSet({ format })}
+                className="max-w-full flex-wrap"
+                aria-label="Format"
+              />
+              {imp.format === null && <FormatFrom />}
+            </div>
             <FormLabel>Shot</FormLabel>
             <DateRangeField
               target="import"
@@ -319,23 +382,23 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
               onFrom={(from) => impSet({ from })}
               onTo={(to) => impSet({ to })}
             >
-              <span className="text-small text-fg-muted">Optional</span>
+              <DateHint typed={[imp.from, imp.to]}>{null}</DateHint>
             </DateRangeField>
-            <FormLabel>Camera</FormLabel>
+            <FormLabel>Film camera</FormLabel>
             <SuggestField
               field="imp.camera"
               value={imp.camera}
               onText={(camera) => impSet({ camera })}
               names={{ type: 'camera' }}
-              aria-label="Camera"
+              aria-label="Film camera"
             />
-            <FormLabel>Lens</FormLabel>
+            <FormLabel>Film lens</FormLabel>
             <SuggestField
               field="imp.lens"
               value={imp.lens}
               onText={(lens) => impSet({ lens })}
               names={{ type: 'lens', camera: imp.camera }}
-              aria-label="Lens"
+              aria-label="Film lens"
             />
           </>
         )}
@@ -349,13 +412,15 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
             className="w-35"
             aria-label="Scan date"
           />
-          <span className="text-small text-fg-muted">From the files' capture time</span>
+          <DateHint typed={[imp.scanDate]}>
+            <span className="text-small text-fg-muted">From the files’ capture time</span>
+          </DateHint>
         </div>
       </FormGrid>
       {sameDay.length > 0 && (
-        <Notice label="SAME DAY">
+        <Notice label="SAME DAY" tone="info">
           {sameDay.map((r) => r.name).join(', ')} {sameDay.length > 1 ? 'were' : 'was'} also shot on {showDay(start)}.
-          This roll will be named “{suggested}” — rename it any time.
+          {suggested && <> This roll will be named “{suggested}”: rename it any time.</>}
         </Notice>
       )}
     </div>
@@ -459,11 +524,44 @@ function SetupName({ name, unnamed }: { name: string; unnamed: string }) {
   );
 }
 
+/** What Start import does with a flat the check found fault with, and the ways out beside it (FR-IMP-06). */
+function FlatCheck({ check, problems }: { check: FlatReport; problems: readonly string[] }) {
+  return (
+    <Notice
+      label="CHECK THE FLAT"
+      tone="warn"
+      actions={
+        <>
+          <Button size="26" onClick={() => runCommand('import.chooseFlatFile')}>
+            Choose another file…
+          </Button>
+          <Button size="26" onClick={() => runCommand('import.withoutFlat')}>
+            Import without one
+          </Button>
+        </>
+      }
+    >
+      {problems.map((p) => (
+        <span key={p} className="block">
+          {p}
+        </span>
+      ))}
+      <span className="block text-fg">
+        {check.type === 'refused'
+          ? 'Start import keeps it in the setup, and the frames render without it while it can’t be read.'
+          : 'Start import uses it as it is: every frame is corrected with this flat, problems and all.'}
+      </span>
+    </Notice>
+  );
+}
+
 export function SetupStep({ imp }: { imp: ImportState }) {
   const setups = useData((d) => d.setups);
   const flats = useData((d) => d.flats);
   const listing = useData((d) => d.importFolder.listing);
   const view = useData((d) => d.importView);
+  const order = useData((d) => d.order);
+  const flatsOffered = choiceOptions('flat', { order, importView: view });
   const { changeImport, checkImportFlat, chooseFlatFile } = useApp.getState();
   const suggested = view?.suggested ?? null;
   const flat = view?.flat ?? null;
@@ -478,22 +576,22 @@ export function SetupStep({ imp }: { imp: ImportState }) {
     : check.type === 'refused'
       ? [errorText(check.error) ?? '']
       : check.warnings.map(flatWarningText);
+  // Offered only when one is found: else "none" says so, as the one card that means it.
   const flatCards: Record<FlatChoice, { title: string; sub?: string; titleClassName?: string }> = {
     suggested: {
-      title: suggested ? baseName(suggested.path) : 'No flat-field found',
+      title: suggested ? baseName(suggested.path) : '',
       titleClassName: 'font-mono',
-      sub: !suggested
-        ? 'None of the files looks like one'
-        : suggested.from === 'folder'
+      sub:
+        suggested?.from === 'folder'
           ? 'Detected as a flat-field · recommended'
           : `The flat-field of ${view?.setup.trim()}`,
     },
     file: {
       title: chosen?.flatFile ? baseName(chosen.flatFile) : 'Choose another file…',
       titleClassName: chosen?.flatFile ? 'font-mono' : undefined,
-      sub: chosen?.flatFile ? 'Chosen file · click again for another' : undefined,
+      sub: chosen?.flatFile ? 'Chosen file · select it again for another' : undefined,
     },
-    none: { title: 'No flat-field', sub: 'Import without one' },
+    none: { title: 'No flat-field', sub: suggested ? 'Import without one' : 'None of the files looks like one' },
   };
   // The file: picks one, or picks the one already picked.
   const pick = (flat: FlatChoice) =>
@@ -553,13 +651,18 @@ export function SetupStep({ imp }: { imp: ImportState }) {
       </FormGrid>
       <div className="flex items-baseline gap-2.5 pt-1.5">
         <SectionLabel>FILM SIDE TO THE CAMERA</SectionLabel>
-        <span className="text-small text-fg-tertiary">
-          The frames come out as shown. {keyLabel('import.flipSide')} picks the other side.
-        </span>
+        <span className="text-small text-fg-tertiary">The frames come out as shown.</span>
       </div>
       {listing && (
-        <div className="grid max-w-140 grid-cols-2 gap-4" role="radiogroup" aria-label="Film side to the camera">
+        <div
+          className="grid max-w-140 grid-cols-2 gap-4"
+          role="radiogroup"
+          aria-label="Film side to the camera"
+          data-key-scope="importChoice"
+          data-choice="side"
+        >
           <RadioCards
+            keyed
             options={FILM_SIDES.map((o) => ({
               ...o,
               picture: <FilmSidePicture listing={listing} frames={view?.frames ?? []} flipped={o.value} />,
@@ -572,32 +675,31 @@ export function SetupStep({ imp }: { imp: ImportState }) {
       <div className="flex items-baseline gap-2.5 pt-1.5">
         <SectionLabel>FLAT-FIELD FRAME</SectionLabel>
         <span className="text-small text-fg-tertiary">
-          Recommended. A shot of the empty light source evens out falloff.
+          Recommended: a shot of just the light, which evens out the corners of every frame.
         </span>
       </div>
       <div className="flex gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-4" role="radiogroup" aria-label="Flat-field frame">
+        <div
+          className="flex min-w-0 flex-1 flex-col gap-4"
+          role="radiogroup"
+          aria-label="Flat-field frame"
+          data-key-scope="importChoice"
+          data-choice="flat"
+        >
           <RadioCards
+            keyed
             layout="inline"
-            options={IMPORT_CHOICES.flat.map((value) => ({ value, ...flatCards[value] }))}
-            value={chosen?.flat ?? 'suggested'}
+            options={flatsOffered.map((value) => ({ value, ...flatCards[value] }))}
+            value={shownFlat(view)}
             onChange={pick}
           />
         </div>
         <FlatFieldPicture flat={flat} check={check} />
       </div>
       <StartOverNotice imp={imp} />
-      {problems.length > 0 && (
-        <Notice label="CHECK THE FLAT">
-          {problems.map((p) => (
-            <span key={p} className="block">
-              {p}
-            </span>
-          ))}
-        </Notice>
-      )}
+      {check && problems.length > 0 && <FlatCheck check={check} problems={problems} />}
       {!flat && chosen?.flat !== 'file' && (
-        <Notice label="NOTICE">
+        <Notice label="NO FLAT-FIELD" tone="info">
           Without a flat-field, edge falloff from the lens and light stays in the files, and auto levels ignore the
           frame edges. You can import now and add a flat later from the roll page.{' '}
           <button
@@ -611,6 +713,24 @@ export function SetupStep({ imp }: { imp: ImportState }) {
         </Notice>
       )}
     </div>
+  );
+}
+
+/** What Start import makes, said before the one step that writes beside the RAW files. */
+export function ImportSummary({ imp }: { imp: ImportState }) {
+  const frames = useData((d) => d.importView?.frames.length ?? 0);
+  const format = useData((d) => importFormat(imp, d.importView));
+  const target = useData((d) => d.rolls[imp.target]?.name ?? '');
+  const name = useSuggestedName(imp);
+  const as =
+    imp.mode === 'new' ? `a new roll${name ? `, “${name}”` : ''}, ${fmt(format).label}` : `a new scan of “${target}”`;
+  return (
+    <p data-part="import-summary" className="text-small leading-normal text-pretty text-fg-secondary">
+      <span className="text-fg">
+        Imports {frames} {frames === 1 ? 'frame' : 'frames'} as {as}.
+      </span>{' '}
+      Your RAW files aren’t changed: Halid keeps its work in a hidden .halid folder beside them.
+    </p>
   );
 }
 
@@ -670,15 +790,18 @@ export function ProgressStep({ imp }: { imp: ImportState }) {
   const summary = useData((d) => findScan(d.rolls, imported?.scan)?.entry.summary);
   const variant = summary?.variants[0];
   const previews = backend().previews;
+  // Done once every frame is read (FR-IMP-04): the rest goes on as the roll is used.
+  const going = finished && (detected < total || rendered < total);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-baseline gap-3.5">
         <Title>{finished ? 'Imported' : 'Importing'}</Title>
-        <span className="font-mono text-control text-fg-secondary tabular-nums">
-          {done} / {total} frames
-        </span>
+        {going && (
+          <span className="text-control text-fg-secondary">
+            Open the roll now: frames are found and rendered as you go.
+          </span>
+        )}
       </div>
-      <ProgressBar value={total ? done / total : 0} fill="bg-fg" />
       <ImportStages read={done} detected={detected} rendered={rendered} total={total} check={check} />
       {/* The camera's previews at once; the converted frames once the roll is analysed (FR-IMP-03, -04). */}
       <div className="grid grid-cols-6 gap-1.5 bg-film-base p-2">
@@ -698,7 +821,7 @@ export function ProgressStep({ imp }: { imp: ImportState }) {
         })}
       </div>
       {failed.length > 0 && (
-        <Notice label="COULDN’T READ">
+        <Notice label="COULDN’T READ" tone="warn">
           {failed.join(', ')} {failed.length > 1 ? 'aren’t' : 'isn’t'} readable as RAW, so{' '}
           {failed.length > 1 ? 'they stay' : 'it stays'} out of the roll’s analysis.
         </Notice>

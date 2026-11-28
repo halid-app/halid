@@ -15,26 +15,48 @@ import type {
   SettingsChoice,
   Stock,
 } from '../backend/contract.gen';
-import { showDay, toIso } from '../domain/dates';
+import { dayForm, showDay, toIso, unreadDay } from '../domain/dates';
 import { stockRecipe } from '../domain/recipes';
 import { rowOf } from '../domain/rolls';
-import type { NamedFormat } from '../domain/formats';
+import { isNamed, type NamedFormat } from '../domain/formats';
 import type { Screen } from '../domain/types';
 import { cycle } from '../lib/lists';
 import { useData, type DataState, type ImportFolder } from './data';
+import { blurActive, focusedChoice } from './dom';
 import type { Overlay, OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
 import type { useApp } from './app';
 
-/** The import's choices, each a radio group of a step, in the page's order: what j/k move through. */
+/** The import's choices, each a radio group of a step, in the page's order: what j/k and the arrows move through. */
 export const IMPORT_CHOICES = {
   /** A new roll, or a new scan of a roll the library has. */
   mode: ['new', 'existing'],
+  /** The film's side to the camera (FR-GEO-03): the emulsion side's frames are flipped back. */
+  side: [false, true],
   /** Where the flat-field comes from (FR-IMP-06); the core holds it. */
   flat: ['suggested', 'file', 'none'] satisfies FlatChoice[],
 } as const;
 
 type Choice = keyof typeof IMPORT_CHOICES;
+
+const isChoice = (s: string | null | undefined): s is Choice => !!s && s in IMPORT_CHOICES;
+
+/** A scan of an existing roll needs one; with no flat-field found, the first card would be a second "none". */
+export function choiceOptions<C extends Choice>(
+  choice: C,
+  d: Pick<DataState, 'order' | 'importView'>,
+): readonly (typeof IMPORT_CHOICES)[C][number][] {
+  const all: readonly (typeof IMPORT_CHOICES)[Choice][number][] = IMPORT_CHOICES[choice];
+  const offered = (o: (typeof all)[number]) =>
+    (o !== 'existing' || d.order.length > 0) && (o !== 'suggested' || !!d.importView?.suggested);
+  return all.filter(offered) as (typeof IMPORT_CHOICES)[C][number][];
+}
+
+/** The flat-field choice as its cards show it: the suggested one, when there's none, is none. */
+export const shownFlat = (view: ImportView | null): FlatChoice => {
+  const flat = view?.chosen.flat ?? 'suggested';
+  return flat === 'suggested' && !view?.suggested ? 'none' : flat;
+};
 
 interface ImportStep {
   readonly id: string;
@@ -66,7 +88,8 @@ export interface ImportState {
   mode: (typeof IMPORT_CHOICES.mode)[number];
   target: RollId;
   stock: Stock | null;
-  format: NamedFormat;
+  /** As chosen; `null` until then: the one the core starts a new roll with (`importFormat`). */
+  format: NamedFormat | null;
   camera: string;
   lens: string;
   /** By name: the one last used with its stock until one is chosen, `null` for none (FR-ADJ-06). */
@@ -95,6 +118,32 @@ const importStock = (imp: ImportState, d: Pick<DataState, 'rolls'>) =>
 export function importRecipe(imp: ImportState, d: Pick<DataState, 'rolls' | 'recipes' | 'recipeByStock'>) {
   if (imp.recipe !== 'stock') return imp.recipe.name;
   return stockRecipe(importStock(imp, d), d);
+}
+
+/** The new roll's format: chosen, or the last roll's (FR-LIB-06). */
+export const importFormat = (imp: Pick<ImportState, 'format'>, view: ImportView | null): NamedFormat =>
+  imp.format ?? (view && isNamed(view.format) ? view.format : '35mm');
+
+/** The first date typed that can't be read, by its name: no import drops one silently. */
+function unreadDate(imp: ImportState): { name: string; text: string } | null {
+  const dates: [string, string][] = [
+    ...(imp.mode === 'new'
+      ? ([
+          ['start date', imp.from],
+          ['end date', imp.to],
+        ] as [string, string][])
+      : []),
+    ['scan date', imp.scanDate],
+  ];
+  const found = dates.find(([, text]) => unreadDay(text));
+  return found ? { name: found[0], text: found[1].trim() } : null;
+}
+
+/** Left, an import with a folder chosen stays as it was, for `Ctrl+I` to come back to, until it's imported. */
+export function importKept(imp: ImportState, d: Pick<DataState, 'importFolder' | 'imports'>): boolean {
+  if (imp.step !== 'progress') return !!(d.importFolder.listing || d.importFolder.reading);
+  const p = imp.imported && d.imports[imp.imported.scan];
+  return !imp.imported || (!!p && !p.done);
 }
 
 /** None past either end; pressed twice quickly, it goes two folders on before the first is read. */
@@ -128,13 +177,13 @@ export function stepChoice(imp: ImportState): Choice | null {
 type NextAction = 'chooseFolder' | 'askSettings' | 'nextStep' | 'chooseFlatFile' | 'start' | 'finish';
 
 export interface ImportNext {
-  /** Null: nothing, while the import runs or the folder can't be imported. */
+  /** Null: nothing now, and the button is off. */
   action: NextAction | null;
   /** The button's text, and whether its key goes beside it. */
   label: string;
   keyed: boolean;
-  /** A folder with settings that can't be imported: the button is off. */
-  blocked: boolean;
+  /** Why ↵ does nothing now: said when it's pressed. */
+  refusal?: string;
 }
 
 /** One decision for Continue's key and its button. */
@@ -148,19 +197,29 @@ export function importNext(
     action,
     label,
     keyed: true,
-    blocked: false,
     ...also,
   });
+  const date = unreadDate(imp);
   switch (imp.step) {
     case 'folder':
-      if (folder.reading) return says(null, 'Reading…', { keyed: false });
+      // Not held: its notices, and any question about its settings, come with the read.
+      if (folder.reading)
+        return says(null, 'Reading…', { keyed: false, refusal: 'Still reading the folder: continue once it’s read' });
       if (!folder.listing) return says('chooseFolder', 'Choose folder…', { keyed: false });
       // A folder with settings asks about them first (FR-IMP-09).
       if (!folder.listing.settings) return says('nextStep', 'Continue');
-      if (!settingsAnswers(folder.listing).length) return says(null, 'Continue', { blocked: true });
+      if (!settingsAnswers(folder.listing).length)
+        return says(null, 'Continue', { refusal: 'This folder can’t be imported: its notice says why' });
       return says('askSettings', 'Continue');
+    case 'metadata':
+      if (date)
+        return says(null, 'Continue', {
+          refusal: `Can’t read the ${date.name} “${date.text}”: type it as ${dayForm()}`,
+        });
+      return says('nextStep', 'Continue');
     case 'setup':
-      return says(view?.chosen.flat === 'file' && !view.chosen.flatFile ? 'chooseFlatFile' : 'start', 'Start import');
+      if (view?.chosen.flat === 'file' && !view.chosen.flatFile) return says('chooseFlatFile', 'Choose file…');
+      return says('start', 'Start import');
     case 'progress':
       if (!finished) return says(null, 'Importing…', { keyed: false });
       return says('finish', imp.mode === 'new' ? 'Open roll' : 'Go to roll page');
@@ -177,7 +236,7 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     mode,
     target: target ?? d.order[0] ?? '',
     stock: null,
-    format: '35mm',
+    format: null,
     camera: '',
     lens: '',
     recipe: 'stock',
@@ -218,8 +277,10 @@ export interface ImportActions {
   dropFolder(path: string): Promise<void>;
   impNext(): Promise<void>;
   impPrev(): void;
-  /** j/k: the step's choice moved by `by`, round its options. */
+  /** The focused group's choice, or else the step's, moved by `by`, round its options. */
   impChoose(by: number): void;
+  /** "Import without one": no flat-field. */
+  impWithoutFlat(): void;
   answerSettings(answer: SettingsAnswer): Promise<void>;
 }
 
@@ -227,7 +288,8 @@ export interface ImportHost
   extends
     SliceHost<{ imp: ImportState; screen: Screen; overlay: Overlay }, { imp: ImportState }>,
     OverlayHost<'importSettings', object> {
-  goImport(): void;
+  /** A new import, the one under way let go. */
+  newImport(): void;
   openVariant(roll: RollId, ref: VariantRef, frame?: number): Promise<void>;
   openRoll(roll: RollId, row: VariantRef): void;
   /** A new variant from auto of the roll page's selected scan. */
@@ -262,7 +324,7 @@ export function importActions(host: ImportHost): ImportActions {
     id: '',
     name: '',
     stock: im.stock,
-    format: im.format,
+    format: importFormat(im, view()),
     shot: { start: toIso(im.from) ?? undefined, end: toIso(im.to) ?? undefined },
     camera: im.camera,
     lens: im.lens,
@@ -381,15 +443,23 @@ export function importActions(host: ImportHost): ImportActions {
       if (s.screen === 'import' && s.imp.step === 'progress') {
         // Not while an import is under way; after one, a new import.
         if (!importProgress(s.imp, data().imports).finished) return;
-        host.goImport();
+        host.newImport();
       } else if (s.screen === 'import') impSet({ step: 'folder' });
-      else host.goImport();
+      else host.newImport();
       await readFolder(path);
     },
     async impNext() {
+      // A field's text is committed as it's left: ↵ in one continues with what was typed.
+      blurActive();
       const im = host.state().imp;
-      const { action } = importNext(im, data().importFolder, view(), importProgress(im, data().imports).finished);
+      const { action, refusal } = importNext(
+        im,
+        data().importFolder,
+        view(),
+        importProgress(im, data().imports).finished,
+      );
       if (action) await next[action]();
+      else if (refusal) host.toast(refusal);
     },
     impPrev() {
       const prev = prevStep(host.state().imp.step);
@@ -397,14 +467,20 @@ export function importActions(host: ImportHost): ImportActions {
     },
     impChoose(by) {
       const im = host.state().imp;
-      switch (stepChoice(im)) {
+      const focused = focusedChoice();
+      switch (isChoice(focused) ? focused : stepChoice(im)) {
         case 'mode':
-          return impSet({ mode: cycle(IMPORT_CHOICES.mode, im.mode, by) });
+          return impSet({ mode: cycle(choiceOptions('mode', data()), im.mode, by) });
+        case 'side':
+          return void changeImport({ mirrored: cycle(IMPORT_CHOICES.side, view()?.mirrored ?? false, by) });
         case 'flat':
-          return void changeImport({ flat: cycle(IMPORT_CHOICES.flat, view()?.chosen.flat ?? 'suggested', by) });
+          return void changeImport({ flat: cycle(choiceOptions('flat', data()), shownFlat(view()), by) });
         case null:
           return;
       }
+    },
+    impWithoutFlat() {
+      void changeImport({ flat: 'none' });
     },
     async answerSettings(answer) {
       if (!settingsAnswers(data().importFolder.listing).includes(answer)) return;

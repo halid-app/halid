@@ -23,6 +23,10 @@ const FOCUS_SCOPES = [
   // A named library's name field (recipes, presets): its own ↵ and Esc, inside the text field's.
   'nameField',
   'dateField',
+  // The import's step: ↵ continues from its text fields too.
+  'importForm',
+  // A radio group of the import's: the arrows move its choice.
+  'importChoice',
   'palette',
 ] as const;
 

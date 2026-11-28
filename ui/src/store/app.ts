@@ -504,7 +504,7 @@ export const useApp = create<Store>()((set, get) => {
     ...relinkActions({
       ...host,
       importInto(roll, path) {
-        get().goImport('existing', roll);
+        get().newImport('existing', roll);
         void get().readFolder(path);
       },
     }),
@@ -530,7 +530,7 @@ export const useApp = create<Store>()((set, get) => {
 
     ...importActions({
       ...host,
-      goImport: () => get().goImport(),
+      newImport: () => get().newImport(),
       openVariant: (roll, ref, frame) => get().openVariant(roll, ref, frame),
       openRoll: openRollAt,
       newVariant: () => get().newVariant('auto'),

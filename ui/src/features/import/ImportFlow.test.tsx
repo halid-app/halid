@@ -1,0 +1,139 @@
+// The import's steps on the rendered app and the mock: what it starts from, what ↵ and the arrows do, and leaving it.
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { App } from '../../App';
+import { createMockBackend } from '../../backend/mock';
+import { fmt } from '../../domain/formats';
+import { choiceOptions, importNext, initialImport, shownFlat } from '../../store/import';
+import { startSession } from '../../store/session';
+import { d, press, s, settle } from '../../test/edit';
+
+async function importing(fresh = false) {
+  await startSession(() => createMockBackend({ fresh }));
+  render(<App />);
+  await settle();
+  if (fresh) await press('Escape'); // the welcome
+  await press('Ctrl+KeyI');
+}
+
+/** From the folder step, the mock's picker choosing its sample folder. */
+async function toStep(step: 'roll' | 'metadata' | 'setup') {
+  const n = { roll: 2, metadata: 3, setup: 4 }[step];
+  for (let i = 0; i < n; i++) await press('Enter');
+  expect(s().imp.step).toBe(step);
+}
+
+const part = (name: string) => document.querySelector(`[data-part="${name}"]`)?.textContent ?? null;
+
+describe('a new roll’s format (FR-LIB-06)', () => {
+  it('starts as the last roll’s, says so until one is chosen, and the summary names it', async () => {
+    await importing();
+    await toStep('metadata');
+    const last = d().rolls[d().order[0]];
+    expect(s().imp.format).toBeNull();
+    expect(part('format-from')).toBe(`From your last roll, ${last.name}`);
+    await press('Enter');
+    expect(part('import-summary')).toContain(`, ${fmt(last.format).label}.`);
+    expect(part('import-summary')).toContain('Your RAW files aren’t changed');
+    await press('Backspace');
+    act(() =>
+      within(screen.getByRole('group', { name: 'Format' }))
+        .getByRole('button', { name: '6×9' })
+        .click(),
+    );
+    expect(s().imp.format).toBe('6x9');
+    expect(part('format-from')).toBeNull();
+  });
+
+  it('is 35mm for the library’s first, said as not chosen; nor is a scan of a roll offered', async () => {
+    await importing(true);
+    await press('Enter');
+    await press('Enter');
+    const existing = screen.getByRole('radio', { name: /Add as a new scan of an existing roll/ });
+    expect((existing as HTMLButtonElement).disabled).toBe(true);
+    expect(existing.textContent).toContain('no rolls in your library yet');
+    await press('KeyJ');
+    expect(s().imp.mode).toBe('new');
+    await press('Enter');
+    expect(part('format-from')).toBe('Not chosen yet: it sets every frame’s crop');
+    const format = within(screen.getByRole('group', { name: 'Format' }));
+    expect(format.getByRole('button', { name: '35mm' }).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('the metadata step', () => {
+  it('says a date it can’t read as it’s typed, and ↵ doesn’t go on without it', async () => {
+    await importing();
+    await toStep('metadata');
+    const date = screen.getByRole('textbox', { name: 'Scan date' });
+    act(() => date.focus());
+    fireEvent.change(date, { target: { value: '27/11/2026' } });
+    expect(part('date-unread')).toMatch(/^Can’t read it: type it as \d{1,2} \w{3} \d{4}$/);
+    await press('Enter');
+    expect(s().imp.step).toBe('metadata');
+    expect(s().toastMsg).toMatch(/^Can’t read the scan date “27\/11\/2026”: type it as/);
+    // ↵ in a text field commits it and continues.
+    act(() => date.focus());
+    fireEvent.change(date, { target: { value: '27 Nov 2026' } });
+    await press('Enter');
+    expect(s().imp).toMatchObject({ step: 'setup', scanDate: '27 Nov 2026' });
+  });
+});
+
+describe('the setup step’s choices', () => {
+  it('the arrows move the focused group, and only it', async () => {
+    await importing();
+    await toStep('setup');
+    const side = within(screen.getByRole('radiogroup', { name: 'Film side to the camera' }));
+    const flat = () => d().importView!.chosen.flat;
+    // One Tab stop a group: the card chosen.
+    expect(side.getAllByRole('radio').map((r) => r.tabIndex)).toEqual([0, -1]);
+    act(() => side.getByRole('radio', { name: /Base side/ }).focus());
+    await press('ArrowRight');
+    expect(d().importView!.mirrored).toBe(true);
+    expect(flat()).toBe('suggested');
+    expect(document.activeElement).toBe(side.getByRole('radio', { name: /Emulsion side/ }));
+    // Nothing focused: the step's own choice, the flat-field.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await press('ArrowDown');
+    expect(flat()).toBe('file');
+    expect(d().importView!.mirrored).toBe(true);
+    expect(screen.getByRole('button', { name: /Choose file…/ })).toBeTruthy();
+  });
+});
+
+describe('the flat-field’s choices (FR-IMP-06)', () => {
+  it('with none found, offer one that says so, and show it chosen', () => {
+    const view = { suggested: null, chosen: { flat: 'suggested' } } as unknown as NonNullable<
+      Parameters<typeof shownFlat>[0]
+    >;
+    expect(choiceOptions('flat', { order: [], importView: view })).toEqual(['file', 'none']);
+    expect(shownFlat(view)).toBe('none');
+    expect(choiceOptions('mode', { order: [], importView: view })).toEqual(['new']);
+  });
+});
+
+describe('leaving the import', () => {
+  it('keeps it: Esc says so, and Ctrl+I comes back to where it stopped', async () => {
+    await importing();
+    await toStep('setup');
+    await press('Escape');
+    expect(s().screen).toBe('library');
+    expect(s().toastMsg).toMatch(/^Import kept: .+ goes back to it$/);
+    await press('Ctrl+KeyI');
+    expect(s().screen).toBe('import');
+    expect(s().imp.step).toBe('setup');
+    expect(d().importFolder.listing).not.toBeNull();
+    // On the import page, Ctrl+I starts a new one.
+    await press('Ctrl+KeyI');
+    expect(s().imp.step).toBe('folder');
+    expect(d().importFolder.listing).toBeNull();
+  });
+
+  it('while a folder is being read, ↵ says why it waits rather than skip what the read will say', () => {
+    const reading = { path: '/scans/next', files: 36, read: 4 };
+    const next = importNext(initialImport(), { reading, listing: null }, null, false);
+    expect(next).toMatchObject({ action: null, label: 'Reading…' });
+    expect(next.refusal).toBe('Still reading the folder: continue once it’s read');
+  });
+});
