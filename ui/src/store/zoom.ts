@@ -8,7 +8,7 @@ import type { SliceHost } from './slice';
 
 const { header, hintLine, modeBar, frameLine } = tokens.size;
 
-export interface TableState {
+interface TableState {
   sidebar: { width: number; hidden: boolean };
   mode: unknown;
 }
