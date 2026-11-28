@@ -7,7 +7,11 @@ const args = process.argv.slice(2);
 const target = args[0] || 'app';
 const onlyArg = args.indexOf('--only');
 const only = onlyArg >= 0 ? args[onlyArg + 1].split(',') : null;
-const out = `.shots/scenarios-${target}`;
+// `--size 960x500`: another viewport, shot into its own folder.
+const sizeArg = args.indexOf('--size');
+const size = sizeArg >= 0 ? args[sizeArg + 1] : null;
+const [width, height] = size ? size.split('x').map(Number) : [1440, 900];
+const out = `.shots/scenarios-${target}${size ? `-${size}` : ''}`;
 mkdirSync(out, { recursive: true });
 
 /** On the import's folder step: the folder picker's third folder, CineStill's. */
@@ -126,6 +130,12 @@ const SCENARIOS = [
       ...[1, 2].map(() => ENTER),
     ],
   },
+  // The dialogs on the one frame (SheetDialog): Close at the top right, hints at the bottom left.
+  { name: 'keys-dialog', jump: '41', app: true, steps: [{ click: 'button', text: 'Change keys…' }] },
+  { name: 'help-sheet', jump: '01', app: true, steps: [{ key: 'F1' }] },
+  { name: 'welcome', jump: '01', app: true, steps: [{ key: 'Shift+Semicolon' }, { type: 'welcome' }, ENTER] },
+  { name: 'recipe-library', jump: '07', app: true, steps: [{ key: 'Shift+Semicolon' }, { type: 'recipes' }, ENTER] },
+  { name: 'export-queue-empty', jump: '01', app: true, steps: [{ key: 'Control+KeyJ' }] },
   // FR-DATA-08: started over at import, then on the new roll's page.
   { name: 'roll-earlier-settings', jump: '01', app: true, steps: STARTED_OVER },
   {
@@ -137,7 +147,7 @@ const SCENARIOS = [
 ];
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const page = await browser.newPage({ viewport: { width, height } });
 page.on('pageerror', (e) => console.log('pageerror:', e.message.slice(0, 200)));
 
 for (const sc of SCENARIOS) {
@@ -163,7 +173,7 @@ for (const sc of SCENARIOS) {
     }
     await page.waitForTimeout(st.wait ?? 250);
   }
-  await page.mouse.move(1439, 600);
+  await page.mouse.move(width - 1, Math.round(height * 0.66));
   await settle(page);
   await page.screenshot({ path: `${out}/${sc.name}.png` });
   console.log(`${out}/${sc.name}.png`);
