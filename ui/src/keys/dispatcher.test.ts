@@ -550,6 +550,24 @@ describe('Library', () => {
     expect(s().libView).toBe('sleeve');
   });
 
+  it('⇧⌫ asks to remove the selected roll over the library; ⇧L locates the selected roll if it is offline', async () => {
+    await press('KeyJ');
+    await press('Shift+Backspace');
+    expect([s().screen, s().overlay, s().removing]).toEqual(['library', 'remove', 'pt']);
+    await press('Escape');
+    expect([s().screen, s().overlay, s().removing]).toEqual(['library', null, null]);
+    await press('Shift+Backspace');
+    await press('Enter');
+    expect([s().screen, d().rolls.pt]).toEqual(['library', undefined]);
+    // CineStill's folder is there: nothing to locate.
+    s().setLibSel(0);
+    await press('Shift+KeyL');
+    expect(s().overlay).toBeNull();
+    s().setLibSel(d().view!.rolls.indexOf('tx'));
+    await press('Shift+KeyL');
+    expect(s().relink?.roll).toBe('tx');
+  });
+
   it('the list is the backend’s answer to the query', async () => {
     s().setFilter({ process: 'bw' });
     await settle();

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { runCommand } from '../../commands';
 import type { RollEntry, RollPatch } from '../../backend/contract.gen';
 import { showDay } from '../../domain/dates';
 import { formatOptions } from '../../domain/formats';
@@ -19,7 +20,7 @@ const RANGE_OPTIONS = [
   { value: 'range', label: 'Range' },
 ] as const;
 
-const { setRoll, setFormat, setFormFocus, openOverlay, setShotMode, setDates, loadRollVariant } = useApp.getState();
+const { setRoll, setFormat, setFormFocus, setShotMode, setDates, loadRollVariant } = useApp.getState();
 
 /** The selected variant's conversion settings (FR-LIB-13), read again whenever the selection changes. */
 function RollConversion() {
@@ -130,7 +131,12 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
       </FormGrid>
       <RollConversion />
       <div className="flex items-center gap-3 pt-1.5">
-        <Button variant="quiet" size="28" className="text-small" onClick={() => openOverlay('remove')}>
+        <Button
+          variant="quiet"
+          size="28"
+          className="text-small"
+          onClick={() => runCommand('roll.remove', { id: roll.id })}
+        >
           Remove from library…
         </Button>
         <span className="text-small text-fg-muted">Files on disk are never deleted.</span>

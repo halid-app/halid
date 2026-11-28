@@ -14,7 +14,7 @@ interface OverlaySpec {
 const OVERLAYS = {
   keys: { name: 'the shortcut sheet', primary: 'dlg-keys', opens: 'over', owns: ['sheet'] },
   export: { name: 'the Export dialog', primary: 'dlg-export' },
-  remove: { name: 'Remove from library', primary: 'dlg-remove' },
+  remove: { name: 'Remove from library', primary: 'dlg-remove', owns: ['removing'] },
   removeScan: { name: 'Remove scan', primary: 'dlg-rmscan', owns: ['pickAfter'] },
   startOver: { name: 'Start over', primary: 'dlg-start-over', owns: ['startingOver'] },
   bringBack: { name: 'Bring back settings', primary: 'dlg-bring-back', owns: ['bringingBack'] },

@@ -283,6 +283,10 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('library', 'Space', 'library.openSleeve'),
   bind('library', 'V', 'library.toggleView'),
   bind('library', 'f', 'library.toggleFilters'),
+  bind('library', 'Shift+L', 'library.locate'),
+  // As the roll page's ⇧⌫ takes a scan out of the library.
+  bind('library', 'Shift+Backspace', 'library.remove'),
+  quiet(bind('library', 'Shift+Delete', 'library.remove')),
   // A deleted variant comes back (§7.4).
   bind('libraryPages', 'Ctrl+Z', 'library.undo'),
   bind('libraryPages', 'Ctrl+Shift+Z', 'library.redo'),

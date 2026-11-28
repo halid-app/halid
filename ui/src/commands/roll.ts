@@ -88,13 +88,7 @@ export const rollCommands = defineCommands({
       focusById(IDS.rollName, 50);
     },
   },
-  'roll.remove': {
-    title: 'Remove from library…',
-    run: (a: { id: RollId }) => {
-      s().openRoll(a.id);
-      s().openOverlay('remove');
-    },
-  },
+  'roll.remove': { title: 'Remove from library…', run: (a: { id: RollId }) => s().askRemove(a.id) },
   'roll.locate': { title: 'Locate folder…', run: (a: { id: RollId }) => void s().locate(a.id) },
   // FR-LIB-11: what "Locate…" found.
   'relink.ok': { title: 'OK', run: () => s().closeOverlay() },

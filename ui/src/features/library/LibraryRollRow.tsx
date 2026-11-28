@@ -4,8 +4,9 @@ import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
 import { acceptedText } from '../../domain/states';
 import { cn } from '../../lib/cn';
+import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
-import { Badge, Button, SelectionMarker } from '../../ui';
+import { Badge, Button, ButtonKey, SelectionMarker } from '../../ui';
 import { EdgeFades, useOutOfView } from './EdgeFades';
 import { ThumbStrip } from './Thumbs';
 
@@ -86,6 +87,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
                 }}
               >
                 Locate…
+                {selected && <ButtonKey>{keyLabel('library.locate')}</ButtonKey>}
               </Button>
             </span>
           )}

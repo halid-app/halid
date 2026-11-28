@@ -287,6 +287,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['o'], 'Open scanning'],
       [['Space'], 'Sleeve page (library)'],
       [['f'], 'Filters (library)'],
+      [['⇧', 'L'], 'Locate an offline roll’s folder (library)'],
+      [['⇧', '⌫'], 'Remove the roll from the library (library)'],
       [['i'], 'Edit roll fields (roll page)'],
       [['⌫'], 'Previous step (import)'],
       [['F'], 'Choose another folder (import)'],
