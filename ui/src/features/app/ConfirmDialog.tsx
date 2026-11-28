@@ -108,7 +108,7 @@ function ActionButton({ action: a, id }: { action: DialogAction; id?: string }) 
       className={cn(variant === 'ghost' && 'px-3', a.primary && 'focus:focus-ring')}
       onClick={() => ('command' in a ? runRef(a.command) : a.run())}
     >
-      {a.label}
+      {keys ? `${a.label} ` : a.label}
       {keys && <ButtonKey>{keys}</ButtonKey>}
     </Button>
   );

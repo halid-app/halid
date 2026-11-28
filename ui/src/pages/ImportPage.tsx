@@ -70,7 +70,7 @@ export function ImportPage() {
               )}
               <div className="flex-1" />
               <Button variant="primary" size="32" disabled={!next.action} onClick={() => runCommand('import.next')}>
-                {next.label}
+                {next.keyed ? `${next.label} ` : next.label}
                 {next.keyed && <ButtonKey>{keyLabel('import.next')}</ButtonKey>}
               </Button>
             </div>
