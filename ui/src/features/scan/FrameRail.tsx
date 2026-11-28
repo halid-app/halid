@@ -4,6 +4,7 @@ import { assess, histogramData } from '../../domain/exposure';
 import { checkCrop, stateLabel } from '../../domain/states';
 import { correctionsText } from '../../domain/steps';
 import { cn } from '../../lib/cn';
+import { useData } from '../../store/data';
 import { useFrame } from '../../store/hooks';
 import { MeterMark } from './MeterMark';
 import { StateBadge } from './StateBadge';
@@ -20,7 +21,7 @@ interface FrameCaptionProps {
   onClick: (i: number, extend: boolean) => void;
 }
 
-/** One line, 18px high: the state on the left, the frame's EV on the right. It follows its own frame. */
+/** One line, 18px high: the state on the left, the frame's EV on the right. It follows its own frame; narrow, the EV and then the notes drop, whole. */
 const FrameCaption = memo(function FrameCaption({
   id,
   index,
@@ -31,13 +32,21 @@ const FrameCaption = memo(function FrameCaption({
   onClick,
 }: FrameCaptionProps) {
   const frame = useFrame(id);
+  const offline = useData((d) => !!d.open?.offline);
   const stats = frame?.stats;
   // Not rendered yet: no verdict to give.
   const verdict = useMemo(() => (stats ? assess(histogramData(stats)) : null), [stats]);
   if (!frame) return null;
+  // Its tile shows the camera's negative until the conversion comes (FR-IMP-03); one that can't come says why in its notes.
+  const converting = !stats && !offline && !frame.missing && !frame.problem;
   const corrections = correctionsText(film, frame.steps);
   const check = checkCrop(frame.edit);
-  const title = [`Frame ${frame.index}`, stateLabel(frame.edit), check && 'CHECK CROP', verdict?.text]
+  const title = [
+    `Frame ${frame.index}`,
+    stateLabel(frame.edit),
+    check && 'CHECK CROP',
+    converting ? 'Converting: the camera’s preview until it’s done' : verdict?.text,
+  ]
     .filter(Boolean)
     .join(' · ');
   return (
@@ -46,7 +55,7 @@ const FrameCaption = memo(function FrameCaption({
       onClick={(e) => onClick(index, e.shiftKey)}
       title={layout === 'focus' && corrections ? `${title} · ${corrections}` : title}
       className={cn(
-        'flex h-4.5 min-w-0 flex-none cursor-pointer items-center gap-2 overflow-hidden rounded-hairline',
+        'flex h-4.5 min-w-0 flex-none cursor-pointer flex-wrap content-start items-center gap-x-2 overflow-hidden rounded-hairline py-px',
         active ? 'bg-press shadow-[0_0_0_4px_var(--color-press)]' : 'bg-transparent',
       )}
       style={{ width }}
@@ -58,14 +67,25 @@ const FrameCaption = memo(function FrameCaption({
         <span
           data-component="StepReadout"
           className={cn(
-            'min-w-0 flex-1 truncate font-mono text-caption font-medium tabular-nums',
+            'min-w-0 flex-1 basis-0 truncate font-mono text-caption font-medium tabular-nums',
             corrections ? 'text-accent' : 'text-fg-faint',
           )}
         >
           {corrections || '—'}
         </span>
       )}
-      {stats && verdict && <MeterMark ev={stats.ev} warn={verdict.warn} />}
+      {stats && verdict ? (
+        <MeterMark ev={stats.ev} warn={verdict.warn} />
+      ) : (
+        converting && (
+          <span
+            data-component="Converting"
+            className="ml-auto flex-none pr-0.75 font-mono text-micro leading-none font-medium tracking-[.06em] whitespace-nowrap text-fg-muted"
+          >
+            CONVERTING
+          </span>
+        )
+      )}
     </div>
   );
 });

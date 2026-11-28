@@ -2,7 +2,9 @@
 import { act, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
+import type { FrameView } from '../../backend/contract.gen';
 import { checkCrop } from '../../domain/states';
+import { useData } from '../../store/data';
 import { d, press, s, settle } from '../../test/edit';
 
 const states = (from: number, to: number) =>
@@ -72,5 +74,22 @@ describe('N', () => {
     expect(s().active).toBe(16);
     await press('Alt+KeyN');
     expect(checkCrop(d().frames[d().open!.frameIds[s().active]].edit)).toBe(true);
+  });
+});
+
+describe('a frame not converted yet', () => {
+  it('says CONVERTING where its EV goes; one whose RAW file is gone doesn’t', async () => {
+    await review();
+    const id = d().open!.frameIds[15];
+    const caption = () => document.querySelectorAll('[data-component="FrameCaption"]')[15];
+    const unconverted = (over: Partial<FrameView>) =>
+      act(() =>
+        useData.setState((x) => ({ frames: { ...x.frames, [id]: { ...x.frames[id], stats: null, ...over } } })),
+      );
+    expect(caption().querySelector('[data-component="MeterMark"]')).not.toBeNull();
+    await unconverted({});
+    expect(caption().querySelector('[data-component="Converting"]')?.textContent).toBe('CONVERTING');
+    await unconverted({ missing: true });
+    expect(caption().querySelector('[data-component="Converting"]')).toBeNull();
   });
 });
