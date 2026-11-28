@@ -8,12 +8,13 @@ import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { continues, type Run } from '../domain/runs';
 import { nextOpen } from '../domain/states';
+import { correctionsText } from '../domain/steps';
 import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type Surround } from '../domain/types';
 import { selfTest } from '../gpu/selftest';
 import { clampIndex, cycle } from '../lib/lists';
 import { keyLabel } from '../keys/describe';
 import { frameAt, libraryRolls, openStates, rollOnShow, useData } from './data';
-import { errorText } from './messages';
+import { errorText, undoable } from './messages';
 import {
   exportActions,
   initialExport,
@@ -137,11 +138,11 @@ export interface Actions
   toggleAccept(): void;
   acceptStrip(): Promise<void>;
   applyRemaining(): Promise<void>;
-  copyPrev(): void;
+  copyPrev(): Promise<void>;
   /** Every correction off but the geometry: the steps, the levels back to auto, the fine-tune gone. */
-  resetCorrections(): void;
+  resetCorrections(): Promise<void>;
   skip(): void;
-  reset(): void;
+  reset(): Promise<void>;
   undo(): Promise<void>;
   redo(): Promise<void>;
   go(i: number): void;
@@ -342,21 +343,47 @@ export const useApp = create<Store>()((set, get) => {
     async applyRemaining() {
       const a = get().active;
       const reply = await act({ type: 'applyToRemaining' });
-      if (reply?.type === 'changed') get().toast(`Applied frame ${a + 1}'s steps to ${reply.frames} frames`);
+      if (reply?.type !== 'changed') return;
+      get().toast(
+        reply.frames
+          ? undoable(`Applied frame ${a + 1}'s steps to ${reply.frames} frames`)
+          : `No other frame to apply frame ${a + 1}'s steps to: the rest are accepted, skipped or the same`,
+      );
     },
-    copyPrev() {
-      void act({ type: 'copyPrevious' });
+    async copyPrev() {
+      const [a, id] = [get().active, activeFrame(get())];
+      const reply = await act({ type: 'copyPrevious' });
+      if (reply?.type !== 'changed' || !id) return;
+      const f = data().frames[id];
+      const film = data().open?.variant.meta.filmType ?? 'c41';
+      get().toast(
+        reply.frames
+          ? undoable(`Frame ${a + 1} has frame ${a}'s steps now: ${(f && correctionsText(film, f.steps)) || 'auto'}`)
+          : a
+            ? `Frame ${a + 1} has frame ${a}'s steps already`
+            : 'Frame 1 has no frame before it',
+      );
     },
-    resetCorrections() {
-      void act({ type: 'resetCorrections' });
+    async resetCorrections() {
+      const a = get().active;
+      const reply = await act({ type: 'resetCorrections' });
+      if (reply?.type !== 'changed') return;
+      get().toast(
+        reply.frames ? undoable(`Frame ${a + 1}'s steps and levels back to auto`) : `Frame ${a + 1} is at auto already`,
+      );
     },
     skip() {
       // Unskipping stays: the frame is open to work on.
       const id = activeFrame(get());
       void decided({ type: 'toggleSkip' }, !!id && data().frames[id]?.edit.state !== 'skipped');
     },
-    reset() {
-      void act({ type: 'reset' });
+    async reset() {
+      const a = get().active;
+      const reply = await act({ type: 'reset' });
+      if (reply?.type !== 'changed') return;
+      get().toast(
+        reply.frames ? undoable(`Frame ${a + 1}'s steps back to auto`) : `Frame ${a + 1}'s steps are at auto already`,
+      );
     },
     async undo() {
       const frame = activeFrame(get());

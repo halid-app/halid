@@ -4,9 +4,13 @@ import { CONTROLS, SCOPES, SURFACES } from '../domain/controls';
 import { blockText } from '../domain/exportPlan';
 import { fileProblemText } from '../domain/problems';
 import { clipboardLabel } from '../keys/clipboardKeys';
+import { keyLabel } from '../keys/describe';
 import { baseName } from '../lib/paths';
 
 export type Messages = { [T in CommandError['type']]?: string | null };
+
+/** A change to a frame, or to several from it, said with the key that takes it back (FR-LAB-11). */
+export const undoable = (text: string) => `${text} · ${keyLabel('frame.undo', ['edit'])} undoes`;
 
 /** Why a folder's saved settings can't be read (NFR-REL-02): nothing was changed there. */
 export function stateProblemText(p: StateProblem): string {

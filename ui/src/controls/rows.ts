@@ -12,6 +12,8 @@ export interface RowButton {
   keys?: string;
   /** What it does, shown as a control's tip is: on hover, and on focus from the keyboard. */
   tip?: string;
+  /** It changes every frame of the variant: the ALL tag. */
+  all?: boolean;
   run(): void;
 }
 

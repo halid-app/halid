@@ -254,7 +254,12 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
                   },
                 ]
               : []),
-            { id: 'geometryRoll', label: `Every frame · ${input.frames}`, run: () => act.geometryTo('roll') },
+            {
+              id: 'geometryRoll',
+              label: `Every frame · ${input.frames}`,
+              all: true,
+              run: () => act.geometryTo('roll'),
+            },
           ],
         },
       ];

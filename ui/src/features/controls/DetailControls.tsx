@@ -2,6 +2,7 @@ import type { NoteTone, Row } from '../../controls/rows';
 import { middleCut } from '../../domain/template';
 import { cn } from '../../lib/cn';
 import { DeckControl } from './DeckControl';
+import { ScopeTag } from './ScopeTag';
 import { TemplateField } from './TemplateField';
 import { hideTip, showTip } from '../../store/tip';
 import { Button } from '../../ui';
@@ -103,6 +104,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
               >
                 {b.label}
                 <span className="font-mono text-keycap font-medium text-fg-tertiary">{b.keys}</span>
+                {b.all && <ScopeTag />}
               </Button>
             ))}
           </div>

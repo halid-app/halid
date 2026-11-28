@@ -115,8 +115,12 @@ describe('several frames', () => {
     fireEvent.click(screen.getByRole('button', { name: 'The 2 selected' }));
     await settle();
     expect(turns(15, 16)).toEqual([1, 1]);
+    // It changes every frame: its ALL tag says so; the selection's has none.
+    expect(screen.getByRole('button', { name: /^Every frame/ }).textContent).toMatch(/ALL$/);
+    expect(screen.getByRole('button', { name: 'The 2 selected' }).textContent).not.toContain('ALL');
     fireEvent.click(screen.getByRole('button', { name: /^Every frame/ }));
     await settle();
+    expect(s().toastMsg).toBe('Frame 17’s crop and rotation on every frame · Ctrl Z undoes');
     expect(edits(0, d().open!.frameIds.length - 1).every((e) => e.geometry.rotate90 === 1)).toBe(true);
     // Undo from the frame it came from takes back every frame's: the selection's stay.
     await press('Ctrl+KeyZ');

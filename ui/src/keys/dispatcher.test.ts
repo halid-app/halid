@@ -320,16 +320,25 @@ describe('Edit', () => {
     await press('Ctrl+Shift+Enter');
     const rest = d().open!.frameIds.slice(16);
     expect(rest.every((id) => d().frames[id].edit.lab.d === 2 && d().frames[id].edit.lab.m === -1)).toBe(true);
-    expect(s().toastMsg).toBe("Applied frame 16's steps to 20 frames");
+    expect(s().toastMsg).toBe("Applied frame 16's steps to 20 frames · Ctrl Z undoes");
   });
 
-  it('= copies the previous frame, ⌫ resets to auto', async () => {
+  it('= copies the previous frame, ⌫ resets to auto, and each says what it did', async () => {
     await openCineStill('detail');
     s().go(16);
     await press('Equal');
     expect(frame().edit.lab).toMatchObject({ d: 2, m: -1 });
+    expect(s().toastMsg).toBe("Frame 17 has frame 16's steps now: D+2 M−1 · Ctrl Z undoes");
+    await press('Equal');
+    expect(s().toastMsg).toBe("Frame 17 has frame 16's steps already");
     await press('Backspace');
     expect(frame().edit).toMatchObject({ state: 'auto', lab: { d: 0, m: 0 } });
+    expect(s().toastMsg).toBe("Frame 17's steps back to auto · Ctrl Z undoes");
+    await press('Backspace');
+    expect(s().toastMsg).toBe("Frame 17's steps are at auto already");
+    s().go(0);
+    await press('Equal');
+    expect(s().toastMsg).toBe('Frame 1 has no frame before it');
   });
 
   it('Ctrl Z undoes corrections and states, Ctrl ⇧Z redoes them', async () => {
