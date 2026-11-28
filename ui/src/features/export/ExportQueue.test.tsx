@@ -165,9 +165,12 @@ describe('the export queue (v7)', () => {
     await press('KeyJ');
     await press('Backspace');
     expect(s().toastMsg).toBe('Removed CineStill 400D · Sep 2026 from the queue — nothing was written');
-    // The running one: stopped, what's written stays.
+    // The running one: a second press stops it, and what's written stays.
     await press('KeyK');
     await vi.advanceTimersByTimeAsync(EXPORT_MS * 3);
+    await press('Backspace');
+    expect(d().exports[0].state.type).toBe('running');
+    expect(panel()).toContain('Stop it? Press again');
     await press('Backspace');
     expect(s().toastMsg).toMatch(
       /^Export cancelled · the \d+ frames already written stay in …\/2026-09 cinestill\/export$/,
@@ -176,6 +179,15 @@ describe('the export queue (v7)', () => {
     expect(panel()).toContain('CANCELLED');
     expect(panel()).toMatch(/Cancelled at \d+\/36 · the \d+ frames already written stay/);
     expect(panel()).toContain('Cancelled before it started · nothing was written');
+    // What the cancelled one didn't write: the same names and settings, in a job of its own.
+    expect(panel()).toMatch(/Export the \d+ not written/);
+    const left = d().exports.find((j) => j.started)!.retry;
+    await press('KeyJ');
+    await press('KeyR');
+    expect(d().exports[0]).toMatchObject({ state: { type: 'running' }, total: left });
+    expect(d().exports.find((j) => j.started && j.state.type === 'cancelled')!.retry).toBe(0);
+    await press('Backspace');
+    await press('Backspace');
     await press('KeyC');
     expect(d().exports).toEqual([]);
     expect(panel()).toContain('No exports.');
@@ -201,6 +213,7 @@ describe('the export queue (v7)', () => {
     expect(text('ExportToast')).toContain('35 of 36 exported · 1 failed → …/2026-09 cinestill/export');
     expect(text('ExportToast')).toContain('frame 22: the disk is full');
     expect(text('ExportIndicator')).toContain('1 finished · 1 failed');
+    expect(text('ExportToast')).toContain('Export the frame not written');
     await click('Show what failed');
     expect(s().overlay).toBe('queue');
     expect(text('ExportJob')).toContain('DONE · 1 FAILED');
@@ -208,6 +221,8 @@ describe('the export queue (v7)', () => {
     expect(text('FailedFrames')).toBe('FRAME 22dsc_0022.tif — the disk is full');
     await press('Enter');
     expect(recorded.revealed.at(-1)).toBe(CINESTILL);
+    await press('KeyR');
+    expect(d().exports[0]).toMatchObject({ total: 1, title: { destination: CINESTILL } });
   });
 
   it('quitting while it exports asks first: Esc keeps exporting, ↵ cancels and quits', async () => {

@@ -12,6 +12,7 @@ import {
   jobTag,
   queueSummary,
   REVEAL,
+  retryLabel,
   writingText,
   type TagLook,
 } from '../../domain/exportJobs';
@@ -30,6 +31,7 @@ const app = () => useApp.getState();
 const HINTS: HintSpec[] = [
   { keys: ['queue.next', 'queue.previous'], each: true, label: 'choose' },
   show('queue.cancel', 'cancel · written frames stay'),
+  show('queue.retry', 'export what it didn’t write'),
   show('queue.reveal', REVEAL.toLowerCase()),
   show('queue.clear', 'clear finished'),
   show('dialog.close', 'close'),
@@ -63,7 +65,7 @@ function FailedFrames({ job }: { job: JobView }) {
   );
 }
 
-function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: boolean }) {
+function ExportJob({ job, at, chosen, armed }: { job: JobView; at: number; chosen: boolean; armed: boolean }) {
   const tag = jobTag(job);
   const note = jobNote(job);
   const dest = `${job.title.destination}/`;
@@ -72,7 +74,7 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
       data-component="ExportJob"
       data-job={job.job}
       aria-current={chosen || undefined}
-      onClick={() => useApp.setState({ queueSel: at })}
+      onClick={() => useApp.setState({ queueSel: at, cancelArmed: null })}
       className={cn(
         'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-1.25 border-b border-line-subtle py-3 pr-4 pl-2.5',
         chosen && 'bg-job-selected',
@@ -117,13 +119,27 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
           <Button
             size="24"
             title="Stops this export. Frames already written stay."
+            className={cn(armed && 'border-fg text-fg')}
             onClick={(e) => {
               e.stopPropagation();
               void app().cancelJob(job.job);
             }}
           >
-            Cancel
+            {armed ? 'Stop it? Press again' : 'Cancel'}
             {chosen && <ButtonKey>{keyLabel('queue.cancel')}</ButtonKey>}
+          </Button>
+        )}
+        {job.retry > 0 && (
+          <Button
+            size="24"
+            title="The same names and settings, for the frames this export didn’t write."
+            onClick={(e) => {
+              e.stopPropagation();
+              void app().retryJob(job.job);
+            }}
+          >
+            {retryLabel(job)}
+            {chosen && <ButtonKey>{keyLabel('queue.retry')}</ButtonKey>}
           </Button>
         )}
         {canReveal(job) && (
@@ -146,6 +162,7 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
 /** The export queue (§10.6), in the core's order: running, then waiting in turn, then finished, newest first. */
 export function ExportQueue() {
   const sel = useApp((s) => s.queueSel);
+  const armed = useApp((s) => s.cancelArmed);
   const jobs = useData((d) => d.exports);
   const chosen = Math.min(sel, Math.max(0, jobs.length - 1));
   const anyFinished = jobs.some(isFinished);
@@ -185,7 +202,7 @@ export function ExportQueue() {
               No exports. {keyLabel('export.open')} starts one — it runs here while you keep working.
             </div>
           ) : (
-            jobs.map((j, i) => <ExportJob key={j.job} job={j} at={i} chosen={i === chosen} />)
+            jobs.map((j, i) => <ExportJob key={j.job} job={j} at={i} chosen={i === chosen} armed={armed === j.job} />)
           )}
         </div>
         <HintText

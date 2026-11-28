@@ -258,7 +258,8 @@ export function shortcutSheet(): SheetGroup[] {
         row(['queue.next', 'queue.previous'], `Choose a job (also ${named('queue.previous', 'queue.next')})`, {
           family: 'letter',
         }),
-        titled('queue.cancel'),
+        row(['queue.cancel'], 'Cancel the job (a running one: press twice) — written frames stay'),
+        titled('queue.retry'),
         row(['queue.reveal'], REVEAL),
         row(['queue.clear'], 'Clear finished jobs'),
         titled('dialog.close', { scopes: ['dialog'] }),

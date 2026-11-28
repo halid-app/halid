@@ -28,6 +28,8 @@ export interface ExportState {
   exportSettingsOpen: boolean;
   /** The export queue's chosen job, by its place in the list. */
   queueSel: number;
+  /** A running job ⌫ was pressed on once: a second press cancels it. */
+  cancelArmed: number | null;
   /** A finished export's toast (ExportToast): the job as it ended. */
   exportToast: JobView | null;
   /** The Export tab's preview of the frame on show: its file name, and where it goes. */
@@ -48,6 +50,7 @@ export const initialExport = (): ExportState => ({
   exportPlan: null,
   exportSettingsOpen: false,
   queueSel: 0,
+  cancelArmed: null,
   exportToast: null,
   namePreview: null,
   templateEdit: freshTemplateEdit('', 0),
@@ -81,8 +84,10 @@ export interface ExportActions {
   fixExport(): Promise<void>;
   toggleQueue(): void;
   queueMove(delta: number): void;
-  /** Cancel a job, the queue's chosen one or `job`: the frames written stay. */
+  /** Cancel a job, the queue's chosen one or `job`: the frames written stay. A running one asks for a second press. */
   cancelJob(job?: number): Promise<void>;
+  /** A finished job's frames not written, exported again with its names and settings. */
+  retryJob(job?: number): Promise<void>;
   /** Show a job's folder in the file manager: the chosen one's, or `job`'s. */
   revealJob(job?: number): Promise<void>;
   clearJobs(): Promise<void>;
@@ -253,15 +258,34 @@ export function exportActions(host: ExportHost): ExportActions {
     toggleQueue() {
       // Open, it says what the finished export's toast said.
       if (host.state().overlay === 'queue') host.close();
-      else host.open('queue', { queueSel: 0, exportToast: null });
+      else host.open('queue', { queueSel: 0, cancelArmed: null, exportToast: null });
     },
     queueMove(delta) {
       const n = data().exports.length;
-      if (n) host.set({ queueSel: clampIndex(host.state().queueSel + delta, n) });
+      if (n) host.set({ queueSel: clampIndex(host.state().queueSel + delta, n), cancelArmed: null });
     },
     async cancelJob(id) {
       const j = job(id);
-      if (j && isActive(j)) await host.send({ type: 'cancelJob', job: j.job });
+      if (!j || !isActive(j)) return;
+      // A waiting job has written nothing; a running one can't be taken up again.
+      if (j.state.type === 'running' && host.state().cancelArmed !== j.job) return host.set({ cancelArmed: j.job });
+      host.set({ cancelArmed: null });
+      await host.send({ type: 'cancelJob', job: j.job });
+    },
+    async retryJob(id) {
+      const j = job(id);
+      if (!j?.retry) return;
+      const busy = exporting(data().exports);
+      const reply = await host.send({ type: 'retryJob', job: j.job });
+      if (reply?.type !== 'exportStarted') return;
+      // The queue moves on to the new job.
+      host.set({
+        queueSel: Math.max(
+          0,
+          data().exports.findIndex((x) => x.job === reply.job),
+        ),
+      });
+      host.toast(startedToast(j.retry, j.title.destination, busy, keyLabel('queue.toggle')));
     },
     async revealJob(id) {
       const j = job(id);

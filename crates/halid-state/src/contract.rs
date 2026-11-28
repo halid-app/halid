@@ -351,6 +351,10 @@ pub enum Command {
         job: JobId,
     },
     CancelAll,
+    /// A finished job's frames not written, as a new job with its names and settings ([`Reply::ExportStarted`]).
+    RetryJob {
+        job: JobId,
+    },
     ClearJobs,
     GpuFixtures,
     ReportGpu {

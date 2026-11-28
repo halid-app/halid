@@ -217,6 +217,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.queue', 'Down', 'queue.next'),
   bind('dialog.queue', 'Backspace', 'queue.cancel'),
   bind('dialog.queue', 'Enter', 'queue.reveal'),
+  bind('dialog.queue', 'R', 'queue.retry'),
   bind('dialog.queue', 'C', 'queue.clear'),
   bind('dialog.quit', 'Enter', 'quit.confirm'),
   bind('dialog.update', 'Enter', 'update.install'),

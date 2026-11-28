@@ -36,6 +36,7 @@ const job = (over: Partial<JobView> = {}): JobView => ({
   skipped: 0,
   cancelled: 0,
   failed: [],
+  retry: 0,
   ...over,
 });
 

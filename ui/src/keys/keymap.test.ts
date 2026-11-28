@@ -394,7 +394,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
     t: 'EXPORT QUEUE',
     rows: [
       [['j', 'k'], 'Choose a job (also ↑ ↓)'],
-      [['⌫'], 'Cancel the job — written frames stay'],
+      [['⌫'], 'Cancel the job (a running one: press twice) — written frames stay'],
+      [['R'], 'Export the frames the job didn’t write'],
       [['↵'], REVEAL],
       [['C'], 'Clear finished jobs'],
       [['Esc'], 'Close'],

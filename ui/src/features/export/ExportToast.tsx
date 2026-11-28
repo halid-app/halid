@@ -1,5 +1,5 @@
 import { runCommand } from '../../commands';
-import { finishedToast, REVEAL } from '../../domain/exportJobs';
+import { finishedToast, retryLabel, REVEAL } from '../../domain/exportJobs';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { Button, ButtonKey } from '../../ui';
@@ -37,6 +37,17 @@ export function ExportToast() {
           >
             Show what failed
             <ButtonKey>{keyLabel('queue.toggle')}</ButtonKey>
+          </Button>
+        )}
+        {job.retry > 0 && (
+          <Button
+            size="24"
+            onClick={() => {
+              dismiss();
+              void app().retryJob(job.job);
+            }}
+          >
+            {retryLabel(job)}
           </Button>
         )}
         <Button

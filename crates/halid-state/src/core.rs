@@ -917,6 +917,14 @@ impl Core {
                 self.queue_changed(next, tx);
                 Ok(Reply::Done)
             }
+            Command::RetryJob { job } => {
+                let (job, next) = self
+                    .exports
+                    .retry(job)
+                    .ok_or(CommandError::NothingToExport)?;
+                self.queue_changed(next, tx);
+                Ok(Reply::ExportStarted { job })
+            }
             Command::ClearJobs => {
                 self.exports.clear();
                 self.queue_changed(Default::default(), tx);

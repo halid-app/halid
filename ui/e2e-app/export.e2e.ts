@@ -97,9 +97,11 @@ describe('export, end to end', function () {
       interval: 5,
       timeoutMsg: 'nothing was written',
     });
-    await press('Ctrl+KeyJ', 'Backspace');
+    // A running export can't be taken up again: ⌫ asks for a second press.
+    await press('Ctrl+KeyJ', 'Backspace', 'Backspace');
     const job = browser.$('[data-component="ExportJob"]');
     await expect(job).toHaveText(expect.stringContaining('CANCELLED'));
+    await expect(job).toHaveText(expect.stringMatching(/Export the \d+ not written/));
     const note = /Cancelled at (\d+)\/36 · the (\d+) frames? already written stay/.exec(await job.getText());
     expect(note).not.toBeNull();
     const written = Number(note![2]);
