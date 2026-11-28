@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { shotText, showDay } from '../../domain/dates';
 import { sleeveRows, SLEEVES } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
-import { acceptedText } from '../../domain/states';
+import { progressText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { Badge, SelectionMarker } from '../../ui';
@@ -80,7 +80,7 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
         </span>
         {offline && <Badge size="xs">OFFLINE</Badge>}
         <div className="flex-1" />
-        <span className="font-mono text-meta text-fg-tertiary">{acceptedText(frames.map((f) => f.state))}</span>
+        <span className="font-mono text-meta text-fg-tertiary">{progressText(frames.map((f) => f.state))}</span>
       </div>
     </div>
   );

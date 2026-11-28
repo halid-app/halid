@@ -15,6 +15,11 @@ describe('frameRanges', () => {
     expect(stripInfo(36, 6, 14)).toBe('STRIP 3/6 · 13–18');
     expect(stripInfo(38, 6, 37)).toBe('STRIP 7/7 · 37–38');
   });
+
+  it('names a page of Strip and Single the same way', () => {
+    expect(stripInfo(36, 3, 14, 'page')).toBe('PAGE 5/12 · 13–15');
+    expect(stripInfo(36, 1, 13, 'frame')).toBe('FRAME 14/36');
+  });
 });
 
 describe('stocks', () => {

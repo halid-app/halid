@@ -327,6 +327,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('scan', 'Right', 'frame.next'),
   bind('scan', 'Home', 'frame.first'),
   bind('scan', 'End', 'frame.last'),
+  bind('scan', 'N', 'frame.nextUndecided'),
+  bind('scan', 'Alt+N', 'frame.nextCheckCrop'),
   bind('scan', 'Enter', 'frame.accept'),
   bind('scan', 'Space', 'frame.toggleAccept'),
   bind('scan', 'Ctrl+Shift+D', 'variant.duplicateOpen'),

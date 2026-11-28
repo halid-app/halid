@@ -2,12 +2,22 @@
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
-import type { Action, Control, LabControl, Op, Pick as VariantRef, RollId } from '../backend/contract.gen';
+import type {
+  Action,
+  Control,
+  Decision,
+  FrameId,
+  LabControl,
+  Op,
+  Pick as VariantRef,
+  RollId,
+} from '../backend/contract.gen';
 import { isActive } from '../domain/exportJobs';
 import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
+import { REVIEW_PAGES } from '../domain/ranges';
 import { continues, type Run } from '../domain/runs';
-import { nextOpen } from '../domain/states';
+import { LOOK_FOR, nextOpen, nextWhere } from '../domain/states';
 import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type Surround } from '../domain/types';
 import { selfTest } from '../gpu/selftest';
 import { clampIndex, cycle } from '../lib/lists';
@@ -135,6 +145,7 @@ export interface Actions
   step(k: LabControl, direction: 1 | -1, coarse: boolean, held?: boolean): void;
   accept(): void;
   toggleAccept(): void;
+  /** Accept the frames on show (FR-LAB-14) and go on to the next ones. */
   acceptStrip(): Promise<void>;
   applyRemaining(): Promise<void>;
   copyPrev(): void;
@@ -145,6 +156,8 @@ export interface Actions
   undo(): Promise<void>;
   redo(): Promise<void>;
   go(i: number): void;
+  /** To the next frame still to decide, or marked CHECK CROP, round the end of the roll. */
+  goNext(look: keyof typeof LOOK_FOR): void;
   strip(delta: number): void;
 
   setReviewMode(m: ReviewMode): void;
@@ -188,9 +201,14 @@ export const curRoll = (s: Pick<AppState, 'rollId'>) => rollOnShow(data(), s.rol
 
 export const activeFrame = (s: Pick<AppState, 'active'>) => frameAt(data(), s.active);
 
-export const reviewCount = (s: Pick<AppState, 'reviewMode'>) => {
-  const per = data().open?.framesPerStrip ?? 6;
-  return s.reviewMode === 'single' ? 1 : per >= 6 ? 3 : 2;
+/** How many frames Review's layout shows: a strip in Overview, a page in Strip and Single. */
+export const pageSize = (s: Pick<AppState, 'reviewMode'>) =>
+  REVIEW_PAGES[s.reviewMode].size(data().open?.framesPerStrip ?? 6);
+
+/** The frames on show in Review, from the first's place: what accept strip takes. */
+const onShow = (s: Pick<AppState, 'reviewMode' | 'active'>): [first: number, size: number] => {
+  const size = pageSize(s);
+  return [Math.floor(s.active / size) * size, size];
 };
 
 export const surroundOf = (s: AppState) => (s.screen === 'detail' ? s.surroundEdit : s.surroundReview);
@@ -281,6 +299,21 @@ export const useApp = create<Store>()((set, get) => {
     return send({ type: 'applyAction', frame, action });
   };
 
+  /** Several frames take it together, as one change (§5.3). */
+  const decide = (frames: FrameId[], decision: Decision) => {
+    const frame = activeFrame(get());
+    if (frame) latency.changed(frame);
+    return send({ type: 'decide', frames, decision });
+  };
+
+  /** With several frames selected they all take it, and nothing moves (FR-ROLL-03). */
+  const decideSelected = (decision: Decision) => {
+    const frames = selectedFrames(get());
+    if (frames.length < 2) return false;
+    void decide(frames, decision);
+    return true;
+  };
+
   const layout = (s: SidebarLayout) => {
     set({ sidebar: s });
     saveSidebar(s);
@@ -323,21 +356,27 @@ export const useApp = create<Store>()((set, get) => {
       lastStep = frame ? { id, at: now, run } : null;
     },
     accept() {
-      void decided({ type: 'accept' }, true);
+      if (!decideSelected('accept')) void decided({ type: 'accept' }, true);
     },
     toggleAccept() {
-      void act({ type: 'toggleAccept' });
+      if (!decideSelected('toggleAccept')) void act({ type: 'toggleAccept' });
     },
     async acceptStrip() {
-      const per = data().open?.framesPerStrip ?? 6;
-      const start = Math.floor(get().active / per) * per;
-      if (!(await act({ type: 'acceptStrip' }))) return;
+      const [first, size] = onShow(get());
+      const frames = data().open?.frameIds.slice(first, first + size) ?? [];
+      if (!frames.length) return;
+      const reply = await decide(frames, 'accept');
+      if (reply?.type !== 'changed') return;
       const states = openStates();
-      if (start + per < states.length) {
-        set({ active: nextOpen(states, start + per) });
-        reportCursor();
-      }
-      get().toast('Strip accepted');
+      if (first + size < states.length) get().go(nextOpen(states, first + size));
+      const which = frames.length > 1 ? `frames ${first + 1}–${first + frames.length}` : `frame ${first + 1}`;
+      get().toast(
+        reply.frames === frames.length
+          ? `Accepted ${which}`
+          : reply.frames
+            ? `Accepted ${reply.frames} of ${which}: the rest were accepted or skipped already`
+            : `Nothing to accept on ${which}: each is accepted or skipped already`,
+      );
     },
     async applyRemaining() {
       const a = get().active;
@@ -351,6 +390,7 @@ export const useApp = create<Store>()((set, get) => {
       void act({ type: 'resetCorrections' });
     },
     skip() {
+      if (decideSelected('toggleSkip')) return;
       // Unskipping stays: the frame is open to work on.
       const id = activeFrame(get());
       void decided({ type: 'toggleSkip' }, !!id && data().frames[id]?.edit.state !== 'skipped');
@@ -376,12 +416,23 @@ export const useApp = create<Store>()((set, get) => {
       set({ active });
       reportCursor();
     },
+    goNext(look) {
+      const { open, frames } = data();
+      const ids = open?.frameIds ?? [];
+      const edit = (i: number) => frames[ids[i]]?.edit;
+      const at = nextWhere(ids.length, get().active, (i) => {
+        const e = edit(i);
+        return !!e && LOOK_FOR[look].is(e);
+      });
+      if (at < 0) get().toast(LOOK_FOR[look].none);
+      else get().go(at);
+    },
     strip(delta) {
       const s = get();
       const n = data().open?.frameIds.length ?? 0;
       if (s.screen === 'scan' && s.reviewMode !== 'grid') {
-        const c = reviewCount(s);
-        s.go(Math.floor(s.active / c) * c + delta * c);
+        const [first, size] = onShow(s);
+        s.go(first + delta * size);
         return;
       }
       const per = data().open?.framesPerStrip ?? 6;

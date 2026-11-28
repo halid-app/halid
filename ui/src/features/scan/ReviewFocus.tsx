@@ -1,7 +1,7 @@
 import { fmt } from '../../domain/formats';
 import { SURROUNDS } from '../../domain/types';
 import { useWindowSize } from '../../hooks/useWindowSize';
-import { reviewCount, useApp } from '../../store/app';
+import { pageSize, useApp } from '../../store/app';
 import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
 import { BeforeBadge } from '../../ui';
 import { useEffect } from 'react';
@@ -15,7 +15,7 @@ export function ReviewFocus() {
   const before = useBefore();
   const surround = useApp((s) => s.surroundReview);
   const single = useApp((s) => s.reviewMode === 'single');
-  const count = useApp(reviewCount);
+  const count = useApp(pageSize);
   const { w: W, h: H } = useWindowSize();
   const F = fmt(roll?.format ?? '35mm');
   const start = Math.floor(active / count) * count;

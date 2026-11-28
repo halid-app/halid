@@ -274,6 +274,11 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         groups: Option<Vec<PasteGroup>>,
     },
+    /// Several frames as one change: the frames on show (FR-LAB-14) or the selection (FR-ROLL-03).
+    Decide {
+        frames: Vec<FrameId>,
+        decision: Decision,
+    },
     /// As a paste takes them, from that frame; the clipboard stays as it is (FR-ROLL-03).
     Sync {
         from: FrameId,
@@ -879,8 +884,6 @@ pub enum Action {
     CopyPrevious,
     /// Steps back to auto (FR-LAB-10).
     Reset,
-    /// Accept every frame of the frame's strip that isn't skipped (FR-LAB-14).
-    AcceptStrip,
     /// The frame's steps on every other frame not accepted or skipped (FR-LAB-09).
     ApplyToRemaining,
     /// A variant's setting changes every frame's; a preference is `set_preference`'s.
@@ -921,7 +924,6 @@ impl Action {
             | Action::ToggleSkip
             | Action::CopyPrevious
             | Action::Reset
-            | Action::AcceptStrip
             | Action::ApplyToRemaining
             | Action::ResetCorrections
             | Action::ResetColour
@@ -932,6 +934,19 @@ impl Action {
             | Action::TeachRoll => None,
         }
     }
+}
+
+/// What several frames take at once: a skipped one is accepted only once it's unskipped (§5.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Decision {
+    /// Those not skipped.
+    Accept,
+    /// Those not skipped open when they're all accepted, else they're accepted.
+    ToggleAccept,
+    /// All open when they're all skipped, else all skipped.
+    ToggleSkip,
 }
 
 /// A run of changes, as the UI numbers it: one step to undo (FR-LAB-11).

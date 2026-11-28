@@ -1002,6 +1002,7 @@ impl Core {
             } => self.fit_corners(&frame, corners, hold, how),
             Command::CopySettings { frame } => self.copy_settings(frame, tx),
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
+            Command::Decide { frames, decision } => self.decide(&frames, decision, tx),
             Command::Sync {
                 from,
                 frames,

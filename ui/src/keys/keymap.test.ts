@@ -67,8 +67,11 @@ describe('hint lines match the handoff', () => {
       '⇧↵',
       'X',
       'Z',
+      'N',
       'V',
       'B',
+      '⇧← ⇧→',
+      '\\',
       '?',
     ]);
   });
@@ -174,7 +177,12 @@ describe('shortcut sheet', () => {
     ]);
     expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame  ·  in Edit, then the next']);
     expect(accept.rows.slice(1)).toEqual(V6_SHEET[1].rows.slice(1));
-    expect(rest).toEqual([...V6_SHEET.slice(2), SELECTION_GROUP, KEYS_GROUP, HELP_GROUP]);
+    // Num Enter accepts a selection too.
+    const NUMPAD_SELECTION = {
+      ...SELECTION_GROUP,
+      rows: SELECTION_GROUP.rows.map(([caps, t]) => [caps[0] === '↵' ? ['Num Enter', ...caps] : caps, t]),
+    };
+    expect(rest).toEqual([...V6_SHEET.slice(2), NUMPAD_SELECTION, KEYS_GROUP, HELP_GROUP]);
   });
 
   it('says what the step convention and multiplier make the keys do', () => {
@@ -222,9 +230,12 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       // v6 moves on after either in both views; here only Edit does (FR-LAB-06).
       [['↵'], 'Accept frame  ·  in Edit, then the next'],
       [['Space'], 'Toggle accepted · unskips a skipped frame'],
-      [['⇧', '↵'], 'Accept strip, go to next strip'],
+      [['⇧', '↵'], 'Accept the frames on show, go to the next'],
       [['Ctrl', '⇧', '↵'], 'Apply steps to remaining frames'],
       [['X'], 'Skip / unskip frame  ·  in Edit, a skip goes to the next'],
+      // Not in v6.
+      [['N'], 'Next frame not accepted or skipped'],
+      [['Alt', 'N'], 'Next frame marked CHECK CROP'],
       [['←', '→'], 'Previous / next frame'],
       [['↑', '↓'], 'Previous / next strip  ·  roll in library'],
       [['Home', 'End'], 'First / last frame'],
@@ -416,6 +427,7 @@ const SELECTION_GROUP = {
     [['⇧', '←', '⇧', '→'], 'Select the frames either side too'],
     [['⇧', '↑', '⇧', '↓'], 'By a strip'],
     [['⇧', 'Home', '⇧', 'End'], 'To the first or last frame'],
+    [['↵', 'Space', 'X'], 'Accept, toggle or skip them all, as one change'],
     [['Esc'], 'One frame again'],
   ],
 };

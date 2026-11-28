@@ -11,7 +11,7 @@ const bar = (page: Page) => page.locator('[data-component="ReviewBar"]');
 test('correct and accept a whole roll from the keyboard, then export', async ({ page }) => {
   // Library → scanning at the first open frame.
   await page.keyboard.press('o');
-  await expect(header(page)).toContainText('14/36 accepted');
+  await expect(header(page)).toContainText('14/35 accepted · 1 skipped');
   await expect(bar(page)).toContainText('CORRECTED');
 
   // Edit the active frame: +D twice, −M once (by physical key position).
@@ -25,10 +25,10 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
 
   // In Edit, accepting moves on to the next frame (FR-LAB-06).
   await page.keyboard.press('Enter');
-  await expect(header(page)).toContainText('15/36 accepted');
+  await expect(header(page)).toContainText('15/35 accepted · 1 skipped');
   await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME17');
   for (let i = 0; i < 20; i++) await page.keyboard.press('Enter');
-  await expect(header(page)).toContainText('35/36 accepted');
+  await expect(header(page)).toContainText('35 accepted · 1 skipped');
 
   // Back to Review: the export button turns into the orange "Export 35".
   await page.keyboard.press('z');

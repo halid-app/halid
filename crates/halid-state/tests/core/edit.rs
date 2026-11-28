@@ -155,23 +155,34 @@ fn undo_and_redo_per_frame() {
 fn a_strip_accept_undoes_as_one() {
     let mut core = opened(12);
     ok(act(&mut core, 2, Action::ToggleSkip));
-    ok(act(&mut core, 1, Action::AcceptStrip));
+    let out = ok(command(&mut core, decide(1..=3, Decision::Accept)));
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Changed { frames: 2 })
+    );
     let states = |f: &[FrameEdit]| f.iter().take(7).map(|e| e.state).collect::<Vec<_>>();
     use FrameState::{Accepted as A, Auto as O, Skipped as S};
     assert_eq!(
         states(&frames(&mut core)),
-        [A, S, A, A, A, A, O],
-        "35mm: six frames a strip, the skipped one left"
+        [A, S, A, O, O, O, O],
+        "the frames given, the skipped one left"
     );
-    // Undo on any frame of the strip reverts the whole strip.
+    // Undo on any frame it changed reverts them all.
     ok(command(
         &mut core,
         Command::Undo {
-            frame: FrameId::for_index(4),
+            frame: FrameId::for_index(3),
             run: None,
         },
     ));
     assert_eq!(states(&frames(&mut core)), [O, S, O, O, O, O, O]);
+}
+
+fn decide(frames: std::ops::RangeInclusive<u32>, decision: Decision) -> Command {
+    Command::Decide {
+        frames: frames.map(FrameId::for_index).collect(),
+        decision,
+    }
 }
 
 /// §12: over random actions, undoing every change returns to the start; redoing, to the end.
@@ -198,8 +209,12 @@ fn random_sessions_undo_to_where_they_started() {
         Action::ToggleSkip,
         Action::CopyPrevious,
         Action::Reset,
-        Action::AcceptStrip,
         Action::ApplyToRemaining,
+    ];
+    let decisions = [
+        Decision::Accept,
+        Decision::ToggleAccept,
+        Decision::ToggleSkip,
     ];
     let changed = |out: &Output| match out.response.outcome {
         Outcome::Ok(Reply::Changed { frames }) => frames,
@@ -213,8 +228,16 @@ fn random_sessions_undo_to_where_they_started() {
         let mut done: Vec<u32> = Vec::new();
         for _ in 0..60 {
             let frame = (rng.next_u64() % 9) as u32 + 1;
-            let action = actions[(rng.next_u64() % actions.len() as u64) as usize].clone();
-            if changed(&act(&mut core, frame, action)) > 0 {
+            let pick = (rng.next_u64() % (actions.len() + decisions.len()) as u64) as usize;
+            // Several frames are recorded on the first, as a paste is.
+            let out = match actions.get(pick) {
+                Some(action) => act(&mut core, frame, action.clone()),
+                None => command(
+                    &mut core,
+                    decide(frame..=(frame + 2).min(9), decisions[pick - actions.len()]),
+                ),
+            };
+            if changed(&out) > 0 {
                 done.push(frame);
             }
         }
