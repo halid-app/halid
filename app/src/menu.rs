@@ -40,6 +40,7 @@ enum Native {
 #[serde(rename_all = "camelCase")]
 enum UiItem {
     CheckUpdates,
+    Settings,
     Help,
     Guide,
     Shortcuts,
@@ -64,8 +65,10 @@ impl Item {
             Item::Native(native) => native
                 .build(app)
                 .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>),
-            Item::Ui(ui) => MenuItem::with_id(app, self.name(), ui.label(name), true, None::<&str>)
-                .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>),
+            Item::Ui(ui) => {
+                MenuItem::with_id(app, self.name(), ui.label(name), true, ui.accelerator())
+                    .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
+            }
         }
     }
 
@@ -109,12 +112,26 @@ impl UiItem {
     fn label(self, app_name: &str) -> String {
         match self {
             UiItem::CheckUpdates => "Check for Updates…".into(),
+            UiItem::Settings => "Settings…".into(),
             UiItem::Help => format!("{app_name} Help"),
             UiItem::Guide => "Flat-Field Guide".into(),
             UiItem::Shortcuts => "Keyboard Shortcuts".into(),
             UiItem::Welcome => "Welcome".into(),
             UiItem::WhatsNew => format!("What’s New in {app_name}"),
             UiItem::Report => "Report a Problem…".into(),
+        }
+    }
+
+    fn accelerator(self) -> Option<&'static str> {
+        match self {
+            UiItem::Settings => Some("CmdOrCtrl+,"),
+            UiItem::CheckUpdates
+            | UiItem::Help
+            | UiItem::Guide
+            | UiItem::Shortcuts
+            | UiItem::Welcome
+            | UiItem::WhatsNew
+            | UiItem::Report => None,
         }
     }
 }
@@ -174,7 +191,7 @@ mod tests {
 
     use super::*;
 
-    /// muda's predefined accelerators, and Quit's, in the key map's notation (Ctrl means Cmd).
+    /// muda's predefined accelerators, and Quit's and Settings…'s, in the key map's notation (Ctrl means Cmd).
     fn macos_shortcut(item: Item) -> Option<&'static str> {
         match item {
             Item::Quit => Some("Ctrl+Q"),
@@ -194,6 +211,7 @@ mod tests {
                 | Native::Zoom
                 | Native::Fullscreen => None,
             },
+            Item::Ui(UiItem::Settings) => Some("Ctrl+,"),
             Item::Ui(_) => None,
         }
     }
@@ -219,6 +237,7 @@ mod tests {
             is_ui("help")
                 && is_ui("report")
                 && is_ui("checkUpdates")
+                && is_ui("settings")
                 && !is_ui("quit")
                 && !is_ui("separator")
         );

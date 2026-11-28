@@ -472,7 +472,7 @@ This lets one hand do everything, like a dedicated correction keypad.
 
 ### 7.4 The default map
 
-Every key is a binding in the key map, `ui/src/keys/keymap.ts`: in a context, a key runs a command. The shortcut overlay (`?`, FR-KEY-03) shows them all for the key map in use, and the command palette (FR-KEY-09) shows each command's. Copy and Paste aren't bindings: they are the clipboard's keys, which on macOS are the native menu's, as Quit is (`app/menu.json`). This section keeps the rules the map follows.
+Every key is a binding in the key map, `ui/src/keys/keymap.ts`: in a context, a key runs a command. The shortcut overlay (`?`, FR-KEY-03) shows them all for the key map in use, and the command palette (FR-KEY-09) shows each command's. Copy and Paste aren't bindings: they are the clipboard's keys, which on macOS are the native menu's (`app/menu.json`). Quit's `Ctrl+Q` and Preferences' `Ctrl+,` are the menu's on macOS too (*Quit*, *Settings…*), and bindings as well, for Windows and Linux, which have no menu bar; the menu and the binding run the same command. This section keeps the rules the map follows.
 
 The contexts are **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**. Edit's modes (§10.2), the sleeve page, the dialogs, the pickers and a focused control have keys of their own.
 
@@ -1125,7 +1125,7 @@ The Conversion section applies to the selected variant: its process, its B&W sou
 
 ### 10.5 Preferences
 
-A compact sheet, opened with `Ctrl+,` or from the command palette, and worked with the same keys as Edit's controls. Its groups follow what they're for. The first control takes the focus as it opens, so its keys work at once: the theme, whose change shows at once and goes back as easily, so a stray key never changes what the keys do.
+A compact sheet, opened with `Ctrl+,`, from the command palette, or on macOS from *Settings…* in the app menu, which holds `⌘,`, and worked with the same keys as Edit's controls. Its groups follow what they're for. The first control takes the focus as it opens, so its keys work at once: the theme, whose change shows at once and goes back as easily, so a stray key never changes what the keys do.
 
 - DISPLAY & PREVIEW: the theme (Auto, Standard or High contrast) and the UI scale, 100% to 200% (NFR-ACC-01); what before/after (`\`) shows, the auto result or the uncorrected inversion (FR-VIEW-01); and preview rendering, Auto, GPU or CPU, with the GPU self-test's result (FR-VIEW-05).
 - KEYS, how the hands work: the key preset, Letters or Numpad (FR-KEY-02), with the correction keys it gives, the `+` key of each pair first; *Change keys…*, the key map in use, each action with its keys, to rebind, reset, export or import (FR-KEY-06); and the sign settings, named for what `+` does: *+D makes the picture* darker or lighter, *+C makes the picture* more or less cyan (FR-LAB-05). A line says the frames keep their look either way. The palette's commands for them use the same words. A change to the preset or a sign, here or from the palette, says what `+D` is now and where to change it back ("Numpad keys: Num 7 is +D · Letters again in Preferences"), since it changes every correction key at once.
