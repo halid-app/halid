@@ -24,7 +24,7 @@ import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Badge, Button, ButtonKey, Segmented, TextField } from '../../ui';
+import { Badge, Button, ButtonKey, SectionLabel, Segmented, TextField } from '../../ui';
 import { LibraryRow } from '../app/LibraryRow';
 import { LibraryDetail, LibraryDialog } from '../app/LibraryDialog';
 
@@ -256,6 +256,15 @@ export function SetupLibrary() {
       rows={setups.map((s, i) => (
         <SetupRow key={s.id} s={s} first={i === 0} selected={s.id === selected?.id} flats={flats} />
       ))}
+      empty={
+        <>
+          <SectionLabel>NO SETUPS YET</SectionLabel>
+          <span>
+            A setup keeps what Halid corrects every frame for: the flat-field, the lens’s distortion and the film’s
+            side. Make one with New setup, or at your next import, which makes one from the flat-field it’s given.
+          </span>
+        </>
+      }
       detail={selected && <SetupDetail key={selected.id} s={selected} flats={flats} />}
       hints={hints(!!pickFor)}
       actions={
