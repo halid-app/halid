@@ -147,7 +147,9 @@ them:
   mode or list is open: that's its scope's job, in the key map. A key
   bound in a scope stays there: when its command can't run, nothing
   happens, and outer scopes don't get it.
-- A command's title is its name in the palette and the menus. A button may
+- A command's title is its name in the palette and the menus. A palette
+  entry says something else only when it carries arguments (*Sort by shot
+  date*), and other words for it go in its `keywords`. A button may
   say it for its place, shorter or with what's on screen (*Choose another
   folder…* once one is shown), and the shortcut sheet may add where its
   keys work (*(import)*). Both name the same action: a button that does

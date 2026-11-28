@@ -1,5 +1,5 @@
 // The palette has every command a key reaches here, with its title and key, and nothing that wouldn't run (FR-KEY-09).
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { createMockBackend } from '../backend/mock';
@@ -10,8 +10,8 @@ import { stateScopes } from '../keys/scopes';
 import { libraryRolls } from '../store/data';
 import { startSession } from '../store/session';
 import { d, openEdit, press, s, settle } from '../test/edit';
-import { isEnabled, releaseOf } from './index';
-import { paletteContext, paletteItems } from './palette';
+import { commandTitle, isEnabled, releaseOf, runCommand } from './index';
+import { filterPalette, paletteContext, paletteItems } from './palette';
 
 const NOT_OFFERED = new Set([
   'palette.open',
@@ -92,9 +92,10 @@ describe('the command palette has every command a key reaches, and only what run
 
   it('offers what a key reaches: the frame’s undo in Edit, the mode’s in a mode once it has a step', async () => {
     await openEdit();
+    const histories = ['frame.undo', 'frame.redo', 'mode.undo', 'mode.redo', 'library.undo', 'library.redo'];
     const undo = () =>
       items()
-        .filter((i) => i.label === 'Undo' || i.label === 'Redo')
+        .filter((i) => histories.includes(i.command))
         .map((i) => i.command);
     expect(undo()).toEqual(['frame.undo', 'frame.redo']);
     await press('Shift+KeyC');
@@ -193,5 +194,60 @@ describe('on the library, the roll on show is the selected one', () => {
     await press('Enter');
     await settle();
     expect([s().screen, s().rollId, s().overlay]).toEqual(['roll', selected.id, 'remove']);
+  });
+});
+
+describe('a command has one name', () => {
+  /** Every entry, wherever it's offered. */
+  const everything = () => {
+    const ctx = paletteContext(s(), d());
+    return paletteItems({ ...ctx, scopes: [...ctx.scopes, 'scan', 'edit', 'mode'], runs: () => true });
+  };
+  /** The names listed more than once here. */
+  const twice = () => {
+    const labels = items().map((i) => i.label);
+    return labels.filter((l, i) => labels.indexOf(l) !== i);
+  };
+
+  it('the palette says its title: only an entry with arguments says what they are', async () => {
+    render(<App />);
+    await settle();
+    expect(everything().filter((i) => i.args === undefined && i.label !== commandTitle(i.command))).toEqual([]);
+  });
+
+  it('a toggle named by what it gives carries that as its argument', async () => {
+    render(<App />);
+    await settle();
+    const density = () => items().find((i) => i.command === 'prefs.invertDensity')!;
+    expect(density().label).toBe('Density keys: +D lightens');
+    await act(async () => void runCommand('prefs.invertDensity', density().args as { invert: boolean }));
+    await settle();
+    expect(d().preferences?.steps.invertDensity).toBe(true);
+    expect(density().label).toBe('Density keys: +D darkens');
+  });
+
+  it('and finds it by another word for it', async () => {
+    render(<App />);
+    await settle();
+    const first = (q: string) => filterPalette(items(), q, 'library')[0]?.command;
+    expect([first('keyboard'), first('shortcut sheet'), first('third-party')]).toEqual([
+      'shortcuts.toggle',
+      'shortcuts.toggle',
+      'help.licences',
+    ]);
+  });
+
+  it('and no two entries share one, in the library, on the roll page, in Review and in Edit', async () => {
+    render(<App />);
+    await settle();
+    expect(twice()).toEqual([]);
+    s().openRoll('pt');
+    await settle();
+    expect(twice()).toEqual([]);
+    await openEdit();
+    expect(twice()).toEqual([]);
+    await press('KeyZ');
+    expect(s().screen).toBe('scan');
+    expect(twice()).toEqual([]);
   });
 });

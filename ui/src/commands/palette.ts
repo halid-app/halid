@@ -12,11 +12,13 @@ import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
 import { preferences, rollOnShow, useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
-import { commandTitle, isEnabled, releaseOf, type ArgsOf, type CommandId } from './index';
+import { commandKeywords, commandTitle, isEnabled, releaseOf, type ArgsOf, type CommandId } from './index';
 
 export interface PaletteItem {
   group: string;
+  /** The command's title; an item with arguments may say what they are. */
   label: string;
+  keywords: readonly string[];
   command: CommandId;
   args?: unknown;
   /** Show the key of this related command as the hint (e.g. `V` toggles the library view). */
@@ -28,18 +30,19 @@ interface Listed extends PaletteItem {
   in?: readonly Scope[];
 }
 
+/** A command's title is its name: only an item with arguments says what they are. */
+type ItemOptions<C extends CommandId> = { hintFrom?: CommandId; in?: readonly Scope[] } & (
+  { label?: undefined; args?: undefined } | { label: string; args: ArgsOf<C> }
+);
+
 const item = <C extends CommandId>(
   group: string,
   command: C,
-  {
-    label = commandTitle(command),
-    args,
-    hintFrom,
-    in: scopes,
-  }: { label?: string; args?: ArgsOf<C>; hintFrom?: CommandId; in?: readonly Scope[] } = {},
+  { label = commandTitle(command), args, hintFrom, in: scopes }: ItemOptions<C> = {},
 ): Listed => ({
   group,
   label,
+  keywords: commandKeywords(command),
   command,
   args,
   hintFrom,
@@ -67,15 +70,15 @@ const GROUPS: Partial<Record<Scope, string>> = {
   global: 'Go',
 };
 
-/** Undo and Redo name whichever history a key reaches here: the frame's, a mode's or the library's. */
-const NAMED: Partial<Record<CommandId, { group: string; label: string }>> = {
-  'frame.undo': { group: 'Edit', label: 'Undo' },
-  'frame.redo': { group: 'Edit', label: 'Redo' },
-  'mode.undo': { group: 'Edit', label: 'Undo' },
-  'mode.redo': { group: 'Edit', label: 'Redo' },
-  'library.undo': { group: 'Edit', label: 'Undo' },
-  'library.redo': { group: 'Edit', label: 'Redo' },
-};
+/** Undo and Redo of whichever history a key reaches here: the frame's, a mode's or the library's. */
+const EDIT_GROUP: ReadonlySet<CommandId> = new Set([
+  'frame.undo',
+  'frame.redo',
+  'mode.undo',
+  'mode.redo',
+  'library.undo',
+  'library.redo',
+]);
 
 /** Keys that aren't the palette's to offer: its own, Esc's, focus and scrolling. */
 const NOT_OFFERED: ReadonlySet<CommandId> = new Set([
@@ -117,13 +120,12 @@ function keyed(runnable: readonly Binding[]): PaletteItem[] {
   for (const b of runnable) {
     if (b.args !== undefined || seen.has(b.command) || NOT_OFFERED.has(b.command) || releaseOf(b.command)) continue;
     seen.add(b.command);
-    const named = NAMED[b.command];
-    out.push(named ? item(named.group, b.command, { label: named.label }) : item(GROUPS[b.scope] ?? 'Go', b.command));
+    out.push(item(EDIT_GROUP.has(b.command) ? 'Edit' : (GROUPS[b.scope] ?? 'Go'), b.command));
   }
   return out;
 }
 
-/** The entries listed by hand: what has no key, or reads better than its command's title. */
+/** The entries listed by hand: what has no key here, and each argument a command takes. */
 function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteContext): Listed[] {
   // Review's and Edit's; Edit's alone, as a frame changes only there (FR-LAB-20).
   const onScan = ['scan'] as const;
@@ -148,14 +150,14 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
     item('Go', 'setups.open'),
     item('Go', 'recipes.open'),
     item('Go', 'presets.open'),
-    item('Go', 'presets.saveAs', { label: 'Save the export settings as a preset…' }),
+    item('Go', 'presets.saveAs'),
     item('Frame', 'recipes.save', { in: onScan }),
     ...rolls.flatMap((x) => [
       item('Roll', 'scan.open', { label: `Scan ${x.name}`, args: { id: x.id } }),
       item('Roll', 'rollPage.open', { label: `Roll page ${x.name}`, args: { id: x.id } }),
       item('Roll', 'sleeve.open', { label: `Sleeve page ${x.name}`, args: { id: x.id } }),
     ]),
-    item('Library', 'library.search', { label: 'Search…' }),
+    item('Library', 'library.search'),
     ...(months ?? []).flatMap((m) =>
       m.key ? [item('Library', 'library.goToMonth', { label: `Go to ${m.label}`, args: { month: m.key } })] : [],
     ),
@@ -193,9 +195,9 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
         hintFrom: 'view.cycleSurround',
       }),
     ]),
-    item('View', 'review.open', { label: 'Review roll', hintFrom: 'view.toggleEdit' }),
-    item('View', 'edit.open', { label: 'Edit frame', hintFrom: 'view.toggleEdit' }),
-    item('View', 'shortcuts.toggle', { label: 'Shortcut sheet' }),
+    item('View', 'review.open', { hintFrom: 'view.toggleEdit' }),
+    item('View', 'edit.open', { hintFrom: 'view.toggleEdit' }),
+    item('View', 'shortcuts.toggle'),
     item('Frame', 'select.sync', { in: inEdit }),
     item('Frame', 'geometry.toSelection', { in: inEdit }),
     item('Frame', 'geometry.toRoll', { in: inEdit }),
@@ -203,7 +205,7 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
     item('Frame', 'edit.sampleBase', { in: inEdit }),
     item('Frame', 'edit.resetColour', { in: inEdit }),
     // A mode keeps the sidebar's key.
-    item('Frame', 'edit.toggleSidebar', { label: 'Hide or show the sidebar', in: ['edit', 'mode'] }),
+    item('Frame', 'edit.toggleSidebar', { in: ['edit', 'mode'] }),
     item('Preferences', 'prefs.open'),
     item('Preferences', 'keymap.open'),
     item('Preferences', 'keymap.export'),
@@ -213,19 +215,21 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
     item('Preferences', 'prefs.setKeys', { label: 'Use the Numpad keys', args: { keys: 'numpad' } }),
     item('Preferences', 'prefs.invertDensity', {
       label: prefs.steps.invertDensity ? 'Density keys: +D darkens' : 'Density keys: +D lightens',
+      args: { invert: !prefs.steps.invertDensity },
     }),
     item('Preferences', 'prefs.invertColor', {
       label: prefs.steps.invertColor ? 'Colour keys: +C adds cyan' : 'Colour keys: +C removes cyan',
+      args: { invert: !prefs.steps.invertColor },
     }),
     ...(r
       ? [
-          item('This roll', 'roll.newScan', { label: `New scan of ${r.name}…` }),
-          item('This roll', 'roll.newVariant', { label: `Duplicate the selected variant of ${r.name}` }),
-          item('This roll', 'roll.newVariantFromAuto', { label: `New variant of ${r.name} from auto` }),
-          item('This roll', 'roll.deleteVariant', { label: 'Delete selected variant…' }),
+          item('This roll', 'roll.newScan'),
+          item('This roll', 'roll.newVariant'),
+          item('This roll', 'roll.newVariantFromAuto'),
+          item('This roll', 'roll.deleteVariant'),
           item('This roll', 'roll.edit', { label: `Edit ${r.name}`, args: { id: r.id }, hintFrom: 'roll.editFields' }),
           item('This roll', 'roll.remove', { label: `Remove ${r.name} from library…`, args: { id: r.id } }),
-          item('This roll', 'roll.bringBack', { label: 'Bring back the selected scan’s earlier settings…' }),
+          item('This roll', 'roll.bringBack'),
           ...(offline
             ? [item('This roll', 'roll.locate', { label: `Locate drive for ${r.name}…`, args: { id: r.id } })]
             : []),
@@ -235,7 +239,7 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
 }
 
 export function filterPalette(all: PaletteItem[], q: string, screen: Screen): PaletteItem[] {
-  if (q.trim()) return searchWords(all, q, [(c) => c.label, (c) => c.group], rankings.ACRONYM);
+  if (q.trim()) return searchWords(all, q, [(c) => c.label, (c) => c.group, (c) => [...c.keywords]], rankings.ACRONYM);
   const ctx = CONTEXT[screen];
   return all.filter((c) => ctx.includes(c.group)).sort((x, y) => ctx.indexOf(x.group) - ctx.indexOf(y.group));
 }

@@ -1,5 +1,6 @@
 import { keyLabel } from '../../keys/describe';
 import { sheetFor, type SheetGroup } from '../../keys/sheet';
+import { commandTitle } from '../../commands';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { KeyCap, KeyCaps, SectionLabel } from '../../ui';
@@ -13,7 +14,7 @@ export function ShortcutSheet() {
   return (
     <DialogShell
       overlay="keys"
-      title="Keyboard"
+      title={commandTitle('shortcuts.toggle')}
       component="ShortcutSheet"
       screenLabel="Shortcut sheet"
       className="max-h-[calc(100vh-64px)] w-260 max-w-[calc(100vw-64px)]"
@@ -25,7 +26,7 @@ export function ShortcutSheet() {
         className="max-h-[calc(100vh-64px)] min-h-[min(560px,calc(100vh-64px))] overflow-auto rounded-dialog border border-line bg-panel px-7.5 pt-6.5 pb-7.5 outline-none"
       >
         <div className="flex items-baseline gap-3.5 pb-5">
-          <span className="text-sheet-title font-semibold">Keyboard</span>
+          <span className="flex-none text-sheet-title font-semibold">{commandTitle('shortcuts.toggle')}</span>
           <span className="text-control text-fg-tertiary">
             Keys match by position — the same keys work on AZERTY, QWERTZ and other layouts.
           </span>

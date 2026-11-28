@@ -35,7 +35,10 @@ export const rollCommands = defineCommands({
   'roll.down': { title: 'Next scan or variant', run: () => s().moveRow(1) },
   'roll.openVariant': { title: 'Open the selected variant', run: () => s().openSelVariant() },
   'roll.setPick': { title: 'Set as pick', run: () => void s().setPick() },
-  'roll.newVariant': { title: 'Duplicate variant', run: () => onRollPage(() => void s().newVariant('duplicate')) },
+  'roll.newVariant': {
+    title: 'Duplicate the selected variant',
+    run: () => onRollPage(() => void s().newVariant('duplicate')),
+  },
   'roll.newVariantFromAuto': {
     title: 'New variant from auto',
     run: () => onRollPage(() => void s().newVariant('auto')),
