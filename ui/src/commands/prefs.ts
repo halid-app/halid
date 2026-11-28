@@ -27,7 +27,8 @@ export const prefsCommands = defineCommands({
   'keymap.change': { title: 'Change its key', run: () => s().changeKey() },
   'keymap.reset': { title: 'Back to the preset’s key', run: () => s().resetKey() },
   'keymap.search': { title: 'Search the actions', run: () => void focusById(IDS.keymapSearch) },
-  'keymap.resetAll': { title: 'Every key back to the preset’s', run: () => void s().resetAllKeys() },
+  'keymap.resetAll': { title: 'Every key back to the preset’s…', run: () => s().resetAllKeys() },
+  'keymap.replace': { title: 'Replace the key changes', run: () => void s().replaceKeys() },
   'keymap.export': { title: 'Export the key map…', run: () => void s().exportKeys() },
   'keymap.import': { title: 'Import a key map…', run: () => void s().importKeys() },
 });

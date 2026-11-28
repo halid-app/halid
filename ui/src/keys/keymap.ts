@@ -195,6 +195,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.keymap', 'j', 'keymap.next'),
   bind('dialog.keymap', 'k', 'keymap.previous'),
   bind('dialog.keymap', 'Enter', 'keymap.change'),
+  bind('dialog.replaceKeys', 'Enter', 'keymap.replace'),
   bind('dialog.keymap', 'Backspace', 'keymap.reset'),
   bind('dialog.keymap', '/', 'keymap.search'),
   quiet(bind('dialog.keymap', 'Ctrl+F', 'keymap.search')),

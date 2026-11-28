@@ -556,7 +556,7 @@ export const useApp = create<Store>()((set, get) => {
 
     ...paletteActions(host),
     ...sheetActions(host),
-    ...remapActions(host),
+    ...remapActions({ ...host, back: () => set(closed(get())) }),
     ...helpActions({
       ...host,
       data: () => ({ rolls: Object.keys(data().rolls).length, preferences: data().preferences }),

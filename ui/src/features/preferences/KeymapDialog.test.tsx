@@ -81,19 +81,37 @@ describe('Keys', () => {
     expect(row?.textContent).toBe('⇧GCrop mode');
   });
 
-  it('goes back to the preset: one action with ⌫, all of them, or from an exported key map', async () => {
+  it('goes back to the preset: one action with ⌫, all of them after asking, or from an exported key map', async () => {
     await cropInKeys();
     await press('Enter');
     await press('Shift+KeyG');
     await click('Export…');
     expect(s().toastMsg).toBe('Key map exported to halid keys.json');
-    await click('All back to the preset');
-    expect(d().keymap).toEqual([]);
+    // All of them asks first, saying how many go; Esc keeps them.
+    await click('All back to the preset…');
+    expect(s().overlay).toBe('replaceKeys');
+    const asked = () => document.querySelector('[data-component="ReplaceKeysDialog"]')?.textContent;
+    expect(asked()).toContain('Put every key back to the Letters preset?');
+    expect(asked()).toContain('Your 1 change goes back to the Letters preset’s keys.');
+    await press('Escape');
+    expect([s().overlay, d().keymap]).toEqual(['keymap', [CROP_ON_SHIFT_G]]);
+    await click('All back to the preset…');
+    await press('Enter');
+    expect([s().overlay, d().keymap]).toEqual(['keymap', []]);
+    expect(s().toastMsg).toBe('Every key back to the Letters preset’s');
+    // An import with nothing to lose doesn't ask.
     await click('Import…');
     expect(d().keymap).toEqual([CROP_ON_SHIFT_G]);
     expect(s().toastMsg).toBe('Key map imported: 1 change');
-    // Out of the search, ⌫ is the list's.
-    await press('Escape');
+    // With changes to lose, it says that it replaces them.
+    await click('Import…');
+    expect(s().overlay).toBe('replaceKeys');
+    expect(asked()).toContain('Replace your key changes with halid keys.json’s?');
+    expect(asked()).toContain('your 1 change goes, and the file’s 1 change comes in');
+    fireEvent.click(screen.getByRole('button', { name: /^Replace 1 change/ }));
+    await settle();
+    expect([s().overlay, d().keymap]).toEqual(['keymap', [CROP_ON_SHIFT_G]]);
+    // Back in Keys, out of the search: ⌫ is the list's.
     await press('Backspace');
     expect(d().keymap).toEqual([]);
   });

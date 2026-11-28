@@ -23,6 +23,7 @@ import { RelinkErrorDialog, RelinkNoticeDialog } from './features/library/Relink
 import { RemoveDialog } from './features/library/RemoveDialog';
 import { SleeveOverlay } from './features/library/SleeveOverlay';
 import { KeymapDialog } from './features/preferences/KeymapDialog';
+import { ReplaceKeysDialog } from './features/preferences/ReplaceKeysDialog';
 import { PreferencesSheet } from './features/preferences/PreferencesSheet';
 import { DeleteVariantDialog } from './features/roll/DeleteVariantDialog';
 import { RemoveScanDialog } from './features/roll/RemoveScanDialog';
@@ -75,6 +76,7 @@ export function App() {
       <ShortcutSheet />
       <PreferencesSheet />
       <KeymapDialog />
+      <ReplaceKeysDialog />
       <HelpSheet />
       <FlatFieldGuide />
       <WelcomeDialog />

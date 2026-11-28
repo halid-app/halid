@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { runCommand } from '../../commands';
+import { PRESET_NAMES } from '../../domain/controls';
 import { keyLabel } from '../../keys/describe';
 import { show, type HintSpec } from '../../keys/hints';
 import { keyGroups, type KeyRow } from '../../keys/remap';
@@ -9,8 +10,6 @@ import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey, KeyCap, KeyCaps, SectionLabel, SelectionMarker } from '../../ui';
 import { SheetDialog } from '../app/SheetDialog';
-
-const PRESET_NAMES = { letters: 'Letters', numpad: 'Numpad' } as const;
 
 const HINTS: HintSpec[] = [
   // ↑ ↓, not the J K the list takes too.
@@ -76,7 +75,7 @@ export function KeymapDialog() {
             disabled={!overrides.some((o) => o.preset === preset)}
             onClick={() => runCommand('keymap.resetAll')}
           >
-            All back to the preset
+            All back to the preset…
           </Button>
         </>
       }

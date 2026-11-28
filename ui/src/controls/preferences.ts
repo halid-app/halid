@@ -1,6 +1,6 @@
 // The Preferences sheet as rows (FR-DATA-06).
 import type { BeforeShows, Control, LabControl, Op, PreviewMode } from '../backend/contract.gen';
-import { BEFORE_BADGE, choiceLabel, CONTROLS } from '../domain/controls';
+import { BEFORE_BADGE, CONTROLS, PRESET_NAMES } from '../domain/controls';
 import { selfTestFailed, selfTestText } from '../domain/preview';
 import { correctionCommand, STEP_GROUPS } from '../domain/steps';
 import { keyLabel } from '../keys/describe';
@@ -33,9 +33,9 @@ const turned = (control: 'invertDensity' | 'invertColor', what: string, on: bool
 /** Said after a change to what every key does, from the sheet or the palette, with the way back. */
 export const KEYS_CHANGED: Partial<Record<Control, (v: Values) => string>> = {
   keyPreset: (v) => {
-    const other = v.keyPreset === 'numpad' ? 'letters' : 'numpad';
+    const [now, other] = v.keyPreset === 'numpad' ? (['numpad', 'letters'] as const) : (['letters', 'numpad'] as const);
     const plus = keyLabel(correctionCommand('d', 1), ['edit']);
-    return `${choiceLabel('keyPreset', String(v.keyPreset))} keys: ${plus} is +D · ${back(choiceLabel('keyPreset', other) ?? other)}`;
+    return `${PRESET_NAMES[now]} keys: ${plus} is +D · ${back(PRESET_NAMES[other])}`;
   },
   invertDensity: (v) => turned('invertDensity', '+D', v.invertDensity === true),
   invertColor: (v) => turned('invertColor', '+C', v.invertColor === true),

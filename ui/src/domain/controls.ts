@@ -1,5 +1,14 @@
 // Each control's words and place; what it is comes from the backend's settings registry (SPEC §9.3).
-import type { BeforeShows, Control, ControlKind, ControlValue, Scope, Surface, Unit } from '../backend/contract.gen';
+import type {
+  BeforeShows,
+  Control,
+  ControlKind,
+  ControlValue,
+  KeyPreset,
+  Scope,
+  Surface,
+  Unit,
+} from '../backend/contract.gen';
 
 /** Edit's sidebar tabs, the roll page's Conversion, Preferences, or the export settings (SPEC §10.2, §10.5, §10.6). */
 export type Place = 'base' | 'levels' | 'frame' | 'conversion' | 'preferences' | 'export';
@@ -217,6 +226,8 @@ export const CONTROLS = {
     tip: 'Nothing is overwritten without this. Keep both adds _2 (or the next free number) to the new file. Skip leaves the old file and doesn’t write the frame. Replace writes over the old file.',
   },
 } as const satisfies Record<Control, ControlText>;
+
+export const PRESET_NAMES: Readonly<Record<KeyPreset, string>> = CONTROLS.keyPreset.choices;
 
 /** The badge over a before (FR-VIEW-01), by what it shows. */
 export const BEFORE_BADGE = {
