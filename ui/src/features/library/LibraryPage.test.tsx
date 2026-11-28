@@ -32,6 +32,22 @@ describe('the library', () => {
     expect(s().query.search).toBe('');
   });
 
+  it('Esc in the search leaves it, keeping the search, as in every text field (FR-KEY-05)', async () => {
+    render(<App />);
+    await settle();
+    await press('Slash');
+    const field = document.getElementById('lib-search') as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: 'hp5' } });
+    await settle();
+    await press('Escape');
+    expect(document.activeElement).not.toBe(field);
+    expect(s().query.search).toBe('hp5');
+    const sel = s().libSel;
+    await press('KeyJ');
+    expect(s().libSel).toBe(sel + 1);
+  });
+
   it('opens the sleeve page as a dialog: focus on the page, Esc closes it', async () => {
     render(<App />);
     await settle();
