@@ -113,8 +113,13 @@ export interface ExportHost
 
 const EXPORT_TOAST_MS = 9000;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let inFront: (() => void) | undefined;
 
-export const stopExportToast = () => clearTimeout(toastTimer);
+export const stopExportToast = () => {
+  clearTimeout(toastTimer);
+  if (inFront) window.removeEventListener('focus', inFront);
+  inFront = undefined;
+};
 
 const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
 
@@ -296,9 +301,18 @@ export function exportActions(host: ExportHost): ExportActions {
       host.set({ queueSel: 0 });
     },
     showExportToast(j) {
-      clearTimeout(toastTimer);
+      stopExportToast();
       host.set({ exportToast: j });
-      toastTimer = setTimeout(() => host.set({ exportToast: null }), EXPORT_TOAST_MS);
+      const fade = () => {
+        inFront = undefined;
+        toastTimer = setTimeout(() => host.set({ exportToast: null }), EXPORT_TOAST_MS);
+      };
+      // Finished while Halid was behind another window: it waits to be seen.
+      if (document.hasFocus()) fade();
+      else {
+        inFront = fade;
+        window.addEventListener('focus', fade, { once: true });
+      }
     },
     askQuit() {
       if (!exporting(data().exports)) void backend().platform.quit();

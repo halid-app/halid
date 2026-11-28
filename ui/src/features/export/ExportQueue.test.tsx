@@ -144,6 +144,26 @@ describe('the export queue (v7)', () => {
     expect(text('ExportToast')).toBeNull();
   });
 
+  it('finished behind another window, the toast waits until Halid is in front again', async () => {
+    vi.useFakeTimers();
+    await review();
+    await press('Ctrl+KeyE');
+    await press('Enter');
+    const inFront = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(EXPORT_MS * 16);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle();
+    expect(text('ExportToast')).not.toBeNull();
+    inFront.mockReturnValue(true);
+    act(() => window.dispatchEvent(new Event('focus')));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(text('ExportToast')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(text('ExportToast')).toBeNull();
+    inFront.mockRestore();
+  });
+
   it('Ctrl J opens it: j k choose, ⌫ cancels, C clears the finished', async () => {
     vi.useFakeTimers();
     await review();
@@ -212,7 +232,7 @@ describe('the export queue (v7)', () => {
     await settle();
     expect(text('ExportToast')).toContain('35 of 36 exported · 1 failed → …/2026-09 cinestill/export');
     expect(text('ExportToast')).toContain('frame 22: the disk is full');
-    expect(text('ExportIndicator')).toContain('1 finished · 1 failed');
+    expect(text('ExportIndicator')).toContain('1 finished · 1 frame failed');
     expect(text('ExportToast')).toContain('Export the frame not written');
     await click('Show what failed');
     expect(s().overlay).toBe('queue');

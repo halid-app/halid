@@ -156,7 +156,8 @@ export function indicator(jobs: readonly JobView[]): Indicator | null {
   const failed = finished.reduce((n, j) => n + j.failed.length, 0);
   return {
     label: 'EXPORTS',
-    count: `${finished.length} finished${failed ? ` · ${failed} failed` : ''}`,
+    // Jobs, then frames: each count names its unit.
+    count: `${finished.length} finished${failed ? ` · ${plural(failed, 'frame')} failed` : ''}`,
     progress: null,
     more: '',
   };

@@ -1158,7 +1158,7 @@ The approved design is v7 (`docs/design/handoff`).
   - the offers.
 
   Each offer's button shows its key. When an export can't start, the dialog says why and offers the way on: fix the file name, choose a folder, or open a variant that hasn't been analysed. Its export keys do nothing then. From the library or the roll page it exports the roll's pick.
-- **The queue.** While exports run, the right end of the key-hint line shows `EXPORTING 12/36` with a bar, on every page. `Ctrl+J` opens the queue: each job's roll, scan and variant, its destination, settings, progress and outcome, with Cancel and Show in Finder (Show in folder on Windows and Linux). A finished job shows a toast saying what happened, and a frame that failed is listed with its reason.
+- **The queue.** While exports run, the right end of the key-hint line shows `EXPORTING 12/36` with a bar, on every page. `Ctrl+J` opens the queue: each job's roll, scan and variant, its destination, settings, progress and outcome, with Cancel and Show in Finder (Show in folder on Windows and Linux). A finished job shows a toast saying what happened, and a frame that failed is listed with its reason. A toast for an export that ends while Halid is behind another window stays until the window is in front again; nothing outside the window signals it.
 - **Review's bottom bar** shows `EXPORTING 12/36` while its roll is in the queue. Nothing is drawn on the frames.
 
 ## 11. Non-functional requirements
