@@ -35,13 +35,13 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
   switch (mode.kind) {
     case 'base': {
       const p = mode.probe?.kind === 'base' ? mode.probe : null;
-      // A base is sampled from the unexposed film only (FR-CONV-03).
+      // A base is sampled from the unexposed film only (FR-CONV-03): off it, the reason has the room its density would.
       const off = p?.on !== 'rebate';
       return {
         title: 'FILM BASE',
         tag: 'ALL FRAMES',
         info: p
-          ? p.base
+          ? p.base && !off
             ? `${SURFACES[p.on].toUpperCase()} · ${baseText(p.base)}`
             : SURFACES[p.on].toUpperCase()
           : '—',
