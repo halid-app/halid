@@ -241,7 +241,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-12 | An export guard lists frames that aren't accepted and offers to export accepted only, export all, or cancel. | P0 |
 | FR-LAB-13 | On B&W rolls only D and K are active. The C, M, Y and S keys do nothing, and their readouts are greyed out. | P0 |
 | FR-LAB-14 | Accept strip (`Shift+Enter`) accepts every frame on the current strip and moves to the next strip. | P1 |
-| FR-LAB-15 | A reference frame can be pinned and shown next to the strip, for matching. | P1 |
+| FR-LAB-15 | A reference frame can be pinned and shown next to the strip, for matching ([#596](https://github.com/halid-app/halid/issues/596)). | P1 |
 | FR-LAB-16 | The frame number is read from the film's edge print (DX/frame numbers). | P2 |
 | FR-LAB-17 | Hardware controllers (MIDI, Stream Deck and similar) map to the same action IDs as the keyboard. | P2 |
 | FR-LAB-18 | **Pick neutral:** sample a region of the frame that should be grey, and the app sets the C/M/Y steps that make it neutral, keeping the frame's density. It is off on B&W rolls. It replaces FR-ADJ-02's neutral picker. | P0 |
