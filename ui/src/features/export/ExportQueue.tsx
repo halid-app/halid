@@ -28,10 +28,11 @@ import { closeDialog, DialogShell } from '../app/Dialog';
 
 const app = () => useApp.getState();
 
-const HINTS: HintSpec[] = [
+/** The chosen job's own key: cancel while it runs or waits, then export what it didn't write. */
+const hints = (job: JobView | undefined): HintSpec[] => [
   { keys: ['queue.next', 'queue.previous'], each: true, label: 'choose' },
-  show('queue.cancel', 'cancel · written frames stay'),
-  show('queue.retry', 'export what it didn’t write'),
+  ...(job && isActive(job) ? [show('queue.cancel', 'cancel · written frames stay')] : []),
+  ...(job?.retry ? [show('queue.retry', 'export what it didn’t write')] : []),
   show('queue.reveal', REVEAL.toLowerCase()),
   show('queue.clear', 'clear finished'),
   show('dialog.close', 'close'),
@@ -207,7 +208,7 @@ export function ExportQueue() {
         </div>
         <HintText
           spaced
-          hints={resolveHints(HINTS, overlayScopes('queue'))}
+          hints={resolveHints(hints(jobs[chosen]), overlayScopes('queue'))}
           className="h-8.5 flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-faint"
         />
       </div>
