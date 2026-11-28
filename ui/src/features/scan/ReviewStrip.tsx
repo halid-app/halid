@@ -3,10 +3,10 @@ import { memo, useMemo } from 'react';
 import type { BeforeShows, FilmType, FrameId } from '../../backend/contract.gen';
 import { backend } from '../../backend';
 import { runCommand } from '../../commands';
-import { keyLabel } from '../../keys/describe';
 import { shown } from '../../backend/latency';
 import { boxPixels, pictureBox } from '../../domain/shape';
 import { correctionsText } from '../../domain/steps';
+import { keyLabel } from '../../keys/describe';
 import { useShallow } from 'zustand/react/shallow';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
@@ -81,7 +81,7 @@ const Tile = memo(function Tile({ id, index, active, before, width, height }: Ti
       width={width}
       height={height}
       active={active}
-      title={`Double-click or ${keyLabel('view.toggleEdit')} to edit`}
+      title={`Double-click or ${keyLabel('view.toggleEdit', ['scan'])} to edit`}
       onClick={(e) => {
         e.stopPropagation();
         pickFrame(index, e.shiftKey);

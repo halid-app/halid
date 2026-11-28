@@ -150,7 +150,7 @@ describe('Review’s clicks run commands', () => {
     await useApp.getState().openScan('cs', 15);
     const { container } = render(<ReviewGrid />);
     const tile = container.querySelectorAll<HTMLElement>('[data-component="StripFrame"]')[3];
-    expect(tile.title).toBe(`Double-click or ${keyLabel('view.toggleEdit')} to edit`);
+    expect(tile.title).toBe(`Double-click or ${keyLabel('view.toggleEdit', ['scan'])} to edit`);
     await act(async () => void fireEvent.doubleClick(tile));
     expect([useApp.getState().screen, useApp.getState().active]).toEqual(['detail', 3]);
   });
