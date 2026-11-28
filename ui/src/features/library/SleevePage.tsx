@@ -69,18 +69,24 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
       </div>
       <div className="flex min-w-0 items-baseline gap-2" style={{ height: SLEEVES.caption }}>
         <SelectionMarker on={selected} className="w-auto" />
-        <span className={cn('font-semibold whitespace-nowrap', selected ? 'text-fg' : 'text-fg-soft')}>
+        <span title={roll.name} className={cn('min-w-0 truncate font-semibold', selected ? 'text-fg' : 'text-fg-soft')}>
           {roll.name}
         </span>
         <span
-          className="min-w-0 truncate text-small text-fg-muted"
+          className="min-w-0 flex-[0_4_auto] truncate text-small text-fg-muted"
           title={info.seqText ? `Roll ${info.seqText} shot on ${showDay(roll.shot.start)}` : undefined}
         >
           {[shotText(roll.shot), info.seqText].filter(Boolean).join(' · ')}
         </span>
-        {offline && <Badge size="xs">OFFLINE</Badge>}
+        {offline && (
+          <Badge size="xs" className="flex-none">
+            OFFLINE
+          </Badge>
+        )}
         <div className="flex-1" />
-        <span className="font-mono text-meta text-fg-tertiary">{acceptedText(frames.map((f) => f.state))}</span>
+        <span className="flex-none font-mono text-meta whitespace-nowrap text-fg-tertiary">
+          {acceptedText(frames.map((f) => f.state))}
+        </span>
       </div>
     </div>
   );

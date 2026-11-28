@@ -1,9 +1,7 @@
 import { runCommand } from '../../commands';
-import { useApp } from '../../store/app';
 import { Button, SprocketBand } from '../../ui';
 
 export function EmptyLibrary() {
-  const goImport = useApp.getState().goImport;
   const perf = (
     <SprocketBand pitch={17.5} height={14} holeHeight={7} colour="var(--color-perforation-empty)" offset={0} />
   );
@@ -42,7 +40,7 @@ export function EmptyLibrary() {
           size="32"
           // eslint-disable-next-line no-restricted-syntax -- a browser's own button text, as the design has it here
           className="text-[13.33px]"
-          onClick={() => goImport()}
+          onClick={() => runCommand('import.open')}
         >
           Import a roll…
         </Button>

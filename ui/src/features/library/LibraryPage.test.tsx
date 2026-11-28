@@ -1,0 +1,34 @@
+// The library's top bar and its empty result, on the rendered app and the mock backend.
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { App } from '../../App';
+import { press, s, settle } from '../../test/edit';
+
+const count = () => document.querySelector('[data-component="TopBar"] .tabular-nums')?.textContent;
+
+describe('the library', () => {
+  it('counts its rolls, and says when a search or filter leaves some out', async () => {
+    render(<App />);
+    await settle();
+    expect(count()).toBe('6 rolls · 168 frames');
+    await act(async () => s().setSearch('tri-x'));
+    await settle();
+    expect(count()).toBe('1 of 6 rolls · 36 frames');
+  });
+
+  it('with no roll matching, says what is filtering; Clear works for the search alone', async () => {
+    render(<App />);
+    await settle();
+    await press('KeyF');
+    const clear = () => screen.getByRole('button', { name: 'Clear' });
+    expect(clear()).toHaveProperty('disabled', true);
+    await act(async () => s().setSearch('zzz'));
+    await settle();
+    expect(screen.getByText('No rolls match')).toBeTruthy();
+    expect(screen.getByText('“zzz”')).toBeTruthy();
+    expect(clear()).toHaveProperty('disabled', false);
+    fireEvent.click(clear());
+    await settle();
+    expect(s().query.search).toBe('');
+  });
+});

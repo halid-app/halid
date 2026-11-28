@@ -60,6 +60,8 @@ export const FILTERS = {
 /** In the filter bar's order. */
 export const FILTER_KEYS = Object.keys(FILTERS) as FilterKey[];
 
+export const NO_VALUES: FilterValues = { stocks: [], cameras: [], years: [] };
+
 export const NO_FILTERS = Object.fromEntries(FILTER_KEYS.map((k) => [k, null])) as unknown as Filters;
 
 export const SORTS = {
@@ -78,3 +80,26 @@ export const activeFilterCount = (f: Filters) => FILTER_KEYS.filter((k) => f[k] 
 /** A filter's options, untyped: for the controls that list any filter. */
 export const filterOptions = (key: FilterKey, values: FilterValues): FilterOption[] =>
   (FILTERS[key].options as (v: FilterValues) => FilterOption[])(values);
+
+export const isFiltered = (q: LibraryQuery) => q.search.trim() !== '' || activeFilterCount(q.filters) > 0;
+
+const NUMBER = new Intl.NumberFormat('en-GB');
+const counted = (n: number, one: string) => `${NUMBER.format(n)} ${n === 1 ? one : `${one}s`}`;
+
+/** The top bar's count: "1,200 rolls · 10,800 frames", or "2 of 6 rolls · 48 frames" while filtered. */
+export const countText = (shown: number, total: number, frames: number, filtered: boolean) =>
+  `${filtered ? `${NUMBER.format(shown)} of ${counted(total, 'roll')}` : counted(shown, 'roll')} · ${counted(frames, 'frame')}`;
+
+/** What is filtering, for "No rolls match": “portra” · Process: B&W. */
+export const filteringText = (q: LibraryQuery, values: FilterValues) =>
+  [
+    q.search.trim() && `“${q.search.trim()}”`,
+    ...FILTER_KEYS.flatMap((key) => {
+      const value = q.filters[key];
+      if (value === null) return [];
+      const label = filterOptions(key, values).find((o) => o.value === value)?.label ?? String(value);
+      return [`${FILTERS[key].label}: ${label}`];
+    }),
+  ]
+    .filter(Boolean)
+    .join(' · ');

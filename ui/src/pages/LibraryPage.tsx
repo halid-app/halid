@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { runCommand } from '../commands';
 import { Button, KeyHintLine, ScreenLayout } from '../ui';
 import { EmptyLibrary } from '../features/library/EmptyLibrary';
 import { FilterBar } from '../features/library/FilterBar';
@@ -28,7 +29,7 @@ import {
   sleevesLayout,
   stripsLayout,
 } from '../domain/libraryLayout';
-import { activeFilterCount } from '../domain/library';
+import { activeFilterCount, countText, filteringText, isFiltered, NO_VALUES } from '../domain/library';
 import { libraryMonths, wantsRail, type Month } from '../domain/months';
 import {
   isOffline,
@@ -53,7 +54,8 @@ const scrolledTo: Record<LibView, number> = { strips: 0, sleeve: 0 };
 
 export function LibraryPage() {
   const list = useLibList();
-  const isEmpty = useData((d) => d.order.length === 0);
+  const total = useData((d) => d.order.length);
+  const isEmpty = total === 0;
   const setups = useData((d) => d.setups);
   const flats = useData((d) => d.flats);
   const offline = useData((d) => d.offline);
@@ -61,10 +63,10 @@ export function LibraryPage() {
   const libView = useApp((s) => s.libView);
   const libSel = useApp((s) => s.libSel);
   const jumps = useApp((s) => s.libJumps);
-  const sort = useApp((s) => s.query.sort);
+  const query = useApp((s) => s.query);
+  const sort = query.sort;
   // Asked for, or a filter is on: it has something to show.
   const filtersShown = useApp((s) => s.libFilters || activeFilterCount(s.query.filters) > 0);
-  const clearFilters = useApp.getState().clearFilters;
   const sel = Math.min(libSel, Math.max(0, list.length - 1));
 
   const rows = useMemo(
@@ -146,34 +148,43 @@ export function LibraryPage() {
   });
   useLayoutEffect(() => showSelection(), [element, sel, jumps, libView, layout.columns]);
   const totalFrames = rows.reduce((t, x) => t + x.frames.length, 0);
-  const commands: HintSpec[] = [
-    { keys: ['palette.open'], family: 'named', label: 'commands' },
-    show('shortcuts.toggle', 'keys'),
+  const commands: HintSpec = { keys: ['palette.open'], family: 'named', label: 'commands' };
+  const keys = show('shortcuts.toggle', 'keys');
+  const finding: HintSpec[] = [
+    { keys: ['library.search'], family: 'named', label: 'search' },
+    show('library.toggleFilters', 'filters'),
   ];
+  // The way into every other command drops last, after Help.
   const hints: HintSpec[] = isEmpty
-    ? commands
-    : [
-        { keys: ['library.down', 'library.up'], family: 'letter', label: 'roll' },
-        { keys: ['library.left', 'library.right'], family: 'letter', label: libView === 'sleeve' ? 'page' : 'scroll' },
-        { keys: ['library.first', 'library.last'], label: 'top / end' },
-        ...(months && months.length > 1
-          ? [{ keys: ['library.previousMonth', 'library.nextMonth'], label: 'month' } as const]
-          : []),
-        show('library.openRoll', 'roll page'),
-        show('library.openScan', 'scan'),
-        show('library.openSleeve', 'sleeve'),
-        show('library.toggleView', libView === 'sleeve' ? 'strips' : 'sleeves'),
-        { keys: ['library.search'], family: 'named', label: 'search' },
-        show('library.toggleFilters', 'filters'),
-        ...commands,
-      ];
+    ? [commands, keys]
+    : list.length === 0
+      ? [commands, ...finding, keys]
+      : [
+          commands,
+          { keys: ['library.down', 'library.up'], family: 'letter', label: 'roll' },
+          {
+            keys: ['library.left', 'library.right'],
+            family: 'letter',
+            label: libView === 'sleeve' ? 'page' : 'scroll',
+          },
+          { keys: ['library.first', 'library.last'], label: 'top / end' },
+          ...(months && months.length > 1
+            ? [{ keys: ['library.previousMonth', 'library.nextMonth'], label: 'month' } as const]
+            : []),
+          show('library.openRoll', 'roll page'),
+          show('library.openScan', 'scan'),
+          show('library.openSleeve', 'sleeve'),
+          show('library.toggleView', libView === 'sleeve' ? 'strips' : 'sleeves'),
+          ...finding,
+          keys,
+        ];
 
   return (
     <ScreenLayout
       label="Library"
       header={
         <>
-          <TopBar count={`${list.length} rolls · ${totalFrames} frames`} empty={isEmpty} />
+          <TopBar count={countText(list.length, total, totalFrames, isFiltered(query))} empty={isEmpty} />
           {!isEmpty && filtersShown && <FilterBar />}
         </>
       }
@@ -182,9 +193,10 @@ export function LibraryPage() {
       {isEmpty ? (
         <EmptyLibrary />
       ) : list.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2.5">
+        <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6">
           <div className="text-heading font-medium">No rolls match</div>
-          <Button onClick={clearFilters}>Clear filters and search</Button>
+          <div className="max-w-full truncate text-fg-secondary">{filteringText(query, view?.values ?? NO_VALUES)}</div>
+          <Button onClick={() => runCommand('library.clearFilters')}>Clear filters and search</Button>
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
