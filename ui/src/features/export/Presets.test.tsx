@@ -52,7 +52,7 @@ describe('export presets', () => {
     expect([settings().space, chosen()]).toEqual(['srgb', null]);
   });
 
-  it('the library: ↓ chooses, ↵ renames, ⌫ twice deletes; the settings in use stay', async () => {
+  it('the library: ↓ moves, R renames, ⌫ twice deletes; the settings in use stay', async () => {
     render(<App />);
     await settle();
     await act(() => backend().call({ type: 'createExportPreset', name: 'Archive' }));
@@ -64,14 +64,14 @@ describe('export presets', () => {
     expect(dialog()).toContain('FormatTIFF 16-bit · Deflate · lossless');
     expect(dialog()).toContain('WhereBeside the RAW files');
     await press('ArrowDown');
-    await press('Enter');
+    await press('KeyR');
     expect(document.activeElement?.id).toBe('named-name');
     fireEvent.change(document.activeElement!, { target: { value: 'Web, small' } });
     await press('Enter');
     expect(d().exportPresets.map((p) => p.name)).toEqual(['Archive', 'Web, small']);
     expect(chosen()).toBe('Web, small');
     // A name another has: refused, and the field shows its own again.
-    await press('Enter');
+    await press('KeyR');
     fireEvent.change(document.activeElement!, { target: { value: 'Archive' } });
     await press('Enter');
     expect(d().exportPresets.map((p) => p.name)).toEqual(['Archive', 'Web, small']);
@@ -81,6 +81,21 @@ describe('export presets', () => {
     expect(d().exportPresets.map((p) => p.name)).toEqual(['Archive']);
     expect(chosen()).toBeNull();
     expect(s().toastMsg).toBe('Deleted the preset “Web, small” — the settings in use stay');
+  });
+
+  it('↵ uses the selected preset, and closes the library (FR-EXP-08)', async () => {
+    render(<App />);
+    await settle();
+    await act(() => backend().call({ type: 'createExportPreset', name: 'Archive' }));
+    await act(() => backend().call({ type: 'chooseExportPreset', preset: null }));
+    await settle();
+    await act(async () => runCommand('presets.open'));
+    await settle();
+    expect(document.querySelector('[data-component="PresetLibrary"]')!.textContent).toContain('↵ use it');
+    await press('Enter');
+    expect(chosen()).toBe('Archive');
+    expect(s().overlay).toBe(null);
+    expect(s().toastMsg).toBe('Every export setting is “Archive”’s now');
   });
 
   it('the export dialog’s settings choose one too', async () => {

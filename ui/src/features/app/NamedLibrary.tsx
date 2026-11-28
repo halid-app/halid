@@ -12,8 +12,9 @@ import { LibraryDetail, LibraryDialog } from './LibraryDialog';
 
 const app = () => useApp.getState();
 
-const HINTS: HintSpec[] = [
+const hints = (use: HintSpec[]): HintSpec[] => [
   { keys: ['named.up', 'named.down'], label: 'choose' },
+  ...use,
   show('named.enter', 'edit name'),
   show('named.delete', 'delete'),
   show('dialog.close', 'close'),
@@ -37,6 +38,8 @@ interface NamedLibraryProps {
   /** "Delete recipe…". */
   deleteLabel: string;
   empty: ReactNode;
+  /** What the dialog does with the selected one, besides naming and deleting it. */
+  use?: HintSpec[];
 }
 
 export function NamedLibrary({
@@ -50,6 +53,7 @@ export function NamedLibrary({
   about,
   deleteLabel,
   empty,
+  use = [],
 }: NamedLibraryProps) {
   const lib = useApp((s) => (s.named?.kind === kind ? s.named : null));
   const at = lib ? Math.min(lib.selected, rows.length - 1) : 0;
@@ -118,7 +122,7 @@ export function NamedLibrary({
           </LibraryDetail>
         )
       }
-      hints={HINTS}
+      hints={hints(use)}
       size="md"
     />
   );

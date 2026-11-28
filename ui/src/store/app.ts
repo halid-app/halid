@@ -499,6 +499,10 @@ export const useApp = create<Store>()((set, get) => {
       ...host,
       openNamed: (kind, select) => get().openNamed(kind, select),
       chosen: () => data().preferences?.exportPreset ?? null,
+      selected: () => {
+        const n = get().named;
+        return n?.kind === 'presets' ? (data().exportPresets[n.selected]?.name ?? null) : null;
+      },
     }),
 
     ...relinkActions({
