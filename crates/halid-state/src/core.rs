@@ -437,8 +437,10 @@ fn not_found(what: Thing, id: impl ToString) -> CommandError {
 
 impl Core {
     pub fn new(init: Init, ids: Box<dyn IdSource + Send>) -> Self {
+        let mut rolls = init.library.rolls;
+        rolls.iter_mut().for_each(RollEntry::order_scans);
         Self {
-            rolls: init.library.rolls,
+            rolls,
             docs: HashMap::new(),
             offline: BTreeSet::new(),
             unreadable: BTreeMap::new(),
@@ -1352,10 +1354,14 @@ impl Core {
 
     /// Turn what the input changed into events and effects.
     fn finish(&mut self, tx: &mut Tx) {
-        let changed: Vec<RollEntry> = tx
+        let changed: Vec<RollEntry> = self
             .rolls
-            .iter()
-            .filter_map(|id| self.rolls.iter().find(|r| &r.meta.id == id).cloned())
+            .iter_mut()
+            .filter(|r| tx.rolls.contains(&r.meta.id))
+            .map(|r| {
+                r.order_scans();
+                r.clone()
+            })
             .collect();
         if !changed.is_empty() {
             tx.events.push(Event::RollsChanged { rolls: changed });

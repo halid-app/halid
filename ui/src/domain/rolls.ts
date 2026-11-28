@@ -19,7 +19,6 @@ import { flatStatus, type Flats } from './setups';
 export interface ScanInfo {
   id: ScanId;
   entry: ScanEntry;
-  /** "Scan 1" is the oldest. */
   name: string;
   /** "2 Sep 2026". */
   date: string;
@@ -34,19 +33,21 @@ export interface ScanInfo {
   variants: VariantSummary[];
 }
 
-/** A roll's scans, newest first, numbered from the oldest. */
+/** "Scan 1" is the oldest: the core keeps a roll's scans in that order, so the export names them the same. */
+const scanName = (n: number) => `Scan ${n + 1}`;
+
+export const scanNameIn = (roll: RollEntry, scan: ScanId) => scanName(roll.scans.findIndex((e) => e.id === scan));
+
+/** A roll's scans, newest first. */
 export function scansOf(roll: RollEntry, setups: readonly SetupView[], flats: Flats): ScanInfo[] {
-  const dated = roll.scans
-    .map((entry, i) => ({ entry, i, date: entry.summary?.scanDate ?? '' }))
-    .sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : a.date ? -1 : b.date ? 1 : 0) || a.i - b.i);
-  return dated
-    .map(({ entry }, n): ScanInfo => {
+  return roll.scans
+    .map((entry, n): ScanInfo => {
       const setup = entry.summary?.setup ?? null;
       const status = flatStatus(setup?.flatField, flats);
       return {
         id: entry.id,
         entry,
-        name: `Scan ${n + 1}`,
+        name: scanName(n),
         date: showDay(entry.summary?.scanDate),
         setup,
         removed: !!setup && !setups.some((s) => s.id === setup.id),

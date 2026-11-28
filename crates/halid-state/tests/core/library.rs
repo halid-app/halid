@@ -247,6 +247,43 @@ fn a_new_format_renders_every_frame_at_its_aspect_and_changes_no_frames_settings
 }
 
 #[test]
+fn a_scans_number_is_its_place_by_scan_date_the_undated_last() {
+    let scan = |id: &str, date: Option<&str>| ScanEntry {
+        id: id.into(),
+        path: id.into(),
+        summary: date.map(|d| halid_core::model::ScanSummary {
+            scan_date: Some(d.parse().unwrap()),
+            scan_setup_id: None,
+            setup: None,
+            frames: Vec::new(),
+            variants: Vec::new(),
+        }),
+    };
+    let mut core = Core::new(
+        Init {
+            library: LibraryFile::new(vec![RollEntry {
+                meta: meta(),
+                scans: vec![
+                    scan("undated", None),
+                    scan("later", Some("2026-09-02")),
+                    scan("earlier", Some("2026-08-21")),
+                    scan("also-undated", None),
+                ],
+                pick: None,
+            }]),
+            ..Default::default()
+        },
+        Box::new(CountingIds::default()),
+    );
+    let ids: Vec<String> = library(&mut core)[0]
+        .scans
+        .iter()
+        .map(|s| s.id.to_string())
+        .collect();
+    assert_eq!(ids, ["earlier", "later", "undated", "also-undated"]);
+}
+
+#[test]
 fn custom_stocks_are_remembered() {
     let mut core = opened(1);
     let custom = Stock::custom("Rollei Retro 80S", Process::Bw, Some(80));
