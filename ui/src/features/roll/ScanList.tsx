@@ -122,7 +122,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                     setTimeout(open, 0);
                   }}
                   className={cn(
-                    'grid cursor-pointer grid-cols-[14px_minmax(0,1fr)_52px_140px_110px] items-center gap-2.5 px-3.5 py-2 hover:bg-row-hover',
+                    'grid cursor-pointer grid-cols-[--spacing(3.5)_minmax(0,1fr)_--spacing(13)_--spacing(35)_--spacing(27.5)] items-center gap-2.5 px-3.5 py-2 hover:bg-row-hover',
                     selected ? 'bg-row-selected' : 'bg-transparent',
                   )}
                 >

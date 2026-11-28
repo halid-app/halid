@@ -31,7 +31,10 @@ export function LevelsHistogram({ stats, locked }: { stats: RenderStats | null |
         {locked && <span className="text-accent">LOCKED</span>}
       </div>
       {channels.map((ch, c) => (
-        <div key={ch.label} className="grid min-h-0 flex-1 grid-cols-[12px_minmax(0,1fr)_72px] items-stretch gap-2">
+        <div
+          key={ch.label}
+          className="grid min-h-0 flex-1 grid-cols-[--spacing(3)_minmax(0,1fr)_--spacing(18)] items-stretch gap-2"
+        >
           <span className="self-center font-mono text-micro font-medium text-fg-tertiary">{ch.label}</span>
           <ChannelWell ch={ch} fillOpacity={0.5}>
             {points && (

@@ -66,7 +66,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
         <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
           <LabelTip tip={row.tip}>{row.label}</LabelTip>
         </span>
-        <div className="relative min-w-0 flex-[1_1_200px]">
+        <div className="relative min-w-0 flex-[1_1_--spacing(50)]">
           <input
             ref={input}
             data-ctl={row.key}
@@ -108,7 +108,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
       </div>
       <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1.25">
         <span style={{ flex: `0 0 ${labelWidth}px` }} />
-        <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1.5">
+        <div className="flex min-w-0 flex-[1_1_--spacing(50)] flex-col gap-1.5">
           <div data-component="TokenList" className="flex flex-wrap gap-1">
             {row.tokens.map((t) => (
               <button

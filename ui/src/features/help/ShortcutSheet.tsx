@@ -55,13 +55,13 @@ export function ShortcutSheet() {
 
 function Groups({ part, groups }: { part: 'here' | 'others'; groups: SheetGroup[] }) {
   return (
-    <div data-part={part} className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-x-9 gap-y-6">
+    <div data-part={part} className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(75),1fr))] gap-x-9 gap-y-6">
       {groups.map((g) => (
         // The keys' column is the group's, so its actions line up; a remapped key can widen it, and keys wrap whole.
         <div
           key={g.title}
           data-group={g.title}
-          className="grid grid-cols-[minmax(112px,min-content)_minmax(0,1fr)] content-start gap-x-3 gap-y-2"
+          className="grid grid-cols-[minmax(--spacing(28),min-content)_minmax(0,1fr)] content-start gap-x-3 gap-y-2"
         >
           <SectionLabel className="col-span-2 border-b border-line-sheet pb-1">{g.title}</SectionLabel>
           {g.rows.map(({ caps, label }) => (

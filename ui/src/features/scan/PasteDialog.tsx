@@ -45,7 +45,7 @@ export function PasteDialog() {
               key={group}
               type="button"
               onClick={() => runCommand('paste.toggle', { group })}
-              className="grid h-8.5 grid-cols-[24px_18px_168px_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
+              className="grid h-8.5 grid-cols-[--spacing(6)_--spacing(4.5)_--spacing(42)_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
             >
               {key ? <KeyCap>{key}</KeyCap> : <span />}
               <span

@@ -93,7 +93,7 @@ interface LibraryDetailProps {
 export function LibraryDetail({ fields, children, deletion }: LibraryDetailProps) {
   return (
     <div className="flex flex-col gap-3.5 overflow-auto px-5.5 py-4.5">
-      <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2.5">{fields}</div>
+      <div className="grid grid-cols-[--spacing(27.5)_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2.5">{fields}</div>
       {children}
       <div className="mt-auto flex gap-2">
         <Button variant={deletion.armed ? 'confirm' : 'quiet'} size="28" onClick={deletion.run}>

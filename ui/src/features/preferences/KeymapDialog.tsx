@@ -82,7 +82,7 @@ export function KeymapDialog() {
       }
       component="KeymapDialog"
       screenLabel="Keys"
-      className="h-[calc(100vh-64px)] max-h-180 w-190"
+      className="h-full max-h-180 w-190"
     >
       <div
         ref={list}
@@ -144,7 +144,7 @@ function Row({
       onClick={() => useApp.getState().chooseRemap(at)}
       onDoubleClick={() => runCommand('keymap.change')}
       className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-1.75 pr-1 text-control',
+        'grid cursor-pointer grid-cols-[--spacing(3)_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-1.75 pr-1 text-control',
         chosen && 'bg-job-selected',
       )}
     >

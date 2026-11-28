@@ -28,7 +28,7 @@ function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
       className="flex flex-col gap-3 p-3"
     >
       <SectionLabel>NEW CUSTOM STOCK</SectionLabel>
-      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-control">
+      <div className="grid grid-cols-[--spacing(16)_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-control">
         <span className="text-fg-tertiary">Name</span>
         <TextField
           ref={name}

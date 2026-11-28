@@ -86,7 +86,7 @@ function RollScope({ plan }: { plan: ExportPlan }) {
               ['AUTO', plan.auto],
             ] as const
           ).map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[96px_minmax(0,1fr)] gap-2.5 font-mono text-small">
+            <div key={k} className="grid grid-cols-[--spacing(24)_minmax(0,1fr)] gap-2.5 font-mono text-small">
               <span className="text-fg-tertiary">{k}</span>
               <span className="text-pretty text-fg">{frameRanges(v)}</span>
             </div>

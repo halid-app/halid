@@ -59,7 +59,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
           </span>
           <span
             className={cn(
-              'min-w-0 flex-[1_1_200px] text-pretty',
+              'min-w-0 flex-[1_1_--spacing(50)] text-pretty',
               row.wrap ? 'text-small leading-[1.45]' : 'font-mono text-meta leading-[normal] font-medium',
               TONES[row.tone],
             )}
@@ -78,7 +78,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
           <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
             {row.label}
           </span>
-          <span title={row.path} className="min-w-0 flex-[1_1_200px] truncate font-mono text-meta text-fg-soft">
+          <span title={row.path} className="min-w-0 flex-[1_1_--spacing(50)] truncate font-mono text-meta text-fg-soft">
             {middleCut(row.path, 30)}
             {row.warning && <span className="text-fg"> · {row.warning}</span>}
           </span>
@@ -88,7 +88,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
       return (
         <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5">
           <span style={{ flex: `0 0 ${labelWidth}px` }} />
-          <div className="flex flex-[1_1_200px] flex-wrap gap-1.5">
+          <div className="flex flex-[1_1_--spacing(50)] flex-wrap gap-1.5">
             {row.buttons.map((b) => (
               <Button
                 key={b.id}

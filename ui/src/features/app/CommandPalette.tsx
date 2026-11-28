@@ -88,7 +88,7 @@ export function CommandPalette() {
                 runCommand('palette.run');
               }}
               className={cn(
-                'grid h-8 cursor-pointer grid-cols-[14px_84px_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 hover:bg-press',
+                'grid h-8 cursor-pointer grid-cols-[--spacing(3.5)_--spacing(21)_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 hover:bg-press',
                 on ? 'bg-hover' : 'bg-transparent',
               )}
             >

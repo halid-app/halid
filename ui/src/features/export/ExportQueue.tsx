@@ -53,7 +53,7 @@ function FailedFrames({ job }: { job: JobView }) {
       {job.failed.map((f) => {
         const line = failedLine(f);
         return (
-          <div key={f.number} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 font-mono text-meta">
+          <div key={f.number} className="grid grid-cols-[--spacing(18)_minmax(0,1fr)] gap-2 font-mono text-meta">
             <span className="text-fg">{line.frame}</span>
             <span className="wrap-anywhere text-fg-soft">{line.text}</span>
           </div>
@@ -74,7 +74,7 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
       aria-current={chosen || undefined}
       onClick={() => useApp.setState({ queueSel: at })}
       className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-1.25 border-b border-line-subtle py-3 pr-4 pl-2.5',
+        'grid cursor-pointer grid-cols-[--spacing(3)_minmax(0,1fr)] gap-x-2.5 gap-y-1.25 border-b border-line-subtle py-3 pr-4 pl-2.5',
         chosen && 'bg-job-selected',
       )}
     >

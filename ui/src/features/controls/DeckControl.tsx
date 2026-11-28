@@ -13,7 +13,7 @@ function RangeControl({ c }: { c: ControlModel }) {
   const { min, max, step, default: def } = c.kind;
   const keys = controlKeys();
   return (
-    <div className="grid min-w-0 flex-[1_1_200px] grid-cols-[minmax(0,1fr)_var(--spacing-slider-value-field)] items-center gap-2">
+    <div className="grid min-w-0 flex-[1_1_--spacing(50)] grid-cols-[minmax(0,1fr)_var(--spacing-slider-value-field)] items-center gap-2">
       <Slider
         id={c.id}
         label={c.label}

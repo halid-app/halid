@@ -62,7 +62,7 @@ function SetupRow({ s, first, selected, flats }: { s: SetupView; first: boolean;
       component="SetupRow"
       onClick={() => app().selectSetup(s.id)}
       onDoubleClick={() => pick && void app().pickSetup(s.id)}
-      className="grid-cols-[12px_minmax(0,1fr)_auto]"
+      className="grid-cols-[--spacing(3)_minmax(0,1fr)_auto]"
     >
       <span className="truncate text-body font-medium">{s.name}</span>
       <FlatBadge status={flatStatus(s.flatField, flats)} prefix="FLAT · " />

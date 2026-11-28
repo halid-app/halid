@@ -283,7 +283,9 @@
     "tab": 24,
     "stepButton": 24,
     "stepValue": 19,
-    "tooltipW": 240
+    "tooltipW": 240,
+    "formLabel": 96,
+    "factLabel": 88
   },
   "film": {
     "formats": {

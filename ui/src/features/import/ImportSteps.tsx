@@ -111,7 +111,7 @@ export function FolderStep() {
       {l && (
         // The folder summed up, dimmed while the next is read.
         <div className={cn('flex flex-col gap-4.5', reading && 'opacity-40')}>
-          <div className="grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-control border border-line-card p-4 text-control">
+          <div className="grid grid-cols-[--spacing(40)_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-control border border-line-card p-4 text-control">
             {summary.map(([k, v]) => (
               <span key={k} className="contents">
                 <span className="text-fg-tertiary">{k}</span>
@@ -651,7 +651,7 @@ function ImportStages({
   return (
     <div
       data-component="ImportStages"
-      className="grid grid-cols-[170px_minmax(0,1fr)_56px] items-center gap-x-3.5 gap-y-2 text-control"
+      className="grid grid-cols-[--spacing(42.5)_minmax(0,1fr)_--spacing(14)] items-center gap-x-3.5 gap-y-2 text-control"
     >
       {stages.map(([label, n, note]) => (
         <Fragment key={label}>
