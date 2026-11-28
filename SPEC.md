@@ -172,7 +172,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
   - **Single:** one frame, as large as the window allows.
 - Every frame has the same place on the strip, at its format's shape. A frame whose output has that shape (within 2%) fills its place. A frame with another shape, such as one turned to portrait or cropped square, shows whole, as large as fits, with the film either side (or above and below). The thumbnails in the library, on the roll page and in the sleeves follow the same rule, taking their shape from the thumbnail itself once it has loaded.
 - `←` / `→` move by frame in both views. In Review, `↑` / `↓` move to the previous or next strip in Overview, and by a page of frames in Strip and Single.
-- The **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print. It is never marked with a colored border around the image (§10). Every key that acts on a frame acts on it.
+- In Review, the **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print, and a thin neutral line clear of the picture. It is never marked with a colored border around the image (§10). Edit shows it alone on the surround, with no film round it: the surround sits right next to the picture there, for judging colour, and the frame panel names the frame. Every key that acts on a frame acts on it.
 - Each frame shows:
   - The **frame number**, as edge print.
   - Its **non-zero corrections**, for example `D+2 M−1`: in the edge print in Overview, and in the caption in Strip and Single.
@@ -227,7 +227,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its sidebar holds the six steps' readout, the histogram, and the frame panel with the roll navigator. In both, the active frame is marked on the film edge, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
+| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its sidebar holds the six steps' readout, the histogram, and the frame panel with the roll navigator. Review marks the active frame on the film edge; Edit shows it alone on the surround, which must sit next to the picture for judging colour, and names it in the frame panel. In both, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
 | FR-LAB-02 | Each frame shows its frame number (file order) as edge print, a step readout and its state (Auto / Corrected / Accepted / Skipped). | P0 |
 | FR-LAB-03 | D, C, M, Y, K and S step corrections apply to the active frame as integer offsets from the auto result. They are made in Edit; in Review the correction keys only say to press `Z`. Each step is undoable. | P0 |
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives coarse steps, ×4 by default (×2, ×8 or ×10 in Preferences), and step sizes are configurable in Preferences. | P0 |
@@ -968,7 +968,7 @@ These wireframes show structure only. The design itself is being done in Claude 
 - **One accent: orange,** used sparingly: keyboard focus, the active-frame marker, primary actions, and values that differ from their default (non-zero steps, for example).
 - **No orange touching the photos.** No orange borders, glows or fills around or behind a frame.
   - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
-  - The active frame is marked on the film edge instead, or with a thin neutral line.
+  - The active frame is marked on the film edge instead, with a thin neutral line a few pixels clear of the picture (Review). Edit shows the frame alone on the surround (§5.1).
   - Anything drawn on a photo (a crop box, handles, corners, sample rectangles, clipping patterns) is neutral white with a dark outline.
   - The one exception to "photos and orange": small colour-hint dots on the Lab tab's step buttons, which show which way each key moves the colour (cyan or red, and so on). They sit in the sidebar only, never next to a photo, and are hidden on B&W rolls.
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
