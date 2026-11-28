@@ -49,12 +49,13 @@ const item = <C extends CommandId>(
   ...(scopes && { in: scopes }),
 });
 
+/** The groups listed with nothing typed, in order; the key map's settings ('Keys') are found by searching. */
 const CONTEXT: Record<Screen, string[]> = {
-  library: ['Go', 'Roll', 'Library', 'Sleeve', 'Sort', 'Filter', 'Edit'],
-  roll: ['This roll', 'Go', 'Roll', 'Edit'],
-  import: ['Import', 'Go', 'Roll'],
-  scan: ['Frame', 'View', 'This roll', 'Go', 'Edit', 'Roll'],
-  detail: ['Mode', 'Frame', 'View', 'This roll', 'Go', 'Edit', 'Roll'],
+  library: ['Go', 'Roll', 'Library', 'Sleeve', 'Sort', 'Filter', 'Edit', 'Preferences', 'Help'],
+  roll: ['This roll', 'Go', 'Roll', 'Edit', 'Preferences', 'Help'],
+  import: ['Import', 'Go', 'Roll', 'Preferences', 'Help'],
+  scan: ['Frame', 'View', 'This roll', 'Go', 'Edit', 'Roll', 'Preferences', 'Help'],
+  detail: ['Mode', 'Frame', 'View', 'This roll', 'Go', 'Edit', 'Roll', 'Preferences', 'Help'],
 };
 
 const GROUPS: Partial<Record<Scope, string>> = {
@@ -208,16 +209,15 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
     item('Frame', 'edit.toggleSidebar', { in: ['edit', 'mode'] }),
     item('Preferences', 'prefs.open'),
     item('Preferences', 'keymap.open'),
-    item('Preferences', 'keymap.export'),
-    item('Preferences', 'keymap.import'),
-    // Only found by searching: no page lists them on its own.
-    item('Preferences', 'prefs.setKeys', { label: 'Use the Letters keys', args: { keys: 'letters' } }),
-    item('Preferences', 'prefs.setKeys', { label: 'Use the Numpad keys', args: { keys: 'numpad' } }),
-    item('Preferences', 'prefs.invertDensity', {
+    item('Keys', 'keymap.export'),
+    item('Keys', 'keymap.import'),
+    item('Keys', 'prefs.setKeys', { label: 'Use the Letters keys', args: { keys: 'letters' } }),
+    item('Keys', 'prefs.setKeys', { label: 'Use the Numpad keys', args: { keys: 'numpad' } }),
+    item('Keys', 'prefs.invertDensity', {
       label: prefs.steps.invertDensity ? 'Density keys: +D darkens' : 'Density keys: +D lightens',
       args: { invert: !prefs.steps.invertDensity },
     }),
-    item('Preferences', 'prefs.invertColor', {
+    item('Keys', 'prefs.invertColor', {
       label: prefs.steps.invertColor ? 'Colour keys: +C adds cyan' : 'Colour keys: +C removes cyan',
       args: { invert: !prefs.steps.invertColor },
     }),
@@ -237,6 +237,9 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
       : []),
   ];
 }
+
+/** One per entry: two rolls may share a name. */
+export const itemKey = (c: PaletteItem) => `${c.command} ${JSON.stringify(c.args ?? null)}`;
 
 export function filterPalette(all: PaletteItem[], q: string, screen: Screen): PaletteItem[] {
   if (q.trim()) return searchWords(all, q, [(c) => c.label, (c) => c.group, (c) => [...c.keywords]], rankings.ACRONYM);

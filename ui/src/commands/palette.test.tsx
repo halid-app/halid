@@ -11,7 +11,7 @@ import { libraryRolls } from '../store/data';
 import { startSession } from '../store/session';
 import { d, openEdit, press, s, settle } from '../test/edit';
 import { commandTitle, isEnabled, releaseOf, runCommand } from './index';
-import { filterPalette, paletteContext, paletteItems } from './palette';
+import { filterPalette, itemKey, paletteContext, paletteItems } from './palette';
 
 const NOT_OFFERED = new Set([
   'palette.open',
@@ -249,5 +249,38 @@ describe('a command has one name', () => {
     await press('KeyZ');
     expect(s().screen).toBe('scan');
     expect(twice()).toEqual([]);
+  });
+});
+
+describe('with nothing typed', () => {
+  const shown = () => filterPalette(items(), '', s().screen).map((i) => i.command);
+
+  it('lists Preferences and Help last, on every page', async () => {
+    render(<App />);
+    await settle();
+    const ends = () => shown().slice(-8);
+    const last = ['prefs.open', 'keymap.open', 'help.open', 'guide.open', 'help.report', 'help.licences'];
+    expect(ends()).toEqual(expect.arrayContaining(last));
+    s().openRoll('pt');
+    await settle();
+    expect(ends()).toEqual(expect.arrayContaining(last));
+    await openEdit();
+    expect(ends()).toEqual(expect.arrayContaining(last));
+    // The key map's settings are found by searching.
+    expect(shown()).not.toContain('prefs.setKeys');
+  });
+});
+
+describe('the palette', () => {
+  it('keys each row apart, and says when nothing matches', async () => {
+    render(<App />);
+    await settle();
+    const keys = items().map(itemKey);
+    expect(new Set(keys).size).toBe(keys.length);
+    await press('Shift+Semicolon');
+    await act(async () => s().setPaletteQuery('xyzzy'));
+    const palette = document.querySelector('[data-component="CommandPalette"]')!;
+    expect(palette.querySelector('[data-part="nothing"]')?.textContent).toBe('No command matches “xyzzy”');
+    expect(palette.textContent).not.toContain('0 / 0');
   });
 });
