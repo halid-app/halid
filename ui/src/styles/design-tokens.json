@@ -267,6 +267,7 @@
     "hintLine": 32,
     "deckLevels": 272,
     "modeBar": 44,
+    "frameLine": 28,
     "slider": {
       "track": 2,
       "thumbW": 5,

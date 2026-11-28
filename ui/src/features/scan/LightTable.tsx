@@ -33,9 +33,9 @@ const app = () => useApp.getState();
 
 function useTableSize() {
   const win = useWindowSize();
-  const sidebar = useApp((s) => (s.sidebar.hidden ? 0 : s.sidebar.width));
+  const sidebar = useApp((s) => s.sidebar);
   const mode = useApp((s) => !!s.mode);
-  return useMemo(() => tableSize(sidebar, mode, win), [sidebar, mode, win]);
+  return useMemo(() => tableSize({ sidebar, mode }, win), [sidebar, mode, win]);
 }
 
 /** The largest box of this aspect that fits. */

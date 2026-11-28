@@ -107,11 +107,16 @@ describe('the sidebar’s controls', () => {
 
   it('Ctrl B hides the sidebar, and remembers it', async () => {
     await openEdit();
+    const line = () => document.querySelector('[data-component="FrameLine"]')?.textContent;
+    expect(line()).toBeUndefined();
     await press('Ctrl+KeyB');
     expect(document.querySelector('[data-component="EditSidebar"]')).toBeNull();
     expect(localStorage.getItem('fc.sbHidden')).toBe('1');
+    // The readouts stay, under the picture: the frame, its state, its steps and its EV.
+    expect(line()).toMatch(/^FRAME 16 {2}· {2}CORRECTED {2}· {2}D\+2 M−1 {2}· {2}EV [+−±]\d\.\d {2}· {2}\w/);
     await press('Ctrl+KeyB');
     expect(document.querySelector('[data-component="EditSidebar"]')).not.toBeNull();
+    expect(line()).toBeUndefined();
   });
 });
 

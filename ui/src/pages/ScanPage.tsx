@@ -1,6 +1,7 @@
 import { helpHint } from '../keys/hints';
 import { KeyHintLine, ScreenLayout } from '../ui';
 import { EditSidebar } from '../features/scan/EditSidebar';
+import { FrameLine } from '../features/scan/FrameLine';
 import { LightTable } from '../features/scan/LightTable';
 import { ModeBar } from '../features/scan/ModeBar';
 import { ReviewBar } from '../features/scan/ReviewBar';
@@ -36,6 +37,7 @@ export function ScanPage() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <LightTable />
             <ModeBar />
+            <FrameLine />
           </div>
           <EditSidebar />
         </div>
