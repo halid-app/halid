@@ -1,4 +1,4 @@
-// Same steps on the prototype and the app: scenarios.mjs proto|app [--only a,b], then diff.mjs.
+// Same steps on the prototype and the app: scenarios.mjs proto|app [--only a,b] [--size 960x500], then diff.mjs.
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { openJump, settle } from './jumps.mjs';
@@ -7,7 +7,9 @@ const args = process.argv.slice(2);
 const target = args[0] || 'app';
 const onlyArg = args.indexOf('--only');
 const only = onlyArg >= 0 ? args[onlyArg + 1].split(',') : null;
-const out = `.shots/scenarios-${target}`;
+const sizeArg = args.indexOf('--size');
+const [width, height] = sizeArg >= 0 ? args[sizeArg + 1].split('x').map(Number) : [1440, 900];
+const out = `.shots/scenarios-${target}${sizeArg >= 0 ? `-${width}x${height}` : ''}`;
 mkdirSync(out, { recursive: true });
 
 /** On the import's folder step: the folder picker's third folder, CineStill's. */
@@ -61,9 +63,17 @@ const SCENARIOS = [
   { name: 'roll-stock-picker', jump: '04', steps: [{ click: 'input[placeholder="Search film stocks…"]' }] },
   { name: 'roll-delete-variant', jump: '04', steps: [{ key: 'KeyJ' }, { key: 'Backspace' }] },
   { name: 'roll-remove', jump: '04', steps: [{ click: 'button', text: 'Remove from library…' }] },
+  { name: 'import-folder-empty', jump: '05', app: true, steps: [] },
   { name: 'import-folder', jump: '05', steps: [{ key: 'Enter' }] },
   { name: 'import-roll', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'KeyJ' }] },
   { name: 'import-metadata', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
+  // A scan date typed in a form it can't read (FR-IMP-07).
+  {
+    name: 'import-metadata-unread-date',
+    jump: '05',
+    app: true,
+    steps: [...[1, 2, 3].map(() => ({ key: 'Enter' })), { click: 'input[aria-label="Scan date"]' }, { type: '/11' }],
+  },
   // The flat-field's picture (FR-IMP-06): the folder's own, then a file picked.
   { name: 'import-setup', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
   {
@@ -137,7 +147,7 @@ const SCENARIOS = [
 ];
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const page = await browser.newPage({ viewport: { width, height } });
 page.on('pageerror', (e) => console.log('pageerror:', e.message.slice(0, 200)));
 
 for (const sc of SCENARIOS) {
@@ -163,7 +173,7 @@ for (const sc of SCENARIOS) {
     }
     await page.waitForTimeout(st.wait ?? 250);
   }
-  await page.mouse.move(1439, 600);
+  await page.mouse.move(width - 1, Math.round(height / 1.5));
   await settle(page);
   await page.screenshot({ path: `${out}/${sc.name}.png` });
   console.log(`${out}/${sc.name}.png`);
