@@ -4,17 +4,17 @@ import { SelectionMarker } from '../../ui';
 interface StepperProps {
   steps: readonly string[];
   current: number;
-  /** Earlier steps can be revisited until the import starts. */
   onStep: (i: number) => void;
-  canRevisit: boolean;
+  /** The last step that can be gone to: an earlier one until the import starts, or on a repeat roll's folder step its setup. */
+  reach: number;
 }
 
-export function Stepper({ steps, current, onStep, canRevisit }: StepperProps) {
+export function Stepper({ steps, current, onStep, reach }: StepperProps) {
   return (
     <div data-component="Stepper" className="flex w-60 flex-none flex-col gap-0.5 border-r border-line-subtle py-6">
       {steps.map((label, i) => {
-        // Only an earlier step can be gone back to; a later one isn't reachable yet, and doesn't look it.
-        const reachable = canRevisit && i < current;
+        // A step that can't be gone to yet doesn't look as if it could.
+        const reachable = i <= reach && i !== current;
         return (
           <button
             key={label}
@@ -26,7 +26,7 @@ export function Stepper({ steps, current, onStep, canRevisit }: StepperProps) {
               'flex h-9 items-center gap-3 border-0 px-5 text-left text-body',
               i === current ? 'bg-raised' : 'bg-transparent',
               reachable && 'hover:bg-row-hover',
-              i <= current ? 'text-fg' : 'text-fg-muted',
+              i <= current || reachable ? 'text-fg' : 'text-fg-muted',
             )}
           >
             <SelectionMarker on={i === current} />

@@ -3,7 +3,7 @@ import type { RollId, ScanId, SettingsAnswer } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { focusById, focusedChoice, IDS } from '../store/dom';
-import { besideFolder, prevStep, settingsAnswers, stepChoice } from '../store/import';
+import { besideFolder, fastImport, prevStep, settingsAnswers, stepChoice } from '../store/import';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -26,6 +26,8 @@ const damagedScan = (): ScanId | undefined => {
 const choosable = () => !!(focusedChoice() ?? stepChoice(s().imp));
 
 const listed = () => useData.getState().importFolder.listing;
+
+const fast = () => fastImport(s().imp, useData.getState());
 
 const answering = (answer: SettingsAnswer) => ({
   enabled: () => settingsAnswers(listed()).includes(answer),
@@ -126,8 +128,14 @@ export const rollCommands = defineCommands({
   // The film's other side to the camera (FR-GEO-03): its key is a frame's flip's.
   'import.flipSide': {
     title: 'Other side of the film to the camera',
-    enabled: () => s().imp.step === 'setup',
+    enabled: () => s().imp.step === 'setup' || fast(),
     run: () => s().impFlipSide(),
+  },
+  // FR-IMP-11: a repeat roll's setup is a line on the folder step; its step changes it.
+  'import.changeSetup': {
+    title: 'Change the import’s scan setup…',
+    enabled: fast,
+    run: () => s().impChangeSetup(),
   },
   'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => s().impChoose(-1) },
   'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => s().impChoose(1) },

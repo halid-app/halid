@@ -120,11 +120,7 @@ test('a roll scanned at different exposures says so on the folder step, and impo
   await expect(page.getByText('/Users/eva/Scans/2026-10-04 portra')).toBeVisible();
   await expect(notice).toContainText('This roll was scanned at different exposures, 1/500–1/200 s at f/5.6');
   await expect(notice).toContainText('scan in manual exposure, every frame at the same settings.');
-  // A warning, not a block: on through the steps, and imported.
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await expect(step(page)).toContainText('Scan setup');
+  // A warning, not a block: imported, from the folder step as a repeat roll is (FR-IMP-11).
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /Open roll/ })).toBeVisible();
 });

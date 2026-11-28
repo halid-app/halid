@@ -139,6 +139,14 @@ function unreadDate(imp: ImportState): { name: string; text: string } | null {
   return found ? { name: found[0], text: found[1].trim() } : null;
 }
 
+/** A repeat roll imports from the folder step (FR-IMP-11): nothing to ask of its folder, a setup of the library's chosen, a roll before it. */
+export const fastImport = (imp: ImportState, d: Pick<DataState, 'importFolder' | 'importView' | 'order'>): boolean =>
+  imp.step === 'folder' &&
+  !!d.importFolder.listing &&
+  !d.importFolder.listing.settings &&
+  !!d.importView?.copy &&
+  d.order.length > 0;
+
 /** Left, an import with a folder chosen stays as it was, for `Ctrl+I` to come back to, until it's imported. */
 export function importKept(imp: ImportState, d: Pick<DataState, 'importFolder' | 'imports'>): boolean {
   if (imp.step !== 'progress') return !!(d.importFolder.listing || d.importFolder.reading);
@@ -189,8 +197,7 @@ export interface ImportNext {
 /** One decision for Continue's key and its button. */
 export function importNext(
   imp: ImportState,
-  folder: ImportFolder,
-  view: ImportView | null,
+  d: Pick<DataState, 'importFolder' | 'importView' | 'order'>,
   finished: boolean,
 ): ImportNext {
   const says = (action: NextAction | null, label: string, also?: Partial<ImportNext>): ImportNext => ({
@@ -199,27 +206,34 @@ export function importNext(
     keyed: true,
     ...also,
   });
+  const { importFolder: folder, importView: view } = d;
   const date = unreadDate(imp);
+  const dated = (go: ImportNext) =>
+    date
+      ? says(null, go.label, { refusal: `Can’t read the ${date.name} “${date.text}”: type it as ${dayForm()}` })
+      : go;
+  const start = () =>
+    dated(
+      view?.chosen.flat === 'file' && !view.chosen.flatFile
+        ? says('chooseFlatFile', 'Choose file…')
+        : says('start', 'Start import'),
+    );
   switch (imp.step) {
     case 'folder':
       // Not held: its notices, and any question about its settings, come with the read.
       if (folder.reading)
         return says(null, 'Reading…', { keyed: false, refusal: 'Still reading the folder: continue once it’s read' });
       if (!folder.listing) return says('chooseFolder', 'Choose folder…', { keyed: false });
+      if (fastImport(imp, d)) return start();
       // A folder with settings asks about them first (FR-IMP-09).
       if (!folder.listing.settings) return says('nextStep', 'Continue');
       if (!settingsAnswers(folder.listing).length)
         return says(null, 'Continue', { refusal: 'This folder can’t be imported: its notice says why' });
       return says('askSettings', 'Continue');
     case 'metadata':
-      if (date)
-        return says(null, 'Continue', {
-          refusal: `Can’t read the ${date.name} “${date.text}”: type it as ${dayForm()}`,
-        });
-      return says('nextStep', 'Continue');
+      return dated(says('nextStep', 'Continue'));
     case 'setup':
-      if (view?.chosen.flat === 'file' && !view.chosen.flatFile) return says('chooseFlatFile', 'Choose file…');
-      return says('start', 'Start import');
+      return start();
     case 'progress':
       if (!finished) return says(null, 'Importing…', { keyed: false });
       return says('finish', imp.mode === 'new' ? 'Open roll' : 'Go to roll page');
@@ -281,6 +295,8 @@ export interface ImportActions {
   impChoose(by: number): void;
   /** "Import without one": no flat-field. */
   impWithoutFlat(): void;
+  /** From the folder step of a repeat roll, the steps from its setup (FR-IMP-11). */
+  impChangeSetup(): void;
   answerSettings(answer: SettingsAnswer): Promise<void>;
 }
 
@@ -348,8 +364,9 @@ export function importActions(host: ImportHost): ImportActions {
       scanDate: toIso(im.scanDate),
       settings: im.settings,
     });
+    // Refused: back where it was started, the folder step for a repeat roll.
     if (reply?.type !== 'imported') {
-      impSet({ step: 'setup' });
+      impSet({ step: im.step });
       return;
     }
     impSet({ imported: { roll: reply.roll, scan: reply.scan, adopted: false } });
@@ -452,12 +469,7 @@ export function importActions(host: ImportHost): ImportActions {
       // A field's text is committed as it's left: ↵ in one continues with what was typed.
       blurActive();
       const im = host.state().imp;
-      const { action, refusal } = importNext(
-        im,
-        data().importFolder,
-        view(),
-        importProgress(im, data().imports).finished,
-      );
+      const { action, refusal } = importNext(im, data(), importProgress(im, data().imports).finished);
       if (action) await next[action]();
       else if (refusal) host.toast(refusal);
     },
@@ -481,6 +493,9 @@ export function importActions(host: ImportHost): ImportActions {
     },
     impWithoutFlat() {
       void changeImport({ flat: 'none' });
+    },
+    impChangeSetup() {
+      impSet({ step: 'setup' });
     },
     async answerSettings(answer) {
       if (!settingsAnswers(data().importFolder.listing).includes(answer)) return;

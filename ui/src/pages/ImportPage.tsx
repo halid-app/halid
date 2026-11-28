@@ -16,6 +16,7 @@ import { helpHint, resolveHints, show, type HintSpec } from '../keys/hints';
 import { SCREEN_SCOPES } from '../keys/scopes';
 import { useApp } from '../store/app';
 import {
+  fastImport,
   IMPORT_STEPS,
   importNext,
   importProgress,
@@ -47,6 +48,8 @@ const STEP_HINTS: Record<StepId, HintSpec[]> = {
   folder: [
     show('import.chooseFolder', 'choose folder'),
     { keys: ['import.previousFolder', 'import.nextFolder'], family: 'named', label: 'folder beside it' },
+    show('import.flipSide', 'other film side'),
+    show('import.changeSetup', 'change setup'),
   ],
   roll: [OPTIONS, BACK],
   metadata: [show('focus.next', 'next field'), BACK],
@@ -62,7 +65,10 @@ export function ImportPage() {
   const finished = useData((d) => importProgress(imp, d.imports).finished);
   const folder = useData((d) => d.importFolder);
   const view = useData((d) => d.importView);
-  const next = importNext(imp, folder, view, finished);
+  const order = useData((d) => d.order);
+  const shown = { importFolder: folder, importView: view, order };
+  const next = importNext(imp, shown, finished);
+  const fast = fastImport(imp, shown);
   const title =
     imp.mode === 'existing' && stepIndex(imp.step) > stepIndex('roll') ? `New scan of ${target?.name ?? ''}` : 'Import';
   const Step = STEP_VIEWS[imp.step];
@@ -91,7 +97,7 @@ export function ImportPage() {
         <Stepper
           steps={STEP_LABELS}
           current={stepIndex(imp.step)}
-          canRevisit={imp.step !== 'progress'}
+          reach={imp.step === 'progress' ? -1 : fast ? stepIndex('setup') : stepIndex(imp.step) - 1}
           onStep={(i) => impSet({ step: IMPORT_STEPS[i].id })}
         />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -109,7 +115,7 @@ export function ImportPage() {
                   Back
                 </Button>
               )}
-              <div className="min-w-0 flex-1">{imp.step === 'setup' && <ImportSummary imp={imp} />}</div>
+              <div className="min-w-0 flex-1">{(imp.step === 'setup' || fast) && <ImportSummary imp={imp} />}</div>
               <Button
                 variant="primary"
                 size="32"

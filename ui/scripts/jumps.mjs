@@ -164,9 +164,9 @@ const APP = {
     await thenClick('Replace flat…')(page);
   },
   30: keys(...CINESTILL_22, 'KeyZ', 'Digit4'),
-  // An import under way: the mock reads a frame every 110 ms.
+  // An import under way: the mock reads a frame every 110 ms. A repeat roll starts from the folder step (FR-IMP-11).
   31: async (page) => {
-    await keys('Control+KeyI', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter')(page);
+    await keys('Control+KeyI', 'Enter', 'Enter')(page);
     await page.waitForTimeout(400);
   },
   41: keys('Control+Comma'),

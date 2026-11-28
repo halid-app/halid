@@ -50,6 +50,10 @@ import waits as it was: `Ctrl+I` takes you back to it.
    *Manage setups…* keeps your setups, their flat-fields, lens distortion and whether the captures are mirrored.
    Beside *Start import*, a line says what it will import.
 
+From your second roll on, with a setup in your library, the folder step holds the whole import: once the folder
+is read, the roll's details sit under its frames and your setup on one line, so `Enter` imports it there. `U` changes
+the setup, on its own step, and `S` picks the film's other side.
+
 Then Halid reads the frames. The camera's own previews show at once. It finds each frame on its capture, samples the
 film base from the unexposed rebate, sets the roll's levels, and renders the converted frames. You can start as soon
 as the first ones are ready.

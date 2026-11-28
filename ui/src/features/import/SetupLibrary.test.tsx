@@ -199,7 +199,7 @@ describe('the import’s setup', () => {
     await start();
     await press('Ctrl+KeyI');
     await press('Enter'); // the folder
-    for (let i = 0; i < 3; i++) await press('Enter');
+    await press('KeyU'); // its setup, a repeat roll's line on the folder step (FR-IMP-11)
     await click('Manage setups…');
     expect(library()?.textContent).toContain('Choose a scan setup');
     await press('ArrowDown');

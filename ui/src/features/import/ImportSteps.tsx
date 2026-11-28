@@ -23,6 +23,7 @@ import {
   choiceOptions,
   IMPORT_CHOICES,
   importFormat,
+  fastImport,
   importProgress,
   importRecipe,
   shownFlat,
@@ -85,9 +86,10 @@ const exposureText = ({ time, aperture, iso }: ExposureRange) => {
   return iso && iso.least !== iso.most ? `${shot}, ISO ${spanText(iso, String)}` : shot;
 };
 
-export function FolderStep() {
+export function FolderStep({ imp }: { imp: ImportState }) {
   const folder = useData((d) => d.importFolder);
   const frames = useData((d) => d.importView?.frames.length ?? 0);
+  const fast = useData((d) => fastImport(imp, d));
   const { reading, listing: l } = folder;
   const shown = reading?.path ?? l?.path;
   const summary: [string, string][] = l
@@ -136,6 +138,13 @@ export function FolderStep() {
             </Notice>
           )}
           <FolderContents listing={l} />
+          {/* Under the frames, which tell it's the roll: only its format is needed, and that is the last roll's. */}
+          {fast && (
+            <>
+              <MetadataStep imp={imp} />
+              <SetupLine />
+            </>
+          )}
         </div>
       )}
     </div>
@@ -555,6 +564,50 @@ function FlatCheck({ check, problems }: { check: FlatReport; problems: readonly 
   );
 }
 
+/** The flat-field's problems, as the shell's check of it against the folder found them (FR-LENS-03). */
+function useFlatCheck() {
+  const listing = useData((d) => d.importFolder.listing);
+  const flat = useData((d) => d.importView?.flat ?? null);
+  const check = useData((d) => d.importView?.check ?? null);
+  const checkImportFlat = useApp.getState().checkImportFlat;
+  // Asked once for each flat-field and folder, from whichever step shows it first.
+  useEffect(() => {
+    if (flat && listing && !check) void checkImportFlat();
+  }, [flat, listing, check, checkImportFlat]);
+  const problems = !check
+    ? []
+    : check.type === 'refused'
+      ? [errorText(check.error) ?? '']
+      : check.warnings.map(flatWarningText);
+  return { check, problems };
+}
+
+/** A repeat roll's setup on one line (FR-IMP-11): the setup step, a key away, changes it. */
+function SetupLine() {
+  const view = useData((d) => d.importView);
+  const { check, problems } = useFlatCheck();
+  if (!view?.copy) return null;
+  return (
+    <div data-part="setup-line" className="flex flex-col gap-2.5">
+      <div className="flex items-baseline gap-2.5">
+        <SectionLabel>SCAN SETUP</SectionLabel>
+        <span className="text-small text-fg-tertiary">What every frame is corrected with.</span>
+      </div>
+      <div className="flex min-w-0 items-center gap-3 rounded-control border border-line px-4 py-2.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-body">{view.setup}</span>
+          <span className="truncate text-small text-fg-tertiary">{setupLine(view.copy)}</span>
+        </span>
+        <Button onClick={() => runCommand('import.changeSetup')}>
+          Change…
+          <ButtonKey>{keyLabel('import.changeSetup')}</ButtonKey>
+        </Button>
+      </div>
+      {check && problems.length > 0 && <FlatCheck check={check} problems={problems} />}
+    </div>
+  );
+}
+
 export function SetupStep({ imp }: { imp: ImportState }) {
   const setups = useData((d) => d.setups);
   const flats = useData((d) => d.flats);
@@ -562,20 +615,11 @@ export function SetupStep({ imp }: { imp: ImportState }) {
   const view = useData((d) => d.importView);
   const order = useData((d) => d.order);
   const flatsOffered = choiceOptions('flat', { order, importView: view });
-  const { changeImport, checkImportFlat, chooseFlatFile } = useApp.getState();
+  const { changeImport, chooseFlatFile } = useApp.getState();
   const suggested = view?.suggested ?? null;
   const flat = view?.flat ?? null;
   const chosen = view?.chosen;
-  // The flat-field shown is checked against the folder: the core asks the shell once for each.
-  useEffect(() => {
-    if (flat && listing) void checkImportFlat();
-  }, [flat, listing, checkImportFlat]);
-  const check = view?.check ?? null;
-  const problems = !check
-    ? []
-    : check.type === 'refused'
-      ? [errorText(check.error) ?? '']
-      : check.warnings.map(flatWarningText);
+  const { check, problems } = useFlatCheck();
   // Offered only when one is found: else "none" says so, as the one card that means it.
   const flatCards: Record<FlatChoice, { title: string; sub?: string; titleClassName?: string }> = {
     suggested: {

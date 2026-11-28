@@ -582,7 +582,7 @@ describe('Esc and history', () => {
     vi.useFakeTimers();
     const importAll = async () => {
       await press('Enter'); // choose folder
-      for (let i = 0; i < 4; i++) await press('Enter'); // through to the import
+      await press('Enter'); // a repeat roll: the import starts from the folder step (FR-IMP-11)
       await vi.advanceTimersByTimeAsync(READ_MS * 40);
       await press('Enter'); // open it
     };
@@ -717,13 +717,17 @@ describe('Roll page', () => {
 });
 
 describe('Import', () => {
-  it('↵ walks the steps, j k choose, ⌫ goes back, and the new roll opens', async () => {
+  it('U and ⌫ reach the steps, j k choose, ↵ goes on, and the new roll opens', async () => {
     vi.useFakeTimers();
     await press('Ctrl+KeyI');
     expect(s().screen).toBe('import');
     await press('Enter'); // choose folder
     expect(d().importFolder.listing?.files).toHaveLength(37);
-    await press('Enter'); // → Roll
+    // A repeat roll starts from the folder step; U is its setup's step, the others behind it (FR-IMP-11).
+    await press('KeyU');
+    await press('Backspace');
+    await press('Backspace'); // → Roll
+    expect(s().imp.step).toBe('roll');
     await press('KeyJ');
     expect(s().imp.mode).toBe('existing');
     await press('KeyK');
@@ -766,7 +770,7 @@ describe('Import', () => {
   async function toSetup() {
     await press('Ctrl+KeyI');
     await press('Enter'); // choose folder
-    for (let i = 0; i < 3; i++) await press('Enter');
+    await press('KeyU'); // a repeat roll's setup (FR-IMP-11)
     expect(s().imp.step).toBe('setup');
   }
 

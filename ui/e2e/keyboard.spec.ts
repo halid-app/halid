@@ -102,11 +102,8 @@ test('import: the scan setup step shows the flat-field’s picture, and follows 
   await page.keyboard.press('Control+KeyI');
   await page.keyboard.press('Enter'); // choose folder: one with a flat-field among its files
   await expect(page.locator('[data-component="FolderContents"]').getByText('FLAT-FIELD')).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(page.getByText('About this roll')).toBeVisible();
-  await page.keyboard.press('Enter');
+  // A repeat roll: its setup's step is U from the folder step (FR-IMP-11).
+  await page.keyboard.press('KeyU');
   const picture = page.locator('[data-component="FlatFieldPicture"]');
   const img = picture.getByRole('img');
   await expect(img).toHaveAccessibleName('The flat-field DSC_0001.NEF');
@@ -136,8 +133,8 @@ test('import: the folder step shows what a folder holds, and F chooses another (
   await page.keyboard.press('KeyF');
   await expect(page.getByText('/Users/eva/Scans/2026-10-04 portra')).toBeVisible();
   await expect(files).toHaveCount(24);
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
+  // A repeat roll starts from here (FR-IMP-11).
+  await expect(page.getByRole('button', { name: /Start import/ })).toBeVisible();
 });
 
 test('import: ← and → step through the folders beside it, each one’s frames showing (FR-IMP-01)', async ({ page }) => {
@@ -171,8 +168,7 @@ test.describe(() => {
     await expect(reading).toHaveText(/^Reading [1-9]\d* of 37 RAW files$/);
     await expect(files).toHaveCount(37);
     await expect(reading).toHaveCount(0);
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Start import/ })).toBeVisible();
   });
 });
 
