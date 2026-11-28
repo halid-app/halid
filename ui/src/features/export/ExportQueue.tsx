@@ -89,7 +89,7 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
       <span title={dest} className="min-w-0 truncate font-mono text-meta text-fg-tertiary">
         {destinationLine(job.title.destination)}
       </span>
-      <span className="truncate font-mono text-caption text-fg-faint">{jobSettings(job)}</span>
+      <span className="truncate font-mono text-caption text-fg-tertiary">{jobSettings(job)}</span>
       {job.state.type === 'running' && (
         <>
           <div className="flex items-center gap-2.5 pt-0.5">
@@ -186,7 +186,7 @@ export function ExportQueue() {
         <HintText
           spaced
           hints={resolveHints(HINTS, overlayScopes('queue'))}
-          className="h-8.5 flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-faint"
+          className="h-8.5 flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-tertiary"
         />
       </div>
     </DialogShell>

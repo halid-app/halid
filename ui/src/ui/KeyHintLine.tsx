@@ -23,7 +23,7 @@ export function KeyHintLine({ help, hints, mode, buttons = false, className }: K
       )}
     >
       {mode && (
-        <span className="flex-none pr-1 font-mono text-badge font-semibold tracking-[.12em] text-fg-faint">{mode}</span>
+        <span className="flex-none pr-1 font-mono text-badge font-semibold tracking-[.12em] text-fg-muted">{mode}</span>
       )}
       {/* Never dropped: a narrow window loses the page's hints first. */}
       <button

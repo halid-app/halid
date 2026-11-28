@@ -46,7 +46,7 @@ export function LevelsHistogram({ stats, locked }: { stats: RenderStats | null |
           </span>
         </div>
       ))}
-      <div className="flex justify-between pr-20 pl-5 font-mono text-micro text-fg-faint">
+      <div className="flex justify-between pr-20 pl-5 font-mono text-micro text-fg-tertiary">
         <span>0.0 D</span>
         <span>{DENSITY_MAX.toFixed(1)} D</span>
       </div>

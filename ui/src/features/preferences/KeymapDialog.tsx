@@ -57,7 +57,7 @@ export function KeymapDialog() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search actions or keys"
             aria-label="Search the actions"
-            className="h-full min-w-0 flex-1 border-0 bg-transparent text-control text-fg outline-none placeholder:text-fg-faint"
+            className="h-full min-w-0 flex-1 border-0 bg-transparent text-control text-fg outline-none placeholder:text-fg-tertiary"
           />
         </label>
       }
@@ -151,11 +151,11 @@ function Row({
       <SelectionMarker on={chosen} />
       <span className="min-w-0 truncate text-fg-soft">
         {row.label}
-        <span className="pl-2 text-fg-faint">{row.where}</span>
+        <span className="pl-2 text-fg-tertiary">{row.where}</span>
       </span>
       <span className="flex min-h-5 items-center gap-3">
         {row.changed && !capturing && (
-          <span className="flex items-center gap-1.5 text-small text-fg-faint" title="The preset’s keys">
+          <span className="flex items-center gap-1.5 text-small text-fg-tertiary" title="The preset’s keys">
             was <KeyCaps keys={row.presetCaps} className="opacity-60" />
           </span>
         )}

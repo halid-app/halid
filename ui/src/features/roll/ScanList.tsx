@@ -48,7 +48,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
     <div data-component="ScanList" className="flex flex-col gap-3.5">
       <div className="flex items-baseline gap-2.5">
         <SectionLabel>SCANS</SectionLabel>
-        <span className="font-mono text-caption text-fg-faint">
+        <span className="font-mono text-caption text-fg-tertiary">
           {keysText(['roll.up', 'roll.down'], { family: 'named', separator: '' })} move · {keyLabel('roll.openVariant')}{' '}
           open · {keyLabel('roll.setPick')} set pick
         </span>
@@ -67,7 +67,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
               {sc.setup && (
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-control text-fg-soft">{sc.setup.name}</span>
-                  <span className="text-meta text-fg-muted">
+                  <span className="text-meta text-fg-tertiary">
                     {[sc.setup.lens, magnificationText(sc.setup.magnification), sc.setup.mirrored && 'mirrored']
                       .filter(Boolean)
                       .join(' · ')}
@@ -88,7 +88,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                   Locate…
                 </Button>
               )}
-              <span className="font-mono text-small text-fg-muted">{n} frames</span>
+              <span className="font-mono text-small text-fg-tertiary">{n} frames</span>
               <div className="flex basis-full gap-1.5 pt-0.5">
                 <Button size="22" onClick={() => useApp.getState().openSetups({ scan: sc.id, name: sc.name })}>
                   Change setup… <ButtonKey>{keyLabel('roll.changeSetup')}</ButtonKey>

@@ -28,7 +28,7 @@ export function PasteDialog() {
       component="PasteDialog"
       actions={[cancel(), { label: 'Paste', command: 'paste.confirm', primary: true }]}
       footnote={
-        <span className="font-mono text-hint text-fg-muted">
+        <span className="font-mono text-hint text-fg-tertiary">
           {keysText(['paste.toggle'], { range: true, scopes: PASTE_SCOPES })} toggle · {clipboardLabel('paste')} reuses
           this selection
         </span>

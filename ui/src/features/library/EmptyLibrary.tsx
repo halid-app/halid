@@ -46,7 +46,7 @@ export function EmptyLibrary() {
         >
           Import a roll…
         </Button>
-        <span className="text-small text-fg-muted">or drop a folder anywhere</span>
+        <span className="text-small text-fg-tertiary">or drop a folder anywhere</span>
       </div>
       <div className="flex items-center gap-1 text-small text-fg-tertiary">
         New to Halid?

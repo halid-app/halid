@@ -40,6 +40,7 @@ export function Button({ variant, size, className, type = 'button', ...props }: 
   return <button type={type} className={cn(button({ variant, size }), className)} {...props} />;
 }
 
+/** A button's key: set apart by its face, in the button's own colour, which every variant keeps readable. */
 export function ButtonKey({ children, className }: { children: string; className?: string }) {
-  return <span className={cn('font-mono text-keycap font-medium opacity-70', className)}>{children}</span>;
+  return <span className={cn('font-mono text-keycap font-medium', className)}>{children}</span>;
 }

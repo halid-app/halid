@@ -122,7 +122,7 @@ export function ScanHeader() {
         <Segmented size="xs" options={LAYOUT} value={reviewMode} onChange={setReviewMode} aria-label="Review layout" />
       )}
       <Pipe />
-      <span className="text-meta text-fg-muted">Surround</span>
+      <span className="text-meta text-fg-tertiary">Surround</span>
       <Segmented
         size="xs"
         options={SURROUND}

@@ -145,7 +145,7 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
                   )}
                 >
                   <span className={cn('text-body', e6 ? 'text-fg-tertiary' : 'text-fg')}>{st.name}</span>
-                  <span className="font-mono text-meta text-fg-muted">
+                  <span className="font-mono text-meta text-fg-tertiary">
                     {PROCESS_LABELS[st.process]}
                     {st.iso !== undefined && <> · ISO {st.iso}</>}
                   </span>

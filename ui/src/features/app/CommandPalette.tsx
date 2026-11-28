@@ -70,7 +70,7 @@ export function CommandPalette() {
           className="h-11 flex-1 border-0 bg-transparent text-subheading text-fg outline-none"
           aria-label="Command"
         />
-        <span className="font-mono text-caption text-fg-faint tabular-nums">
+        <span className="font-mono text-caption text-fg-tertiary tabular-nums">
           {list.length ? hi + 1 : 0} / {list.length}
         </span>
       </div>
@@ -93,11 +93,11 @@ export function CommandPalette() {
               )}
             >
               <SelectionMarker on={on} />
-              <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-faint">
+              <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-muted">
                 {c.group.toUpperCase()}
               </span>
               <span className="truncate text-body text-fg">{c.label}</span>
-              <span className="font-mono text-hint text-fg-muted">{keyLabel(c.hintFrom ?? c)}</span>
+              <span className="font-mono text-hint text-fg-tertiary">{keyLabel(c.hintFrom ?? c)}</span>
             </div>
           );
         })}
@@ -105,7 +105,7 @@ export function CommandPalette() {
       <HintText
         spaced
         hints={resolveHints(HINTS, ['palette'])}
-        className="border-t border-line-card px-3.5 py-2 text-fg-faint"
+        className="border-t border-line-card px-3.5 py-2 text-fg-tertiary"
       />
     </DialogShell>
   );

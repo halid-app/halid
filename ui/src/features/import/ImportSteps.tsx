@@ -95,7 +95,7 @@ export function FolderStep() {
       <Title>Choose a folder of RAW files</Title>
       <div className="flex gap-2.5">
         <div
-          className={`relative flex h-8.5 flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-control ${shown ? 'text-fg' : 'text-fg-faint'}`}
+          className={`relative flex h-8.5 flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-control ${shown ? 'text-fg' : 'text-fg-tertiary'}`}
         >
           <span className="min-w-0 flex-1 truncate">
             {shown ? <CopyableText>{shown}</CopyableText> : 'No folder chosen'}
@@ -276,7 +276,7 @@ function RecipeChoice({ imp }: { imp: ImportState }) {
             </option>
           ))}
         </Select>
-        <span className="truncate text-small text-fg-muted">
+        <span className="truncate text-small text-fg-tertiary">
           {recipe
             ? `${recipeSteps(recipe, 'c41', convention)}${imp.recipe === 'stock' ? ' · last used with this stock' : ''}`
             : 'Optional · standing Lab steps under every frame’s own'}
@@ -330,7 +330,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
               onFrom={(from) => impSet({ from })}
               onTo={(to) => impSet({ to })}
             >
-              <span className="text-small text-fg-muted">Optional</span>
+              <span className="text-small text-fg-tertiary">Optional</span>
             </DateRangeField>
             <FormLabel>Camera</FormLabel>
             <SuggestField
@@ -360,7 +360,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
             className="w-35"
             aria-label="Scan date"
           />
-          <span className="text-small text-fg-muted">From the files' capture time</span>
+          <span className="text-small text-fg-tertiary">From the files' capture time</span>
         </div>
       </FormGrid>
       {sameDay.length > 0 && (
@@ -465,7 +465,7 @@ function SetupName({ name, unnamed }: { name: string; unnamed: string }) {
         void changeImport({ setup: e.target.value });
       }}
       aria-label="Setup"
-      className="placeholder:text-fg-muted"
+      className="placeholder:text-fg-tertiary"
     />
   );
 }

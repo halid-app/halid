@@ -67,7 +67,7 @@ function SetupRow({ s, first, selected, flats }: { s: SetupView; first: boolean;
       <span className="truncate text-body font-medium">{s.name}</span>
       <FlatBadge status={flatStatus(s.flatField, flats)} prefix="FLAT · " />
       <span className="col-[2/4] truncate text-small text-fg-tertiary">{setupSub(s)}</span>
-      <span className="col-[2/4] flex items-center gap-2 font-mono text-meta text-fg-muted">
+      <span className="col-[2/4] flex items-center gap-2 font-mono text-meta text-fg-tertiary">
         {usageText(s)}
         {first && s.lastUsed && (
           <Badge tone="info" size="inline" className="px-1 py-px text-mini">
@@ -150,7 +150,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
             aria-label="Mirrored"
             className="justify-self-start"
           />
-          <span className="col-start-2 -mt-1 text-small text-fg-muted">{MIRRORED_HINT}</span>
+          <span className="col-start-2 -mt-1 text-small text-fg-tertiary">{MIRRORED_HINT}</span>
         </>
       }
       deletion={{
