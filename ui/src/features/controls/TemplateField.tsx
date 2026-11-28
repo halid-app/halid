@@ -6,7 +6,7 @@ import { TOKENS } from '../../domain/tokens';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { CompletionList } from '../../ui';
-import { LabelTip } from '../app/LabelTip';
+import { LabelTip, labelTipOnFocus } from '../app/LabelTip';
 
 const app = () => useApp.getState();
 
@@ -62,7 +62,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
 
   return (
     <div data-component="TemplateField" className="flex flex-none flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.25">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.25" {...labelTipOnFocus(row.tip)}>
         <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
           <LabelTip tip={row.tip}>{row.label}</LabelTip>
         </span>

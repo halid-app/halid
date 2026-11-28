@@ -3,25 +3,9 @@ import { middleCut } from '../../domain/template';
 import { cn } from '../../lib/cn';
 import { DeckControl } from './DeckControl';
 import { TemplateField } from './TemplateField';
-import { hideTip, showTip } from '../../store/tip';
+import { hideTip } from '../../store/tip';
 import { Button, ButtonKey, KeyText } from '../../ui';
-
-/** A button's tip, under it, as a label's (`LabelTip`). */
-const tipOn = (tip: string | undefined) =>
-  tip
-    ? {
-        onMouseEnter: (e: { currentTarget: HTMLElement }) => showTipAt(e.currentTarget, tip),
-        onFocus: (e: { currentTarget: HTMLElement }) =>
-          e.currentTarget.matches(':focus-visible') && showTipAt(e.currentTarget, tip),
-        onMouseLeave: hideTip,
-        onBlur: hideTip,
-      }
-    : {};
-
-const showTipAt = (el: HTMLElement, text: string) => {
-  const r = el.getBoundingClientRect();
-  showTip({ text, at: { left: r.left, top: r.top, bottom: r.bottom } });
-};
+import { tipOn } from '../app/LabelTip';
 
 const TONES = {
   accent: 'text-accent',

@@ -5,7 +5,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { ScopeTag } from './ScopeTag';
 import { Segmented, Slider } from '../../ui';
-import { LabelTip } from '../app/LabelTip';
+import { LabelTip, labelTipOnFocus } from '../app/LabelTip';
 
 /** A slider and its value field, which takes a typed value (↵ uses it, Esc reverts). */
 function RangeControl({ c }: { c: ControlModel }) {
@@ -109,6 +109,7 @@ export function DeckControl({ control: c, labelWidth }: { control: ControlModel;
   return (
     <div
       data-component="DeckControl"
+      {...labelTipOnFocus(c.tip)}
       className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5 gap-y-1.25"
       style={{ opacity: c.disabled ? 0.38 : 1 }}
     >
