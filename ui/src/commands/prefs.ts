@@ -1,4 +1,4 @@
-// Preferences (FR-DATA-06) and Keys (FR-KEY-06): every change is a preference's control, set or nudged.
+// Preferences (FR-DATA-06) and Keys (FR-KEY-06): every change is a preference's control, set or cycled.
 import type { KeyPreset } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { focusById, IDS } from '../store/dom';
@@ -14,11 +14,11 @@ export const prefsCommands = defineCommands({
   },
   'prefs.invertDensity': {
     title: 'Turn the density keys round',
-    run: () => void s().setPreference('invertDensity', { type: 'nudge', direction: 'increase', coarse: false }),
+    run: () => void s().setPreference('invertDensity', { type: 'cycle', direction: 'increase' }),
   },
   'prefs.invertColor': {
     title: 'Turn the colour keys round',
-    run: () => void s().setPreference('invertColor', { type: 'nudge', direction: 'increase', coarse: false }),
+    run: () => void s().setPreference('invertColor', { type: 'cycle', direction: 'increase' }),
   },
 
   'keymap.open': { title: 'Change keys…', run: () => s().openRemap() },

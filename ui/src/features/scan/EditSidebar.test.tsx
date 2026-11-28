@@ -200,7 +200,10 @@ describe('the Preferences sheet', () => {
     await press('Ctrl+Comma');
     expect(s().overlay).toBe('prefs');
     expect(focused()).toBe('keyPreset');
+    // ↓ stops at the first choice: the preset stays.
     await press('ArrowDown');
+    expect(d().preferences!.keys).toBe('letters');
+    await press('ArrowUp');
     expect(d().preferences!.keys).toBe('numpad');
     await focusControl('stepDensity');
     await press('ArrowUp');

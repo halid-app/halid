@@ -26,6 +26,9 @@ const isChoice = (c: ControlModel | undefined) => c?.kind.type === 'choice' || c
 
 const nudge = (direction: Direction, coarse = false): Op => ({ type: 'nudge', direction, coarse });
 
+/** Enter, Space and Shift+Enter go round a choice; ↑ ↓ stop at its ends. */
+const round = (direction: Direction): Op => ({ type: 'cycle', direction });
+
 type Coarse = { coarse?: boolean } | undefined;
 
 const field = () => {
@@ -77,16 +80,16 @@ export const controlCommands = defineCommands({
       if (!c) return 'pass';
       if (c.disabled) return;
       if (c.kind.type === 'range') return typeValue();
-      c.change(nudge('increase'));
+      c.change(round('increase'));
     },
   },
   'control.next': {
     title: 'Next option',
-    run: () => (focused() ? void (isChoice(usable()) && usable()?.change(nudge('increase'))) : 'pass'),
+    run: () => (focused() ? void (isChoice(usable()) && usable()?.change(round('increase'))) : 'pass'),
   },
   'control.previous': {
     title: 'Previous option',
-    run: () => (focused() ? void (isChoice(usable()) && usable()?.change(nudge('decrease'))) : 'pass'),
+    run: () => (focused() ? void (isChoice(usable()) && usable()?.change(round('decrease'))) : 'pass'),
   },
   'control.reset': {
     title: 'Reset the control to its default',

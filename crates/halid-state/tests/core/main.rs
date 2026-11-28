@@ -323,6 +323,16 @@ fn nudge(up: bool) -> Op {
     }
 }
 
+fn cycle(up: bool) -> Op {
+    Op::Cycle {
+        direction: if up {
+            Direction::Increase
+        } else {
+            Direction::Decrease
+        },
+    }
+}
+
 fn variant_view(core: &mut Core) -> VariantView {
     let out = command(core, Command::Snapshot);
     out.batch

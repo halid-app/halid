@@ -59,9 +59,12 @@ describe('the roll page', () => {
     await portra();
     act(() => (document.querySelector('[data-ctl="levelsFrom"]') as HTMLElement).focus());
     expect(s().rollVariant?.levels.mode).toBe('roll');
+    // ↓ stops at the first choice; it never goes round.
     await press('ArrowDown');
-    expect(s().rollVariant?.levels.mode).toBe('frame');
+    expect(s().rollVariant?.levels.mode).toBe('roll');
     await press('ArrowUp');
+    expect(s().rollVariant?.levels.mode).toBe('frame');
+    await press('ArrowDown');
     expect(s().rollVariant?.levels.mode).toBe('roll');
   });
 
