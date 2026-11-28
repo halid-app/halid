@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { runCommand } from '../commands';
-import { Button, ScreenLayout } from '../ui';
+import { Button, KeyHintLine, ScreenLayout } from '../ui';
 import { FolderStep, MetadataStep, ProgressStep, RollStep, SetupStep } from '../features/import/ImportSteps';
 import { PageHeader } from '../features/app/PageHeader';
+import { StatusLine } from '../features/app/StatusLine';
 import { Stepper } from '../features/import/Stepper';
 import { keyLabel } from '../keys/describe';
+import { helpHint } from '../keys/hints';
 import { cn } from '../lib/cn';
 import { useApp } from '../store/app';
 import {
@@ -52,6 +54,7 @@ export function ImportPage() {
           title={<span className="text-heading font-semibold">{title}</span>}
         />
       }
+      footer={<KeyHintLine help={helpHint()} hints={[]} status={<StatusLine />} />}
     >
       <div className="flex min-h-0 flex-1">
         <Stepper

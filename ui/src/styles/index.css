@@ -45,8 +45,10 @@
   :root[data-contrast='high'] {
     --focus-ring-width: 2px;
   }
+  /* The app's shell fills the window, whatever a dialog's scroll lock does to the body's position. */
   html,
   body {
+    height: 100%;
     margin: 0;
     background: var(--color-app);
     color: var(--color-fg);

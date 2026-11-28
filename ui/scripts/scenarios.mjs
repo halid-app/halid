@@ -17,7 +17,7 @@ const REMOVED = [
   { key: 'Shift+Semicolon' },
   { type: 'remove cinestill' },
   { key: 'Enter' },
-  { key: 'Enter', toast: 'Removed from library' },
+  { key: 'Enter', says: 'Removed from library' },
 ];
 const ENTER = { key: 'Enter' };
 /** CineStill's folder started over at import, and the new roll's page, from Edit. */
@@ -155,12 +155,8 @@ for (const sc of SCENARIOS) {
         .first()
         .click();
     if (st.type) await page.keyboard.type(st.type, { delay: 20 });
-    // `toast`: wait for it to show and then go, so no shot catches it.
-    if (st.toast) {
-      const toast = page.locator('[data-component="Toast"]', { hasText: st.toast });
-      await toast.waitFor();
-      await toast.waitFor({ state: 'detached' });
-    }
+    // `says`: wait for the status line to say it.
+    if (st.says) await page.locator('[data-component="StatusLine"]', { hasText: st.says }).waitFor();
     await page.waitForTimeout(st.wait ?? 250);
   }
   await page.mouse.move(1439, 600);

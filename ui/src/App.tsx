@@ -2,9 +2,7 @@ import { Fragment, useEffect } from 'react';
 import { CommandPalette } from './features/app/CommandPalette';
 import { InfoTipPopover } from './features/app/LabelTip';
 import { QuitDialog } from './features/app/QuitDialog';
-import { Toast } from './features/app/Toast';
 import { ExportDialog } from './features/export/ExportDialog';
-import { ExportIndicator } from './features/export/ExportIndicator';
 import { ExportQueue } from './features/export/ExportQueue';
 import { ExportToast } from './features/export/ExportToast';
 import { PresetLibrary } from './features/export/PresetLibrary';
@@ -63,14 +61,12 @@ export function App() {
 
   return (
     <Fragment key={keys}>
-      <div data-component="AppShell" className="fixed inset-0 bg-app font-sans text-body text-fg">
+      <div data-component="AppShell" className="absolute inset-0 bg-app font-sans text-body text-fg">
         {screen === 'library' && <LibraryPage />}
         {screen === 'roll' && <RollPage />}
         {screen === 'import' && <ImportPage />}
         {(screen === 'scan' || screen === 'detail') && <ScanPage />}
         {screen === 'library' && <SleeveOverlay />}
-        {/* Over the right end of the key-hint line, on every page but import's. */}
-        {screen !== 'import' && <ExportIndicator />}
       </div>
       <ShortcutSheet />
       <PreferencesSheet />
@@ -104,7 +100,6 @@ export function App() {
       <ExportQueue />
       <QuitDialog />
       <UpdateDialog />
-      <Toast />
       <ExportToast />
       <InfoTipPopover />
     </Fragment>

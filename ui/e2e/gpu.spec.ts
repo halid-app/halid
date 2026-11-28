@@ -8,7 +8,9 @@ test('the GPU self-test passes at start-up, and Preferences says so', async ({ p
   const sheet = page.locator('[data-component="PreferencesSheet"]');
   await expect(sheet).toContainText(/GPU self-test\s*PASSED · .+ · \d+\.\d ms per preview/);
   await page.getByRole('button', { name: 'Run the self-test again' }).click();
-  await expect(page.locator('[data-component="Toast"]')).toContainText(/GPU self-test passed · \d+\.\d ms per preview/);
+  await expect(page.locator('[data-component="StatusLine"]')).toContainText(
+    /GPU self-test passed · \d+\.\d ms per preview/,
+  );
   await page.keyboard.press('Escape');
   await page.keyboard.press('KeyO');
   await expect(page.locator('[data-component="CpuPreviewBadge"]')).toHaveCount(0);
