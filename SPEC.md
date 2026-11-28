@@ -187,8 +187,8 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
 - **Edit's sidebar** (§10.2), on the right of the frame, holds:
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
   - An RGB histogram.
-  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout with its hint on a line of its own, the roll navigator, and the accept, previous, skip and auto buttons.
-- Both views end in a **key-hint line**, and each hint can be clicked.
+  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout with its hint on a line of its own, the roll navigator, and the Accept, Prev steps (`=`), Skip and Reset (`Backspace`) buttons, each named in full in its tooltip by its command.
+- Both views end in a **key-hint line**, and each hint can be clicked; `\` (before) is held, so its hint isn't. Edit's names undo and leaves `Tab` out where it has no controls to go to: on the Lab tab, whose steps are keys, and with the sidebar hidden.
 
 ### 5.2 Step corrections
 
@@ -302,7 +302,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 |---|---|---|
 | FR-CONV-01 | C-41 and B&W conversion modes (§8). | P0 |
 | FR-CONV-02 | The film base is sampled automatically from the unexposed rebate of each frame. The roll base is the per-channel median of those samples.<br>• **Each frame's base is the roll's at its own scan exposure,** for a roll the scanning camera exposed frame by frame (FR-IMP-10). Each capture's exposure time, f-number and ISO speed are read from its EXIF, each in stops from the roll's (that setting's median over the frames). A frame scanned brighter has a brighter base by as much, and its sample is brought to the roll's exposure before the median. A setting a capture doesn't record counts as the roll's.<br>• **A roll scanned at one exposure** keeps one base for every frame, to the bit.<br>• **From EXIF, not from each frame's rebate** (§14.1). | P0 |
-| FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, the leader included. The film base shows only outside the crop, so sampling uncrops the view to the whole capture, shown as the negative, and a sample is used only from the rebate. | P0 |
+| FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, the leader included. The film base shows only outside the crop, so sampling uncrops the view to the whole capture, shown as the negative, and a sample is used only from the rebate: off it, the mode bar says to move it onto the rebate. | P0 |
 | FR-CONV-04 | A frame can override the roll base, for example for a frame from a different roll. | P1 |
 | FR-CONV-05 | B&W source channel: luminance (the default), R, G or B, set on the roll page. | P1 |
 
@@ -458,7 +458,7 @@ The app is keyboard-first (NFR-KEY-01). Each shortcut triggers an **action ID**,
 | **−** | `S` | `D` | `F` | | `J` | `K` | `L` |
 
 - Hold `Shift` with any of these for coarse steps: ×4 by default (FR-LAB-04).
-- In Edit, `J`, `K` and `L` are colour keys, `H` flips the frame and `Shift+H` the whole scan. In Review, `h`, `j`, `k` and `l` move, like the arrow keys, and the correction keys only say to press `Z`.
+- In Edit, `J`, `K` and `L` are colour keys, `H` flips the frame and `Shift+H` the whole scan, and `G` (grey) picks neutral (FR-LAB-18). In Review, `h`, `j`, `k` and `l` move, like the arrow keys, and the correction keys only say to press `Z`.
 
 ### 7.3 Numpad preset
 
@@ -479,7 +479,7 @@ The contexts are **Review** (the scanning view, §5.1), **Edit** (the detail vie
 
 - **No key has two meanings within the same context.** In Edit's modes, `Enter` applies and `Esc` cancels; `Enter` never accepts the frame there, and the correction keys are off.
 - **Moving is the same everywhere.** A list that isn't typed into moves with `↑` / `↓` or `j` / `k`, and a strip or a set of pages with `←` / `→` or `h` / `l`. In Edit, `h`, `j`, `k` and `l` aren't moves: they are the correction block's and the flip's (§7.2).
-- **In Review, no key changes a frame** (FR-LAB-20). The correction keys, `Backspace`, `Ctrl+Backspace`, `=`, `Ctrl+Shift+Enter`, `Ctrl+Shift+V`, Paste, and undo and redo only show a reminder that changes are made in Edit (`Z`, §5.1). Copy works in Review and Edit.
+- **In Review, no key changes a frame** (FR-LAB-20). The correction keys, `Backspace`, `Ctrl+Backspace`, `=`, `G`, `Ctrl+Shift+Enter`, `Ctrl+Shift+V`, Paste, and undo and redo only show a reminder that changes are made in Edit (`Z`, §5.1). Copy works in Review and Edit.
 - **A key belongs to its context.** Where a key is bound, it means that binding's command and nothing else: when the command can't run (there is nothing to undo, no rolls to move through), nothing happens, and the key doesn't reach the context around it.
 - In Edit, undo and redo (`Ctrl+Z` / `Ctrl+Shift+Z`) act on the active frame's own history (FR-LAB-11); in Edit's modes, on the mode's own steps (§10.2), and only while there is a step to undo or redo; Review has none. On the library, the sleeve page and the roll page they act on the library's: a deleted variant comes back (§9.3). The import and the dialogs have none.
 - **Deleting and removing ask first:** a variant, or a roll or a scan taken out of the library, in a dialog; a recipe or an export preset, with a second `Backspace`.
@@ -1041,7 +1041,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 - **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it.
 - **Top to bottom:** the histogram (on the Levels tab, the density with the black and white points drawn on it); the tabs, with a dot on each that has changes and, under them, the open tab's changes in short ("LV Locked  BK +0.03"); the tab's controls; and the frame panel.
 - **Tabs,** on keys `1`–`5`:
-  - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
+  - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (`G`, FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
   - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
   - **Levels:** this frame's auto levels, Auto or Locked; the clip points for all frames; and the black and white points by hand (FR-LVL-03, -04, FR-ADJ-03).
   - **Frame:** the corners, detected or placed, and, placed, whether the frame is the frame reference for the frames to check (FR-GEO-11); perspective; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).

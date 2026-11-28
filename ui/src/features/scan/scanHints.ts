@@ -13,14 +13,17 @@ import { preferences } from '../../store/data';
 const pairs = (group: readonly LabControl[]) =>
   group.flatMap((k) => [correctionCommand(k, 1), correctionCommand(k, -1)]);
 
-// Accept, Prev, Skip and Auto are the frame panel's buttons in Edit.
-const edit = (): HintSpec[] => [
+// Accept, Prev steps, Skip and Reset are the frame panel's buttons in Edit. `controls`: Tab has some to go to.
+const edit = (controls: boolean): HintSpec[] => [
   { keys: pairs(STEP_GROUPS.tone), block: true, label: 'D K S ±' },
   { keys: pairs(STEP_GROUPS.colour), block: true, label: 'C M Y ±' },
   { modifier: COARSE, label: `×${preferences().steps.coarseMultiplier}` },
   act('frame.accept', 'accept & next'),
   act('frame.toggleAccept', 'toggle accept'),
-  act('edit.focusControls', 'controls'),
+  act('frame.undo', 'undo'),
+  // Held, not clicked: a click would leave it showing.
+  { keys: ['view.before'], label: 'hold: before' },
+  ...(controls ? [act('edit.focusControls', 'controls')] : []),
   act('edit.crop', 'crop'),
   act('edit.corners', 'corners'),
   { keys: ['edit.rotateLeft', 'edit.rotateRight'], label: 'rotate', run: 'edit.rotateRight' },
@@ -95,9 +98,14 @@ const review = (mode: ReviewMode): HintSpec[] => [
 ];
 
 /** The clickable key-hint line under Review and Edit: it doubles as the toolbar. */
-export const scanHints = (detail: boolean, reviewMode: ReviewMode, open: ModeKind | null = null): KeyHint[] =>
+export const scanHints = (
+  detail: boolean,
+  reviewMode: ReviewMode,
+  open: ModeKind | null = null,
+  controls = true,
+): KeyHint[] =>
   open && detail
     ? resolveHints(mode(open), ['mode'])
     : detail
-      ? resolveHints(edit(), SCREEN_SCOPES.detail)
+      ? resolveHints(edit(controls), SCREEN_SCOPES.detail)
       : resolveHints(review(reviewMode), SCREEN_SCOPES.scan);

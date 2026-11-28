@@ -193,6 +193,20 @@ describe('the samplers', () => {
     const { c, m, y } = frame().steps;
     expect({ c, m, y }).toEqual(probe?.kind === 'neutral' && { c: probe.steps.c, m: probe.steps.m, y: probe.steps.y });
   });
+
+  it('G picks neutral; on B&W, which has no colour steps, it does nothing (FR-LAB-18)', async () => {
+    await openEdit();
+    await press('KeyG');
+    expect(s().mode).toMatchObject({ kind: 'neutral' });
+    await press('Escape');
+    await act(async () => {
+      await s().openScan('hp', 0); // HP5
+      useApp.setState({ screen: 'detail' });
+    });
+    await settle();
+    await press('KeyG');
+    expect(s().mode).toBeNull();
+  });
 });
 
 describe('the Preferences sheet', () => {

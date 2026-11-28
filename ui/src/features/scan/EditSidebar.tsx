@@ -1,5 +1,5 @@
 import { useEffect, type MouseEvent } from 'react';
-import { commandTitle, invocation, runCommand } from '../../commands';
+import { commandTitle, invocation, runCommand, type CommandId } from '../../commands';
 import { useSidebarTabs } from '../../controls/live';
 import type { SidebarTabView } from '../../controls/sidebar';
 import { stripInfo } from '../../domain/ranges';
@@ -190,6 +190,14 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
   );
 }
 
+/** The frame panel's actions, each its command's, named short for the room: the title says it whole. */
+const FRAME_BUTTONS: readonly { label: string; command: CommandId; primary?: boolean }[] = [
+  { label: 'Accept', command: 'frame.accept', primary: true },
+  { label: 'Prev steps', command: 'frame.copyPrevious' },
+  { label: 'Skip', command: 'frame.skip' },
+  { label: 'Reset', command: 'frame.reset' },
+];
+
 /** Pinned at the bottom on every tab. */
 function SidebarFrame() {
   const open = useOpen();
@@ -223,18 +231,18 @@ function SidebarFrame() {
       <ExposureHint verdict={verdict} />
       <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
       <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
-        <Button variant="primary" size="30" className="px-0 text-small" onClick={() => runCommand('frame.accept')}>
-          Accept {keyLabel('frame.accept')}
-        </Button>
-        <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.copyPrevious')}>
-          Prev {keyLabel('frame.copyPrevious')}
-        </Button>
-        <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.skip')}>
-          Skip {keyLabel('frame.skip')}
-        </Button>
-        <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.reset')}>
-          Auto {keyLabel('frame.reset')}
-        </Button>
+        {FRAME_BUTTONS.map(({ label, command, primary }) => (
+          <Button
+            key={command}
+            variant={primary ? 'primary' : 'outline'}
+            size="30"
+            title={commandTitle(command)}
+            className={cn('px-0', primary ? 'text-small' : 'text-meta')}
+            onClick={() => runCommand(command)}
+          >
+            {label} {keyLabel(command)}
+          </Button>
+        ))}
       </div>
     </div>
   );

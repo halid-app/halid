@@ -64,6 +64,7 @@ export function shortcutSheet(): SheetGroup[] {
         },
         titled('frame.reset'),
         titled('frame.copyPrevious'),
+        titled('edit.pickNeutral'),
       ],
     },
     {

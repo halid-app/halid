@@ -14,9 +14,13 @@ import { useData } from '../store/data';
 /** Edit's key-hint line, across the whole window: a mode's keys while one is open. */
 function EditHints() {
   const mode = useApp((s) => s.mode?.kind ?? null);
+  // Lab's steps are keys, not controls: Tab has nowhere to go there, nor with the sidebar hidden.
+  const controls = useApp((s) => !s.sidebar.hidden && s.detailTab !== 'Lab');
   // The hints follow the step convention and the Shift multiplier.
   useData((d) => d.preferences);
-  return <KeyHintLine buttons help={helpHint()} hints={scanHints(true, 'grid', mode)} className="gap-1.5 px-4.5" />;
+  return (
+    <KeyHintLine buttons help={helpHint()} hints={scanHints(true, 'grid', mode, controls)} className="gap-1.5 px-4.5" />
+  );
 }
 
 /** Review (the scanning view) and Edit (`Z`), sharing one header. */

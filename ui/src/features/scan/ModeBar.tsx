@@ -35,6 +35,8 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
   switch (mode.kind) {
     case 'base': {
       const p = mode.probe?.kind === 'base' ? mode.probe : null;
+      // A base is sampled from the unexposed film only (FR-CONV-03).
+      const off = p?.on !== 'rebate';
       return {
         title: 'FILM BASE',
         tag: 'ALL FRAMES',
@@ -51,8 +53,9 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
             keys: keysText(['mode.zoomIn', 'mode.zoomOut']),
           } satisfies BarButton,
           cancel,
-          apply('Use as film base', p?.on !== 'rebate'),
+          apply('Use as film base', off),
         ],
+        warn: off ? 'Move it onto the rebate' : undefined,
       };
     }
     case 'neutral': {
