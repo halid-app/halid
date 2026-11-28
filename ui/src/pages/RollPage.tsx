@@ -48,7 +48,7 @@ export function RollPage() {
           onBack={() => runCommand('nav.up')}
           title={
             <>
-              <span className="truncate text-heading font-semibold">{roll.name}</span>
+              <span className="min-w-0 truncate text-heading font-semibold">{roll.name}</span>
               {offline && <Badge>OFFLINE</Badge>}
             </>
           }
