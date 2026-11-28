@@ -39,7 +39,8 @@ export function ReviewGrid() {
   const per = open?.framesPerStrip ?? F.per;
   useScrollActiveStrip(scroller, Math.floor(active / per), open?.scan.id ?? '');
   if (!open || !roll) return null;
-  const fw = Math.max(80, Math.floor(Math.min((W - 96 - GAP * (per - 1)) / per, 230 * F.ar, 300)));
+  // No floor: a strip of 12 half-frames fits the narrowest window (§10) rather than scroll sideways.
+  const fw = Math.floor(Math.min((W - 96 - GAP * (per - 1)) / per, 230 * F.ar, 300));
   const fh = Math.round(fw / F.ar);
   const strips: number[] = [];
   for (let k = 0; k < open.frameIds.length; k += per) strips.push(k);

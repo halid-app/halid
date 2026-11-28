@@ -53,7 +53,11 @@ function ClipPips({ h, pip }: { h: HistogramData; pip: number }) {
 /** Review bar: 150×40 R/G/B side by side, with the exposure verdict. */
 export function MiniHistogram({ h, verdict }: { h: HistogramData; verdict: Assessment }) {
   return (
-    <div data-component="MiniHistogram" className="flex flex-none items-center gap-3">
+    // Narrow, the verdict wraps out of sight before anything else in the bar gives way.
+    <div
+      data-component="MiniHistogram"
+      className="flex h-10 min-w-37.5 flex-[0_1_auto] flex-wrap items-center gap-x-3 overflow-hidden"
+    >
       <div className="flex h-10 w-37.5 gap-0.75">
         {h.channels.map((ch) => (
           <ChannelWell key={ch.label} ch={ch} fillOpacity={0.6}>
