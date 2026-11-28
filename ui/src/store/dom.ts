@@ -47,6 +47,7 @@ export const IDS = {
   namedList: 'named-list',
   namedName: 'named-name',
   renameInput: 'rename-input',
+  sleevePage: 'sleeve-page',
   dateInput: (target: PickerTarget, field: DateField) => `${target}-${field}`,
   /** Each overlay's main element, focused as it opens (store/overlays.ts). */
   dialogPrimary: PRIMARY,

@@ -1,4 +1,4 @@
-// The library's top bar and its empty result, on the rendered app and the mock backend.
+// The library's top bar, its empty result and the full-size sleeve page, on the rendered app and the mock backend.
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
@@ -30,5 +30,16 @@ describe('the library', () => {
     fireEvent.click(clear());
     await settle();
     expect(s().query.search).toBe('');
+  });
+
+  it('opens the sleeve page as a dialog: focus on the page, Esc closes it', async () => {
+    render(<App />);
+    await settle();
+    await press('Space');
+    expect(document.activeElement?.id).toBe('sleeve-page');
+    expect(document.querySelector('[data-component="SleeveOverlay"]')).toBeTruthy();
+    await press('Escape');
+    expect([s().sleeveOpen, s().screen]).toEqual([null, 'library']);
+    expect(document.querySelector('[data-component="SleeveOverlay"]')).toBeNull();
   });
 });
