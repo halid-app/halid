@@ -194,7 +194,7 @@ test('a key changed in Keys works at once, and the sheet shows it (FR-KEY-06)', 
   await expect(keys).toBeVisible();
   await page.keyboard.press('Slash');
   await expect(page.locator('#keymap-search')).toBeFocused();
-  await page.keyboard.type('crop');
+  await page.keyboard.type('crop mode');
   await page.keyboard.press('Enter');
   await expect(keys.locator('[data-part="capturing"]')).toBeVisible();
   // A key that's taken is refused, and says what has it.
