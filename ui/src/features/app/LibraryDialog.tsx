@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react';
-import { keyLabel } from '../../keys/describe';
-import { resolveHints, type HintSpec } from '../../keys/hints';
-import { overlayScopes } from '../../keys/scopes';
+import type { HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
-import { Button, ButtonKey, HintText } from '../../ui';
-import { closeDialog, DialogShell } from './Dialog';
+import { Button } from '../../ui';
+import { SheetDialog } from './SheetDialog';
 
 /** The scan-setup library's is the larger; the named libraries' (recipes, presets) the smaller. */
 const SIZES = {
@@ -52,24 +50,19 @@ export function LibraryDialog({
   size,
 }: LibraryDialogProps) {
   return (
-    <DialogShell
+    <SheetDialog
       overlay={overlay}
+      focusId={listId}
       when={when}
       title={title}
-      focusId={listId}
+      aside={<span className="min-w-0 truncate text-small text-fg-tertiary">{sub}</span>}
+      tools={action}
+      hints={hints}
+      actions={actions}
       component={component}
       screenLabel={screenLabel}
-      className={cn(
-        'flex max-w-full flex-col overflow-hidden rounded-dialog border border-line bg-panel',
-        SIZES[size].panel,
-      )}
+      className={cn('overflow-hidden', SIZES[size].panel)}
     >
-      <div className="flex h-13 flex-none items-center gap-3.5 border-b border-line-subtle px-5.5">
-        <span className="text-dialog-title font-semibold">{title}</span>
-        <span className="truncate text-small text-fg-muted">{sub}</span>
-        <div className="flex-1" />
-        {action}
-      </div>
       <div className={cn('grid min-h-0 flex-1', SIZES[size].columns)}>
         <div
           id={listId}
@@ -86,15 +79,7 @@ export function LibraryDialog({
         </div>
         {detail ?? <div />}
       </div>
-      <div className="flex h-13 flex-none items-center gap-2 border-t border-line-subtle px-5.5">
-        <HintText hints={resolveHints(hints, overlayScopes(overlay))} className="truncate text-fg-faint" />
-        <div className="flex-1" />
-        <Button variant="ghost" size="30" onClick={closeDialog}>
-          Close <ButtonKey>{keyLabel('dialog.close')}</ButtonKey>
-        </Button>
-        {actions}
-      </div>
-    </DialogShell>
+    </SheetDialog>
   );
 }
 

@@ -23,7 +23,7 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Badge, Button, ButtonKey, ProgressBar, SelectionMarker, HintText } from '../../ui';
-import { closeDialog, DialogShell } from '../app/Dialog';
+import { CloseButton, DialogShell } from '../app/Dialog';
 
 const app = () => useApp.getState();
 
@@ -170,9 +170,7 @@ export function ExportQueue() {
             Clear finished
             <ButtonKey>{keyLabel('queue.clear')}</ButtonKey>
           </Button>
-          <Button variant="text" size="24" onClick={closeDialog} className="px-1">
-            Close {keyLabel('dialog.close')}
-          </Button>
+          <CloseButton />
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {jobs.length === 0 ? (
