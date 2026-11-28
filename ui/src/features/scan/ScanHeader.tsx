@@ -20,7 +20,16 @@ const VIEW = [
 const LAYOUT = REVIEW_MODE_KEYS.map((value) => ({ value, label: REVIEW_MODES[value] }));
 const SURROUND = SURROUND_KEYS.map((value) => ({ value, label: SURROUNDS[value].label }));
 
-const LEVELS = { roll: 'Roll', frame: 'Frame' } as const;
+const LEVELS = {
+  roll: {
+    label: 'Roll',
+    tip: 'Auto levels from the whole roll, so its frames match. The roll page can set them per frame.',
+  },
+  frame: {
+    label: 'Frame',
+    tip: 'Auto levels from each frame on its own. The roll page can set them from the whole roll.',
+  },
+} as const;
 
 /** A note beside the scan's name: a badge, or one of its own. */
 interface ScanNote {
@@ -124,7 +133,7 @@ export function ScanHeader() {
           <>
             <Pipe /> {roll.stock?.name ?? 'No stock'} <Pipe /> {scan.name} · {open.variant.meta.name} <Pipe />{' '}
             <span className="font-mono text-meta">{PROCESS_LABELS[open.variant.meta.filmType]}</span> <Pipe />{' '}
-            Levels: {LEVELS[open.variant.levels.mode]}
+            <span title={LEVELS[open.variant.levels.mode].tip}>Levels: {LEVELS[open.variant.levels.mode].label}</span>
           </>
         }
         notes={[
