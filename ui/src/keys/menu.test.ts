@@ -56,7 +56,7 @@ describe('native menu', () => {
       'menu "undo" (Ctrl+Z) takes library.undo in libraryPages',
       'menu "undo" (Ctrl+Z) takes frame.undo in edit',
       'menu "undo" (Ctrl+Z) takes mode.undo in mode',
-      'menu "undo" (Ctrl+Z) takes review.pointToEdit in review',
+      'menu "undo" (Ctrl+Z) takes review.undo in review',
     ]);
   });
 });

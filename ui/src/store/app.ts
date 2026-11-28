@@ -2,12 +2,22 @@
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
-import type { Action, Control, LabControl, Op, Pick as VariantRef, RollId } from '../backend/contract.gen';
+import type {
+  Action,
+  Control,
+  FrameId,
+  LabControl,
+  Only,
+  Op,
+  Pick as VariantRef,
+  RollId,
+} from '../backend/contract.gen';
 import { isActive } from '../domain/exportJobs';
 import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { continues, type Run } from '../domain/runs';
 import { nextOpen } from '../domain/states';
+import { steppedText } from '../domain/undo';
 import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type Surround } from '../domain/types';
 import { selfTest } from '../gpu/selftest';
 import { clampIndex, cycle } from '../lib/lists';
@@ -142,8 +152,9 @@ export interface Actions
   resetCorrections(): void;
   skip(): void;
   reset(): void;
-  undo(): Promise<void>;
-  redo(): Promise<void>;
+  /** On the active frame; `decision`: only an accept or a skip, as Review undoes. */
+  undo(only?: Only): Promise<void>;
+  redo(only?: Only): Promise<void>;
   go(i: number): void;
   strip(delta: number): void;
 
@@ -274,11 +285,12 @@ export const useApp = create<Store>()((set, get) => {
     set({ rowSel: row });
   };
 
-  const act = (action: Action) => {
+  /** `movesTo`: the frame the cursor goes on to with it, where an undo takes it back (FR-LAB-11). */
+  const act = (action: Action, movesTo?: FrameId) => {
     const frame = activeFrame(get());
     if (!frame) return Promise.resolve(null);
     latency.changed(frame);
-    return send({ type: 'applyAction', frame, action });
+    return send({ type: 'applyAction', frame, action, movesTo });
   };
 
   const layout = (s: SidebarLayout) => {
@@ -295,11 +307,32 @@ export const useApp = create<Store>()((set, get) => {
   /** In Edit the next frame comes up at once, so a key pressed straight after acts on it; refused, the frame comes back. */
   const decided = async (action: Action, moves: boolean) => {
     const before = get();
-    const reply = act(action); // for this frame, taken now
-    if (!moves || before.screen !== 'detail') return void (await reply);
-    before.go(before.active + 1);
-    const next = get().active;
-    if (!(await reply) && next !== before.active && get().active === next) get().go(before.active);
+    const ids = data().open?.frameIds ?? [];
+    const next = moves && before.screen === 'detail' ? clampIndex(before.active + 1, ids.length) : before.active;
+    const reply = act(action, next === before.active ? undefined : ids[next]); // for this frame, taken now
+    if (next === before.active) return void (await reply);
+    before.go(next);
+    if (!(await reply) && get().active === next) get().go(before.active);
+  };
+
+  /** The cursor goes to the frame it stepped from: a decision's, when it was taken back from the next. */
+  const undoOrRedo = async (undo: boolean, only?: Only): Promise<void> => {
+    const frame = activeFrame(get());
+    const reply = frame && (await send({ type: undo ? 'undo' : 'redo', frame, only }));
+    if (!frame || !reply) return;
+    const verb = undo ? 'undo' : 'redo';
+    if (reply.type !== 'stepped') {
+      const view = data().frames[frame];
+      const edits = only === 'decision' && (undo ? view?.canUndo : view?.canRedo);
+      return get().toast(
+        edits
+          ? `Review undoes only accepts and skips — press ${keyLabel('view.toggleEdit', ['scan'])} to ${verb} in Edit`
+          : `Nothing to ${verb} on frame ${get().active + 1}`,
+      );
+    }
+    const at = data().open?.frameIds.indexOf(reply.frame) ?? -1;
+    if (at >= 0 && at !== get().active) get().go(at);
+    get().toast(steppedText(undo, reply.frames, reply.change, data().open?.variant.meta.filmType ?? 'c41'));
   };
 
   return {
@@ -331,13 +364,16 @@ export const useApp = create<Store>()((set, get) => {
     async acceptStrip() {
       const per = data().open?.framesPerStrip ?? 6;
       const start = Math.floor(get().active / per) * per;
-      if (!(await act({ type: 'acceptStrip' }))) return;
       const states = openStates();
-      if (start + per < states.length) {
-        set({ active: nextOpen(states, start + per) });
+      const next = nextOpen(states, start + per);
+      const to = next < states.length ? data().open?.frameIds[next] : undefined;
+      if (!(await act({ type: 'acceptStrip' }, to))) return;
+      if (to) {
+        set({ active: next });
         reportCursor();
       }
-      get().toast('Strip accepted');
+      const undo = get().screen === 'detail' ? 'frame.undo' : 'review.undo';
+      get().toast(`Strip accepted · ${keyLabel(undo)} undoes`);
     },
     async applyRemaining() {
       const a = get().active;
@@ -358,14 +394,8 @@ export const useApp = create<Store>()((set, get) => {
     reset() {
       void act({ type: 'reset' });
     },
-    async undo() {
-      const frame = activeFrame(get());
-      if (frame && (await send({ type: 'undo', frame }))?.type === 'changed') get().toast('Undo');
-    },
-    async redo() {
-      const frame = activeFrame(get());
-      if (frame && (await send({ type: 'redo', frame }))?.type === 'changed') get().toast('Redo');
-    },
+    undo: (only) => undoOrRedo(true, only),
+    redo: (only) => undoOrRedo(false, only),
     go(i) {
       const n = data().open?.frameIds.length ?? 0;
       if (!n) return;
