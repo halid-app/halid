@@ -49,7 +49,9 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
     expect(group(here, 'EXPORT')).toEqual([
       'Dialog: show / hide the settings',
       'Dialog: whole roll ↔ this frame',
-      'Dialog: export all',
+      'Dialog: export, as its main button says',
+      'Dialog: export every frame that isn’t skipped',
+      'Dialog: export all, skipped frames included',
       'File name: list the tokens',
     ]);
   });

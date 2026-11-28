@@ -38,6 +38,8 @@ pub enum ExportScope {
 pub enum ExportOffer {
     /// The accepted frames.
     Accepted,
+    /// Every frame that isn't skipped (FR-LAB-08).
+    NotSkipped,
     /// Every frame, skipped ones included.
     All,
     /// This frame, even a skipped one.
@@ -56,13 +58,15 @@ pub enum ExportOffer {
 pub struct Offer {
     pub offer: ExportOffer,
     pub count: u32,
+    /// Its files already in the destination: what happens to them is the settings' `if_exists`.
+    pub existing: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ExportNote {
-    /// No frames are accepted yet: every frame is offered.
+    /// No frames are accepted yet: every frame that isn't skipped is offered first.
     NoneAccepted,
 }
 
@@ -128,6 +132,7 @@ pub fn offers(
                         frame: frame.clone(),
                     },
                     count: 1,
+                    existing: 0,
                 }],
                 None,
             )
@@ -141,7 +146,11 @@ pub fn offers(
                 if count == 0 {
                     Vec::new()
                 } else {
-                    vec![Offer { offer, count }]
+                    vec![Offer {
+                        offer,
+                        count,
+                        existing: 0,
+                    }]
                 },
                 None,
             );
@@ -151,15 +160,29 @@ pub fn offers(
     let count = |offer: ExportOffer| Offer {
         count: frames_of(&offer, states).len() as u32,
         offer,
+        existing: 0,
     };
-    let (accepted, all) = (count(ExportOffer::Accepted), count(ExportOffer::All));
-    match (accepted.count, all.count) {
-        // A scan without frames.
-        (_, 0) => (Vec::new(), None),
-        (0, _) => (vec![all], Some(ExportNote::NoneAccepted)),
-        (a, n) if a == n => (vec![accepted], None),
-        _ => (vec![accepted, all], None),
+    let [accepted, not_skipped, all] = [
+        ExportOffer::Accepted,
+        ExportOffer::NotSkipped,
+        ExportOffer::All,
+    ]
+    .map(count);
+    let note = (accepted.count == 0 && all.count > 0).then_some(ExportNote::NoneAccepted);
+    // With no frame skipped, every frame is "all".
+    let wider = if not_skipped.count == all.count {
+        vec![all]
+    } else {
+        vec![not_skipped, all]
+    };
+    // Each takes in more than the one before it.
+    let mut offers: Vec<Offer> = Vec::new();
+    for o in std::iter::once(accepted).chain(wider) {
+        if o.count > offers.last().map_or(0, |l| l.count) {
+            offers.push(o);
+        }
     }
+    (offers, note)
 }
 
 pub fn frames_of(offer: &ExportOffer, states: &[(FrameId, FrameState)]) -> Vec<FrameId> {
@@ -172,6 +195,7 @@ pub fn frames_of(offer: &ExportOffer, states: &[(FrameId, FrameState)]) -> Vec<F
     };
     match offer {
         ExportOffer::Accepted => take(|s| s == FrameState::Accepted),
+        ExportOffer::NotSkipped => take(|s| s != FrameState::Skipped),
         ExportOffer::All => take(|_| true),
         ExportOffer::Frame { frame } => states
             .iter()
@@ -204,27 +228,44 @@ mod tests {
     }
 
     #[test]
-    fn some_accepted_offers_them_and_all_when_others_are_open() {
+    fn some_accepted_offers_them_then_the_frames_not_skipped_then_all() {
         let (o, note) = offers(
             &roll(&[Accepted, Corrected, Auto, Skipped, Accepted]),
             &ExportScope::Roll,
         );
         assert_eq!(
             counts(&o),
-            [(ExportOffer::Accepted, 2), (ExportOffer::All, 5)]
+            [
+                (ExportOffer::Accepted, 2),
+                (ExportOffer::NotSkipped, 4),
+                (ExportOffer::All, 5)
+            ]
         );
         assert_eq!(note, None);
     }
 
     #[test]
-    fn a_skipped_frame_is_in_all() {
+    fn with_none_skipped_every_frame_is_all() {
+        let (o, note) = offers(&roll(&[Accepted, Corrected, Auto]), &ExportScope::Roll);
+        assert_eq!(
+            (counts(&o), note),
+            (
+                vec![(ExportOffer::Accepted, 1), (ExportOffer::All, 3)],
+                None
+            )
+        );
+    }
+
+    #[test]
+    fn a_skipped_frame_is_only_in_all() {
         let (o, note) = offers(&roll(&[Accepted, Skipped, Accepted]), &ExportScope::Roll);
         assert_eq!(
             (counts(&o), note),
             (
                 vec![(ExportOffer::Accepted, 2), (ExportOffer::All, 3)],
                 None
-            )
+            ),
+            "the frames not skipped are the accepted ones"
         );
     }
 
@@ -235,12 +276,17 @@ mod tests {
     }
 
     #[test]
-    fn none_accepted_offers_every_frame() {
+    fn none_accepted_offers_the_frames_not_skipped_first() {
         let (o, note) = offers(&roll(&[Corrected, Skipped, Auto]), &ExportScope::Roll);
         assert_eq!(
             (counts(&o), note),
-            (vec![(ExportOffer::All, 3)], Some(ExportNote::NoneAccepted))
+            (
+                vec![(ExportOffer::NotSkipped, 2), (ExportOffer::All, 3)],
+                Some(ExportNote::NoneAccepted)
+            )
         );
+        let (o, _) = offers(&roll(&[Corrected, Auto]), &ExportScope::Roll);
+        assert_eq!(counts(&o), [(ExportOffer::All, 2)], "none skipped");
     }
 
     #[test]
@@ -328,6 +374,10 @@ mod tests {
         let states = roll(&[Auto, Accepted, Skipped, Accepted, Corrected]);
         let ids = |v: &[u32]| v.iter().map(|&i| FrameId::for_index(i)).collect::<Vec<_>>();
         assert_eq!(frames_of(&ExportOffer::Accepted, &states), ids(&[2, 4]));
+        assert_eq!(
+            frames_of(&ExportOffer::NotSkipped, &states),
+            ids(&[1, 2, 4, 5])
+        );
         assert_eq!(frames_of(&ExportOffer::All, &states), ids(&[1, 2, 3, 4, 5]));
     }
 }

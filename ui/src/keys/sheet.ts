@@ -244,7 +244,9 @@ export function shortcutSheet(): SheetGroup[] {
         row(['queue.toggle'], 'Export queue, everywhere'),
         row(['export.toggleSettings'], 'Dialog: show / hide the settings'),
         row(['export.switchScope'], 'Dialog: whole roll ↔ this frame'),
-        row(['export.all'], 'Dialog: export all'),
+        row(['export.start'], 'Dialog: export, as its main button says'),
+        row(['export.notSkipped'], 'Dialog: export every frame that isn’t skipped'),
+        row(['export.all'], 'Dialog: export all, skipped frames included'),
         // Typed, not bound: the field's own text opens the list.
         { caps: [[TOKEN_OPEN]], label: 'File name: list the tokens' },
         row(['app.quit'], 'Quit (asks while exporting)'),

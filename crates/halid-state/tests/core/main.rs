@@ -177,9 +177,10 @@ fn answer_first(core: &mut Core, mut out: Output, writable: bool) -> Output {
             .iter()
             .filter_map(|e| match e {
                 Effect::LookFor { .. } => Some(Fact::LookedFor { gone: Vec::new() }),
-                Effect::CheckDestination { folder } => Some(Fact::DestinationChecked {
+                Effect::CheckDestination { folder, .. } => Some(Fact::DestinationChecked {
                     folder: folder.clone(),
                     writable,
+                    existing: Vec::new(),
                 }),
                 Effect::SaveAll => Some(Fact::SavedAll),
                 _ => None,

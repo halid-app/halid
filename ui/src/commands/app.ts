@@ -8,6 +8,13 @@ import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 
+/** Whether the export dialog's plan has that offer, and can start. */
+const offered = (kind: 'main' | 'notSkipped' | 'all') => {
+  const plan = s().exportPlan;
+  if (!plan || plan.blocked) return false;
+  return kind === 'main' ? plan.offers.length > 0 : plan.offers.some((o) => o.offer.type === kind);
+};
+
 const showScan = async (screen: 'scan' | 'detail') => {
   if (s().screen !== 'scan' && s().screen !== 'detail') {
     const r = curRoll(s());
@@ -48,8 +55,22 @@ export const appCommands = defineCommands({
 
   // The sheet, Keys and Help's pages go back to what they were opened over.
   'dialog.close': { title: 'Close', run: () => s().closeOverlay() },
-  'export.accepted': { title: 'Export accepted frames', run: () => s().doExport(false) },
-  'export.all': { title: 'Export all frames', run: () => s().doExport(true) },
+  'export.start': { title: 'Export the main choice', enabled: () => offered('main'), run: () => s().doExport('main') },
+  'export.notSkipped': {
+    title: 'Export every frame that isn’t skipped',
+    enabled: () => offered('notSkipped'),
+    run: () => s().doExport('notSkipped'),
+  },
+  'export.all': {
+    title: 'Export all frames, skipped ones included',
+    enabled: () => offered('all'),
+    run: () => s().doExport('all'),
+  },
+  'export.fix': {
+    title: 'Fix what stops the export',
+    enabled: () => !!s().exportPlan?.blocked && s().exportPlan?.blocked?.type !== 'offline',
+    run: () => void s().fixExport(),
+  },
   'export.toggleSettings': { title: 'Show or hide the settings', run: () => s().toggleExportSettings() },
   'export.switchScope': { title: 'Whole roll ↔ this frame', run: () => s().switchExportScope() },
   'queue.next': { title: 'Next job', run: () => s().queueMove(1) },

@@ -555,6 +555,7 @@ export const useApp = create<Store>()((set, get) => {
       onScan: () => onScan(get()),
       frame: () => activeFrame(get()),
       selected: () => selectedFrames(get()),
+      openVariant: (roll, ref) => get().openVariant(roll, ref),
     }),
 
     ...paletteActions(host),

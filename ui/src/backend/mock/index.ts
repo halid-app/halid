@@ -178,8 +178,13 @@ class MockShell implements Transport {
     },
     checkDestination: {
       phase: 0,
-      run: ({ folder }) =>
-        this.answers.push({ type: 'destinationChecked', folder, writable: this.disk.writable(folder) }),
+      run: ({ folder, names }) =>
+        this.answers.push({
+          type: 'destinationChecked',
+          folder,
+          writable: this.disk.writable(folder),
+          existing: names.filter((n) => this.disk.isExported(`${folder}/${n}`)),
+        }),
     },
     // What's due is written after each batch's documents, below: all of it, before the answer's told.
     saveAll: { phase: 0, run: () => this.answers.push({ type: 'savedAll' }) },

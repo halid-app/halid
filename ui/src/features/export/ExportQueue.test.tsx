@@ -48,11 +48,12 @@ describe('the export dialog (v7)', () => {
     expect(document.querySelector('[data-component="TemplateField"]')).not.toBeNull();
   });
 
-  it('offers all 36 frames, the skipped one too (#137)', async () => {
+  it('offers the accepted frames, those not skipped, and all 36 with the skipped ones (#137)', async () => {
     await review();
     await press('Ctrl+KeyE');
-    expect(text('Dialog')).toContain('Export 14 accepted');
-    expect(text('Dialog')).toContain('Export all 36');
+    expect(text('Dialog')).toContain('Export 14 accepted↵');
+    expect(text('Dialog')).toContain('Export 35 not skippedN');
+    expect(text('Dialog')).toContain('Export all 36A');
     expect(text('Dialog')).toContain('Skipped: 3 · only “Export all” includes them');
   });
 
@@ -82,11 +83,17 @@ describe('the export dialog (v7)', () => {
     s().openRoll('hp2');
     render(<App />);
     await press('Ctrl+KeyE');
-    expect(text('ExportBlocked')).toContain('The scan’s folder can’t be written to');
-    expect(button('Choose a folder…')).toBeDefined();
+    expect(text('ExportBlocked')).toContain('later exports go there too, from any roll');
+    expect(button('Choose a folder…↵')).toBeDefined();
     expect((document.getElementById('dlg-export') as HTMLButtonElement).disabled).toBe(true);
+    // A and N export nothing while it can't start.
+    await press('KeyA');
+    expect(d().preferenceValues.exportDestination).toBe('beside');
     await press('Enter');
     expect(d().preferenceValues.exportDestination).toBe('folder');
+    expect(s().toastMsg).toBe(
+      'Every export goes to …/Pictures/film now, from any roll · to export beside the RAW files again, choose “Beside the RAW files” in the settings (S)',
+    );
     expect(s().exportPlan).toMatchObject({ blocked: null, destination: '/Users/eva/Pictures/film' });
     expect(text('ExportBlocked')).toBeNull();
   });

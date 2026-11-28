@@ -56,6 +56,7 @@ describe('export, end to end', function () {
   it('exports the accepted frames, named by the template, as 16-bit TIFFs with their profile', async () => {
     const dialog = await openExport();
     expect(dialog).toContain('Export 3 accepted');
+    expect(dialog).toContain('Export 35 not skipped');
     expect(dialog).toContain('Export all 36');
     expect(dialog).toContain('Skipped: 4 · only “Export all” includes them');
     expect(dialog).toContain('dsc_0001.tif, dsc_0002.tif, …');
@@ -72,7 +73,7 @@ describe('export, end to end', function () {
   });
 
   it('keeps both when the files are there (_2)', async () => {
-    await openExport();
+    expect(await openExport()).toContain('All 3 files are there already: the new ones get _2, and both stay');
     await press('Enter');
     const toast = await finished();
     expect(toast).toContain('3 frames exported');

@@ -203,6 +203,8 @@ struct Held {
     /// What it needs next has been asked for.
     asked: bool,
     reads: BTreeSet<ScanId>,
+    /// Its destination has been asked about, once its scans were read: the names are known then.
+    checked: bool,
     destination: Option<PathBuf>,
     /// What was still to save, being saved.
     saving: bool,
@@ -213,6 +215,7 @@ impl Held {
         self.asked
             && !self.looking
             && self.reads.is_empty()
+            && self.checked
             && self.destination.is_none()
             && !self.saving
     }
@@ -239,7 +242,6 @@ impl Held {
 #[derive(Default)]
 struct Needs {
     scans: Vec<ScanToLoad>,
-    writable: Option<PathBuf>,
 }
 
 /// One look at a time: on a share that doesn't answer each waits for its timeout (FR-LIB-11).
@@ -413,6 +415,8 @@ pub struct Core {
     last_setups: Vec<SetupView>,
     /// Export destinations the shell checked, and whether each can be written to (FR-EXP-10).
     writable: BTreeMap<PathBuf, bool>,
+    /// The file names last asked about in each destination that are there.
+    existing: BTreeMap<PathBuf, BTreeSet<String>>,
     exports: crate::jobs::Queue,
     next_rev: u64,
     seq: u64,
@@ -470,6 +474,7 @@ impl Core {
             waiting: Work::default(),
             last_setups: Vec::new(),
             writable: BTreeMap::new(),
+            existing: BTreeMap::new(),
             exports: crate::jobs::Queue::default(),
             next_rev: 0,
             seq: 0,
@@ -497,18 +502,6 @@ impl Core {
     }
 
     fn needs_files(&self, command: &Command) -> Needs {
-        // The Export tab's preview: where the open scan's files would go.
-        if let (Command::NamePreview { .. }, Some((scan, _))) = (command, &self.open) {
-            let writable = if self.offline.contains(scan) {
-                None
-            } else {
-                self.export_destination(scan)
-            };
-            return Needs {
-                writable,
-                ..Needs::default()
-            };
-        }
         let scan = match command {
             Command::OpenScan { scan, .. }
             | Command::CreateVariant { scan, .. }
@@ -531,13 +524,29 @@ impl Core {
             }],
             _ => Vec::new(),
         };
-        let writable = match command {
-            Command::PlanExport { .. } | Command::Export { .. } if !self.offline.contains(scan) => {
-                self.export_destination(scan)
-            }
-            _ => None,
+        Needs { scans }
+    }
+
+    /// Where a command would export to, and the names a plan would write there.
+    fn destination_check(&self, command: &Command) -> Option<(PathBuf, Vec<String>)> {
+        let (scan, names) = match (command, &self.open) {
+            // The Export tab's preview: where the open scan's files would go.
+            (Command::NamePreview { .. }, Some((scan, _))) => (scan, Vec::new()),
+            (
+                Command::PlanExport {
+                    scan,
+                    variant,
+                    scope,
+                },
+                _,
+            ) => (scan, self.offer_names(scan, variant, scope)),
+            (Command::Export { scan, .. }, _) => (scan, Vec::new()),
+            _ => return None,
         };
-        Needs { scans, writable }
+        if self.offline.contains(scan) {
+            return None;
+        }
+        Some((self.export_destination(scan)?, names))
     }
 
     fn hold(&mut self, command: Command, tx: &mut Tx) -> Result<Reply> {
@@ -551,6 +560,7 @@ impl Core {
             looking,
             asked: false,
             reads: BTreeSet::new(),
+            checked: false,
             destination: None,
             saving: false,
         });
@@ -564,6 +574,13 @@ impl Core {
         };
         if !held.looking && !held.asked {
             self.ask_first(&mut held, tx);
+        }
+        if held.asked && held.reads.is_empty() && !held.checked {
+            held.checked = true;
+            if let Some((folder, names)) = self.destination_check(&held.command) {
+                held.destination = Some(folder.clone());
+                tx.effects.push(Effect::CheckDestination { folder, names });
+            }
         }
         if held.ready() {
             return self.command(held.command, tx);
@@ -582,12 +599,6 @@ impl Core {
                 folder,
             });
             held.reads.insert(scan);
-        }
-        if let Some(folder) = needs.writable {
-            tx.effects.push(Effect::CheckDestination {
-                folder: folder.clone(),
-            });
-            held.destination = Some(folder);
         }
         // Removed from the library, a scan is forgotten: what it has to save goes first.
         if matches!(held.command, Command::RemoveFromLibrary { apply: true, .. }) {
@@ -1057,8 +1068,13 @@ impl Core {
                 self.kept_in(scan, at, tx);
                 Ok(Reply::Done)
             }
-            Fact::DestinationChecked { folder, writable } => {
-                self.writable.insert(folder, writable);
+            Fact::DestinationChecked {
+                folder,
+                writable,
+                existing,
+            } => {
+                self.writable.insert(folder.clone(), writable);
+                self.existing.insert(folder, existing.into_iter().collect());
                 Ok(Reply::Done)
             }
             Fact::ExportFrameStarted { job, frame } => {

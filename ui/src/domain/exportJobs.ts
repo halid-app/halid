@@ -189,6 +189,10 @@ export const startedToast = (frames: number, destination: string, queued: boolea
     ? `Queued — waits its turn · ${plural(frames, 'frame')} · ${queueKey} shows the queue`
     : `Exporting ${plural(frames, 'frame')} → ${tailPath(destination)} · keep working · ${queueKey} shows progress`;
 
+/** A folder chosen in place of the scan's: it stays the destination for every roll, until `beside` is chosen again. */
+export const folderKeptToast = (folder: string, beside: string, settingsKey: string) =>
+  `Every export goes to ${tailPath(folder)} now, from any roll · to export beside the RAW files again, choose “${beside}” in the settings (${settingsKey})`;
+
 export const cancelledToast = (j: JobView) =>
   ran(j)
     ? `Export cancelled · the ${plural(j.written, 'frame')} already written stay in ${tailPath(j.title.destination)}`

@@ -335,10 +335,17 @@ impl Shell {
                             .collect(),
                     });
                 }
-                Effect::CheckDestination { folder } => {
+                Effect::CheckDestination { folder, names } => {
                     let writable = files::writable(&folder);
-                    self.answers
-                        .push(Fact::DestinationChecked { folder, writable });
+                    let existing = names
+                        .into_iter()
+                        .filter(|n| folder.join(n).exists())
+                        .collect();
+                    self.answers.push(Fact::DestinationChecked {
+                        folder,
+                        writable,
+                        existing,
+                    });
                 }
                 Effect::SaveAll => self.saving_all = true,
                 Effect::KeepThumbs { scans } => self.previews.keep_thumbs_of(&scans),

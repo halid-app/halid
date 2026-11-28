@@ -8,8 +8,10 @@ import type {
   NamePreview,
   Op,
   Pick as VariantRef,
+  RollId,
 } from '../backend/contract.gen';
-import { cancelledToast, canReveal, isActive, startedToast } from '../domain/exportJobs';
+import { choiceLabel } from '../domain/controls';
+import { cancelledToast, canReveal, folderKeptToast, isActive, startedToast } from '../domain/exportJobs';
 import { completion, insertToken } from '../domain/template';
 import { keyLabel } from '../keys/describe';
 import { clampIndex } from '../lib/lists';
@@ -54,7 +56,8 @@ export const initialExport = (): ExportState => ({
 export interface ExportActions {
   /** `settings`: with its settings open (the palette's "Export settings…"). */
   openExport(scope?: 'roll' | 'frame', settings?: boolean): Promise<void>;
-  doExport(all: boolean): void;
+  /** `main`: the plan's first offer; the others, that offer when the plan has it. */
+  doExport(offer: 'main' | 'notSkipped' | 'all'): void;
   /** The name the template gives the frame on show, and where it would go (the Export tab). */
   refreshNamePreview(): Promise<void>;
   /** The file name field gets focus: typing starts from the template as set. */
@@ -74,8 +77,8 @@ export interface ExportActions {
   /** `F`: the whole roll ↔ the frame on show. */
   switchExportScope(): void;
   toggleExportSettings(): void;
-  /** What a blocked export's button does: fix the file name, or choose a folder. */
-  exportBlockAction(): Promise<void>;
+  /** What stops the export, fixed from the dialog: the file name, a folder, or the variant opened. */
+  fixExport(): Promise<void>;
   toggleQueue(): void;
   queueMove(delta: number): void;
   /** Cancel a job, the queue's chosen one or `job`: the frames written stay. */
@@ -100,6 +103,7 @@ export interface ExportHost
   frame(): FrameId | undefined;
   /** The active frame alone without a selection (FR-ROLL-03). */
   selected(): FrameId[];
+  openVariant(roll: RollId, ref: VariantRef): Promise<void>;
 }
 
 const EXPORT_TOAST_MS = 9000;
@@ -177,24 +181,52 @@ export function exportActions(host: ExportHost): ExportActions {
     void setPreference('exportTemplate', { type: 'set', value: text });
   };
 
-  const chooseExportFolder = async () => {
+  /** The folder chosen, if one was. */
+  const pickExportFolder = async () => {
     const folder = await backend().platform.chooseExportFolder();
-    if (!folder) return;
+    if (!folder) return null;
     await setPreference('exportFolder', { type: 'set', value: folder });
     await setPreference('exportDestination', { type: 'set', value: 'folder' });
     void refreshNamePreview();
+    return folder;
   };
 
-  const exportBlockAction = async () => {
-    const block = host.state().exportPlan?.blocked;
-    if (!block) return;
-    if (block.type === 'template') {
-      host.set({ exportSettingsOpen: true });
-      // Once it's drawn.
-      setTimeout(() => focusControl('exportTemplate'), 0);
-    } else if (block.type === 'noFolder' || block.type === 'notWritable') {
+  const chooseExportFolder = async () => {
+    await pickExportFolder();
+  };
+
+  const fixExport = async () => {
+    const plan = host.state().exportPlan;
+    const block = plan?.blocked;
+    if (!plan || !block) return;
+    switch (block.type) {
+      case 'template':
+        host.set({ exportSettingsOpen: true });
+        // Once it's drawn.
+        setTimeout(() => focusControl('exportTemplate'), 0);
+        return;
       // The plan follows the preference.
-      await chooseExportFolder();
+      case 'noFolder':
+        return chooseExportFolder();
+      // Chosen for this roll, it's the setting every export from any roll uses (§6.9).
+      case 'notWritable': {
+        const folder = await pickExportFolder();
+        if (folder && plan.settings.destination === 'beside')
+          host.toast(
+            folderKeptToast(
+              folder,
+              choiceLabel('exportDestination', 'beside') ?? 'beside',
+              keyLabel('export.toggleSettings', ['dialog.export']),
+            ),
+          );
+        return;
+      }
+      // Opening it analyses it (§10.6).
+      case 'notAnalysed':
+        host.close();
+        return host.openVariant(plan.roll, { scan: plan.scan, variant: plan.variant });
+      case 'offline':
+        return;
     }
   };
 
@@ -217,7 +249,7 @@ export function exportActions(host: ExportHost): ExportActions {
     toggleExportSettings() {
       host.set({ exportSettingsOpen: !host.state().exportSettingsOpen });
     },
-    exportBlockAction,
+    fixExport,
     toggleQueue() {
       // Open, it says what the finished export's toast said.
       if (host.state().overlay === 'queue') host.close();
@@ -251,12 +283,10 @@ export function exportActions(host: ExportHost): ExportActions {
       else host.open('quit');
     },
     confirmQuit: cancelAndQuit,
-    async doExport(all) {
+    async doExport(kind) {
       const plan = host.state().exportPlan;
-      if (!plan) return;
-      // Blocked, ↵ and A do what its button says (ExportBlocked).
-      if (plan.blocked) return exportBlockAction();
-      const offer = all ? plan.offers.find((o) => o.offer.type === 'all') : plan.offers[0];
+      if (!plan || plan.blocked) return;
+      const offer = kind === 'main' ? plan.offers[0] : plan.offers.find((o) => o.offer.type === kind);
       // A scan without frames offers nothing.
       if (!offer) return;
       host.close();
