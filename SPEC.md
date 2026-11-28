@@ -402,7 +402,7 @@ The app opens to the library: every roll the user has imported, with its metadat
 | FR-LIB-10 | Filter by stock, process and format (and status, camera and shot year), and search by name, stock, camera, lens and notes. A camera is one whatever its case, accents or spaces at the ends. The filters' row shows when asked for (`f`, or the Filter button, which counts the filters on) and while a filter is on. An empty library shows only Import: nothing to view, sort, search or filter yet. | P1 |
 | FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. "Locate…" relinks a moved folder. A scan back online, found again or relinked, is analysed again: frames that couldn't be read while it was gone are read then. | P0 |
 | FR-LIB-12 | **Portability.** Every scan folder carries its roll's ID and a copy of the roll's metadata, so adding folders to a new or rebuilt library restores the rolls and groups their scans. A flat-field file kept in the scan's folder goes with it, to another place or another computer (§9.6). | P0 |
-| FR-LIB-13 | **Roll page:** the roll's metadata form, the selected variant's conversion settings (process, the B&W source channel, and auto levels from the whole roll or each frame), its scans and their variants, and the actions from §6.12. Two of the roll's details reach its frames too, as facts about the film rather than changes to a frame: a new format renders every frame with its crop at the new aspect (FR-LIB-04), each crop kept as it was set, so the old format gives them back; and a stock of another process moves the variants on the old one's film type to the new one's (FR-LIB-03, FR-IMP-05). A frame's undo doesn't reach either. | P0 |
+| FR-LIB-13 | **Roll page:** the selected variant first, its frames as a strip with its name, whether it's the pick and how far it is ("34 accepted · 2 skipped"), and under it its conversion settings (process, the B&W source channel, and auto levels from the whole roll or each frame), headed with its name; then its scans and their variants, each with how far it is and whether its scan is offline or can't be read, the roll's metadata form, and the actions from §6.12. Open and Export act on the selected variant. Two of the roll's details reach its frames too, as facts about the film rather than changes to a frame: a new format renders every frame with its crop at the new aspect (FR-LIB-04), each crop kept as it was set, so the old format gives them back; and a stock of another process moves the variants on the old one's film type to the new one's (FR-LIB-03, FR-IMP-05), and says how many moved. A frame's undo doesn't reach either. | P0 |
 | FR-LIB-14 | **Months.** Sorted by shot date or scan date, the rolls sit under a heading for each month ("AUG 2026 · 3 ROLLS"), newest first, in both views, with the rolls without that date last. Rolls shot on the same day sit closer together. `[` and `]` go to the month before and after, and the command palette has "Go to Aug 2026" for every month. A long library (more than ten rolls over two months or more) has a rail down its right edge: the years, a mark for each month and where the view is. Pointing at it names the month, and a click or a drag goes there. A month gone to starts at the top of the view. | P1 |
 
 ### 6.12 Scans and variants
@@ -411,9 +411,9 @@ A **roll** is the physical film. A **scan** is one scanning session of it: a fol
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-VER-01 | A roll has one or more scans. Each scan has its own folder, scan date, scan setup and variants. "New scan" (`Ctrl+I` on a roll page) imports another folder as a scan of the same roll. | P0 |
+| FR-VER-01 | A roll has one or more scans. Each scan has its own folder, scan date, scan setup and variants. "New scan" (`Ctrl+I` on a roll page) imports another folder as a scan of the same roll. Scans are numbered from the oldest by scan date, the undated last ("Scan 1"), the same on the roll page and in the export. | P0 |
 | FR-VER-02 | A scan has one or more variants. Each variant has its own film type, base, levels, Lab steps, accept and skip states, and geometry. A new variant is either a duplicate of the current one (`Ctrl+Shift+D`) or starts from auto (`N`). Variants can be renamed (`R` or `F2`) and deleted. | P0 |
-| FR-VER-03 | One scan and one of its variants is the roll's **pick** (`P` on a roll page). The library shows it, and it is the default for export. | P0 |
+| FR-VER-03 | One scan and one of its variants is the roll's **pick** (`P` on a roll page). The library shows it, and it is the default for export: the library exports it, and the roll page starts on it, then exports the variant selected. | P0 |
 | FR-VER-04 | Frames are matched across scans by frame number, so switching scans keeps you on the same frame. | P1 |
 | FR-VER-05 | Side-by-side comparison of the same frame in two scans or two variants. | P2 |
 
@@ -660,7 +660,8 @@ flowchart LR
   - `bring_back(scan_id, name)`: the earlier settings of that name come back (FR-DATA-08). The core has the shell read them whole, without changing anything, and says first whether they may: the scan online, settings that can be read, and not another library scan's. What the scan has still to save is saved, then the shell moves its settings aside as `previous` (numbered), and the earlier ones into their place, in every place they're kept; if one can't be moved, every move goes back. It reads the folder again, and the core puts the scan it holds in the library in place of the one that was, as an import that keeps a folder's settings does: in its own roll, which comes back if the library doesn't have it. A roll left with no scans goes. If the core can't take it, the two change places again. The reply names the scan, its roll, and where the scan's own settings went.
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`. Unnamed, a duplicate is named after its source ("warm copy", then "warm copy 2"), and one from auto by its place ("variant 3").
   - `rename_variant`, `delete_variant(scan_id, variant_id, apply)`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`). A deleted pick hands the pick to the variant before it, or the one after. An offline scan's variants aren't deleted, by a redo either (FR-LIB-11): the file would stay on the drive, and come back. A variant whose file can't be deleted (a read-only folder, a folder gone meanwhile) is put back where it was, no longer a delete to undo, and the user is told why.
-  - `get_variant(scan_id, variant_id)` and `variant_control(scan_id, variant_id, control, op)`: the roll page's Conversion section reads and changes the selected variant's own settings, open or not, through the settings registry below. A change is one step to undo, as Edit's are. An offline scan's are out of reach.
+  - `set_roll_variant(variant)` and `variant_control(scan_id, variant_id, control, op)`: the roll page says which variant it shows, and its Conversion section changes that variant's own settings, open or not, through the settings registry below. The core sends the variant's settings (`roll_variant` event) at once and again whenever anything changes them, a new stock's film type included, so the page keeps no copy. A change is one step to undo, as Edit's are. An offline scan's are out of reach. `get_variant(scan_id, variant_id)` reads any variant's.
+  - `update_roll_meta(roll_id, patch)`: the reply says whether the format's aspect changed and how many variants a new stock moved to its film type, reading the roll's scans first to count them.
   - `set_pick(roll_id, scan_id, variant_id)`
   - `remove_from_library(roll_id | scan_id, apply)`, which never deletes files. A removed scan that held the pick hands it to the first variant of the roll's first scan left; the UI removes a roll's only scan by removing the roll. This and `delete_variant` reply with where the pick moves, if it does; without `apply`, nothing changes, and the confirmation says it.
 - **The settings registry:** every setting besides the Lab steps is declared once, in `halid-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit), its choices and default, or, for text, its default and maximum length. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
@@ -1098,29 +1099,34 @@ The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per r
 
 ### 10.4 Roll page (FR-LIB-13)
 
-The Conversion section applies to the selected variant: its process, its B&W source channel (on B&W rolls, with a line on what each does), and whether its auto levels come from the whole roll or each frame. E-6 is shown, not offered. An offline scan's settings are in its folder: the section says so.
+The page leads with pictures, as a lab scanner's order screen leads with the frames: the selected variant's strip comes first, above the fold at 960×500, with its name, a PICK badge when it's the pick, and how far it is. One variant is the page's subject: the strip, the Conversion section, *Open* and *Export…* all follow the selection, which starts on the pick (FR-VER-03).
 
+The Conversion section sits under the strip and names the variant it changes ("CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES"): its process, its B&W source channel (on B&W rolls, with a line on what each does), whether its auto levels come from the whole roll or each frame, and its recipe. E-6 is shown, not offered. An offline scan's settings are in its folder: the section says so. `C` goes into it, and `Esc` comes back out.
+
+- **The scans' cards** say what each scan is made with, its flat-field, and when its folder is offline or its settings can't be read; each variant row says how far it is ("12 accepted · 2 skipped · 22 to go"). The banner names every scan with a problem, not only the first.
 - **Variants:** `N` adds one from auto, `Ctrl+⇧+D` duplicates the selected one (in Review, the one on show, and goes on with the copy), and `R` or `F2` renames it in place (`↵` keeps the name, `Esc` doesn't). `⌫` deletes the selected one, after asking, and `Ctrl+Z` brings it back.
-- **Remove scan…** (`⇧⌫`) asks first: nothing is deleted, and if the scan holds the pick, the dialog names the variant that takes it.
+- **Remove scan…** (`⇧⌫`) asks first: nothing is deleted, and if the scan holds the pick, the dialog names the variant that takes it. On a roll with one scan the button says *Remove roll…*, as that is what it does.
+- **The key-hint line** follows focus: the page's keys, or the focused field's, list's or control's while one has them. *Format* is one Tab stop, changed with `↑` `↓`.
 - **Switching scans** keeps the frame number (FR-VER-04): opening another scan or variant of the roll opens it on the frame last shown, by way of the roll page too.
 
 ```
 +--------------------------------------------------------------------------------------------+
-| < Library    Portra 400 · Aug 2026                                                         |
-+----------------------------------------------+---------------------------------------------+
-| Film stock  [Kodak Portra 400 · C-41 · 400]  | Scans                                       |
-| Format      [35mm]                           |  Scan 2 · 2 Sep 2026 · macro100 panel       |
-| Shot        [12 Aug 2026] - [19 Aug 2026]    |    * neutral (pick)    36/36 accepted       |
-| Camera      [Nikon FM2]                      |      warm              12/36 accepted       |
-| Lens        [50mm f/1.8]                     |  Scan 1 · 14 Aug 2026 · first setup         |
-| Notes       [..........................]     |      default           36/36 accepted       |
-|                                              |  [New scan]  [New variant]  [Set as pick]   |
-| CONVERSION · ALL FRAMES (selected variant)   |  [Change setup]  [Remove scan]              |
-| Process     [C-41] B&W  E-6                  |                                             |
-| Auto levels [Whole roll] Each frame          |                                             |
-+----------------------------------------------+---------------------------------------------+
-| The pick, as a strip or a sleeve page                                                      |
+| < Library    Portra 400 · Aug 2026                     [Export...]  [Open Scan 2 · warm ↵] |
 +--------------------------------------------------------------------------------------------+
+| SCAN 2 · WARM                                 12 accepted · 2 skipped · 22 to go           |
+| [ the selected variant's frames, as a strip ................................. ]            |
++----------------------------------------------+---------------------------------------------+
+| CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES   | SCANS                                       |
+| Process     [C-41] B&W  E-6                  |  Scan 2 · 2 Sep 2026 · LED panel  FLAT-FIELD|
+| Auto levels [Whole roll] Each frame          |    neutral  PICK   36 accepted              |
+| Recipe      [None]                           |  > warm            12 accepted · 2 skipped  |
+|                                              |  Scan 1 · 21 Aug 2026 · light box  OFFLINE  |
+| ROLL                                         |      default       36 accepted              |
+| Name        [Portra 400 · Aug 2026]          |  [New scan...] [New from auto] [Duplicate]  |
+| Film stock  [Kodak Portra 400 · C-41 · 400]  |  [Rename] [Set as pick] [Delete variant...] |
+| Format      [35mm] Half 6x4.5 6x6 6x7 6x9    |                                             |
+| Shot, Roll on day, Camera, Lens, Notes       |                                             |
++----------------------------------------------+---------------------------------------------+
 ```
 
 ### 10.5 Preferences
@@ -1156,7 +1162,7 @@ The approved design is v7 (`docs/design/handoff`).
   - the destination and the first file names;
   - the offers.
 
-  When an export can't start, the dialog says why and offers the way on: fix the file name, or choose a folder. From the library or the roll page it exports the roll's pick.
+  When an export can't start, the dialog says why and offers the way on: fix the file name, or choose a folder. From the library it exports the roll's pick, and from the roll page the variant selected (FR-VER-03).
 - **The queue.** While exports run, the right end of the key-hint line shows `EXPORTING 12/36` with a bar, on every page. `Ctrl+J` opens the queue: each job's roll, scan and variant, its destination, settings, progress and outcome, with Cancel and Show in Finder (Show in folder on Windows and Linux). A finished job shows a toast saying what happened, and a frame that failed is listed with its reason.
 - **Review's bottom bar** shows `EXPORTING 12/36` while its roll is in the queue. Nothing is drawn on the frames.
 

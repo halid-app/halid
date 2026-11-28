@@ -24,24 +24,72 @@ describe('the roll page', () => {
   it('shows the selected variant’s conversion settings, and its keys change them', async () => {
     await portra();
     const section = () => document.querySelector('[data-component="RollConversion"]')?.textContent ?? '';
-    expect(section()).toContain('CONVERSION · APPLIES TO ALL 36 FRAMES');
+    // It names the variant it changes, and that it changes all its frames.
+    expect(section()).toContain('CONVERSION · SCAN 2 · NEUTRAL · ALL 36 FRAMES');
     expect(section()).toContain('E-6 · not supported yet');
     expect(section()).not.toContain('B&W made from');
     // Process: ↑ to B&W, and the B&W source shows with what it does.
     act(() => (document.querySelector('[data-ctl="process"]') as HTMLElement).focus());
     await press('ArrowUp');
-    expect(s().rollVariant?.meta.filmType).toBe('bw');
+    expect(d().rollVariant?.meta.filmType).toBe('bw');
     expect(section()).toContain('B&W made from');
     expect(section()).toContain('All three camera channels, weighted like the eye — the most natural grey.');
     // E-6 is shown, not offered.
     fireEvent.click(document.querySelector('[data-ctl="process"] button[aria-disabled="true"]')!);
     expect(s().toastMsg).toBe('E-6 slide film is not supported yet');
-    expect(s().rollVariant?.meta.filmType).toBe('bw');
+    expect(d().rollVariant?.meta.filmType).toBe('bw');
     // Another variant shows its own.
     await press('Escape');
     await press('KeyJ'); // warm
-    expect(s().rollVariant?.meta.name).toBe('warm');
+    expect(d().rollVariant?.meta.name).toBe('warm');
+    expect(section()).toContain('CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES');
     expect(section()).not.toContain('B&W made from');
+  });
+
+  it('a stock of another process reaches the variant on show, and says how many moved (FR-LIB-13)', async () => {
+    await portra();
+    const { id, name, process, iso } = d().catalog.stocks.find((c) => c.process === 'bw')!;
+    await act(async () => s().setRoll('pt', { stock: { id, name, process, iso } }));
+    await settle();
+    expect(d().rollVariant?.meta.filmType).toBe('bw');
+    expect(document.querySelector('[data-component="RollConversion"]')?.textContent).toContain('B&W made from');
+    expect(s().toastMsg).toBe('3 variants now convert as B&W');
+  });
+
+  it('Format is one Tab stop: its keys change it, and the reply says what that did', async () => {
+    await portra();
+    const format = document.querySelector<HTMLElement>('[data-ctl="rollFormat"]')!;
+    expect(format.tabIndex).toBe(0);
+    expect([...format.querySelectorAll('button')].every((b) => b.tabIndex === -1)).toBe(true);
+    act(() => format.focus());
+    await press('ArrowUp');
+    await settle();
+    expect(d().rolls.pt.format).toBe('half-frame');
+    expect(s().toastMsg).toBe(
+      'Every frame now renders at the new aspect — the crops are kept, so the old format brings them back',
+    );
+  });
+
+  it('the hint line follows the focused element, and C goes into Conversion', async () => {
+    await portra();
+    const hints = () => document.querySelector('[data-component="KeyHintLine"]')?.textContent ?? '';
+    expect(hints()).toContain('scan / variant');
+    await press('KeyC');
+    expect(document.activeElement?.getAttribute('data-ctl')).toBe('process');
+    expect(hints()).toContain('change');
+    expect(hints()).not.toContain('stock list');
+    await press('Escape');
+    expect(hints()).toContain('scan / variant');
+    await press('KeyI');
+    expect(hints()).toContain('Tabnext field');
+  });
+
+  it('Export takes the selected variant, as Open does (FR-VER-03)', async () => {
+    await portra();
+    await press('KeyJ'); // warm
+    await press('Ctrl+KeyE');
+    await settle();
+    expect(s().exportPlan?.variantName).toBe('warm');
   });
 
   it('an offline scan’s settings stay in its folder', async () => {
@@ -50,19 +98,21 @@ describe('the roll page', () => {
     await press('Shift+KeyG'); // Tri-X, offline
     await press('Enter');
     const section = document.querySelector('[data-component="RollConversion"]')?.textContent;
-    expect(section).toContain('CONVERSION · APPLIES TO ALL 36 FRAMES');
+    expect(section).toMatch(/CONVERSION · SCAN 1 · .+ · ALL 36 FRAMES/);
     expect(section).toContain('Kept in the scan’s folder — connect its drive to see and change them.');
     expect(document.querySelector('[data-component="RollConversion"] [data-ctl]')).toBeNull();
+    // Its card says so too.
+    expect(document.querySelector('[data-component="ScanCard"]')?.textContent).toContain('OFFLINE');
   });
 
   it('takes auto levels from the whole roll or each frame (FR-LVL-02)', async () => {
     await portra();
     act(() => (document.querySelector('[data-ctl="levelsFrom"]') as HTMLElement).focus());
-    expect(s().rollVariant?.levels.mode).toBe('roll');
+    expect(d().rollVariant?.levels.mode).toBe('roll');
     await press('ArrowDown');
-    expect(s().rollVariant?.levels.mode).toBe('frame');
+    expect(d().rollVariant?.levels.mode).toBe('frame');
     await press('ArrowUp');
-    expect(s().rollVariant?.levels.mode).toBe('roll');
+    expect(d().rollVariant?.levels.mode).toBe('roll');
   });
 
   it('Ctrl I imports another folder as a new scan of this roll (FR-VER-01)', async () => {
@@ -108,7 +158,8 @@ describe('the roll page', () => {
     expect(d().rolls.pt.scans.map((e) => e.id)).toEqual(['pt-1']);
     expect(d().rolls.pt.pick).toEqual({ scan: 'pt-1', variant: 'default' });
     expect(s().toastMsg).toBe('Removed Scan 2 from the library — its files are untouched');
-    // The last one asks as the roll does.
+    // The last one asks as the roll does, and its button says so.
+    expect(document.querySelector('[data-component="ScanCard"]')?.textContent).toContain('Remove roll…');
     await press('Shift+Backspace');
     expect(s().overlay).toBe('remove');
   });

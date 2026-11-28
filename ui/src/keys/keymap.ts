@@ -296,6 +296,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('roll', 'P', 'roll.setPick'),
   bind('roll', 'i', 'roll.editFields'),
   bind('roll', 'U', 'roll.changeSetup'),
+  bind('roll', 'C', 'roll.focusConversion'),
   quiet(bind('roll', 'E', 'roll.editFields')),
   bind('roll', 'N', 'roll.newVariantFromAuto'),
   bind('roll', 'Ctrl+Shift+D', 'roll.newVariant'),

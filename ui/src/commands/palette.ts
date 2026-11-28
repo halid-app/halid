@@ -226,6 +226,7 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
           item('This roll', 'roll.edit', { label: `Edit ${r.name}`, args: { id: r.id }, hintFrom: 'roll.editFields' }),
           item('This roll', 'roll.remove', { label: `Remove ${r.name} from library…`, args: { id: r.id } }),
           item('This roll', 'roll.bringBack', { label: 'Bring back the selected scan’s earlier settings…' }),
+          item('This roll', 'roll.locateFlat', { label: 'Locate the selected scan’s flat-field…' }),
           ...(offline
             ? [item('This roll', 'roll.locate', { label: `Locate drive for ${r.name}…`, args: { id: r.id } })]
             : []),

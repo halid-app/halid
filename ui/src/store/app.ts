@@ -197,10 +197,11 @@ export const surroundOf = (s: AppState) => (s.screen === 'detail' ? s.surroundEd
 
 const onScan = (s: AppState) => s.screen === 'scan' || s.screen === 'detail';
 
-/** What Export acts on: the open variant in Review and Edit, else the roll's pick. */
+/** What Export acts on: the variant on show, open in Review and Edit or selected on the roll page; in the library, the roll's pick (FR-VER-03). */
 function exportSubject(s: AppState): VariantRef | null {
   const d = data();
   if (onScan(s) && d.open) return { scan: d.open.scan.id, variant: d.open.variant.meta.id };
+  if (s.screen === 'roll' && s.rowSel) return s.rowSel;
   return curRoll(s)?.pick ?? null;
 }
 

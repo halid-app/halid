@@ -33,6 +33,15 @@ export const countAccepted = (states: readonly FrameState[]) => states.filter((s
 export const acceptedText = (states: readonly FrameState[], of = states.length) =>
   `${countAccepted(states)}/${of} accepted`;
 
+/** "14 accepted · 2 skipped · 20 to go", and once every frame is decided "34 accepted · 2 skipped": of `of` frames when the states may be fewer (a variant's, of its scan's). */
+export function progressText(states: readonly FrameState[], of = states.length): string {
+  const c = stateCounts(states);
+  const left = of - c.accepted - c.skipped;
+  return [`${c.accepted} accepted`, c.skipped && `${c.skipped} skipped`, left > 0 && `${left} to go`]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /** Every frame is either accepted or skipped. */
 export const isDone = (states: readonly FrameState[]) => states.every((s) => s === 'accepted' || s === 'skipped');
 

@@ -5,20 +5,22 @@ import type {
   Control,
   ControlSpec,
   ExportPlan,
+  Format,
   Op,
   Pick as VariantRef,
   Preferences,
-  VariantView,
 } from '../backend/contract.gen';
+import { findScan, sameVariant, scanNameIn } from '../domain/rolls';
 import { DETAIL_TABS } from '../domain/types';
 import { useApp, type AppState } from '../store/app';
 import { useData, type DataState } from '../store/data';
 import { selectedCount } from '../store/selection';
 import { specsByControl, type ControlModel, type Specs } from './model';
-import { conversionRows, offlineConversionRows } from './conversion';
+import { formatOptions } from '../domain/formats';
+import { conversionRows, formatControl, offlineConversionRows } from './conversion';
 import { exportRows, type ExportActions, type ExportInput } from './export';
 import { preferenceRows, type PreferenceActions, type PreferenceInput } from './preferences';
-import { controlsIn, type Row } from './rows';
+import { controlRow, controlsIn, type Row } from './rows';
 import { sidebarRows, sidebarTabs, type SidebarActions, type SidebarInput } from './sidebar';
 
 const app = () => useApp.getState();
@@ -184,36 +186,37 @@ export function useExportDialogRows(): Row[] {
 }
 
 const rollControl = (control: Control, op: Op) => void app().rollControl(control, op);
+const setFormat = (format: Format) => app().setFormat(format);
 const rollRecipe = (recipe: string | null) => void app().rollRecipe(recipe);
 
 function rollRows(
   sel: VariantRef | null,
-  view: VariantView | null,
   controls: readonly ControlSpec[],
-  d: Pick<DataState, 'rolls' | 'offline' | 'recipes' | 'preferences'>,
+  d: Pick<DataState, 'rolls' | 'offline' | 'recipes' | 'preferences' | 'rollVariant'>,
 ): Row[] {
-  if (!sel) return [];
-  const entry = Object.values(d.rolls)
-    .flatMap((r) => r.scans)
-    .find((e) => e.id === sel.scan);
-  const frames = entry?.summary?.frames.length ?? 0;
-  if (d.offline[sel.scan]) return offlineConversionRows(frames);
-  if (!view || !d.preferences) return [];
+  const found = findScan(d.rolls, sel?.scan);
+  if (!sel || !found) return [];
+  const frames = found.entry.summary?.frames.length ?? 0;
+  const variant = found.entry.summary?.variants.find((v) => v.id === sel.variant)?.name ?? '';
+  const name = `${scanNameIn(found.roll, sel.scan)} · ${variant}`;
+  if (d.offline[sel.scan]) return offlineConversionRows(name, frames);
+  const view = d.rollVariant;
+  if (!view || !sameVariant(sel, { scan: view.scan, variant: view.meta.id }) || !d.preferences) return [];
   const recipes = { recipes: d.recipes, convention: d.preferences.steps, set: rollRecipe };
-  return conversionRows(specsOf(controls), view, frames, rollControl, recipes);
+  return conversionRows(specsOf(controls), view, name, frames, rollControl, recipes);
 }
 
 export function useConversionRows(): Row[] {
   const sel = useApp((s) => s.rowSel);
-  const view = useApp((s) => s.rollVariant);
+  const rollVariant = useData((d) => d.rollVariant);
   const controls = useData((d) => d.catalog.controls);
   const rolls = useData((d) => d.rolls);
   const offline = useData((d) => d.offline);
   const recipes = useData((d) => d.recipes);
   const preferences = useData((d) => d.preferences);
   return useMemo(
-    () => rollRows(sel, view, controls, { rolls, offline, recipes, preferences }),
-    [sel, view, controls, rolls, offline, recipes, preferences],
+    () => rollRows(sel, controls, { rolls, offline, recipes, preferences, rollVariant }),
+    [sel, controls, rolls, offline, recipes, preferences, rollVariant],
   );
 }
 
@@ -225,7 +228,11 @@ function liveRows(): Row[] {
     return d.preferences
       ? preferenceRows(preferenceInput(d.catalog.controls, { ...d, preferences: d.preferences }), PREFERENCE_ACTIONS)
       : [];
-  if (s.screen === 'roll') return rollRows(s.rowSel, s.rollVariant, d.catalog.controls, d);
+  if (s.screen === 'roll') {
+    const roll = s.rollId ? d.rolls[s.rollId] : undefined;
+    const format = roll ? [controlRow(formatControl(formatOptions(), roll.format, setFormat))] : [];
+    return [...rollRows(s.rowSel, d.catalog.controls, d), ...format];
+  }
   if (s.screen !== 'detail') return [];
   const input = inputOf(viewPart(s), dataPart(d, s.active));
   return input ? sidebarRows(s.detailTab, input, ACTIONS) : [];

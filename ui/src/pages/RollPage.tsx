@@ -2,78 +2,41 @@ import { runCommand } from '../commands';
 import { Badge, Button, SectionLabel, KeyHintLine, ScreenLayout } from '../ui';
 import { ThumbStrip } from '../features/library/Thumbs';
 import { OfflineBanner, PageHeader, UnreadableBanner } from '../features/app/PageHeader';
+import { RollConversion } from '../features/roll/RollConversion';
 import { RollMetadataForm } from '../features/roll/RollMetadataForm';
+import { useRollHints } from '../features/roll/rollHints';
 import { ScanList } from '../features/roll/ScanList';
 import { fmt } from '../domain/formats';
-import { isOffline, variantOf, type FrameSummary } from '../domain/rolls';
-import { STATE_LABELS } from '../domain/states';
+import { isOffline, sameVariant, summaryFrames, variantOf, type FrameSummary } from '../domain/rolls';
+import { progressText, STATE_LABELS } from '../domain/states';
 import { keyLabel } from '../keys/describe';
-import { act, helpHint, resolveHints, show, type HintSpec } from '../keys/hints';
-import { SCREEN_SCOPES, type Scope } from '../keys/scopes';
+import { helpHint } from '../keys/hints';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
-import { useCurRoll, usePick, useScans } from '../store/hooks';
+import { useCurRoll, useScans } from '../store/hooks';
 
-/** While a field has focus: the form's keys. */
-const FORM: HintSpec[] = [
-  show('focus.next', 'next field'),
-  show('focus.previous', 'previous field'),
-  { keys: ['stock.previous', 'stock.next'], label: 'stock list' },
-  show('stock.pick', 'choose stock'),
-  show('focus.blur', 'done'),
-];
-const FORM_SCOPES: Scope[] = ['stockPicker', 'textInput', 'roll', 'global'];
-/** "+ Add custom stock" open in the stock picker. */
-const CUSTOM_STOCK: HintSpec[] = [
-  show('focus.next', 'next field'),
-  show('stock.addCustom', 'add stock'),
-  show('stock.cancelCustom', 'back'),
-];
-const CUSTOM_STOCK_SCOPES: Scope[] = ['customStock', 'stockPicker', 'textInput', 'roll', 'global'];
-
-const SCANS: HintSpec[] = [
-  { keys: ['roll.down', 'roll.up'], family: 'letter', label: 'scan / variant' },
-  act('roll.openVariant', 'open'),
-  act('roll.setPick', 'set as pick'),
-  act('roll.editFields', 'edit roll'),
-  act('roll.newVariantFromAuto', 'new from auto'),
-  act('roll.newVariant', 'duplicate'),
-  // R; F2 too, as the shortcut sheet says.
-  { keys: ['roll.rename'], family: 'letter', label: 'rename', run: 'roll.rename' },
-  act('roll.changeSetup', 'change setup'),
-  act('roll.removeScan', 'remove scan'),
-  act('roll.deleteVariant', 'delete variant'),
-  act('roll.newScan', 'new scan'),
-  act('export.open', 'export'),
-  act('nav.back', 'back'),
-];
-
-const { openScan, locate, askStartOver, revealSettings } = useApp.getState();
+const { openVariant, askStartOver, revealSettings } = useApp.getState();
 const edgeState = (f: FrameSummary) => (f.state === 'accepted' ? '' : STATE_LABELS[f.state]);
 
+/** The roll page (§10.4): the selected variant's strip first, its conversion under it, then the scans and the roll. */
 export function RollPage() {
   const roll = useCurRoll();
   const rowSel = useApp((s) => s.rowSel);
-  const formFocus = useApp((s) => s.formFocus);
-  const customStock = useApp((s) => !!s.stock.custom);
   const offlineScans = useData((d) => d.offline);
   const unreadable = useData((d) => d.unreadable);
   const scans = useScans(roll);
-  const pick = usePick(roll);
+  const { hints, editing } = useRollHints();
   if (!roll) return null;
   const sel = variantOf(scans, rowSel);
+  const frames = summaryFrames(sel.scan, sel.variant);
+  const isPick = !!sel.scan && !!sel.variant && sameVariant(roll.pick, { scan: sel.scan.id, variant: sel.variant.id });
   const F = fmt(roll.format);
   const th = F.sp ? 96 : 120;
   const tw = Math.round(th * F.ar);
-  const hints = customStock
-    ? resolveHints(CUSTOM_STOCK, CUSTOM_STOCK_SCOPES)
-    : formFocus
-      ? resolveHints(FORM, FORM_SCOPES)
-      : resolveHints(SCANS, SCREEN_SCOPES.roll);
   const offline = isOffline(roll, offlineScans);
-  const missing = roll.scans.find((s) => offlineScans[s.id]);
-  const unread = roll.scans.find((s) => unreadable[s.id]);
-  const problem = unread && unreadable[unread.id];
+  // Every scan with a problem says so: one offline mustn't hide another's damage.
+  const missing = roll.scans.filter((s) => offlineScans[s.id]);
+  const unread = roll.scans.flatMap((s) => (unreadable[s.id] ? [{ scan: s, problem: unreadable[s.id] }] : []));
 
   return (
     <ScreenLayout
@@ -85,7 +48,7 @@ export function RollPage() {
           onBack={() => runCommand('nav.up')}
           title={
             <>
-              <span className="text-heading font-semibold">{roll.name}</span>
+              <span className="truncate text-heading font-semibold">{roll.name}</span>
               {offline && <Badge>OFFLINE</Badge>}
             </>
           }
@@ -97,47 +60,73 @@ export function RollPage() {
         </PageHeader>
       }
       banner={
-        missing ? (
-          <OfflineBanner path={missing.path} onLocate={() => void locate(roll.id)} />
-        ) : (
-          unread &&
-          problem && (
-            <UnreadableBanner
-              path={unread.path}
-              problem={problem}
-              onShow={() => void revealSettings(unread.id)}
-              onStartOver={problem.type === 'damaged' ? () => askStartOver(unread.id) : undefined}
-            />
-          )
+        missing.length + unread.length > 0 && (
+          <>
+            {missing.map((s) => (
+              <OfflineBanner
+                key={s.id}
+                path={s.path}
+                onLocate={() => runCommand('roll.locate', { id: roll.id, scan: s.id })}
+              />
+            ))}
+            {unread.map(({ scan, problem }) => (
+              <UnreadableBanner
+                key={scan.id}
+                path={scan.path}
+                problem={problem}
+                onShow={() => void revealSettings(scan.id)}
+                onStartOver={problem.type === 'damaged' ? () => askStartOver(scan.id) : undefined}
+              />
+            ))}
+          </>
         )
       }
-      footer={<KeyHintLine buttons help={helpHint()} mode={formFocus ? 'EDITING' : 'SCANS'} hints={hints} />}
+      footer={<KeyHintLine buttons help={helpHint()} mode={editing ? 'EDITING' : 'SCANS'} hints={hints} />}
     >
       <div className="flex-1 overflow-auto">
-        <div className="grid max-w-375 grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-10 px-6 pt-7 pb-3">
-          <RollMetadataForm roll={roll} />
-          <ScanList roll={roll} scans={scans} />
-        </div>
-        <div className="px-6 pt-5 pb-10">
-          <SectionLabel className="pb-3">
-            PICK · {pick.scan?.name.toUpperCase()} · {pick.variant?.name.toUpperCase()}
-          </SectionLabel>
-          {pick.scan && pick.variant && (
-            // Not a Tab stop (Chromium makes a scroller one): it only shows the pick's frames.
+        <section data-component="VariantStrip" className="px-6 pt-5">
+          <div className="flex items-baseline gap-3 pb-3">
+            <SectionLabel>
+              {sel.scan?.name.toUpperCase()} · {sel.variant?.name.toUpperCase()}
+            </SectionLabel>
+            {isPick && (
+              <Badge tone="solid" size="inline">
+                PICK
+              </Badge>
+            )}
+            {sel.variant && (
+              <span className="font-mono text-small text-fg-secondary tabular-nums">
+                {progressText(sel.variant.states, frames.length)}
+              </span>
+            )}
+          </div>
+          {sel.scan && sel.variant && (
+            // Not a Tab stop (Chromium makes a scroller one): it only shows the variant's frames.
             <div tabIndex={-1} className="overflow-x-auto pb-2">
               <ThumbStrip
-                scan={pick.scan.id}
-                variant={pick.variant.id}
-                frames={pick.frames}
+                scan={sel.scan.id}
+                variant={sel.variant.id}
+                frames={frames}
                 format={F}
                 width={tw}
                 height={th}
                 gap={F.sp ? 8 : 12}
                 edgeRight={edgeState}
-                onFrameClick={(i) => void openScan(roll.id, i)}
+                onFrameClick={(i) =>
+                  sel.scan &&
+                  sel.variant &&
+                  void openVariant(roll.id, { scan: sel.scan.id, variant: sel.variant.id }, i)
+                }
               />
             </div>
           )}
+        </section>
+        <div className="grid max-w-375 grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-10 px-6 pt-6 pb-10">
+          <div className="flex min-w-0 flex-col gap-8">
+            <RollConversion />
+            <RollMetadataForm roll={roll} />
+          </div>
+          <ScanList roll={roll} scans={scans} />
         </div>
       </div>
     </ScreenLayout>

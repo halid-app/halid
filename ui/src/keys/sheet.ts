@@ -227,6 +227,7 @@ export function shortcutSheet(): SheetGroup[] {
       title: 'ROLL PAGE',
       rows: [
         row(['roll.openVariant'], 'Open the variant'),
+        row(['roll.focusConversion'], 'Into the variant’s conversion settings'),
         row(['roll.newScan'], 'New scan of this roll'),
         titled('roll.newVariantFromAuto'),
         row(['roll.newVariant'], 'Duplicate the variant'),
@@ -239,7 +240,7 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'EXPORT',
       rows: [
-        row(['export.open'], 'Export… (open variant · selected roll’s pick)'),
+        row(['export.open'], 'Export… (the variant open or selected · in the library, the roll’s pick)'),
         row(['export.frame'], 'Export this frame… (review, edit)'),
         row(['queue.toggle'], 'Export queue, everywhere'),
         row(['export.toggleSettings'], 'Dialog: show / hide the settings'),
