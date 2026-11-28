@@ -93,7 +93,7 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
         warn: frame && checkCrop(frame.edit) ? 'Detection was unsure — check every corner' : undefined,
         buttons: [
           view,
-          { label: 'Detected corners', command: 'mode.reset' } satisfies BarButton,
+          { label: 'Reset to detected', command: 'mode.reset' } satisfies BarButton,
           cancel,
           apply('Apply'),
         ],

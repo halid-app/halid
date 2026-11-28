@@ -61,7 +61,7 @@ const mode = (kind: ModeKind): HintSpec[] => {
         { keys: ['mode.edgeOut', 'mode.edgeIn'], label: 'next edge', run: 'mode.edgeOut' },
         { keys: ['mode.zoomIn', 'mode.zoomOut'], label: 'zoom', run: 'mode.zoomIn' },
         act('mode.negative', 'negative / converted'),
-        act('mode.reset', 'detected corners'),
+        act('mode.reset', 'reset to detected'),
         apply('apply'),
         cancel,
       ];
