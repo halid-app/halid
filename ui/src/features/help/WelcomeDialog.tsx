@@ -10,7 +10,7 @@ import { DetailControls } from '../controls/DetailControls';
 import { SheetDialog } from '../app/SheetDialog';
 import { closeDialog } from '../app/Dialog';
 
-const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour']);
+const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour', 'pairs']);
 
 function Point({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -45,7 +45,7 @@ function NewVersions({ open }: { open: boolean }) {
     <div className="flex flex-col gap-2" role="radiogroup" aria-label="New versions">
       <Point title="NEW VERSIONS">
         Tell you when a new version of Halid is out? Halid then asks GitHub once a day, when it opens, and shows what’s
-        new. Nothing else is sent, and you can change this in Preferences.
+        new. Nothing else is sent, and you can change this in Preferences ({keyLabel('prefs.open')}).
       </Point>
       <div className="grid grid-cols-2 gap-2">
         <RadioCards layout="inline" options={ANSWERS} value={said} onChange={say} />

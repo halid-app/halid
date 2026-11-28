@@ -116,8 +116,19 @@ export const CONTROLS = {
     choices: { '2': '×2', '4': '×4', '8': '×8', '10': '×10' },
     tip: 'How many steps a correction key takes with Shift held.',
   },
-  invertDensity: { label: 'Invert density', place: 'preferences' },
-  invertColor: { label: 'Invert colour', place: 'preferences' },
+  // FR-LAB-05: named for what + does; the sign turns the keys and the readouts round, never a render.
+  invertDensity: {
+    label: '+D makes the picture',
+    place: 'preferences',
+    toggle: { off: 'Darker', on: 'Lighter' },
+    tip: 'Darker is the lab’s way: +D adds print density. Your frames keep their look either way.',
+  },
+  invertColor: {
+    label: '+C makes the picture',
+    place: 'preferences',
+    toggle: { off: 'More cyan', on: 'Less cyan' },
+    tip: '+C, +M and +Y add their colour, the lab’s way, or take it out. Your frames keep their look either way.',
+  },
   keyPreset: { label: 'Key preset', place: 'preferences', choices: { letters: 'Letters', numpad: 'Numpad' } },
   previewRendering: {
     label: 'Preview rendering',

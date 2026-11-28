@@ -445,19 +445,19 @@ describe('preferences from the palette', () => {
     await settle();
   };
 
-  it('switch the key preset and turn the density keys round, and say which way they go', async () => {
+  it('switch the key preset and turn +D round, in the sheet’s words', async () => {
     await run('numpad keys');
     expect(d().preferences?.keys).toBe('numpad');
     await run('letters keys');
     expect(d().preferences?.keys).toBe('letters');
     s().openPalette();
-    s().setPaletteQuery('density keys');
-    expect(visiblePalette(s())[0].label).toBe('Density keys: +D lightens');
-    await run('density keys');
+    s().setPaletteQuery('+D makes');
+    expect(visiblePalette(s())[0].label).toBe('+D makes the picture lighter');
+    await run('+D makes');
     expect(d().preferences?.steps.invertDensity).toBe(true);
     s().openPalette();
-    s().setPaletteQuery('density keys');
-    expect(visiblePalette(s())[0].label).toBe('Density keys: +D darkens');
+    s().setPaletteQuery('+D makes');
+    expect(visiblePalette(s())[0].label).toBe('+D makes the picture darker');
   });
 });
 

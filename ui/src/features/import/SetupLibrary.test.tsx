@@ -66,7 +66,7 @@ describe('the scan-setup library', () => {
   it('opens from Preferences, over it: Esc goes back there (#367)', async () => {
     await start();
     await press('Ctrl+Comma');
-    expect(document.querySelector('[data-component="PreferencesSheet"]')?.textContent).toContain('SCAN SETUPS');
+    expect(document.querySelector('[data-component="PreferencesSheet"]')?.textContent).toContain('ROLLS');
     expect(screen.getByText(/^3 setups · the rig you scan with/)).toBeTruthy();
     await click('Scan setups…');
     expect(s().overlay).toBe('setups');

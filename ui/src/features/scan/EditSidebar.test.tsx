@@ -199,7 +199,11 @@ describe('the Preferences sheet', () => {
     await openEdit();
     await press('Ctrl+Comma');
     expect(s().overlay).toBe('prefs');
-    expect(focused()).toBe('keyPreset');
+    // The theme first: a stray key changes what shows at once, never the keys.
+    expect(focused()).toBe('theme');
+    await press('ArrowDown');
+    expect(d().preferences!.theme).toBe('auto');
+    await focusControl('keyPreset');
     // ↓ stops at the first choice: the preset stays.
     await press('ArrowDown');
     expect(d().preferences!.keys).toBe('letters');
@@ -217,8 +221,8 @@ describe('the Preferences sheet', () => {
   it('sets the theme and the UI’s scale with the same keys (NFR-ACC-01)', async () => {
     await openEdit();
     await press('Ctrl+Comma');
-    // ↑ is the next choice, as on every control.
-    await focusControl('theme');
+    // ↑ is the next choice, as on every control; the theme has the focus as the sheet opens.
+    expect(focused()).toBe('theme');
     await press('ArrowUp');
     await press('ArrowUp');
     expect(d().preferences!.theme).toBe('highContrast');

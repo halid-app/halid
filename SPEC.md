@@ -1125,19 +1125,15 @@ The Conversion section applies to the selected variant: its process, its B&W sou
 
 ### 10.5 Preferences
 
-A compact sheet, opened with `Ctrl+,` or from the command palette, and worked with the same keys as Edit's controls:
+A compact sheet, opened with `Ctrl+,` or from the command palette, and worked with the same keys as Edit's controls. Its groups follow what they're for. The first control takes the focus as it opens, so its keys work at once: the theme, whose change shows at once and goes back as easily, so a stray key never changes what the keys do.
 
-- The key preset: Letters or Numpad (FR-KEY-02).
-- The sign toggles for density and for colour, each saying what `+` does (FR-LAB-05).
-- The step sizes for D, colour, K and S, and Shift's multiplier (FR-LAB-04).
-- Preview rendering: Auto, GPU or CPU, with the GPU self-test's result (FR-VIEW-05).
-- What before/after (`\`) shows: the auto result or the uncorrected inversion (FR-VIEW-01).
-- Keys: the key map in use, each action with its keys, to rebind, reset, export or import (FR-KEY-06).
-- The theme (Auto, Standard or High contrast) and the UI scale, 100% to 200% (NFR-ACC-01).
-- The scan setups: how many there are, and *Scan setups…*, which opens their library over Preferences (FR-LENS-02).
-- Whether the analysis skips blank frames (FR-LAB-19).
-- Whether corners placed by hand make the frame the frame reference as they're applied (FR-GEO-11).
-- Update checks, off unless turned on (NFR-DIST-02).
+- DISPLAY & PREVIEW: the theme (Auto, Standard or High contrast) and the UI scale, 100% to 200% (NFR-ACC-01); what before/after (`\`) shows, the auto result or the uncorrected inversion (FR-VIEW-01); and preview rendering, Auto, GPU or CPU, with the GPU self-test's result (FR-VIEW-05).
+- KEYS, how the hands work: the key preset, Letters or Numpad (FR-KEY-02), with the correction keys it gives, the `+` key of each pair first; *Change keys…*, the key map in use, each action with its keys, to rebind, reset, export or import (FR-KEY-06); and the sign settings, named for what `+` does: *+D makes the picture* darker or lighter, *+C makes the picture* more or less cyan (FR-LAB-05). A line says the frames keep their look either way. The palette's commands for them use the same words.
+- STEP SIZES: D, colour, K and S, and Shift's multiplier (FR-LAB-04).
+- ROLLS: the scan setups, how many there are, and *Scan setups…*, which opens their library over Preferences (FR-LENS-02); whether the analysis skips blank frames (FR-LAB-19); and whether corners placed by hand make the frame the frame reference as they're applied (FR-GEO-11).
+- UPDATES: update checks, off unless turned on (NFR-DIST-02).
+
+A note that explains a setting reads below its label, in plain text; the keys and the self-test's result are readouts, in mono.
 
 The surround isn't here: `B` cycles it in Review and in Edit, each its own, for the session (FR-VIEW-06).
 

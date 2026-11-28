@@ -211,11 +211,12 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
     // Only found by searching: no page lists them on its own.
     item('Preferences', 'prefs.setKeys', { label: 'Use the Letters keys', args: { keys: 'letters' } }),
     item('Preferences', 'prefs.setKeys', { label: 'Use the Numpad keys', args: { keys: 'numpad' } }),
+    // What running it makes of +, in the sheet's words.
     item('Preferences', 'prefs.invertDensity', {
-      label: prefs.steps.invertDensity ? 'Density keys: +D darkens' : 'Density keys: +D lightens',
+      label: `+D makes the picture ${prefs.steps.invertDensity ? 'darker' : 'lighter'}`,
     }),
     item('Preferences', 'prefs.invertColor', {
-      label: prefs.steps.invertColor ? 'Colour keys: +C adds cyan' : 'Colour keys: +C removes cyan',
+      label: `+C makes the picture ${prefs.steps.invertColor ? 'more cyan' : 'less cyan'}`,
     }),
     ...(r
       ? [

@@ -43,60 +43,77 @@ export function preferenceRows(
   act: PreferenceActions,
 ): Row[] {
   const setting = settingRows(specs, () => values, act.set);
-  const darker = values.invertDensity !== true;
-  const addsCyan = values.invertColor !== true;
   const shows: BeforeShows = values.beforeShows === 'uncorrected' ? 'uncorrected' : 'auto';
+  const plus = keyLabel(correctionCommand('d', 1), ['edit']);
+  const minus = keyLabel(correctionCommand('d', -1), ['edit']);
   return [
-    group('CORRECTION KEYS'),
+    // First, as the control that takes the focus: a change shows at once, and goes back as easily.
+    group('DISPLAY & PREVIEW'),
+    ...setting('theme'),
+    ...setting('uiScale'),
+    // FR-VIEW-01.
+    ...setting('beforeShows', { label: `Hold ${keyLabel('view.before')} shows` }),
+    note('badge', 'Badge', BEFORE_BADGE[shows], 'secondary'),
+    // FR-VIEW-05.
+    ...setting('previewRendering', { label: 'Rendering' }),
+    note('selfTest', 'GPU self-test', selfTestText(preview), selfTestFailed(preview) ? 'fg' : 'secondary'),
+    {
+      type: 'buttons',
+      key: 'selfTestAgain',
+      buttons: [{ id: 'selfTest', label: 'Run the self-test again', run: act.selfTest }],
+    },
+    // What every key does (FR-KEY-02, -06; FR-LAB-05).
+    group('KEYS'),
     ...setting('keyPreset'),
     { type: 'buttons', key: 'keys', buttons: [{ id: 'changeKeys', label: 'Change keys…', run: act.changeKeys }] },
-    ...(keysChanged ? [note('keysChanged', '', `${keysChanged} changed from the preset`, 'soft')] : []),
-    note('tone', names(STEP_GROUPS.tone), keysOf(STEP_GROUPS.tone)),
-    note('colour', names(STEP_GROUPS.colour), keysOf(STEP_GROUPS.colour)),
+    ...(keysChanged ? [note('keysChanged', '', `${keysChanged} changed from the preset`, 'tertiary', true)] : []),
+    note('tone', names(STEP_GROUPS.tone), keysOf(STEP_GROUPS.tone), 'secondary'),
+    note('colour', names(STEP_GROUPS.colour), keysOf(STEP_GROUPS.colour), 'secondary'),
+    note('pairs', '', `The + key first: ${plus} is +D, ${minus} is −D`, 'tertiary', true),
     ...setting('invertDensity'),
-    note('density', '', `+D makes the picture ${darker ? 'darker' : 'lighter'}`, 'soft'),
     ...setting('invertColor'),
-    note('color', '', `+C ${addsCyan ? 'adds cyan to' : 'takes cyan out of'} the picture`, 'soft'),
+    {
+      type: 'line',
+      key: 'signs',
+      text: 'Your frames keep their look either way: only the keys and the step readouts turn round.',
+    },
     group('STEP SIZES'),
     ...setting('stepDensity'),
     ...setting('stepColor'),
     ...setting('stepContrast'),
     ...setting('stepSaturation'),
     ...setting('coarseMultiplier'),
+    group('ROLLS'),
     // FR-LENS-02: the rig's home, besides the import and the palette.
-    group('SCAN SETUPS'),
     { type: 'buttons', key: 'setups', buttons: [{ id: 'openSetups', label: 'Scan setups…', run: act.openSetups }] },
-    note('setupsNote', '', setupsText(setups), 'soft'),
+    note('setupsNote', '', setupsText(setups), 'tertiary', true),
     // FR-LAB-19.
-    group('ANALYSIS'),
     ...setting('skipBlanks'),
     note(
       'skipBlanksNote',
       '',
       `Blank frames and fogged leader start Skipped · ${keyLabel('frame.skip')} brings one back`,
-      'soft',
+      'tertiary',
+      true,
     ),
     // FR-GEO-11.
     ...setting('teachFromPlaced'),
-    note('teachFromPlacedNote', '', 'The frames placed again stay marked CHECK CROP, for you to check', 'soft'),
+    note(
+      'teachFromPlacedNote',
+      '',
+      'The frames placed again stay marked CHECK CROP, for you to check',
+      'tertiary',
+      true,
+    ),
     // NFR-DIST-02, NFR-PRIV-01.
     group('UPDATES'),
     ...setting('checkUpdates'),
-    note('checkUpdatesNote', '', 'Off, Halid makes no network requests. Help checks now, whenever you ask.', 'soft'),
-    group('PREVIEW RENDERING'),
-    ...setting('previewRendering', { label: 'Rendering' }),
-    note('selfTest', 'GPU self-test', selfTestText(preview), selfTestFailed(preview) ? 'fg' : 'soft'),
-    {
-      type: 'buttons',
-      key: 'selfTestAgain',
-      buttons: [{ id: 'selfTest', label: 'Run the self-test again', run: act.selfTest }],
-    },
-    group(`BEFORE / AFTER  ${keyLabel('view.before')}`),
-    ...setting('beforeShows', { label: `Hold ${keyLabel('view.before')} shows` }),
-    note('badge', 'Badge', BEFORE_BADGE[shows], 'soft'),
-    // NFR-ACC-01.
-    group('DISPLAY'),
-    ...setting('theme'),
-    ...setting('uiScale'),
+    note(
+      'checkUpdatesNote',
+      '',
+      'Off, Halid makes no network requests. Help checks now, whenever you ask.',
+      'tertiary',
+      true,
+    ),
   ];
 }
