@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { runCommand } from '../../commands';
-import { keyLabel } from '../../keys/describe';
+import { key, keyLabel } from '../../keys/describe';
 import { show, type HintSpec } from '../../keys/hints';
 import { keyGroups, type KeyRow } from '../../keys/remap';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, KeyCap, KeyCaps, SectionLabel, SelectionMarker } from '../../ui';
+import { Button, ButtonKey, KeyCap, KeyCaps, KeyText, SectionLabel, SelectionMarker } from '../../ui';
 import { SheetDialog } from '../app/SheetDialog';
 
 const PRESET_NAMES = { letters: 'Letters', numpad: 'Numpad' } as const;
@@ -161,7 +161,7 @@ function Row({
         )}
         {capturing ? (
           <span data-part="capturing" className="text-small text-fg">
-            Press the new key · {keyLabel('dialog.close')} cancels
+            <KeyText text={['Press the new key · ', key('dialog.close'), ' cancels']} />
           </span>
         ) : (
           <KeyCaps keys={row.caps} />

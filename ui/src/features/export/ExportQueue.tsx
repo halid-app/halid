@@ -15,14 +15,14 @@ import {
   writingText,
   type TagLook,
 } from '../../domain/exportJobs';
-import { keyLabel } from '../../keys/describe';
+import { key, keyLabel } from '../../keys/describe';
 import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Badge, Button, ButtonKey, ProgressBar, SelectionMarker, HintText } from '../../ui';
+import { Badge, Button, ButtonKey, ProgressBar, SelectionMarker, HintText, KeyText } from '../../ui';
 import { CloseButton, DialogShell } from '../app/Dialog';
 
 const app = () => useApp.getState();
@@ -175,7 +175,9 @@ export function ExportQueue() {
         <div className="min-h-0 flex-1 overflow-auto">
           {jobs.length === 0 ? (
             <div className="px-4 py-7 text-control leading-normal text-fg-tertiary">
-              No exports. {keyLabel('export.open')} starts one — it runs here while you keep working.
+              <KeyText
+                text={['No exports. ', key('export.open'), ' starts one — it runs here while you keep working.']}
+              />
             </div>
           ) : (
             jobs.map((j, i) => <ExportJob key={j.job} job={j} at={i} chosen={i === chosen} />)

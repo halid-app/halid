@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { runCommand } from '../commands';
-import { Button, ScreenLayout } from '../ui';
+import { Button, ButtonKey, ScreenLayout } from '../ui';
 import { FolderStep, MetadataStep, ProgressStep, RollStep, SetupStep } from '../features/import/ImportSteps';
 import { PageHeader } from '../features/app/PageHeader';
 import { Stepper } from '../features/import/Stepper';
@@ -70,7 +70,8 @@ export function ImportPage() {
               )}
               <div className="flex-1" />
               <Button variant="primary" size="32" disabled={!next.action} onClick={() => runCommand('import.next')}>
-                {next.keyed ? `${next.label}  ${keyLabel('import.next')}` : next.label}
+                {next.label}
+                {next.keyed && <ButtonKey>{keyLabel('import.next')}</ButtonKey>}
               </Button>
             </div>
           </div>

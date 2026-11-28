@@ -4,7 +4,7 @@ import { cn } from '../../lib/cn';
 import { DeckControl } from './DeckControl';
 import { TemplateField } from './TemplateField';
 import { hideTip, showTip } from '../../store/tip';
-import { Button } from '../../ui';
+import { Button, ButtonKey, KeyText } from '../../ui';
 
 /** A button's tip, under it, as a label's (`LabelTip`). */
 const tipOn = (tip: string | undefined) =>
@@ -43,7 +43,9 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
             !first && 'pt-1.5',
           )}
         >
-          <span className="whitespace-nowrap">{row.text}</span>
+          <span className="whitespace-nowrap">
+            <KeyText text={row.text} />
+          </span>
           <span className="h-px flex-1 bg-line-subtle" />
         </div>
       );
@@ -62,7 +64,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
               TONES[row.tone],
             )}
           >
-            {row.text}
+            <KeyText text={row.text} />
           </span>
         </div>
       );
@@ -102,7 +104,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
                 className="focus:focus-ring"
               >
                 {b.label}
-                <span className="font-mono text-keycap font-medium text-fg-tertiary">{b.keys}</span>
+                {b.keys && <ButtonKey>{b.keys}</ButtonKey>}
               </Button>
             ))}
           </div>
