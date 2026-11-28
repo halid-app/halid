@@ -148,7 +148,7 @@ export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[];
 }
 
 /** "Accept ⌘Y": a change an import left out, by its action's name where this version has it. */
-export function overrideText(o: KeyOverride): string {
+function overrideText(o: KeyOverride): string {
   const action = rebindable(keymapFor(o.preset)).find((a) => sameAction(a.action, o))?.action;
   const keys = o.keys.map((k) => {
     try {
