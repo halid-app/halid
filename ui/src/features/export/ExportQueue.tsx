@@ -166,12 +166,7 @@ export function ExportQueue() {
             {queueSummary(jobs)}
           </span>
           <div className="flex-1" />
-          <Button
-            size="24"
-            className="disabled:border-line-card disabled:text-fg-disabled"
-            disabled={!anyFinished}
-            onClick={() => runCommand('queue.clear')}
-          >
+          <Button size="24" disabled={!anyFinished} onClick={() => runCommand('queue.clear')}>
             Clear finished
             <ButtonKey>{keyLabel('queue.clear')}</ButtonKey>
           </Button>

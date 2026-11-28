@@ -252,9 +252,9 @@ export function ExportDialog() {
         )}
         <Button
           id={IDS.dialogPrimary.export}
-          variant={blocked ? 'outline' : 'primary'}
+          variant="primary"
           size="30"
-          className="focus:focus-ring disabled:text-fg-faint"
+          className="focus:focus-ring"
           disabled={blocked}
           onClick={() => runCommand('export.accepted')}
         >
