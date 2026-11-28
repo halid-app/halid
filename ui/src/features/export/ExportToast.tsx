@@ -23,7 +23,7 @@ export function ExportToast() {
           {x}
         </span>
       ))}
-      <div className="flex justify-end gap-1.5 pt-1">
+      <div className="flex flex-wrap justify-end gap-1.5 pt-1">
         <Button variant="text" size="24" className="px-2" onClick={dismiss}>
           Dismiss
         </Button>
