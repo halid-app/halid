@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { runCommand } from '../../commands';
 import { fmt } from '../../domain/formats';
 import { SURROUNDS } from '../../domain/types';
 import { useWindowSize } from '../../hooks/useWindowSize';
@@ -24,8 +25,6 @@ function useScrollActiveStrip(scroller: React.RefObject<HTMLDivElement | null>, 
     return () => cancelAnimationFrame(id);
   }, [scroller, strip, scan]);
 }
-
-const { locate } = useApp.getState();
 
 /** Review, Overview layout: every strip stacked, each with its caption rail. */
 export function ReviewGrid() {
@@ -62,7 +61,7 @@ export function ReviewGrid() {
             Drive not connected — cached thumbnails, review disabled
             <button
               type="button"
-              onClick={() => void locate(roll.id)}
+              onClick={() => runCommand('roll.locate', { id: roll.id })}
               className="h-5.5 rounded-control border border-line-strong px-2.5 text-meta text-fg"
             >
               Locate…

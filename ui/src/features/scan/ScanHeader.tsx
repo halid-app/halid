@@ -30,7 +30,6 @@ export function ScanHeader() {
   const screen = useApp((s) => s.screen);
   const reviewMode = useApp((s) => s.reviewMode);
   const surround = useApp(surroundOf);
-  const { setScreen, setReviewMode, setSurround } = useApp.getState();
   const detail = screen === 'detail';
   const scan = scans.find((s) => s.id === open?.scan.id);
   if (!roll || !open || !scan) return null;
@@ -115,11 +114,17 @@ export function ScanHeader() {
         size="xs"
         options={VIEW}
         value={detail ? 'detail' : 'scan'}
-        onChange={setScreen}
+        onChange={(v) => runCommand(v === 'detail' ? 'edit.open' : 'review.open')}
         aria-label="Review or edit"
       />
       {!detail && (
-        <Segmented size="xs" options={LAYOUT} value={reviewMode} onChange={setReviewMode} aria-label="Review layout" />
+        <Segmented
+          size="xs"
+          options={LAYOUT}
+          value={reviewMode}
+          onChange={(layout) => runCommand('review.setLayout', { layout })}
+          aria-label="Review layout"
+        />
       )}
       <Pipe />
       <span className="text-meta text-fg-muted">Surround</span>
@@ -127,7 +132,7 @@ export function ScanHeader() {
         size="xs"
         options={SURROUND}
         value={surround}
-        onChange={(v) => setSurround(detail ? 'edit' : 'review', v)}
+        onChange={(value) => runCommand('view.setSurround', { which: detail ? 'edit' : 'review', value })}
         optionClassName="px-2"
         aria-label="Surround"
       />

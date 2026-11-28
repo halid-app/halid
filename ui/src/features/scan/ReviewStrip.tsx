@@ -2,6 +2,8 @@
 import { memo, useMemo } from 'react';
 import type { BeforeShows, FilmType, FrameId } from '../../backend/contract.gen';
 import { backend } from '../../backend';
+import { runCommand } from '../../commands';
+import { keyLabel } from '../../keys/describe';
 import { shown } from '../../backend/latency';
 import { boxPixels, pictureBox } from '../../domain/shape';
 import { correctionsText } from '../../domain/steps';
@@ -38,7 +40,7 @@ export function fetchAhead(ids: readonly FrameId[], width: number, height: numbe
 
 function editFrame(i: number) {
   useApp.getState().go(i);
-  useApp.getState().setScreen('detail');
+  runCommand('edit.open');
 }
 
 interface TileProps {
@@ -79,7 +81,7 @@ const Tile = memo(function Tile({ id, index, active, before, width, height }: Ti
       width={width}
       height={height}
       active={active}
-      title="Double-click or Z to edit"
+      title={`Double-click or ${keyLabel('view.toggleEdit')} to edit`}
       onClick={(e) => {
         e.stopPropagation();
         pickFrame(index, e.shiftKey);

@@ -166,7 +166,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
 | 120, 6×9 | 2 |
 | Other | 6, adjustable |
 
-- `V` cycles Review through three layouts:
+- `V` cycles Review through three layouts, and the header and the command palette choose one:
   - **Overview:** every strip of the scan, stacked. The active strip scrolls into view.
   - **Strip:** a few frames, as large as the window allows: 3 on 35mm, 2 on 120.
   - **Single:** one frame, as large as the window allows.

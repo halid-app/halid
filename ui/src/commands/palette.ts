@@ -3,7 +3,7 @@ import type { FilterValues, Preferences, RollEntry } from '../backend/contract.g
 import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
 import { libraryMonths, type Month } from '../domain/months';
 import { isOffline } from '../domain/rolls';
-import { SURROUND_KEYS, type Screen } from '../domain/types';
+import { REVIEW_MODE_KEYS, REVIEW_MODES, SURROUND_KEYS, type Screen } from '../domain/types';
 import { runnable } from '../keys/dispatcher';
 import type { Binding } from '../keys/keymap';
 import { stateScopes, type Scope } from '../keys/scopes';
@@ -196,6 +196,14 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
         hintFrom: 'view.cycleSurround',
       }),
     ]),
+    ...REVIEW_MODE_KEYS.map((layout) =>
+      item('View', 'review.setLayout', {
+        label: `Review layout ${REVIEW_MODES[layout].toLowerCase()}`,
+        args: { layout },
+        hintFrom: 'review.cycleLayout',
+        in: ['review'],
+      }),
+    ),
     item('View', 'review.open', { hintFrom: 'view.toggleEdit' }),
     item('View', 'edit.open', { hintFrom: 'view.toggleEdit' }),
     item('View', 'shortcuts.toggle'),
