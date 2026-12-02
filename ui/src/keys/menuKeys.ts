@@ -2,7 +2,7 @@
 import type { CommandId } from '../commands';
 
 export const MENU_ITEMS: Readonly<Record<string, { keys: string; title: string }>> = {
-  settings: { keys: 'Ctrl+,', title: 'Settings…' },
+  settings: { keys: 'Ctrl+,', title: 'Preferences…' },
   hide: { keys: 'Ctrl+H', title: 'Hide Halid' },
   hideOthers: { keys: 'Alt+Ctrl+H', title: 'Hide Others' },
   quit: { keys: 'Ctrl+Q', title: 'Quit' },
