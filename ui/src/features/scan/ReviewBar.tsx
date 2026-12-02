@@ -72,7 +72,7 @@ export function ReviewBar() {
       <KeyHintLine
         buttons
         help={helpHint()}
-        hints={scanHints(false, reviewMode, null, selected)}
+        hints={scanHints(false, reviewMode, null, true, selected)}
         status={<StatusLine />}
         className="gap-1.5 px-4.5"
       />
