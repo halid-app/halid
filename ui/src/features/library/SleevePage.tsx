@@ -73,7 +73,7 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
           {roll.name}
         </span>
         <span
-          className="min-w-0 truncate text-small text-fg-muted"
+          className="min-w-0 truncate text-small text-fg-tertiary"
           title={info.seqText ? `Roll ${info.seqText} shot on ${showDay(roll.shot.start)}` : undefined}
         >
           {[shotText(roll.shot), info.seqText].filter(Boolean).join(' · ')}

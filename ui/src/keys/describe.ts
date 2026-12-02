@@ -100,6 +100,12 @@ export function keysText(refs: readonly CommandRef[], opts: TextOptions = {}): s
 /** Empty when the command isn't bound. */
 export const keyLabel = (ref: CommandRef, scopes?: readonly Scope[]) => keysText([ref], { scopes, first: true });
 
+/** Text that names keys, each part a string or a key (`KeyText` shows the keys as keycaps). */
+export type Keyed = readonly (string | { key: string })[];
+
+/** A key in `Keyed` text: `['Press ', key('mode.apply'), ' to use it']`. */
+export const key = (ref: CommandRef, scopes?: readonly Scope[]) => ({ key: keyLabel(ref, scopes) });
+
 /** A list per key, each read as a whole; keys that read better together, or a range, are one. */
 export function capsFor(refs: readonly CommandRef[], opts: Omit<TextOptions, 'separator'> = {}): string[][] {
   const bs = bindingsFor(refs, opts);

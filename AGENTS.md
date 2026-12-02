@@ -56,7 +56,8 @@ work; a React UI in a Tauri shell shows it.
     palette, menus and buttons all run it, and key hints come from the key
     map, so a key and its button can't drift apart;
   - the UI's types are generated from Rust (`contract.gen.ts`), and its
-    design tokens from `design-tokens.json`;
+    design tokens from `design-tokens.json`, and so is `ui/DESIGN.md`, the
+    design system as design tools read it (`just tokens`; never by hand);
   - the browser build runs the real rules: `halid-state` compiled to
     WebAssembly, not a copy of them in TypeScript.
 - **Data, not branches.** A table saying what each case is beats a chain of

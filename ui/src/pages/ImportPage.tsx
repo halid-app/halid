@@ -1,13 +1,12 @@
 import type { ReactNode } from 'react';
 import { runCommand } from '../commands';
-import { Button, KeyHintLine, ScreenLayout } from '../ui';
+import { Button, ButtonKey, KeyHintLine, ScreenLayout } from '../ui';
 import { FolderStep, MetadataStep, ProgressStep, RollStep, SetupStep } from '../features/import/ImportSteps';
 import { PageHeader } from '../features/app/PageHeader';
 import { StatusLine } from '../features/app/StatusLine';
 import { Stepper } from '../features/import/Stepper';
 import { keyLabel } from '../keys/describe';
 import { helpHint } from '../keys/hints';
-import { cn } from '../lib/cn';
 import { useApp } from '../store/app';
 import {
   IMPORT_STEPS,
@@ -73,14 +72,9 @@ export function ImportPage() {
                 </Button>
               )}
               <div className="flex-1" />
-              <Button
-                variant="primary"
-                size="32"
-                disabled={next.blocked}
-                className={cn(!next.action && 'bg-press text-fg-muted')}
-                onClick={() => runCommand('import.next')}
-              >
-                {next.keyed ? `${next.label}  ${keyLabel('import.next')}` : next.label}
+              <Button variant="primary" size="32" disabled={!next.action} onClick={() => runCommand('import.next')}>
+                {next.keyed ? `${next.label} ` : next.label}
+                {next.keyed && <ButtonKey>{keyLabel('import.next')}</ButtonKey>}
               </Button>
             </div>
           </div>

@@ -47,7 +47,7 @@ const FrameCaption = memo(function FrameCaption({
       title={layout === 'focus' && corrections ? `${title} · ${corrections}` : title}
       className={cn(
         'flex h-4.5 min-w-0 flex-none cursor-pointer items-center gap-2 overflow-hidden rounded-hairline',
-        active ? 'bg-press shadow-[0_0_0_4px_var(--color-press)]' : 'bg-transparent',
+        active ? 'bg-press ring-4 ring-press' : 'bg-transparent',
       )}
       style={{ width }}
     >

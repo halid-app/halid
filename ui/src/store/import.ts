@@ -128,13 +128,11 @@ export function stepChoice(imp: ImportState): Choice | null {
 type NextAction = 'chooseFolder' | 'askSettings' | 'nextStep' | 'chooseFlatFile' | 'start' | 'finish';
 
 export interface ImportNext {
-  /** Null: nothing, while the import runs or the folder can't be imported. */
+  /** Null: the button is off, while the folder is read or the import runs, or when the folder can't be imported. */
   action: NextAction | null;
   /** The button's text, and whether its key goes beside it. */
   label: string;
   keyed: boolean;
-  /** A folder with settings that can't be imported: the button is off. */
-  blocked: boolean;
 }
 
 /** One decision for Continue's key and its button. */
@@ -148,7 +146,6 @@ export function importNext(
     action,
     label,
     keyed: true,
-    blocked: false,
     ...also,
   });
   switch (imp.step) {
@@ -157,7 +154,7 @@ export function importNext(
       if (!folder.listing) return says('chooseFolder', 'Choose folder…', { keyed: false });
       // A folder with settings asks about them first (FR-IMP-09).
       if (!folder.listing.settings) return says('nextStep', 'Continue');
-      if (!settingsAnswers(folder.listing).length) return says(null, 'Continue', { blocked: true });
+      if (!settingsAnswers(folder.listing).length) return says(null, 'Continue');
       return says('askSettings', 'Continue');
     case 'setup':
       return says(view?.chosen.flat === 'file' && !view.chosen.flatFile ? 'chooseFlatFile' : 'start', 'Start import');

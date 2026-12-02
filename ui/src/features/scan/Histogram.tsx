@@ -65,7 +65,7 @@ export function MiniHistogram({ h, verdict }: { h: HistogramData; verdict: Asses
         <span className={cn('text-control', verdict.warn ? 'font-medium text-fg' : 'text-fg-tertiary')}>
           {verdict.text}
         </span>
-        <span className="text-meta text-fg-muted">{verdict.sub}</span>
+        <span className="text-meta text-fg-tertiary">{verdict.sub}</span>
       </div>
     </div>
   );
@@ -73,7 +73,7 @@ export function MiniHistogram({ h, verdict }: { h: HistogramData; verdict: Asses
 
 /** Edit deck: channels as a parade with labels and clipping percentages. */
 export function Histogram({ h, bw, className }: { h: HistogramData; bw: boolean; className?: string }) {
-  const clipCls = (v: number) => (clips(v) ? 'text-fg' : 'text-fg-faint');
+  const clipCls = (v: number) => (clips(v) ? 'text-fg' : 'text-fg-tertiary');
   return (
     <div
       data-component="Histogram"
@@ -82,7 +82,7 @@ export function Histogram({ h, bw, className }: { h: HistogramData; bw: boolean;
     >
       <div className="flex items-baseline gap-2 font-mono text-label font-medium tracking-[.08em] text-fg-muted">
         <span>HISTOGRAM</span>
-        <span className="text-fg-faint">{bw ? 'LUMINANCE' : 'R · G · B'}</span>
+        <span>{bw ? 'LUMINANCE' : 'R · G · B'}</span>
         <div className="flex-1" />
         <span className={clipCls(h.lo)}>◂ {clipPct(h.lo)}</span>
         <span className={clipCls(h.hi)}>{clipPct(h.hi)} ▸</span>
