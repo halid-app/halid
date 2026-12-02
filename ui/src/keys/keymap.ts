@@ -118,6 +118,9 @@ const REVIEW: readonly Binding[] = [
   quiet(bind('review', 'PageUp', 'strip.previous')),
   quiet(bind('review', 'PageDown', 'strip.next')),
   bind('review', 'Shift+Enter', 'strip.accept'),
+  // Its accepts and skips alone; any other change is Edit's to undo (FR-LAB-20).
+  bind('review', 'Ctrl+Z', 'review.undo'),
+  bind('review', 'Ctrl+Shift+Z', 'review.redo'),
   bind('review', 'Shift+Left', 'select.previous'),
   bind('review', 'Shift+Right', 'select.next'),
   bind('review', 'Shift+Up', 'select.previousStrip'),

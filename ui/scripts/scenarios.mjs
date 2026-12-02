@@ -45,7 +45,16 @@ const SCENARIOS = [
   { name: 'review-surround-dark', jump: '06', steps: [{ key: 'KeyB' }] },
   { name: 'review-next-strip', jump: '06', steps: [{ key: 'KeyJ' }, { key: 'KeyL' }] },
   { name: 'review-accept', jump: '06', steps: [{ key: 'Enter' }, { key: 'KeyX' }] },
+  // FR-LAB-11: Ctrl+Z right after a decision takes it back, and says what it did.
+  { name: 'review-undo-strip', jump: '06', app: true, steps: [{ key: 'Shift+Enter' }, { key: 'Control+KeyZ' }] },
+  {
+    name: 'review-undo-keys',
+    jump: '06',
+    app: true,
+    steps: [{ key: 'Shift+Slash' }, { key: 'Slash' }, { type: 'undo' }],
+  },
   { name: 'edit-corrections', jump: '07', steps: [{ key: 'KeyW' }, { key: 'KeyW' }, { key: 'KeyU' }, { key: 'KeyD' }] },
+  { name: 'edit-undo-accept', jump: '07', app: true, steps: [{ key: 'Enter' }, { key: 'Control+KeyZ' }] },
   { name: 'edit-levels-tab', jump: '07', steps: [{ key: 'Digit3' }] },
   { name: 'edit-surround-mid', jump: '07', steps: [{ key: 'KeyB' }, { key: 'KeyB' }] },
   { name: 'bw-edit', jump: '13', steps: [{ key: 'KeyZ' }] },

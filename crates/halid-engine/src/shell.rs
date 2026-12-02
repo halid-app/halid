@@ -89,10 +89,12 @@ impl Shell {
             Command::ApplyAction {
                 frame,
                 action: Action::Accept | Action::ToggleAccept,
+                ..
             } => Some(frame.clone()),
             Command::Decide {
                 frames,
                 decision: Decision::Accept | Decision::ToggleAccept,
+                ..
             } => frames.first().cloned(),
             _ => None,
         };

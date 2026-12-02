@@ -260,7 +260,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Ctrl', 'E'], 'Export'],
       [['Ctrl', 'I'], 'Import'],
       // Redo (Ctrl ⇧Z, SPEC §7.4) is new since the handoff.
-      [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo'],
+      [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo  ·  in Review, an accept or skip'],
       [['Ctrl', 'F'], 'Search library'],
       [['P'], 'Set as pick (roll page)'],
     ],

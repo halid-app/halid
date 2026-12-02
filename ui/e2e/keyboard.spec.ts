@@ -258,7 +258,9 @@ test('exposure: Overview edge print and captions, and the live Edit readout', as
   await expect(readout).toHaveAttribute('title', 'Mean tone below middle grey');
 });
 
-test('undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing and say to press Z (FR-LAB-20)', async ({ page }) => {
+test('a step’s undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing and say to press Z (FR-LAB-20)', async ({
+  page,
+}) => {
   await page.keyboard.press('o'); // CineStill frame 16: CORRECTED D+2 M−1
   const corrections = (text: string) =>
     page.locator('[data-component="EdgePrint"] [data-component="StepReadout"]', { hasText: text });
@@ -273,7 +275,9 @@ test('undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing and say to p
   // Review: none of them undoes it, resets the frame or copies the previous one's steps.
   await page.keyboard.press('z');
   await expect(corrections('D+3 M−1')).toBeVisible();
-  for (const key of ['Control+KeyZ', 'Backspace', 'Equal']) await page.keyboard.press(key);
+  await page.keyboard.press('Control+KeyZ');
+  await expect(status).toHaveText('Review undoes only accepts and skips — press Z to undo in Edit');
+  for (const key of ['Backspace', 'Equal']) await page.keyboard.press(key);
   await expect(status).toHaveText('Review — press Z to edit frame 16');
   await expect(corrections('D+3 M−1')).toBeVisible();
 
@@ -283,5 +287,16 @@ test('undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing and say to p
   await page.keyboard.press('Control+KeyZ');
   await expect(large).not.toContainText('+3');
   await expect(large).toContainText('+2');
-  await expect(status).toHaveText('Undo');
+  await expect(status).toHaveText('Undid D+1 on frame 16');
+});
+
+test('Ctrl Z right after Enter takes back that accept, on the frame it was made on (FR-LAB-11)', async ({ page }) => {
+  await page.keyboard.press('o'); // CineStill frame 16: CORRECTED
+  const status = page.locator('[data-component="StatusLine"]');
+  await page.keyboard.press('z');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME17');
+  await page.keyboard.press('Control+KeyZ');
+  await expect(status).toHaveText('Undid accept on frame 16');
+  await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME16');
 });

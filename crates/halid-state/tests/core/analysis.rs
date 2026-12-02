@@ -25,7 +25,7 @@ fn a_detection_is_written_into_the_frame_and_is_not_a_change_to_undo() {
             &mut core,
             Command::Undo {
                 frame: FrameId::for_index(1),
-                run: None,
+                only: None,
             }
         )
         .response
@@ -50,7 +50,7 @@ fn an_undo_never_brings_back_an_older_detection() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
-            run: None,
+            only: None,
         },
     ));
     let f = &frames(&mut core)[0];
@@ -127,7 +127,7 @@ fn placed_corners_stay_until_the_frame_is_detected_again() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(frames(&mut core)[0].geometry.corners, Some(placed));
@@ -603,7 +603,7 @@ fn blank_frames_start_skipped_by_the_app_and_the_operator_wins() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(3),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(frames(&mut core)[0].state, FrameState::Skipped);
@@ -642,7 +642,7 @@ fn the_operators_skip_is_theirs_and_an_undo_puts_back_who_decided() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(
@@ -876,7 +876,7 @@ fn a_frame_placed_by_hand_teaches_its_run_one_frame_at_a_time() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(2),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(teaching(&mut core), [true, false, false], "one undo");
@@ -926,7 +926,7 @@ fn with_the_preference_on_corners_placed_teach_as_they_are_placed() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(2),
-            run: None,
+            only: None,
         },
     ));
     let f = &frames(&mut core)[1];

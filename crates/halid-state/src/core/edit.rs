@@ -8,13 +8,13 @@ use halid_core::model::{
     BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, ScanId, ScanSetup, SkipBy, Variant,
     VariantId, VariantLook,
 };
-use halid_core::LabControl;
+use halid_core::{LabControl, LabCorrection, StepConvention};
 
 use super::{not_found, Core, Lesson, Record, Result, Tx};
 use crate::actions::{self, Context};
 use crate::contract::*;
 use crate::controls::{self, PasteGroup, Scope};
-use crate::history::Step;
+use crate::history::{self, Step};
 
 /// A change each frame takes on its own, for `Core::onto`.
 fn each(
@@ -197,9 +197,13 @@ impl Core {
         &mut self,
         frame: &FrameId,
         action: Action,
+        moves_to: Option<FrameId>,
         tx: &mut Tx,
     ) -> Result<Reply> {
         let (scan, docs, v) = self.editing()?;
+        if let Some(to) = &moves_to {
+            docs.frame(to)?;
+        }
         let (scan, variant) = (scan.clone(), v.meta.id.clone());
         let run = action.run();
         if let Action::Control { control, op, .. } = &action {
@@ -235,9 +239,10 @@ impl Core {
             .map(|(j, edit)| (order[j].clone(), edit))
             .collect();
         let source = (frame.clone(), frames[at].clone());
-        let record = match run {
-            Some(run) => Record::Run(run, source),
-            None => Record::From(source),
+        let record = match (run, moves_to) {
+            (Some(run), _) => Record::Run(run, source),
+            (None, Some(to)) => Record::Moved(source, to),
+            (None, None) => Record::From(source),
         };
         let n = self.change_frames(&scan, &variant, changes, record, tx);
         Ok(Reply::Changed { frames: n })
@@ -333,6 +338,7 @@ impl Core {
         let n = self.onto(
             frames,
             None,
+            None,
             each(|to| controls::paste(&from, to, &groups)),
             tx,
         )?;
@@ -361,6 +367,7 @@ impl Core {
             frames: self.onto(
                 frames,
                 Some(from),
+                None,
                 each(|to| controls::paste(&source, to, &groups)),
                 tx,
             )?,
@@ -391,7 +398,7 @@ impl Core {
             })
         };
         Ok(Reply::Changed {
-            frames: self.onto(frames, Some(from), each(take), tx)?,
+            frames: self.onto(frames, Some(from), None, each(take), tx)?,
         })
     }
 
@@ -400,10 +407,17 @@ impl Core {
         &mut self,
         frames: &[FrameId],
         decision: Decision,
+        moves_to: Option<FrameId>,
         tx: &mut Tx,
     ) -> Result<Reply> {
         Ok(Reply::Changed {
-            frames: self.onto(frames, None, |edits| actions::decide(edits, decision), tx)?,
+            frames: self.onto(
+                frames,
+                None,
+                moves_to,
+                |edits| actions::decide(edits, decision),
+                tx,
+            )?,
         })
     }
 
@@ -412,27 +426,38 @@ impl Core {
         &mut self,
         frames: &[FrameId],
         from: Option<&FrameId>,
+        moves_to: Option<FrameId>,
         next: impl FnOnce(&[&FrameEdit]) -> Vec<(usize, FrameEdit)>,
         tx: &mut Tx,
     ) -> Result<u32> {
         let (scan, _, v) = self.editing()?;
+        if let Some(to) = &moves_to {
+            v.frame(to).ok_or_else(|| not_found(Thing::Frame, to))?;
+        }
         let edits = frames
             .iter()
             .map(|id| v.frame(id).ok_or_else(|| not_found(Thing::Frame, id)))
             .collect::<Result<Vec<_>>>()?;
-        let changes = next(&edits)
+        let changes: Vec<(FrameId, FrameEdit)> = next(&edits)
             .into_iter()
             .filter(|(j, n)| n != edits[*j])
             .map(|(j, n)| (frames[j].clone(), n))
             .collect();
-        let record = match from.or(frames.first()) {
-            Some(id) => Record::From((
+        // Moving on with it, it's taken back from the first frame it changed: where the cursor goes back to.
+        let first_changed = moves_to.as_ref().and(changes.first()).map(|(id, _)| id);
+        let source = match from.or(first_changed).or(frames.first()) {
+            Some(id) => Some((
                 id.clone(),
                 v.frame(id)
                     .ok_or_else(|| not_found(Thing::Frame, id))?
                     .clone(),
             )),
-            None => Record::Not,
+            None => None,
+        };
+        let record = match (source, moves_to) {
+            (Some(source), Some(to)) => Record::Moved(source, to),
+            (Some(source), None) => Record::From(source),
+            (None, _) => Record::Not,
         };
         let (scan, variant) = (scan.clone(), v.meta.id.clone());
         Ok(self.change_frames(&scan, &variant, changes, record, tx))
@@ -632,12 +657,12 @@ impl Core {
         Ok(self.change_variant(scan, variant, look, None, tx))
     }
 
-    /// Undo or redo on `frame`; with `run`, only the change that run made.
+    /// Undo or redo on `frame`, or from where the change it stepped was made (FR-LAB-11).
     pub(super) fn undo(
         &mut self,
         frame: &FrameId,
         undo: bool,
-        run: Option<RunId>,
+        only: Option<Only>,
         tx: &mut Tx,
     ) -> Result<Reply> {
         let (scan, docs, v) = self.editing()?;
@@ -649,22 +674,35 @@ impl Core {
             .and_then(|d| d.session(&key.1))
             .ok_or(CommandError::NoOpenScan)?
             .history;
-        match if undo {
-            history.undo(frame, run)
+        let step = if undo {
+            history.undo(frame, only)
         } else {
-            history.redo(frame, run)
-        } {
+            history.redo(frame, only)
+        };
+        match step {
             None => Ok(Reply::Nothing),
-            Some(Step::Frames(changes)) => Ok(Reply::Changed {
-                frames: self.change_frames(&key.0, &key.1, changes, Record::Not, tx),
-            }),
+            Some(Step::Frames { from, changes }) => {
+                let scan = &self.docs.get(&key.0).expect("open").file.scan;
+                let frames = changes.iter().filter_map(|(id, ..)| scan.frame(id));
+                let frames = frames.map(|f| f.index).collect();
+                let change = change_of(&from, &changes, &self.prefs.steps);
+                let restored = changes
+                    .into_iter()
+                    .map(|(id, before, after)| (id, if undo { before } else { after }))
+                    .collect();
+                self.change_frames(&key.0, &key.1, restored, Record::Not, tx);
+                Ok(Reply::Stepped {
+                    frame: from,
+                    frames,
+                    change,
+                })
+            }
             Some(Step::Variant(look)) => {
                 self.set_look(&key.0, &key.1, look, tx);
-                Ok(Reply::Changed {
-                    frames: self
-                        .docs
-                        .get(&key.0)
-                        .map_or(0, |d| d.file.scan.frames.len() as u32),
+                Ok(Reply::Stepped {
+                    frame: frame.clone(),
+                    frames: Vec::new(),
+                    change: Change::Variant,
                 })
             }
         }
@@ -735,6 +773,9 @@ impl Core {
         match &record {
             Record::Not => {}
             Record::From((from, edit)) => session.history.record(Some((from, edit)), &recorded),
+            Record::Moved((from, edit), to) => {
+                session.history.record_moved((from, edit), &recorded, to)
+            }
             Record::Run(run, (from, edit)) => {
                 session
                     .history
@@ -780,5 +821,54 @@ impl Core {
             tx.dirty.insert(DocRef::Variant { scan, variant });
         }
         Ok(Reply::Done)
+    }
+}
+
+/// Described from the frame it was stepped from when that changed, or the first that did.
+fn change_of(
+    from: &FrameId,
+    changes: &[(FrameId, FrameEdit, FrameEdit)],
+    steps: &StepConvention,
+) -> Change {
+    let Some((_, before, after)) = changes
+        .iter()
+        .find(|(id, ..)| id == from)
+        .or(changes.first())
+    else {
+        return Change::Frames;
+    };
+    let decided = changes
+        .iter()
+        .all(|(_, b, a)| history::decision(b, a).is_some());
+    if let Some(change) = history::decision(before, after).filter(|_| decided) {
+        return change;
+    }
+    let by = |b: &FrameEdit, a: &FrameEdit| {
+        let by = |c| (a.lab.get(c) - b.lab.get(c)) * steps.sign(c);
+        LabCorrection {
+            d: by(LabControl::D),
+            c: by(LabControl::C),
+            m: by(LabControl::M),
+            y: by(LabControl::Y),
+            k: by(LabControl::K),
+            s: by(LabControl::S),
+        }
+    };
+    let lab_only = |b: &FrameEdit, a: &FrameEdit| {
+        FrameEdit {
+            state: a.state,
+            skip_by: a.skip_by,
+            lab: a.lab,
+            ..b.clone()
+        } == *a
+    };
+    let delta = by(before, after);
+    if changes
+        .iter()
+        .all(|(_, b, a)| lab_only(b, a) && by(b, a) == delta)
+    {
+        Change::Steps { by: delta }
+    } else {
+        Change::Frames
     }
 }

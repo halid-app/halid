@@ -57,7 +57,7 @@ test('the frame’s corners: Ctrl Z takes back a drag and a run of arrows, Ctrl 
   await expect(said(page)).toHaveText(/^Corners placed on frame \d+$/);
   await expect(handles(page)).toHaveCount(0);
   await page.keyboard.press('Control+KeyZ');
-  await expect(said(page)).toHaveText('Undo');
+  await expect(said(page)).toHaveText(/^Undid a change on frame \d+$/);
   await page.getByRole('button', { name: 'Edit corners…' }).click();
   expect(await corners(page)).toEqual(start);
 });
