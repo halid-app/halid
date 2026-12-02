@@ -95,6 +95,7 @@ export function ImportPage() {
             steps={STEP_LABELS}
             current={stepIndex(imp.step)}
             reach={imp.step === 'progress' ? -1 : fast ? stepIndex('setup') : stepIndex(imp.step) - 1}
+            holds={fast ? stepIndex('setup') : undefined}
             onStep={(i) => impSet({ step: IMPORT_STEPS[i].id })}
           />
         </PageHeader>

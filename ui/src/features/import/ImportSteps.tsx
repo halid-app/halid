@@ -34,6 +34,7 @@ import {
   TextField,
   FormGrid,
   FormLabel,
+  KeyCap,
   RadioCards,
 } from '../../ui';
 import { DateRangeField } from '../roll/DateRangeField';
@@ -84,12 +85,35 @@ const exposureText = ({ time, aperture, iso }: ExposureRange) => {
   return iso && iso.least !== iso.most ? `${shot}, ISO ${spanText(iso, String)}` : shot;
 };
 
+/** What the folder step is, said where it isn't only a folder: a repeat roll's holds the whole import (FR-IMP-11), a first roll's starts the steps. */
+const FOLDER_HEADS = {
+  repeat: {
+    title: 'REPEAT ROLL',
+    // Read as it's drawn, as the key map can change.
+    about: () => (
+      <>
+        Set up as your last roll, so the whole import is on this page. Check it, then{' '}
+        <KeyCap>{keyLabel('import.next')}</KeyCap> starts it. The steps above still open one by one.
+      </>
+    ),
+  },
+  first: {
+    title: 'FOLDER',
+    about: () =>
+      'Your first roll goes through each step. From the next, a roll imports from this page, set up as the one before.',
+  },
+  folder: { title: 'FOLDER', about: () => null },
+} satisfies Record<string, { title: string; about: () => ReactNode }>;
+
 export function FolderStep({ imp }: { imp: ImportState }) {
   const folder = useData((d) => d.importFolder);
   const frames = useData((d) => d.importView?.frames.length ?? 0);
   const fast = useData((d) => fastImport(imp, d));
+  const first = useData((d) => d.order.length === 0);
   const { reading, listing: l } = folder;
   const shown = reading?.path ?? l?.path;
+  const head = FOLDER_HEADS[fast ? 'repeat' : first && l && !l.settings ? 'first' : 'folder'];
+  const about = head.about();
   const summary: [string, string][] = l
     ? [
         ['Files', filesText(l)],
@@ -100,7 +124,10 @@ export function FolderStep({ imp }: { imp: ImportState }) {
     : [];
   return (
     <div className="flex flex-col gap-4">
-      <Title>FOLDER</Title>
+      <div data-part="folder-head" className="flex flex-col gap-1.5">
+        <Title>{head.title}</Title>
+        {about && <p className="text-small leading-normal text-pretty text-fg-secondary">{about}</p>}
+      </div>
       <div className="flex flex-col gap-2.5">
         <div
           title={shown}
