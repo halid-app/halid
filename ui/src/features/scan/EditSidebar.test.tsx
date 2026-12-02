@@ -1,6 +1,7 @@
 // Edit's sidebar, its samplers and the Preferences sheet by keyboard alone (NFR-KEY-01; FR-KEY-05, -07).
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { backend } from '../../backend';
 import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
@@ -106,11 +107,16 @@ describe('the sidebar’s controls', () => {
 
   it('Ctrl B hides the sidebar, and remembers it', async () => {
     await openEdit();
+    const line = () => document.querySelector('[data-component="FrameLine"]')?.textContent;
+    expect(line()).toBeUndefined();
     await press('Ctrl+KeyB');
     expect(document.querySelector('[data-component="EditSidebar"]')).toBeNull();
     expect(localStorage.getItem('fc.sbHidden')).toBe('1');
+    // The readouts stay, under the picture: the frame, its state, its steps and its EV.
+    expect(line()).toMatch(/^FRAME 16 {2}· {2}CORRECTED {2}· {2}D\+2 M−1 {2}· {2}EV [+−±]\d\.\d {2}· {2}\w/);
     await press('Ctrl+KeyB');
     expect(document.querySelector('[data-component="EditSidebar"]')).not.toBeNull();
+    expect(line()).toBeUndefined();
   });
 });
 
@@ -192,6 +198,20 @@ describe('the samplers', () => {
     const { c, m, y } = frame().steps;
     expect({ c, m, y }).toEqual(probe?.kind === 'neutral' && { c: probe.steps.c, m: probe.steps.m, y: probe.steps.y });
   });
+
+  it('G picks neutral; on B&W, which has no colour steps, it does nothing (FR-LAB-18)', async () => {
+    await openEdit();
+    await press('KeyG');
+    expect(s().mode).toMatchObject({ kind: 'neutral' });
+    await press('Escape');
+    await act(async () => {
+      await s().openScan('hp', 0); // HP5
+      useApp.setState({ screen: 'detail' });
+    });
+    await settle();
+    await press('KeyG');
+    expect(s().mode).toBeNull();
+  });
 });
 
 describe('the Preferences sheet', () => {
@@ -233,6 +253,25 @@ describe('the Preferences sheet', () => {
     await focusControl('skipBlanks');
     await press('ArrowUp');
     expect(d().preferences!.skipBlanks).toBe(false);
+  });
+});
+
+describe('the exposure hint', () => {
+  const hint = () => document.querySelector('[data-component="ExposureHint"]')?.textContent;
+  it('names the steps to try by their keys, in the sign convention in use (FR-LAB-05)', async () => {
+    await openEdit('Lab');
+    expect(hint()).toBe('No clipping');
+    for (let i = 0; i < 3; i++) await press('Shift+KeyW');
+    expect(hint()).toBe('Try S (lighter) or D (less contrast)');
+    const prefs = d().preferences!;
+    await act(async () => {
+      await backend().call({
+        type: 'setPreferences',
+        preferences: { ...prefs, steps: { ...prefs.steps, invertDensity: true } },
+      });
+    });
+    await settle();
+    expect(hint()).toBe('Try W (lighter) or D (less contrast)');
   });
 });
 

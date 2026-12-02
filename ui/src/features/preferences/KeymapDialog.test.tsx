@@ -19,7 +19,7 @@ async function cropInKeys() {
   await click('Change keys…');
   expect(s().overlay).toBe('keymap');
   await press('Slash');
-  fireEvent.change(document.activeElement!, { target: { value: 'crop' } });
+  fireEvent.change(document.activeElement!, { target: { value: 'crop mode' } });
   await settle();
   expect(chosen()?.getAttribute('data-command')).toBe('edit.crop');
 }

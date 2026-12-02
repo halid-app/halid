@@ -2,6 +2,7 @@
 import { sideOf } from '../domain/corners';
 import { ARROWS, type Edge } from '../domain/region';
 import { useApp } from '../store/app';
+import { useData } from '../store/data';
 import type { ModeKind } from '../store/mode';
 import { defineCommands } from './define';
 
@@ -24,7 +25,12 @@ export const resizes = (out: boolean) =>
   ARROWS.map(({ edge }) => ({ command: 'mode.resize' as const, args: { edge, out } }));
 
 export const modeCommands = defineCommands({
-  'edit.pickNeutral': { title: 'Pick neutral…', run: () => s().startMode('neutral') },
+  'edit.pickNeutral': {
+    title: 'Pick neutral…',
+    // Off on B&W, which has no colour steps (FR-LAB-18).
+    enabled: () => useData.getState().open?.variant.meta.filmType !== 'bw',
+    run: () => s().startMode('neutral'),
+  },
   'edit.sampleBase': { title: 'Sample the film base…', run: () => s().startMode('base') },
   'edit.crop': { title: 'Crop mode', run: () => s().startMode('crop') },
   'edit.corners': { title: 'Edit the frame’s corners…', run: () => s().startMode('corners') },

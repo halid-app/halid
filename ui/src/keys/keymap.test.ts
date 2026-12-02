@@ -67,8 +67,11 @@ describe('hint lines match the handoff', () => {
       '⇧↵',
       'X',
       'Z',
+      'N',
       'V',
       'B',
+      '⇧← ⇧→',
+      '\\',
       '?',
     ]);
   });
@@ -80,6 +83,8 @@ describe('hint lines match the handoff', () => {
       '⇧',
       '↵',
       'Space',
+      'Ctrl Z',
+      '\\',
       'Tab',
       'C',
       '⇧C',
@@ -92,6 +97,10 @@ describe('hint lines match the handoff', () => {
       'Z',
       '?',
     ]);
+  });
+
+  it('Edit leaves Tab out where it has no controls to go to: the Lab tab, the sidebar hidden', () => {
+    expect(keysOf(scanHints(true, 'grid', null, false))).not.toContain('Tab');
   });
 
   it('a sampler', () => {
@@ -118,8 +127,10 @@ describe('hint lines match the handoff', () => {
   it('clicking a hint runs its command', () => {
     const accept = scanHints(false, 'grid').find((h) => h.t === 'accept');
     const tabs = scanHints(true, 'grid').find((h) => h.t === 'tabs');
+    const before = scanHints(true, 'grid').find((h) => h.t === 'hold: before');
     expect(accept?.onClick).toBeTypeOf('function');
     expect(tabs?.onClick).toBeUndefined();
+    expect(before?.onClick).toBeUndefined();
   });
 
   it("scope decides: the library's letters, the sleeve's arrows", () => {
@@ -171,10 +182,16 @@ describe('shortcut sheet', () => {
       [['⇧'], 'Hold with any of the above: ×4 steps'],
       [['⌫'], 'Reset frame to auto'],
       [['='], "Copy previous frame's steps"],
+      [['G'], 'Pick neutral…'],
     ]);
     expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame  ·  in Edit, then the next']);
     expect(accept.rows.slice(1)).toEqual(V6_SHEET[1].rows.slice(1));
-    expect(rest).toEqual([...V6_SHEET.slice(2), SELECTION_GROUP, KEYS_GROUP, HELP_GROUP]);
+    // Num Enter accepts a selection too.
+    const NUMPAD_SELECTION = {
+      ...SELECTION_GROUP,
+      rows: SELECTION_GROUP.rows.map(([caps, t]) => [caps[0] === '↵' ? ['Num Enter', ...caps] : caps, t]),
+    };
+    expect(rest).toEqual([...V6_SHEET.slice(2), NUMPAD_SELECTION, KEYS_GROUP, HELP_GROUP]);
   });
 
   it('says what the step convention and multiplier make the keys do', () => {
@@ -194,7 +211,7 @@ describe('Numpad hint lines', () => {
       '⇧',
       'Num Enter ↵',
       'Space',
-      'Tab',
+      'Ctrl Z',
     ]);
     expect(keysOf(scanHints(false, 'grid')).slice(2, 7)).toEqual(['Num Enter ↵', 'Space', '⇧↵', 'X', 'Z']);
   });
@@ -214,6 +231,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['⇧'], 'Hold with any of the above: ×4 steps'],
       [['⌫'], 'Reset frame to auto'],
       [['='], "Copy previous frame's steps"],
+      [['G'], 'Pick neutral…'],
     ],
   },
   {
@@ -222,9 +240,12 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       // v6 moves on after either in both views; here only Edit does (FR-LAB-06).
       [['↵'], 'Accept frame  ·  in Edit, then the next'],
       [['Space'], 'Toggle accepted · unskips a skipped frame'],
-      [['⇧', '↵'], 'Accept strip, go to next strip'],
+      [['⇧', '↵'], 'Accept the frames on show, go to the next'],
       [['Ctrl', '⇧', '↵'], 'Apply steps to remaining frames'],
       [['X'], 'Skip / unskip frame  ·  in Edit, a skip goes to the next'],
+      // Not in v6.
+      [['N'], 'Next frame not accepted or skipped'],
+      [['Alt', 'N'], 'Next frame marked CHECK CROP'],
       [['←', '→'], 'Previous / next frame'],
       [['↑', '↓'], 'Previous / next strip  ·  roll in library'],
       [['Home', 'End'], 'First / last frame'],
@@ -236,7 +257,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['V'], 'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)'],
       [['Z'], 'Review ↔ edit frame'],
       [['\\'], 'Hold: show before image'],
-      [['?'], 'This sheet'],
+      // Its command's title, its name everywhere, for the handoff's "This sheet".
+      [['?'], 'Keyboard shortcuts'],
       [['Esc'], 'Close overlay, otherwise previous page'],
     ],
   },
@@ -248,7 +270,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Ctrl', 'E'], 'Export'],
       [['Ctrl', 'I'], 'Import'],
       // Redo (Ctrl ⇧Z, SPEC §7.4) is new since the handoff.
-      [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo'],
+      [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo  ·  in Review, an accept or skip'],
       [['Ctrl', 'F'], 'Search library'],
       [['P'], 'Set as pick (roll page)'],
     ],
@@ -417,6 +439,7 @@ const SELECTION_GROUP = {
     [['⇧', '←', '⇧', '→'], 'Select the frames either side too'],
     [['⇧', '↑', '⇧', '↓'], 'By a strip'],
     [['⇧', 'Home', '⇧', 'End'], 'To the first or last frame'],
+    [['↵', 'Space', 'X'], 'Accept, toggle or skip them all, as one change'],
     [['Esc'], 'One frame again'],
   ],
 };

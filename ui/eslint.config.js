@@ -61,9 +61,10 @@ export default tseslint.config(
           ['TemplateElement', 'value.raw'],
         ].flatMap(([node, field]) => [
           {
-            selector: `${node}[${field}=/-\\[\\d+(\\.\\d+)?px\\]/]`,
+            // Anywhere in an arbitrary value: `text-[13px]`, `grid-cols-[96px_minmax(0,1fr)]`, `max-w-[calc(100%-32px)]`.
+            selector: `${node}[${field}=/-\\[[^\\]]*\\dpx/]`,
             message:
-              'A size in px: use the design’s type scale or a size token (design-tokens.json), or the spacing scale.',
+              'A size in px: use the design’s type scale or a size token (design-tokens.json), or the spacing scale (`--spacing(24)`).',
           },
           {
             selector: `${node}[${field}=/shadow-\\[[^\\]]*rgba/]`,

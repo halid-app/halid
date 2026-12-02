@@ -81,7 +81,7 @@ for (const [platform, userAgent] of PLATFORMS)
       await press(page, 'Shift+Slash');
       const undo = sheet(page)
         .locator('[data-group="GO"] > div')
-        .filter({ hasText: /Undo \/ redo$/ })
+        .filter({ hasText: /Undo \/ redo\s+·\s+in Review, an accept or skip$/ })
         .locator('[data-part="key"]');
       await expect(undo).toHaveText(platform === 'macOS' ? ['⌘Z/', '⌘⇧Z'] : ['CtrlZ/', 'Ctrl⇧Z']);
     });

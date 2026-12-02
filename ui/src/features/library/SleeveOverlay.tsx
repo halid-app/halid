@@ -76,7 +76,7 @@ export function SleeveOverlay() {
             }}
           >
             Roll page
-            <ButtonKey className="text-fg-tertiary opacity-100">{keyLabel('sleeve.openRoll')}</ButtonKey>
+            <ButtonKey className="text-fg-tertiary">{keyLabel('sleeve.openRoll')}</ButtonKey>
           </Button>
           <Button
             variant="primary"
@@ -129,7 +129,7 @@ export function SleeveOverlay() {
           </div>
         ))}
       </div>
-      <HintText spaced hints={resolveHints(HINTS, ['sleeve'])} className="text-fg-faint" />
+      <HintText spaced hints={resolveHints(HINTS, ['sleeve'])} className="text-fg-tertiary" />
     </div>
   );
 }

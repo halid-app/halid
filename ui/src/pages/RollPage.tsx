@@ -1,7 +1,8 @@
 import { runCommand } from '../commands';
-import { Badge, Button, SectionLabel, KeyHintLine, ScreenLayout } from '../ui';
+import { Badge, Button, ButtonKey, SectionLabel, KeyHintLine, ScreenLayout } from '../ui';
 import { ThumbStrip } from '../features/library/Thumbs';
 import { OfflineBanner, PageHeader, UnreadableBanner } from '../features/app/PageHeader';
+import { StatusLine } from '../features/app/StatusLine';
 import { RollConversion } from '../features/roll/RollConversion';
 import { RollMetadataForm } from '../features/roll/RollMetadataForm';
 import { useRollHints } from '../features/roll/rollHints';
@@ -55,7 +56,7 @@ export function RollPage() {
         >
           <Button onClick={() => runCommand('export.open')}>Export…</Button>
           <Button variant="primary" className="px-3.5" onClick={() => runCommand('roll.openVariant')}>
-            Open {sel.scan?.name} · {sel.variant?.name} {keyLabel('roll.openVariant')}
+            Open {sel.scan?.name} · {sel.variant?.name} <ButtonKey>{keyLabel('roll.openVariant')}</ButtonKey>
           </Button>
         </PageHeader>
       }
@@ -81,7 +82,15 @@ export function RollPage() {
           </>
         )
       }
-      footer={<KeyHintLine buttons help={helpHint()} mode={editing ? 'EDITING' : 'SCANS'} hints={hints} />}
+      footer={
+        <KeyHintLine
+          buttons
+          help={helpHint()}
+          mode={editing ? 'EDITING' : 'SCANS'}
+          hints={hints}
+          status={<StatusLine />}
+        />
+      }
     >
       <div className="flex-1 overflow-auto">
         <section data-component="VariantStrip" className="px-6 pt-5">

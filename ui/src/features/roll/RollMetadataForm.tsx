@@ -72,7 +72,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
         <FormLabel>Roll on day</FormLabel>
         <div className="flex items-center gap-2.5">
           <TextField mono {...seq.field} className="w-12 text-center" aria-label="Roll on day" />
-          <span className="text-small text-fg-muted">
+          <span className="text-small text-fg-tertiary">
             {sameDay > 1
               ? `of ${sameDay} rolls shot ${showDay(roll.shot.start)} · sets their order`
               : 'Only roll shot on this day'}
@@ -105,7 +105,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
         <Button variant="quiet" size="28" className="text-small" onClick={() => openOverlay('remove')}>
           Remove from library…
         </Button>
-        <span className="text-small text-fg-muted">Files on disk are never deleted.</span>
+        <span className="text-small text-fg-tertiary">Files on disk are never deleted.</span>
       </div>
     </div>
   );

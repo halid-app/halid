@@ -102,6 +102,8 @@ const FRAME_EDITS: readonly Binding[] = [
   bind('edit', '=', 'frame.copyPrevious'),
   bind('edit', 'Backspace', 'frame.reset'),
   bind('edit', 'Ctrl+Backspace', 'frame.resetCorrections'),
+  // G for grey: C, M and Y from a patch that should be neutral (FR-LAB-18).
+  bind('edit', 'G', 'edit.pickNeutral'),
   bind('edit', 'Ctrl+Shift+V', 'frame.pasteChoose'),
   // The frame's own history (FR-LAB-11). The library and the roll page undo theirs.
   bind('edit', 'Ctrl+Z', 'frame.undo'),
@@ -118,6 +120,9 @@ const REVIEW: readonly Binding[] = [
   quiet(bind('review', 'PageUp', 'strip.previous')),
   quiet(bind('review', 'PageDown', 'strip.next')),
   bind('review', 'Shift+Enter', 'strip.accept'),
+  // Its accepts and skips alone; any other change is Edit's to undo (FR-LAB-20).
+  bind('review', 'Ctrl+Z', 'review.undo'),
+  bind('review', 'Ctrl+Shift+Z', 'review.redo'),
   bind('review', 'Shift+Left', 'select.previous'),
   bind('review', 'Shift+Right', 'select.next'),
   bind('review', 'Shift+Up', 'select.previousStrip'),
@@ -218,6 +223,9 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.queue', 'Enter', 'queue.reveal'),
   bind('dialog.queue', 'C', 'queue.clear'),
   bind('dialog.quit', 'Enter', 'quit.confirm'),
+  bind('failure', 'Enter', 'app.reload'),
+  bind('failure', 'C', 'app.copyDiagnostics'),
+  bind('failure', 'R', 'help.report'),
   bind('dialog.update', 'Enter', 'update.install'),
   bind('dialog.remove', 'Enter', 'remove.confirm'),
   bind('dialog.delVar', 'Enter', 'variant.deleteConfirm'),
@@ -328,6 +336,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('scan', 'Right', 'frame.next'),
   bind('scan', 'Home', 'frame.first'),
   bind('scan', 'End', 'frame.last'),
+  bind('scan', 'N', 'frame.nextUndecided'),
+  bind('scan', 'Alt+N', 'frame.nextCheckCrop'),
   bind('scan', 'Enter', 'frame.accept'),
   bind('scan', 'Space', 'frame.toggleAccept'),
   bind('scan', 'Ctrl+Shift+D', 'variant.duplicateOpen'),

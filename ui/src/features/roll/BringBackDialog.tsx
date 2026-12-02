@@ -37,7 +37,7 @@ export function BringBackDialog() {
       component="BringBackDialog"
       actions={[cancel(), { label: 'Bring back', command: 'bringBack.confirm', primary: true }]}
     >
-      <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-control leading-normal">
+      <div className="grid grid-cols-[var(--spacing-fact-label)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-control leading-normal">
         {details.map(([k, v]) => (
           <span key={k} className="contents">
             <span className="text-fg-tertiary">{k}</span>

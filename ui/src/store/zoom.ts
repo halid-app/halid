@@ -6,15 +6,26 @@ import { clampIndex } from '../lib/lists';
 import { useData } from './data';
 import type { SliceHost } from './slice';
 
-const { header, hintLine, modeBar } = tokens.size;
+const { header, hintLine, modeBar, frameLine } = tokens.size;
 
-/** The light table's size: the window less the header, hint line, sidebar and mode bar. */
-export function tableSize(
-  sidebar: number,
-  mode: boolean,
-  win: Size = { w: window.innerWidth, h: window.innerHeight },
-): Size {
-  return { w: Math.max(100, win.w - sidebar), h: Math.max(100, win.h - header - hintLine - (mode ? modeBar : 0)) };
+interface TableState {
+  sidebar: { width: number; hidden: boolean };
+  mode: unknown;
+}
+
+/** What sits under the light table: a mode's bar, or with the sidebar hidden, the frame's line (§10.2). */
+export const underTable = (s: TableState): 'mode' | 'frame' | null =>
+  s.mode ? 'mode' : s.sidebar.hidden ? 'frame' : null;
+
+const UNDER = { mode: modeBar, frame: frameLine } as const;
+
+/** The light table's size: the window less the header, hint line, sidebar and what's under it. */
+export function tableSize(s: TableState, win: Size = { w: window.innerWidth, h: window.innerHeight }): Size {
+  const under = underTable(s);
+  return {
+    w: Math.max(100, win.w - (s.sidebar.hidden ? 0 : s.sidebar.width)),
+    h: Math.max(100, win.h - header - hintLine - (under ? UNDER[under] : 0)),
+  };
 }
 
 export interface ZoomState {
@@ -38,10 +49,7 @@ export interface ZoomActions {
   pinchAt(factor: number, point: [number, number]): void;
 }
 
-export type ZoomHost = SliceHost<
-  ZoomState & { sidebar: { width: number; hidden: boolean }; mode: unknown; active: number },
-  Partial<ZoomState>
->;
+export type ZoomHost = SliceHost<ZoomState & TableState & { active: number }, Partial<ZoomState>>;
 
 /** The active frame's output size in pixels, once a render has said. */
 function output(active: number): Size | null {
@@ -52,10 +60,7 @@ function output(active: number): Size | null {
 }
 
 export function zoomActions(host: ZoomHost): ZoomActions {
-  const table = () => {
-    const s = host.state();
-    return tableSize(s.sidebar.hidden ? 0 : s.sidebar.width, !!s.mode);
-  };
+  const table = () => tableSize(host.state());
   /** The active frame at this zoom and centre, as the light table shows it now. */
   const view = (zoom: Zoom, centre: [number, number]): ZoomView | null => {
     const out = output(host.state().active);

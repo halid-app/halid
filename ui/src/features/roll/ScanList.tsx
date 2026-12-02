@@ -10,7 +10,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Badge, Button, SectionLabel, SelectionMarker } from '../../ui';
+import { Badge, Button, ButtonKey, SectionLabel, SelectionMarker } from '../../ui';
 
 const FLAT_BADGE = { flat: 'FLAT-FIELD', missing: 'FLAT-FIELD MISSING', none: 'NO FLAT-FIELD' } as const;
 
@@ -80,7 +80,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
               {sc.setup && (
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-control text-fg-soft">{sc.setup.name}</span>
-                  <span className="text-meta text-fg-muted">
+                  <span className="text-meta text-fg-tertiary">
                     {[sc.setup.lens, magnificationText(sc.setup.magnification), sc.setup.mirrored && 'mirrored']
                       .filter(Boolean)
                       .join(' · ')}
@@ -111,14 +111,14 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                   Locate…
                 </Button>
               )}
-              <span className="font-mono text-small text-fg-muted">{n} frames</span>
+              <span className="font-mono text-small text-fg-tertiary">{n} frames</span>
               <div className="flex basis-full gap-1.5 pt-0.5">
                 <Button size="22" onClick={scanCommand(sc, 'roll.changeSetup')}>
-                  Change setup… {keyLabel('roll.changeSetup')}
+                  Change setup… <ButtonKey>{keyLabel('roll.changeSetup')}</ButtonKey>
                 </Button>
                 <BringBackButtons sc={sc} />
                 <Button size="22" variant="quiet" onClick={scanCommand(sc, 'roll.removeScan')}>
-                  {removes} {keyLabel('roll.removeScan')}
+                  {removes} <ButtonKey>{keyLabel('roll.removeScan')}</ButtonKey>
                 </Button>
               </div>
             </div>
@@ -135,7 +135,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                     setTimeout(open, 0);
                   }}
                   className={cn(
-                    'grid cursor-pointer grid-cols-[14px_minmax(0,1fr)_52px_auto] items-center gap-2.5 px-3.5 py-2 hover:bg-row-hover',
+                    'grid cursor-pointer grid-cols-[--spacing(3.5)_minmax(0,1fr)_--spacing(13)_auto] items-center gap-2.5 px-3.5 py-2 hover:bg-row-hover',
                     selected ? 'bg-row-selected' : 'bg-transparent',
                   )}
                 >
@@ -174,13 +174,19 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => runCommand('roll.newScan')}>New scan…</Button>
         <Button onClick={() => runCommand('roll.newVariantFromAuto')}>
-          New from auto {keyLabel('roll.newVariantFromAuto')}
+          New from auto <ButtonKey>{keyLabel('roll.newVariantFromAuto')}</ButtonKey>
         </Button>
-        <Button onClick={() => runCommand('roll.newVariant')}>Duplicate {keyLabel('roll.newVariant')}</Button>
-        <Button onClick={() => runCommand('roll.rename')}>Rename {keyLabel('roll.rename')}</Button>
-        <Button onClick={() => runCommand('roll.setPick')}>Set as pick {keyLabel('roll.setPick')}</Button>
+        <Button onClick={() => runCommand('roll.newVariant')}>
+          Duplicate <ButtonKey>{keyLabel('roll.newVariant')}</ButtonKey>
+        </Button>
+        <Button onClick={() => runCommand('roll.rename')}>
+          Rename <ButtonKey>{keyLabel('roll.rename')}</ButtonKey>
+        </Button>
+        <Button onClick={() => runCommand('roll.setPick')}>
+          Set as pick <ButtonKey>{keyLabel('roll.setPick')}</ButtonKey>
+        </Button>
         <Button variant="quiet" onClick={() => runCommand('roll.deleteVariant')}>
-          Delete variant… {keyLabel('roll.deleteVariant')}
+          Delete variant… <ButtonKey>{keyLabel('roll.deleteVariant')}</ButtonKey>
         </Button>
       </div>
     </div>

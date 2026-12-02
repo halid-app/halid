@@ -2,6 +2,7 @@
 import type { FrameId } from '../backend/contract.gen';
 import { clampIndex } from '../lib/lists';
 import { useData } from './data';
+import { undoable } from './messages';
 import type { SliceHost } from './slice';
 
 export interface SelectionState {
@@ -74,7 +75,8 @@ export function selectionActions(host: SelectionHost): SelectionActions {
       const others = selectedFrames(s).filter((id) => id !== from);
       if (!from || !others.length) return;
       const reply = await host.send({ type: 'sync', from, frames: others });
-      if (reply?.type === 'changed') host.toast(`Frame ${s.active + 1}’s settings synced to ${others.length} frames`);
+      if (reply?.type === 'changed')
+        host.toast(undoable(`Frame ${s.active + 1}’s settings synced to ${others.length} frames`));
     },
     async applyGeometry(to) {
       const s = host.state();
@@ -84,7 +86,9 @@ export function selectionActions(host: SelectionHost): SelectionActions {
       const reply = await host.send({ type: 'applyGeometry', from, frames });
       if (reply?.type === 'changed')
         host.toast(
-          `Frame ${s.active + 1}’s crop and rotation on ${to === 'roll' ? 'every frame' : `${frames.length} more frames`}`,
+          undoable(
+            `Frame ${s.active + 1}’s crop and rotation on ${to === 'roll' ? 'every frame' : `${frames.length} more frames`}`,
+          ),
         );
     },
   };
