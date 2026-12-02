@@ -25,14 +25,21 @@ async function toStep(step: 'roll' | 'metadata' | 'setup') {
 }
 
 const part = (name: string) => document.querySelector(`[data-part="${name}"]`)?.textContent ?? null;
+/** The rail's steps the page on show holds, by name. */
+const held = () =>
+  [...document.querySelectorAll('[data-part="on-this-page"] button')].map((b) => b.textContent?.slice(1));
 
 describe('a repeat roll (FR-IMP-11)', () => {
   it('imports from the folder step: its metadata inline, its setup a line, the summary, and ↵ starts', async () => {
     await importing();
     await press('Enter');
     expect(s().imp.step).toBe('folder');
+    // It says why the page holds it all, and the rail marks the steps it holds.
+    expect(part('folder-head')).toContain('REPEAT ROLL');
+    expect(held()).toEqual(['Folder', 'Roll', 'Metadata', 'Scan setup']);
     expect(part('setup-line')).toContain(d().importView!.setup);
-    expect(part('import-summary')).toContain('Imports 36 frames as a new roll');
+    expect(part('import-summary')).toContain('36 frames → new roll');
+    expect(part('import-summary')).toContain('Base side · flat DSC_0001.NEF');
     expect(screen.getByRole('button', { name: /Start import/ })).toBeTruthy();
     const camera = screen.getByRole('textbox', { name: 'Film camera' });
     act(() => camera.focus());
@@ -57,6 +64,8 @@ describe('a repeat roll (FR-IMP-11)', () => {
     await importing(true);
     await press('Enter');
     expect(part('setup-line')).toBeNull();
+    expect(part('folder-head')).toContain('Your first roll goes through each step');
+    expect(held()).toEqual(['Folder']);
     await press('Enter');
     expect(s().imp.step).toBe('roll');
   });
@@ -70,7 +79,7 @@ describe('a new roll’s format (FR-LIB-06)', () => {
     expect(s().imp.format).toBeNull();
     expect(part('format-from')).toBe(`From your last roll, ${last.name}`);
     await press('Enter');
-    expect(part('import-summary')).toContain(`, ${fmt(last.format).label}.`);
+    expect(part('import-summary')).toContain(` · ${fmt(last.format).label}`);
     expect(part('import-summary')).toContain('Your RAW files aren’t changed');
     await press('Backspace');
     act(() =>

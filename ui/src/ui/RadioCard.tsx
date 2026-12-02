@@ -46,7 +46,7 @@ function RadioCard({
       {stacked ? (
         <span className="flex flex-col gap-1">
           <span className={cn('text-subheading font-medium', titleClassName)}>{title}</span>
-          {sub && <span className="text-control leading-normal text-fg-secondary">{sub}</span>}
+          {sub && <span className="text-control leading-normal whitespace-normal text-fg-secondary">{sub}</span>}
         </span>
       ) : (
         <>

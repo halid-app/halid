@@ -7,36 +7,44 @@ interface StepperProps {
   onStep: (i: number) => void;
   /** The last step that can be gone to: an earlier one until the import starts, or on a repeat roll's folder step its setup. */
   reach: number;
+  /** The last step the page on show holds as well as its own: a repeat roll's folder step holds them up to the setup (FR-IMP-11). */
+  holds?: number;
 }
 
-export function Stepper({ steps, current, onStep, reach }: StepperProps) {
+/** The step rail, in the page's header: one line of the house's small caps. */
+export function Stepper({ steps, current, onStep, reach, holds = current }: StepperProps) {
+  const buttons = steps.map((label, i) => {
+    // A step that can't be gone to yet doesn't look as if it could.
+    const reachable = i <= reach && i !== current;
+    return (
+      <button
+        key={label}
+        type="button"
+        aria-current={i === current ? 'step' : undefined}
+        disabled={!reachable && i !== current}
+        onClick={() => reachable && onStep(i)}
+        className={cn(
+          'flex h-7 items-center gap-1 border-0 bg-transparent pr-1 font-mono text-label font-semibold tracking-[.16em] uppercase',
+          i >= current && i <= holds ? 'text-fg' : reachable ? 'text-fg-secondary hover:text-fg' : 'text-fg-muted',
+        )}
+      >
+        <SelectionMarker on={i === current} />
+        {label}
+      </button>
+    );
+  });
   return (
-    <div data-component="Stepper" className="flex w-60 flex-none flex-col gap-0.5 border-r border-line-subtle py-6">
-      {steps.map((label, i) => {
-        // A step that can't be gone to yet doesn't look as if it could.
-        const reachable = i <= reach && i !== current;
-        return (
-          <button
-            key={label}
-            type="button"
-            aria-current={i === current ? 'step' : undefined}
-            disabled={!reachable && i !== current}
-            onClick={() => reachable && onStep(i)}
-            className={cn(
-              'flex h-9 items-center gap-3 border-0 px-5 text-left text-body',
-              i === current ? 'bg-raised' : 'bg-transparent',
-              reachable && 'hover:bg-row-hover',
-              i <= current || reachable ? 'text-fg' : 'text-fg-tertiary',
-            )}
-          >
-            <SelectionMarker on={i === current} />
-            <span className="w-3.5 font-mono text-caption font-medium text-fg-tertiary">{i + 1}</span>
-            <span>{label}</span>
-            <div className="flex-1" />
-            <span className="font-mono text-micro text-fg-muted">{i < current ? 'DONE' : ''}</span>
-          </button>
-        );
-      })}
-    </div>
+    <nav data-component="Stepper" aria-label="Import steps" className="flex flex-none items-center gap-3">
+      {buttons.slice(0, current)}
+      {/* The steps on this page, under one line: they're here, not still to come. */}
+      <span
+        data-part="on-this-page"
+        title={holds > current ? 'All on this page' : undefined}
+        className={cn('flex items-center gap-3', holds > current && 'border-b border-line-emphasis')}
+      >
+        {buttons.slice(current, holds + 1)}
+      </span>
+      {buttons.slice(holds + 1)}
+    </nav>
   );
 }

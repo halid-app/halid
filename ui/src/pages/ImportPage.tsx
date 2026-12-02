@@ -9,10 +9,12 @@ import {
   RollStep,
   SetupStep,
 } from '../features/import/ImportSteps';
+import { ImportSleeve } from '../features/import/ImportSleeve';
 import { PageHeader } from '../features/app/PageHeader';
 import { StatusLine } from '../features/app/StatusLine';
 import { Stepper } from '../features/import/Stepper';
 import { keyLabel } from '../keys/describe';
+import { baseName } from '../lib/paths';
 import { helpHint, resolveHints, show, type HintSpec } from '../keys/hints';
 import { SCREEN_SCOPES } from '../keys/scopes';
 import { useApp } from '../store/app';
@@ -72,6 +74,7 @@ export function ImportPage() {
   const fast = fastImport(imp, shown);
   const title =
     imp.mode === 'existing' && stepIndex(imp.step) > stepIndex('roll') ? `New scan of ${target?.name ?? ''}` : 'Import';
+  const loaded = folder.reading?.path ?? folder.listing?.path;
   const Step = STEP_VIEWS[imp.step];
 
   return (
@@ -81,8 +84,21 @@ export function ImportPage() {
         <PageHeader
           backLabel={from === 'roll' ? 'Roll' : 'Library'}
           onBack={back}
-          title={<span className="text-heading font-semibold">{title}</span>}
-        />
+          title={
+            <span className="min-w-0 flex-1 truncate text-heading font-semibold">
+              {title}
+              {loaded && <span className="font-normal text-fg-tertiary"> · {baseName(loaded)}</span>}
+            </span>
+          }
+        >
+          <Stepper
+            steps={STEP_LABELS}
+            current={stepIndex(imp.step)}
+            reach={imp.step === 'progress' ? -1 : fast ? stepIndex('setup') : stepIndex(imp.step) - 1}
+            holds={fast ? stepIndex('setup') : undefined}
+            onStep={(i) => impSet({ step: IMPORT_STEPS[i].id })}
+          />
+        </PageHeader>
       }
       footer={
         <KeyHintLine
@@ -95,29 +111,27 @@ export function ImportPage() {
         />
       }
     >
+      {/* The roll on the carrier, the step on the console beside it: loaded as a scanner loads a roll. */}
       <div className="flex min-h-0 flex-1">
-        <Stepper
-          steps={STEP_LABELS}
-          current={stepIndex(imp.step)}
-          reach={imp.step === 'progress' ? -1 : fast ? stepIndex('setup') : stepIndex(imp.step) - 1}
-          onStep={(i) => impSet({ step: IMPORT_STEPS[i].id })}
-        />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <ImportSleeve imp={imp} />
+        <div
+          data-component="ImportConsole"
+          className="flex w-sidebar-default flex-none flex-col border-l border-line-subtle bg-panel"
+        >
           {/* ↵ in a text field of the step continues, as it does elsewhere on the page. */}
-          <div data-key-scope="importForm" className="min-h-0 flex-1 overflow-auto px-10 pt-8 pb-6">
-            <div className="flex max-w-190 flex-col gap-5">
-              <Step imp={imp} />
-            </div>
+          <div data-key-scope="importForm" className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-6 pt-5 pb-6">
+            <Step imp={imp} />
           </div>
           {/* Never scrolled away: what ↵ does stays on screen. */}
-          <div data-part="actions" className="flex-none px-10">
-            <div className="flex max-w-190 items-center gap-2.5 border-t border-line-subtle py-3">
+          <div data-part="actions" className="flex flex-none flex-col gap-3 border-t border-line-subtle px-6 py-3.5">
+            {(imp.step === 'setup' || fast) && <ImportSummary imp={imp} />}
+            <div className="flex items-center gap-2.5">
               {prevStep(imp.step) && (
                 <Button size="32" className="px-3.5" onClick={() => runCommand('import.back')}>
                   Back
                 </Button>
               )}
-              <div className="min-w-0 flex-1">{(imp.step === 'setup' || fast) && <ImportSummary imp={imp} />}</div>
+              <div className="flex-1" />
               <Button variant="primary" size="32" disabled={!next.action} onClick={() => runCommand('import.next')}>
                 {next.keyed ? `${next.label} ` : next.label}
                 {next.keyed && <ButtonKey>{keyLabel('import.next')}</ButtonKey>}

@@ -1,6 +1,7 @@
 export { Badge } from './Badge';
 export { Button, ButtonKey, type ButtonProps } from './Button';
 export { CompletionList } from './CompletionList';
+export { EmptyStrip } from './EmptyStrip';
 export { EdgeLabel } from './EdgePrint';
 export { Select, TextArea, TextField } from './Field';
 export { FilmStrip } from './FilmStrip';

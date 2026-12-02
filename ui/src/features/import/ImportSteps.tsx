@@ -1,25 +1,16 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { backend } from '../../backend';
 import { runCommand } from '../../commands';
-import type {
-  ExposureRange,
-  FlatChoice,
-  FolderListing,
-  FolderReading,
-  FlatReport,
-  Neighbour,
-  Span,
-} from '../../backend/contract.gen';
+import type { ExposureRange, FlatChoice, FolderListing, FlatReport, Span } from '../../backend/contract.gen';
 import { dayForm, showDay, showTime, toIso, unreadDay } from '../../domain/dates';
 import { flatWarningText, setupLine, setupOption } from '../../domain/setups';
 import { fmt, formatOptions } from '../../domain/formats';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
-import { baseName, parentOf } from '../../lib/paths';
+import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import {
-  besideFolder,
   choiceOptions,
   IMPORT_CHOICES,
   importFormat,
@@ -29,10 +20,9 @@ import {
   shownFlat,
   type ImportState,
 } from '../../store/import';
-import { preferences, useData, type ImportFolder } from '../../store/data';
+import { preferences, useData } from '../../store/data';
 import { errorText } from '../../store/messages';
 import {
-  Badge,
   Button,
   ButtonKey,
   CopyableText,
@@ -44,6 +34,7 @@ import {
   TextField,
   FormGrid,
   FormLabel,
+  KeyCap,
   RadioCards,
 } from '../../ui';
 import { DateRangeField } from '../roll/DateRangeField';
@@ -54,7 +45,15 @@ import { SuggestField } from '../roll/SuggestField';
 import { recipeSteps } from '../../domain/recipes';
 import { findScan } from '../../domain/rolls';
 
-const Title = ({ children }: { children: ReactNode }) => <div className="text-title font-medium">{children}</div>;
+const Title = ({ children }: { children: ReactNode }) => <SectionLabel className="text-fg">{children}</SectionLabel>;
+
+/** A section's label, and what it's for under it: the console is too narrow for both on a line. */
+const Section = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex flex-col gap-1 pt-1.5">
+    <SectionLabel>{label}</SectionLabel>
+    <span className="text-small leading-normal text-fg-tertiary">{children}</span>
+  </div>
+);
 
 /** "37 RAW · NEF · Nikon Z 6II". */
 const filesText = (l: FolderListing) => {
@@ -86,12 +85,35 @@ const exposureText = ({ time, aperture, iso }: ExposureRange) => {
   return iso && iso.least !== iso.most ? `${shot}, ISO ${spanText(iso, String)}` : shot;
 };
 
+/** What the folder step is, said where it isn't only a folder: a repeat roll's holds the whole import (FR-IMP-11), a first roll's starts the steps. */
+const FOLDER_HEADS = {
+  repeat: {
+    title: 'REPEAT ROLL',
+    // Read as it's drawn, as the key map can change.
+    about: () => (
+      <>
+        Set up as your last roll, so the whole import is on this page. Check it, then{' '}
+        <KeyCap>{keyLabel('import.next')}</KeyCap> starts it. The steps above still open one by one.
+      </>
+    ),
+  },
+  first: {
+    title: 'FOLDER',
+    about: () =>
+      'Your first roll goes through each step. From the next, a roll imports from this page, set up as the one before.',
+  },
+  folder: { title: 'FOLDER', about: () => null },
+} satisfies Record<string, { title: string; about: () => ReactNode }>;
+
 export function FolderStep({ imp }: { imp: ImportState }) {
   const folder = useData((d) => d.importFolder);
   const frames = useData((d) => d.importView?.frames.length ?? 0);
   const fast = useData((d) => fastImport(imp, d));
+  const first = useData((d) => d.order.length === 0);
   const { reading, listing: l } = folder;
   const shown = reading?.path ?? l?.path;
+  const head = FOLDER_HEADS[fast ? 'repeat' : first && l && !l.settings ? 'first' : 'folder'];
+  const about = head.about();
   const summary: [string, string][] = l
     ? [
         ['Files', filesText(l)],
@@ -101,31 +123,51 @@ export function FolderStep({ imp }: { imp: ImportState }) {
       ]
     : [];
   return (
-    <div className="flex flex-col gap-4.5">
-      <Title>Choose a folder of RAW files</Title>
-      <div className="flex gap-2.5">
-        <div
-          className={`relative flex h-8.5 flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-control ${shown ? 'text-fg' : 'text-fg-tertiary'}`}
-        >
-          <span className="min-w-0 flex-1 truncate">
-            {shown ? <CopyableText>{shown}</CopyableText> : 'No folder chosen: choose one, or drop it on the window'}
-          </span>
-          {reading && <ReadingFolder reading={reading} />}
-        </div>
-        <Button className="h-8.5 px-3.5" onClick={() => runCommand('import.chooseFolder')}>
-          {shown ? 'Choose another folder…' : 'Choose folder…'}
-          <ButtonKey>{keyLabel('import.chooseFolder')}</ButtonKey>
-        </Button>
+    <div className="flex flex-col gap-4">
+      <div data-part="folder-head" className="flex flex-col gap-1.5">
+        <Title>{head.title}</Title>
+        {about && <p className="text-small leading-normal text-pretty text-fg-secondary">{about}</p>}
       </div>
-      <BesideFolders folder={folder} />
+      <div className="flex flex-col gap-2.5">
+        <div
+          title={shown}
+          className={`relative flex min-h-8.5 items-center overflow-hidden rounded-control border border-line bg-field px-3 py-1.5 font-mono text-control ${shown ? 'text-fg' : 'text-fg-tertiary'}`}
+        >
+          <span className={cn('min-w-0 flex-1', shown ? 'truncate' : 'whitespace-normal')}>
+            {shown ? <CopyableText>{shown}</CopyableText> : 'No folder chosen'}
+          </span>
+          {reading && (
+            // Inside the path's box: it takes no room of its own, so stepping through folders moves nothing.
+            <>
+              <span
+                data-component="FolderReading"
+                className="ml-3 flex-none font-sans text-small text-fg-secondary tabular-nums"
+              >
+                Reading {reading.read} of {reading.files} RAW files
+              </span>
+              <ProgressBar
+                value={reading.files ? reading.read / reading.files : 0}
+                className="absolute inset-x-0 bottom-0 h-0.5 bg-transparent"
+              />
+            </>
+          )}
+        </div>
+        {/* With none, the main button is this one. */}
+        {shown && (
+          <Button className="h-8 self-start px-3.5" onClick={() => runCommand('import.chooseFolder')}>
+            Choose another folder…
+            <ButtonKey>{keyLabel('import.chooseFolder')}</ButtonKey>
+          </Button>
+        )}
+      </div>
       {l && (
         // The folder summed up, dimmed while the next is read.
-        <div className={cn('flex flex-col gap-4.5', reading && 'opacity-40')}>
-          <div className="grid grid-cols-[--spacing(40)_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-control border border-line-card p-4 text-control">
+        <div className={cn('flex flex-col gap-4', reading && 'opacity-40')}>
+          <div className="grid grid-cols-[var(--spacing-fact-label)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-control">
             {summary.map(([k, v]) => (
               <span key={k} className="contents">
-                <span className="text-fg-tertiary">{k}</span>
-                <span className="font-mono">{v}</span>
+                <span className="leading-tight text-fg-tertiary">{k}</span>
+                <span className="font-mono tabular-nums">{v}</span>
               </span>
             ))}
           </div>
@@ -137,8 +179,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
               tenth of a stop. For the best result, scan in manual exposure, every frame at the same settings.
             </Notice>
           )}
-          <FolderContents listing={l} />
-          {/* Under the frames, which tell it's the roll: only its format is needed, and that is the last roll's. */}
+          {/* A repeat roll's metadata and setup: only its format is needed, and that is the last roll's. */}
           {fast && (
             <>
               <MetadataStep imp={imp} />
@@ -147,82 +188,6 @@ export function FolderStep({ imp }: { imp: ImportState }) {
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-/** It takes no room of its own, so stepping through folders moves nothing on the page. */
-function ReadingFolder({ reading }: { reading: FolderReading }) {
-  return (
-    <>
-      <span data-component="FolderReading" className="flex-none font-sans text-fg-secondary tabular-nums">
-        Reading {reading.read} of {reading.files} RAW files
-      </span>
-      <ProgressBar
-        value={reading.files ? reading.read / reading.files : 0}
-        className="absolute inset-x-0 bottom-0 h-0.5 bg-transparent"
-      />
-    </>
-  );
-}
-
-/** The folders beside this one (FR-IMP-01), stepped through as one goes through a box of rolls. */
-function BesideFolders({ folder }: { folder: ImportFolder }) {
-  const l = folder.listing;
-  if (!l || l.beside.length < 2) return null;
-  const at = l.beside.findIndex((f) => f.path === (folder.reading?.path ?? l.path));
-  if (at < 0) return null;
-  const side = (f: Neighbour | null, command: 'import.previousFolder' | 'import.nextFolder') => (
-    <button
-      type="button"
-      disabled={!f}
-      title={f ? `${f.path} · ${f.files} RAW` : undefined}
-      onClick={() => runCommand(command)}
-      className={cn(
-        'min-w-0 flex-1 truncate font-mono text-fg-secondary hover:text-fg focus-visible:focus-ring disabled:invisible',
-        command === 'import.nextFolder' ? 'text-right' : 'text-left',
-      )}
-    >
-      {f &&
-        (command === 'import.previousFolder' ? (
-          <>
-            <ButtonKey className="mr-2">{keyLabel(command)}</ButtonKey>
-            {baseName(f.path)}
-          </>
-        ) : (
-          <>
-            {baseName(f.path)}
-            <ButtonKey className="ml-2">{keyLabel(command)}</ButtonKey>
-          </>
-        ))}
-    </button>
-  );
-  return (
-    <div data-component="BesideFolders" className="flex items-center gap-4 text-control">
-      {side(besideFolder(folder, -1), 'import.previousFolder')}
-      <span className="flex-none text-fg-tertiary tabular-nums">
-        {at + 1} of {l.beside.length} in {baseName(parentOf(l.path))}
-      </span>
-      {side(besideFolder(folder, 1), 'import.nextFolder')}
-    </div>
-  );
-}
-
-/** It tells whether this is the roll before anything is imported, on Windows too, whose picker shows no files. */
-function FolderContents({ listing }: { listing: FolderListing }) {
-  const previews = backend().previews;
-  return (
-    <div data-component="FolderContents" className="grid grid-cols-8 gap-1.5 bg-film-base p-2">
-      {listing.files.map((file) => (
-        <div key={file} className="relative">
-          <Frame picture={previews.listed(listing.path, file)} aspect={1.5} lazy title={file} className="w-auto" />
-          {file === listing.flatField && (
-            <Badge tone="solid" size="xs" className="absolute bottom-1 left-1">
-              FLAT-FIELD
-            </Badge>
-          )}
-        </div>
-      ))}
     </div>
   );
 }
@@ -244,7 +209,7 @@ export function RollStep({ imp }: { imp: ImportState }) {
   const none = { sub: 'There are no rolls in your library yet to add it to.', disabled: true };
   return (
     <div className="flex flex-col gap-3.5">
-      <Title>What is this folder?</Title>
+      <Title>ROLL</Title>
       <div
         className="flex flex-col gap-3.5"
         role="radiogroup"
@@ -264,12 +229,12 @@ export function RollStep({ imp }: { imp: ImportState }) {
         />
       </div>
       {imp.mode === 'existing' && (
-        <div className="flex items-center gap-3 pl-11">
-          <span className="text-control text-fg-tertiary">Roll</span>
+        <FormGrid stacked>
+          <FormLabel>Roll</FormLabel>
           <Select
             value={imp.target}
             onChange={(e) => impSet({ target: e.target.value })}
-            className="h-7.5 min-w-70 px-2 text-body"
+            className="h-8 px-2 text-body"
           >
             {order.map((id) => (
               <option key={id} value={id}>
@@ -277,7 +242,7 @@ export function RollStep({ imp }: { imp: ImportState }) {
               </option>
             ))}
           </Select>
-        </div>
+        </FormGrid>
       )}
     </div>
   );
@@ -294,13 +259,13 @@ function RecipeChoice({ imp }: { imp: ImportState }) {
   return (
     <>
       <FormLabel>Recipe</FormLabel>
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <Select
           data-component="RecipeSelect"
           aria-label="Recipe"
           value={name ?? ''}
           onChange={(e) => impSet({ recipe: { name: e.target.value || null } })}
-          className="h-8 min-w-50 px-2 text-body"
+          className="h-8 px-2 text-body"
         >
           <option value="">None</option>
           {recipes.map((r) => (
@@ -366,15 +331,15 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <Title>{isNew ? 'About this roll' : 'About this scan'}</Title>
+        <Title>{isNew ? 'ABOUT THIS ROLL' : 'ABOUT THIS SCAN'}</Title>
         {isNew && (
-          <p className="max-w-160 leading-[1.55] text-pretty text-fg-secondary">
+          <p className="text-small leading-normal text-pretty text-fg-secondary">
             Only the format is needed now: it sets every frame’s crop. The rest can be left empty, and all of it can be
             changed on the roll page.
           </p>
         )}
       </div>
-      <FormGrid>
+      <FormGrid stacked>
         {isNew && (
           <>
             <FormLabel>Film stock</FormLabel>
@@ -421,7 +386,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
         )}
         <RecipeChoice imp={imp} />
         <FormLabel>Scan date</FormLabel>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <TextField
             mono
             value={imp.scanDate}
@@ -472,7 +437,7 @@ function FlatFieldPicture({ flat, check }: { flat: string | null; check: FlatRep
     <div
       data-component="FlatFieldPicture"
       data-state={state}
-      className={`w-60 flex-none self-start border p-2 ${outline ? 'border-dashed border-line-sheet' : 'border-transparent bg-film-base'}`}
+      className={`w-full border p-2 ${outline ? 'border-dashed border-line-sheet' : 'border-transparent bg-film-base'}`}
     >
       <div className="relative aspect-[1.5]">
         {picture && (
@@ -597,10 +562,7 @@ function SetupLine() {
   if (!view?.copy) return null;
   return (
     <div data-part="setup-line" className="flex flex-col gap-2.5">
-      <div className="flex items-baseline gap-2.5">
-        <SectionLabel>SCAN SETUP</SectionLabel>
-        <span className="text-small text-fg-tertiary">What every frame is corrected with.</span>
-      </div>
+      <Section label="SCAN SETUP">What every frame is corrected with.</Section>
       <div className="flex min-w-0 items-center gap-3 rounded-control border border-line px-4 py-2.5">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-body">{view.setup}</span>
@@ -651,63 +613,55 @@ export function SetupStep({ imp }: { imp: ImportState }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <Title>Scan setup</Title>
+        <Title>SCAN SETUP</Title>
         {/* What a setup is, before its parts: it reads as only the flat-field otherwise (FR-IMP-06). */}
-        <p data-part="setup-about" className="max-w-160 leading-[1.55] text-pretty text-fg-secondary">
+        <p data-part="setup-about" className="text-small leading-normal text-pretty text-fg-secondary">
           The rig you scan with: the light, the lens, and which side of the film faces the camera. Halid corrects every
           frame for it, flipping the frames the right way round, evening out the light with a flat-field and taking out
           the lens’s distortion. Set it up once, and the next roll starts from it.
         </p>
       </div>
-      <FormGrid>
+      <FormGrid stacked>
         <FormLabel>Setup</FormLabel>
         {setups.length > 1 ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <Select
-              data-component="SetupSelect"
-              aria-label="Setup"
-              value={view?.setup ?? ''}
-              onChange={(e) => void changeImport({ setup: e.target.value })}
-              className="h-8 min-w-0 flex-1 px-2 text-body"
-            >
-              {setups.map((s) => (
-                <option key={s.id} value={s.name}>
-                  {setupOption(s, flats)}
-                </option>
-              ))}
-            </Select>
-            <Button size="32" onClick={() => runCommand('setups.import')}>
-              Manage setups…
-            </Button>
-          </div>
+          <Select
+            data-component="SetupSelect"
+            aria-label="Setup"
+            value={view?.setup ?? ''}
+            onChange={(e) => void changeImport({ setup: e.target.value })}
+            className="h-8 px-2 text-body"
+          >
+            {setups.map((s) => (
+              <option key={s.id} value={s.name}>
+                {setupOption(s, flats)}
+              </option>
+            ))}
+          </Select>
         ) : setups.length ? (
           // One setup: nothing to choose from, but another can be made.
-          <div className="flex min-w-0 items-center gap-3">
-            <span data-part="setup-name" className="min-w-0 truncate text-body">
-              {view?.setup}
-            </span>
-            <Button size="32" onClick={() => runCommand('setups.import')}>
-              Change…
-            </Button>
-          </div>
+          <span data-part="setup-name" className="min-w-0 truncate text-body">
+            {view?.setup}
+          </span>
         ) : (
           // The first import names the first setup.
           <SetupName name={view?.setup ?? ''} unnamed={view?.newName ?? ''} />
         )}
         {/* The rig the frames are corrected with, so a wrong setup is seen before they render (FR-IMP-06). */}
         {view?.copy && (
-          <span data-part="setup-summary" className="col-start-2 -mt-2 truncate text-small text-fg-tertiary">
+          <span data-part="setup-summary" className="text-small text-pretty text-fg-tertiary">
             {setupLine(view.copy)}
           </span>
         )}
+        {setups.length > 0 && (
+          <Button size="32" className="mt-1 justify-self-start" onClick={() => runCommand('setups.import')}>
+            {setups.length > 1 ? 'Manage setups…' : 'Change…'}
+          </Button>
+        )}
       </FormGrid>
-      <div className="flex items-baseline gap-2.5 pt-1.5">
-        <SectionLabel>FILM SIDE TO THE CAMERA</SectionLabel>
-        <span className="text-small text-fg-tertiary">The frames come out as shown.</span>
-      </div>
+      <Section label="FILM SIDE TO THE CAMERA">The frames come out as shown, in the sleeve too.</Section>
       {listing && (
         <div
-          className="grid max-w-140 grid-cols-2 gap-4"
+          className="grid grid-cols-2 gap-3"
           role="radiogroup"
           aria-label="Film side to the camera"
           data-key-scope="importChoice"
@@ -724,15 +678,12 @@ export function SetupStep({ imp }: { imp: ImportState }) {
           />
         </div>
       )}
-      <div className="flex items-baseline gap-2.5 pt-1.5">
-        <SectionLabel>FLAT-FIELD FRAME</SectionLabel>
-        <span className="text-small text-fg-tertiary">
-          Recommended: a shot of just the light, which evens out the corners of every frame.
-        </span>
-      </div>
-      <div className="flex gap-4">
+      <Section label="FLAT-FIELD FRAME">
+        Recommended: a shot of just the light, which evens out the corners of every frame.
+      </Section>
+      <div className="flex flex-col gap-3">
         <div
-          className="flex min-w-0 flex-1 flex-col gap-4"
+          className="flex flex-col gap-2.5"
           role="radiogroup"
           aria-label="Flat-field frame"
           data-key-scope="importChoice"
@@ -773,16 +724,23 @@ export function ImportSummary({ imp }: { imp: ImportState }) {
   const frames = useData((d) => d.importView?.frames.length ?? 0);
   const format = useData((d) => importFormat(imp, d.importView));
   const target = useData((d) => d.rolls[imp.target]?.name ?? '');
+  const mirrored = useData((d) => d.importView?.mirrored ?? false);
+  const flat = useData((d) => d.importView?.flat ?? null);
   const name = useSuggestedName(imp);
   const as =
-    imp.mode === 'new' ? `a new roll${name ? `, “${name}”` : ''}, ${fmt(format).label}` : `a new scan of “${target}”`;
+    imp.mode === 'new' ? `new roll${name ? ` “${name}”` : ''} · ${fmt(format).label}` : `new scan of “${target}”`;
   return (
-    <p data-part="import-summary" className="text-small leading-normal text-pretty text-fg-secondary">
+    <div data-part="import-summary" className="flex flex-col gap-1 text-small leading-normal text-pretty">
       <span className="text-fg">
-        Imports {frames} {frames === 1 ? 'frame' : 'frames'} as {as}.
-      </span>{' '}
-      Your RAW files aren’t changed: Halid keeps its work in a hidden .halid folder beside them.
-    </p>
+        {frames} {frames === 1 ? 'frame' : 'frames'} → {as}
+      </span>
+      <span className="font-mono text-caption text-fg-secondary">
+        {mirrored ? 'Emulsion side' : 'Base side'} · {flat ? `flat ${baseName(flat)}` : 'no flat-field'}
+      </span>
+      <span className="text-fg-tertiary">
+        Your RAW files aren’t changed: Halid keeps its work in a hidden .halid folder beside them.
+      </span>
+    </div>
   );
 }
 
@@ -810,26 +768,18 @@ function ImportStages({
     ['Rendering previews', rendered, ''],
   ];
   return (
-    <div
-      data-component="ImportStages"
-      className="grid grid-cols-[--spacing(42.5)_minmax(0,1fr)_--spacing(14)] items-center gap-x-3.5 gap-y-2 text-control"
-    >
+    <div data-component="ImportStages" className="flex flex-col gap-3.5 text-control">
       {stages.map(([label, n, note]) => (
-        <Fragment key={label}>
-          <span className={n >= total ? 'text-fg-secondary' : 'text-fg'}>{label}</span>
-          <div className="flex min-w-0 flex-col gap-0.75">
-            <div className="relative h-0.5 bg-line-card">
-              <div
-                className="absolute inset-y-0 left-0 bg-fg-secondary"
-                style={{ width: `${total ? (n / total) * 100 : 0}%` }}
-              />
-            </div>
-            {note && <span className="text-meta text-fg">{note}</span>}
+        <div key={label} className="flex flex-col gap-1.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className={n >= total ? 'text-fg-secondary' : 'text-fg'}>{label}</span>
+            <span className="font-mono text-small text-fg-secondary tabular-nums">
+              {n}/{total}
+            </span>
           </div>
-          <span className="text-right font-mono text-small text-fg-secondary tabular-nums">
-            {n}/{total}
-          </span>
-        </Fragment>
+          <ProgressBar value={total ? n / total : 0} className="h-0.5" />
+          {note && <span className="text-meta text-fg">{note}</span>}
+        </div>
       ))}
     </div>
   );
@@ -838,40 +788,21 @@ function ImportStages({
 export function ProgressStep({ imp }: { imp: ImportState }) {
   const imports = useData((d) => d.imports);
   const { done, total, detected, rendered, check, failed, finished } = importProgress(imp, imports);
-  const imported = imp.imported;
-  const summary = useData((d) => findScan(d.rolls, imported?.scan)?.entry.summary);
-  const variant = summary?.variants[0];
-  const previews = backend().previews;
+  const roll = useData((d) => findScan(d.rolls, imp.imported?.scan)?.roll.name);
   // Done once every frame is read (FR-IMP-04): the rest goes on as the roll is used.
   const going = finished && (detected < total || rendered < total);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-baseline gap-3.5">
-        <Title>{finished ? 'Imported' : 'Importing'}</Title>
+      <div className="flex flex-col gap-1.5">
+        <Title>{finished ? 'IMPORTED' : 'IMPORTING'}</Title>
+        {roll && <span className="text-subheading font-medium">{roll}</span>}
         {going && (
-          <span className="text-control text-fg-secondary">
+          <span className="text-small leading-normal text-fg-secondary">
             Open the roll now: frames are found and rendered as you go.
           </span>
         )}
       </div>
       <ImportStages read={done} detected={detected} rendered={rendered} total={total} check={check} />
-      {/* The camera's previews at once; the converted frames once the roll is analysed (FR-IMP-03, -04). */}
-      <div className="grid grid-cols-6 gap-1.5 bg-film-base p-2">
-        {Array.from({ length: total }, (_, i) => {
-          const frame = summary?.frames[i];
-          if (!imported || !frame || !variant)
-            return <div key={i} className="aspect-[1.5] border border-dashed border-line-sheet" />;
-          const ref = { scan: imported.scan, variant: variant.id, frame, index: i + 1 };
-          return (
-            <Frame
-              key={frame}
-              picture={finished ? previews.thumb(ref, variant.looks[i] ?? '') : previews.embedded(ref)}
-              aspect={1.5}
-              className="w-auto"
-            />
-          );
-        })}
-      </div>
       {failed.length > 0 && (
         <Notice label="COULDN’T READ" tone="warn">
           {failed.join(', ')} {failed.length > 1 ? 'aren’t' : 'isn’t'} readable as RAW, so{' '}
