@@ -21,7 +21,7 @@ export function stateLabel(edit: Pick<FrameEdit, 'state' | 'skipBy'>): string {
 /** Detection wasn't sure where the frame lies: CHECK CROP until its corners are placed (FR-GEO-01). */
 export const checkCrop = (edit: FrameEdit) => edit.geometry.corners?.origin === 'unsure';
 
-function stateCounts(states: readonly FrameState[]) {
+export function stateCounts(states: readonly FrameState[]) {
   const c = { accepted: 0, corrected: 0, auto: 0, skipped: 0 };
   for (const s of states) c[s]++;
   return c;
@@ -33,10 +33,16 @@ const decided = (s: FrameState) => s === 'accepted' || s === 'skipped';
 
 /** "14/34 accepted · 2 skipped", of the frames not skipped; "34 accepted · 2 skipped" once every frame is decided. Of `of` frames when the states may be fewer (a variant's, of its scan's). */
 export function progressText(states: readonly FrameState[], of = states.length): string {
+  const skipped = stateCounts(states).skipped;
+  const accepted = `${acceptedText(states, of)} accepted`;
+  return skipped ? `${accepted} · ${skipped} skipped` : accepted;
+}
+
+/** "14/35", the accepted of the frames not skipped; "35" once there are none left to accept. */
+export function acceptedText(states: readonly FrameState[], of = states.length): string {
   const c = stateCounts(states);
   const open = of - c.skipped;
-  const accepted = c.accepted < open ? `${c.accepted}/${open} accepted` : `${c.accepted} accepted`;
-  return c.skipped ? `${accepted} · ${c.skipped} skipped` : accepted;
+  return c.accepted < open ? `${c.accepted}/${open}` : `${c.accepted}`;
 }
 
 /** Every frame is either accepted or skipped. */

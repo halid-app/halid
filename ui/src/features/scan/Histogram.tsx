@@ -58,30 +58,30 @@ function ClipPips({ h, pip }: { h: HistogramData; pip: number }) {
   );
 }
 
-/** Review bar: 150×40 R/G/B side by side, with the exposure verdict. */
-export function MiniHistogram({ h, verdict }: { h: HistogramData; verdict: Assessment }) {
+/** Review bar's histogram: R/G/B side by side, its clipping pips lit where the verdict says that end clips. */
+export function MiniHistogram({ h }: { h: HistogramData }) {
   return (
-    // Narrow, the verdict wraps out of sight before anything else in the bar gives way.
-    <div
-      data-component="MiniHistogram"
-      className="flex h-10 min-w-37.5 flex-[0_1_auto] flex-wrap items-center gap-x-3 overflow-hidden"
-    >
-      <div className="flex h-10 w-37.5 gap-0.75">
-        {h.channels.map((ch) => (
-          <ChannelWell key={ch.label} ch={ch} fillOpacity={0.6}>
-            <ClipPips h={h} pip={5} />
-          </ChannelWell>
-        ))}
-      </div>
-      <div className="flex w-47.5 flex-col gap-0.75">
-        <span className={cn('text-control', verdict.warn ? 'font-medium text-fg' : 'text-fg-tertiary')}>
-          {verdict.text}
-        </span>
-        <span className="text-meta text-fg-tertiary">
-          {/* The steps are Edit's: Review changes no frame (FR-LAB-20). */}
-          {tryText(verdict, (r) => EFFECTS[r.effect], ` in Edit (${keyLabel('view.toggleEdit', ['scan'])})`)}
-        </span>
-      </div>
+    <div data-component="MiniHistogram" className="flex h-7.5 w-32 gap-0.75">
+      {h.channels.map((ch) => (
+        <ChannelWell key={ch.label} ch={ch} fillOpacity={0.6}>
+          <ClipPips h={h} pip={5} />
+        </ChannelWell>
+      ))}
+    </div>
+  );
+}
+
+/** Review bar's exposure verdict, and what to try in Edit. */
+export function ExposureVerdict({ verdict }: { verdict: Assessment }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className={cn('truncate text-control', verdict.warn ? 'font-medium text-fg' : 'text-fg-secondary')}>
+        {verdict.text}
+      </span>
+      <span className="truncate text-meta text-fg-tertiary">
+        {/* The steps are Edit's: Review changes no frame (FR-LAB-20). */}
+        {tryText(verdict, (r) => EFFECTS[r.effect], ` in Edit (${keyLabel('view.toggleEdit', ['scan'])})`)}
+      </span>
     </div>
   );
 }

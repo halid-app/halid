@@ -49,7 +49,8 @@ export function KeyHintLine({ help, hints, mode, buttons = false, status, classN
               title={h.t}
               onClick={h.onClick}
               className={cn(
-                'flex h-6 items-center gap-1.5 rounded-control px-1.5 text-meta text-fg-tertiary hover:bg-row-hover hover:text-fg',
+                'flex h-6 items-center gap-1.5 rounded-control px-1.5 text-meta hover:bg-row-hover hover:text-fg',
+                h.strong ? 'text-fg-secondary' : 'text-fg-tertiary',
                 h.onClick ? 'cursor-pointer' : 'cursor-default',
               )}
             >
@@ -57,7 +58,10 @@ export function KeyHintLine({ help, hints, mode, buttons = false, status, classN
               {h.t}
             </button>
           ) : (
-            <span key={h.k + h.t} className="flex items-center gap-1.5 text-meta text-fg-tertiary">
+            <span
+              key={h.k + h.t}
+              className={cn('flex items-center gap-1.5 text-meta', h.strong ? 'text-fg-secondary' : 'text-fg-tertiary')}
+            >
               <KeyCap>{h.k}</KeyCap>
               {h.t}
             </span>

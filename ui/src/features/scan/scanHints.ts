@@ -85,19 +85,19 @@ const mode = (kind: ModeKind): HintSpec[] => {
   }
 };
 
-// With several frames selected, accept, toggle and skip take them all (FR-ROLL-03).
+// With several frames selected, accept, toggle and skip take them all (FR-ROLL-03). The decisions come first, so a narrow window keeps them.
 const review = (mode: ReviewMode, selected: number): HintSpec[] => {
   const all = selected > 1 ? ` ${selected}` : '';
   return [
     { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
     { keys: ['strip.previous', 'strip.next'], label: mode === 'grid' ? 'strip' : 'page', run: 'strip.next' },
-    act('frame.accept', `accept${all}`),
-    act('frame.toggleAccept', selected > 1 ? `toggle${all}` : 'toggle accept'),
-    act('strip.accept', REVIEW_PAGES[mode].accept),
-    act('frame.skip', `skip${all}`),
+    { ...act('frame.accept', `accept${all}`), strong: true },
+    { ...act('frame.skip', `skip${all}`), strong: true },
     ...(selected > 1 ? [act('select.clear', 'one frame')] : []),
     act('view.toggleEdit', 'edit'),
     act('frame.nextUndecided', 'next to decide'),
+    act('strip.accept', REVIEW_PAGES[mode].accept),
+    act('frame.toggleAccept', selected > 1 ? `toggle${all}` : 'toggle accept'),
     act('review.cycleLayout', 'layout'),
     act('view.cycleSurround', 'surround'),
     ...(selected > 1

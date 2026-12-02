@@ -158,13 +158,15 @@ describe('Review’s clicks run commands', () => {
     expect([useApp.getState().screen, useApp.getState().active]).toEqual(['detail', 3]);
   });
 
-  it('the header’s switches: Edit, the layout and the surround', async () => {
+  it('the header’s switches: the layout and the surround step on, the view goes to Edit', async () => {
     await useApp.getState().openScan('cs', 15);
-    const { getByRole } = render(<ScanHeader />);
-    await act(async () => void fireEvent.click(getByRole('button', { name: 'Strip' })));
-    await act(async () => void fireEvent.click(getByRole('button', { name: 'Mid' })));
-    await act(async () => void fireEvent.click(getByRole('button', { name: 'Edit' })));
+    const { container } = render(<ScanHeader />);
+    const click = (part: string) => fireEvent.click(container.querySelector(`[data-part="${part}"]`)!);
+    const before = useApp.getState().surroundReview;
+    await act(async () => void click('layout'));
+    await act(async () => void click('surround'));
+    await act(async () => void click('view'));
     const { reviewMode, surroundReview, screen } = useApp.getState();
-    expect([reviewMode, surroundReview, screen]).toEqual(['strip', 'mid', 'detail']);
+    expect([reviewMode, surroundReview === before, screen]).toEqual(['strip', false, 'detail']);
   });
 });

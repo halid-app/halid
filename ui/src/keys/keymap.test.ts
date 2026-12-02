@@ -58,22 +58,27 @@ describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
 });
 
 describe('hint lines match the handoff', () => {
-  it('Review', () => {
+  it('Review: the decisions first, accept and skip drawn brighter', () => {
     expect(keysOf(scanHints(false, 'grid'))).toEqual([
       '← → h l',
       '↑ ↓ j k',
       '↵',
-      'Space',
-      '⇧↵',
       'X',
       'Z',
       'N',
+      '⇧↵',
+      'Space',
       'V',
       'B',
       '⇧← ⇧→',
       '\\',
       '?',
     ]);
+    expect(
+      scanHints(false, 'grid')
+        .filter((h) => h.strong)
+        .map((h) => h.t),
+    ).toEqual(['accept', 'skip']);
   });
 
   it('Edit', () => {
@@ -213,7 +218,7 @@ describe('Numpad hint lines', () => {
       'Space',
       'Ctrl Z',
     ]);
-    expect(keysOf(scanHints(false, 'grid')).slice(2, 7)).toEqual(['Num Enter ↵', 'Space', '⇧↵', 'X', 'Z']);
+    expect(keysOf(scanHints(false, 'grid')).slice(2, 7)).toEqual(['Num Enter ↵', 'X', 'Z', 'N', '⇧↵']);
   });
 });
 

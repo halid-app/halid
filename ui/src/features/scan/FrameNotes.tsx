@@ -5,7 +5,7 @@ import { Badge } from '../../ui';
 
 interface FrameNotesProps {
   frame: Pick<FrameView, 'missing' | 'problem' | 'edit'>;
-  /** CHECK CROP too: Review's bar leaves it out, as the frame's caption just above says so. */
+  /** CHECK CROP too: Review's bar leaves it out where the frame's caption just above says so (all but Single). */
   crop?: boolean;
 }
 

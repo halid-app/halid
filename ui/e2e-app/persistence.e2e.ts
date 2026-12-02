@@ -44,7 +44,7 @@ describe('the persistence test', function () {
     await relaunch();
     await toLibrary();
     await press('KeyO');
-    await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('1/36 accepted'));
+    await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('Accepted1/36'));
     // Frame 2 at D+2 S+1, locked, without the C+1, and the app opens it where the cursor was.
     const f002 = savedVariant(folder)!.frames.f002;
     expect(brief(f002)).toEqual({ state: 'corrected', d: 2, c: 0, m: 0, y: 0, k: 0, s: 1 });
