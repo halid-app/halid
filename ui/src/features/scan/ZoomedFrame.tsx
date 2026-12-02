@@ -1,22 +1,21 @@
 // Edit's frame at its zoom (FR-VIEW-03): the detail preview, and over it a picture at its own size or tiles (§9.4).
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { backend, type FrameRef, type Picture } from '../../backend';
 import type { Crop, FrameView } from '../../backend/contract.gen';
 import { shown } from '../../backend/latency';
 import { runCommand, type CommandId } from '../../commands';
 import { deviceSpan, shownOutput, type Size } from '../../domain/shape';
-import { frameBox, tiles, tileScale, zoomText, zoomView } from '../../domain/zoom';
+import { frameBox, tiles, tileScale, zoomText, zoomView, type Zoom } from '../../domain/zoom';
 import { keyLabel } from '../../keys/describe';
+import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
 import { SETTLE_MS, useSettled } from '../../lib/settled';
 import { listenForTrackpad, type TrackpadCan } from '../../lib/trackpad';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useBefore } from '../../store/hooks';
-import { Frame, KeyCap } from '../../ui';
+import { Frame } from '../../ui';
 import { ClipOverlay } from './ClipOverlay';
-import { onSurround } from './FrameLine';
 import { RegionTool } from './RegionTool';
 import { ZoomNavigator } from './ZoomNavigator';
 import { GpuFrame } from './GpuFrame';
@@ -28,54 +27,44 @@ const app = () => useApp.getState();
 const tileKey = (r: Crop, scale: number) => `${r.x.toFixed(5)},${r.y.toFixed(5)}@${scale}`;
 
 interface ZoomControlProps {
+  zoom: Zoom;
   text: string;
   /** How far the full-resolution tiles have come: "DETAIL 40%", "FULL RESOLUTION". */
   load: string;
 }
 
-const ZOOM_KEYS = [
-  ['view.zoomFit', 'Zoom to fit', 'FIT'],
-  ['view.zoom100', '100%', '1:1'],
-  ['view.zoomOut', 'Zoom out', '−'],
-  ['view.zoomIn', 'Zoom in', '+'],
-] as const satisfies readonly (readonly [CommandId, string, string])[];
-
-/** The zoom and its keys, on the line under the light table. */
-function ZoomControl({ text, load }: ZoomControlProps) {
+function ZoomControl({ zoom, text, load }: ZoomControlProps) {
+  const button = (label: string, command: CommandId, title: string, on?: boolean) => (
+    <button
+      type="button"
+      title={`${title} · ${keyLabel(command)}`}
+      onClick={() => runCommand(command)}
+      className={cn(
+        'h-5.5 rounded-badge text-caption',
+        on === undefined ? 'w-5.5 text-fg-secondary' : 'px-2 text-fg',
+        on && 'bg-selected',
+      )}
+    >
+      {label}
+    </button>
+  );
   return (
     <div
       data-component="ZoomControl"
       onMouseDown={(e) => e.stopPropagation()}
-      className="flex h-5 items-center gap-2.5"
-      style={onSurround}
+      className="absolute bottom-3 left-3.5 z-[4] flex items-center gap-0.5 rounded-control border border-line bg-app p-0.5 font-mono text-caption font-medium"
     >
-      {load && (
-        <span data-part="load" className="tracking-[.06em]">
-          {load}
-        </span>
-      )}
-      <span data-part="zoom">{text}</span>
-      {/* In a narrow line they give way first: the hint line has the zoom's keys too. */}
-      <span className="flex gap-1 @max-2xl:hidden">
-        {ZOOM_KEYS.map(([command, title, unbound]) => (
-          <button
-            key={command}
-            type="button"
-            title={`${title} · ${keyLabel(command)}`}
-            onClick={() => runCommand(command)}
-            className="group flex rounded-control"
-          >
-            <KeyCap className="group-hover:bg-hover group-hover:text-fg">{keyLabel(command) || unbound}</KeyCap>
-          </button>
-        ))}
-      </span>
+      {button('FIT', 'view.zoomFit', 'Zoom to fit', zoom === 'fit')}
+      {button('100%', 'view.zoom100', '100%', zoom === 1)}
+      {button('−', 'view.zoomOut', 'Zoom out')}
+      <span className="min-w-18.5 text-center text-fg tabular-nums">{text}</span>
+      {button('+', 'view.zoomIn', 'Zoom in')}
+      <span className="px-2 tracking-[.06em] text-fg-tertiary">{load}</span>
     </div>
   );
 }
 
 interface ZoomedFrameProps {
-  /** Where the zoom's readout goes: the line under the light table. */
-  zoomSlot: HTMLElement | null;
   frame: FrameView;
   frameRef: FrameRef;
   table: Size;
@@ -83,7 +72,7 @@ interface ZoomedFrameProps {
   aspect: number;
 }
 
-export function ZoomedFrame({ zoomSlot, frame, frameRef, table, aspect }: ZoomedFrameProps) {
+export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps) {
   const stored = useApp((s) => s.zoom);
   const centre = useApp((s) => s.centre);
   const mode = useApp((s) => s.mode);
@@ -298,9 +287,7 @@ export function ZoomedFrame({ zoomSlot, frame, frameRef, table, aspect }: Zoomed
         )}
         {mode?.kind === 'neutral' && <RegionTool region={mode.region} onSet={(r, run) => app().setRegion(r, run)} />}
       </div>
-      {onPhoto &&
-        zoomSlot &&
-        createPortal(<ZoomControl text={layout ? zoomText(zoom, view) : 'FIT'} load={load} />, zoomSlot)}
+      {onPhoto && <ZoomControl zoom={zoom} text={layout ? zoomText(zoom, view) : 'FIT'} load={load} />}
       {onPhoto && zoom !== 'fit' && view.overflows && (
         <ZoomNavigator
           picture={tile}

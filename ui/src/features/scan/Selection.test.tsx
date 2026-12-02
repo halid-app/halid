@@ -34,7 +34,7 @@ describe('several frames', () => {
     await press('KeyZ');
     expect(selectedFrames(s())).toHaveLength(4);
     // Edit says so too: the paste goes to them all.
-    expect(document.querySelector('[data-component="FrameLine"] [data-part="selected"]')?.textContent).toBe(
+    expect(document.querySelector('[data-component="SidebarFrame"] [data-part="selected"]')?.textContent).toBe(
       '4 SELECTED',
     );
     await act(async () => void runCommand('frame.paste'));

@@ -105,22 +105,18 @@ describe('the sidebar’s controls', () => {
     expect(frame().controls.flip).toBe(false);
   });
 
-  it('Ctrl B hides the sidebar, and remembers it; the readout stays on the line under the picture', async () => {
+  it('Ctrl B hides the sidebar, and remembers it', async () => {
     await openEdit();
     const line = () => document.querySelector('[data-component="FrameLine"]')?.textContent;
-    const sidebarKey = () => document.querySelector('[data-component="FrameLine"] button[title^="Show the sidebar"]');
-    // The frame, its state, its EV and verdict, its steps.
-    const readout = /^FRAME 16 {2}· {2}CORRECTED {2}· {2}EV [+−±]\d\.\d \w+ {2}· {2}D\+2 M−1/;
-    expect(line()).toMatch(readout);
-    expect(sidebarKey()).toBeNull();
+    expect(line()).toBeUndefined();
     await press('Ctrl+KeyB');
     expect(document.querySelector('[data-component="EditSidebar"]')).toBeNull();
     expect(localStorage.getItem('fc.sbHidden')).toBe('1');
-    expect(line()).toMatch(readout);
-    expect(sidebarKey()).not.toBeNull();
+    // The readouts stay, under the picture: the frame, its state, its steps and its EV.
+    expect(line()).toMatch(/^FRAME 16 {2}· {2}CORRECTED {2}· {2}D\+2 M−1 {2}· {2}EV [+−±]\d\.\d {2}· {2}\w/);
     await press('Ctrl+KeyB');
     expect(document.querySelector('[data-component="EditSidebar"]')).not.toBeNull();
-    expect(sidebarKey()).toBeNull();
+    expect(line()).toBeUndefined();
   });
 });
 

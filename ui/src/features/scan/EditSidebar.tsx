@@ -14,6 +14,8 @@ import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
 import { Button, ButtonKey } from '../../ui';
+import { ExposureHint, ExposureReadout } from './ExposureReadout';
+import { FrameHeading } from './FrameHeading';
 import { Histogram } from './Histogram';
 import { LevelsHistogram } from './LevelsHistogram';
 import { RollNavigator } from './RollNavigator';
@@ -74,36 +76,28 @@ function SidebarHistogram({ tab }: { tab: DetailTab }) {
   );
 }
 
-/** The tabs as a row of keys, each with its digit: the open one lit, a dot on each with changes. */
 function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
   return (
-    <div className="grid min-w-0 grid-cols-5 gap-1" role="tablist">
-      {tabs.map((t) => {
-        const on = t.tab === tab;
-        return (
-          <button
-            key={t.tab}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            onClick={() => runCommand('edit.tab', { tab: t.tab })}
-            className={cn(
-              'relative flex h-tab min-w-0 items-center justify-center gap-1 rounded-control border border-b-2 px-1 font-mono text-micro font-semibold tracking-[.06em] uppercase',
-              on
-                ? 'border-highlight bg-highlight text-app'
-                : 'border-line-strong bg-raised text-fg-secondary hover:border-fg-faint hover:bg-hover hover:text-fg',
-            )}
-          >
-            <span className={on ? 'text-app' : 'text-fg-tertiary'}>
-              {keyLabel(invocation('edit.tab', { tab: t.tab }))}
-            </span>
-            <span className="truncate">{t.tab}</span>
-            {t.changed && (
-              <span data-part="changed" className="absolute top-0.5 right-0.5 size-1 rounded-full bg-accent" />
-            )}
-          </button>
-        );
-      })}
+    <div className="flex min-w-0 flex-wrap justify-between gap-x-2.5 gap-y-0.5" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.tab}
+          type="button"
+          role="tab"
+          aria-selected={t.tab === tab}
+          onClick={() => runCommand('edit.tab', { tab: t.tab })}
+          className={cn(
+            'flex h-tab min-w-max flex-none items-center justify-center gap-1 border-0 border-b-2 bg-transparent px-1.5 text-small hover:text-fg',
+            t.tab === tab ? 'border-accent text-fg' : 'border-transparent text-fg-tertiary',
+          )}
+        >
+          <span className="font-mono text-micro text-fg-tertiary">
+            {keyLabel(invocation('edit.tab', { tab: t.tab }))}
+          </span>
+          {t.tab}
+          <span className={cn('size-1 rounded-full', t.changed ? 'bg-accent' : 'bg-transparent')} />
+        </button>
+      ))}
     </div>
   );
 }
@@ -151,8 +145,6 @@ function LabTab() {
         invert={{ density: steps.invertDensity, color: steps.invertColor }}
         onPickNeutral={() => runCommand('edit.pickNeutral')}
         onResetColour={() => runCommand('edit.resetColour')}
-        pickNeutralKey={keyLabel('edit.pickNeutral', ['edit'])}
-        resetColourKey={keyLabel('edit.resetColour', ['edit'])}
       />
       <LabRecipe />
     </div>
@@ -173,8 +165,8 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
   useNamePreview(tab === 'Export');
   return (
     <div data-component="SidebarControls" className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-line-subtle">
-      {/* The keys stay in sight: only the tab's controls scroll. */}
-      <div className="flex min-w-0 flex-none flex-col items-stretch gap-1.5 px-4.5 pt-2.5 pb-1.5">
+      {/* The tabs stay in sight: only the tab's controls scroll. */}
+      <div className="mx-4.5 flex min-w-0 flex-none flex-col items-stretch gap-1.5 border-b border-line-subtle pt-2.5 pb-1.5">
         <Tabs tabs={tabs} tab={tab} />
         {tab !== 'Lab' && (
           <span
@@ -193,7 +185,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
         {tab === 'Lab' ? (
           <LabTab />
         ) : (
-          <DetailControls rows={view?.rows ?? []} bezels className="min-h-0 flex-1 pt-0.75 pr-1 pb-1 pl-0.75" />
+          <DetailControls rows={view?.rows ?? []} className="min-h-0 flex-1 pt-0.75 pr-1 pb-1 pl-0.75" />
         )}
       </div>
     </div>
@@ -208,21 +200,40 @@ const FRAME_BUTTONS: readonly { label: string; command: CommandId; primary?: boo
   { label: 'Reset', command: 'frame.reset' },
 ];
 
-/** Pinned at the bottom on every tab: the roll, and the frame's actions. Its readout is on the line under the picture. */
+/** Pinned at the bottom on every tab. */
 function SidebarFrame() {
   const open = useOpen();
-  const { index: active } = useActive();
+  const { index: active, id } = useActive();
+  const frame = useFrame(id);
   const states = useOpenStates();
-  if (!open) return null;
+  // Selected in Review, changed here: a paste or Sync selection goes to them all (FR-ROLL-03).
+  const { hist, verdict, rendered } = useActiveHistogram();
+  if (!open || !frame) return null;
   const per = open.framesPerStrip;
+  const corners = frame.edit.geometry.corners?.origin;
   return (
     <div
       data-component="SidebarFrame"
       className="flex min-w-0 flex-none flex-col gap-2.25 border-t border-line-subtle bg-frame-panel px-4.5 pt-3 pb-3.5"
     >
-      <div title={stripInfo(states.length, per, active)}>
-        <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
+      <div className="flex flex-wrap items-center gap-2">
+        <FrameHeading frame={frame} />
+        <div className="flex-1" />
+        <span className="font-mono text-hint font-medium text-fg-tertiary">
+          {stripInfo(states.length, per, active)}
+        </span>
       </div>
+      <div className="flex min-w-0 items-baseline gap-2.5">
+        <ExposureReadout ev={rendered ? hist.ev : null} verdict={verdict} />
+        <div className="flex-1" />
+        {corners && (
+          <span className="font-mono text-badge font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
+            CORNERS {corners === 'placed' ? 'PLACED' : 'DETECTED'}
+          </span>
+        )}
+      </div>
+      <ExposureHint verdict={verdict} />
+      <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
       <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
         {FRAME_BUTTONS.map(({ label, command, primary }) => (
           <Button

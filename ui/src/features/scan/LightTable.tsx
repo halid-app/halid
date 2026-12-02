@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { backend, type FrameRef, type PreviewView } from '../../backend';
 import type { Crop, FrameView } from '../../backend/contract.gen';
+import { runCommand } from '../../commands';
 import { cropReadout } from '../../domain/crop';
 import { fmt } from '../../domain/formats';
-import { inSight } from '../../domain/loupe';
+import { inSight, type Rect } from '../../domain/loupe';
 import { handleAt } from '../../domain/corners';
 import { inView, zoomOrigin } from '../../domain/region';
 import { SURROUNDS } from '../../domain/types';
@@ -11,12 +12,13 @@ import { boxPixels, type Size } from '../../domain/shape';
 import { frameBox, roomOf, zoomView } from '../../domain/zoom';
 import { gpuFrame } from '../../gpu/frame';
 import { useWindowSize } from '../../hooks/useWindowSize';
+import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useActive, useBefore, useCurRoll, useFrame, useOpen } from '../../store/hooks';
 import { tableSize } from '../../store/zoom';
-import { BeforeBadge, Frame } from '../../ui';
+import { BeforeBadge, ButtonKey, Frame } from '../../ui';
 import { CaptureRegion } from './CaptureRegion';
 import { CornersOverlay } from './CornersOverlay';
 import { CropOverlay } from './CropOverlay';
@@ -49,8 +51,8 @@ function usePreview(ref: FrameRef, rev: number, view: PreviewView, w: number, h:
   return useMemo(() => backend().previews.frame(ref, rev, { w: pw, h: ph }, null, view), [ref, rev, view, pw, ph]);
 }
 
-/** The whole capture, for the base eyedropper and the frame's corners. */
-function CaptureView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef }) {
+/** The whole capture, for the base eyedropper and the frame's corners; `controls` in the table's pixels. */
+function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef: FrameRef; controls: Rect[] }) {
   const mode = useApp((s) => s.mode);
   const table = useTableSize();
   const room = roomOf(table);
@@ -132,8 +134,7 @@ function CaptureView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef
             size={size}
             // Zoomed, the zoom is the loupe.
             room={zoom > 1 ? null : { x: tx, y: ty, w: table.w, h: table.h }}
-            // The table has no controls of its own over a mode's view: the sidebar's key is on the line under it.
-            controls={[]}
+            controls={controls.map((c) => ({ ...c, x: c.x + tx, y: c.y + ty }))}
             onCorner={(i, p, run) => app().setCorner(i, p, run)}
             onSide={(k, quad, run) => app().setSide(k, quad, run)}
             onDrop={(run, tolerance) => void app().dropHandle(run, tolerance)}
@@ -171,7 +172,7 @@ function CropView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef })
 }
 
 /** Edit: the frame as large as possible, directly on the Edit surround, or the view a mode works in. */
-export function LightTable({ zoomSlot }: { zoomSlot: HTMLElement | null }) {
+export function LightTable() {
   const roll = useCurRoll();
   const open = useOpen();
   const { id, index } = useActive();
@@ -180,7 +181,15 @@ export function LightTable({ zoomSlot }: { zoomSlot: HTMLElement | null }) {
   const before = useBefore();
   const surround = useApp((s) => s.surroundEdit);
   const mode = useApp((s) => s.mode);
+  const hidden = useApp((s) => s.sidebar.hidden);
   const table = useTableSize();
+  // The SIDEBAR button, where it's drawn over the view: the corners' loupe keeps off it.
+  const sidebarButton = useRef<HTMLButtonElement>(null);
+  const [controls, setControls] = useState<Rect[]>([]);
+  useLayoutEffect(() => {
+    const el = sidebarButton.current;
+    setControls(el?.offsetWidth ? [{ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }] : []);
+  }, [hidden, table]);
   const scan = open?.scan.id;
   const variant = open?.variant.meta.id;
   const ref = useMemo(
@@ -218,20 +227,23 @@ export function LightTable({ zoomSlot }: { zoomSlot: HTMLElement | null }) {
       style={{ background: SURROUNDS[surround].bg }}
     >
       {before && !kind && <BeforeBadge shows={before} className="absolute top-3 left-4 z-[5]" />}
+      {hidden && (
+        <button
+          ref={sidebarButton}
+          type="button"
+          onClick={() => runCommand('edit.toggleSidebar')}
+          className="absolute top-3 right-4 z-[5] h-5.5 rounded-control border border-line-strong bg-app px-2 font-mono text-micro font-semibold tracking-[.12em] text-fg-tertiary hover:text-fg"
+        >
+          SIDEBAR <ButtonKey>{keyLabel('edit.toggleSidebar')}</ButtonKey>
+        </button>
+      )}
       {kind === 'base' || kind === 'corners' ? (
-        <CaptureView frame={frame} frameRef={ref} />
+        <CaptureView frame={frame} frameRef={ref} controls={controls} />
       ) : kind === 'crop' ? (
         <CropView frame={frame} frameRef={ref} />
       ) : (
         // The frame keeps nothing of another's: how sharp its detail is, its tiles.
-        <ZoomedFrame
-          key={frame.id}
-          zoomSlot={zoomSlot}
-          frame={frame}
-          frameRef={ref}
-          table={table}
-          aspect={fmt(roll.format).ar}
-        />
+        <ZoomedFrame key={frame.id} frame={frame} frameRef={ref} table={table} aspect={fmt(roll.format).ar} />
       )}
     </div>
   );

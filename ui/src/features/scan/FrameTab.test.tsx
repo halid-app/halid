@@ -262,14 +262,14 @@ describe('crop mode', () => {
 });
 
 describe('the frame’s corners', () => {
-  it('CHECK CROP shows where detection was unsure: Review’s captions and Edit’s frame line', async () => {
+  it('CHECK CROP shows where detection was unsure: Review’s captions and Edit’s frame panel', async () => {
     await s().openScan('cs', 21);
     render(<App />);
     await settle();
     expect(document.querySelectorAll('[data-component="CheckCropNote"]')).toHaveLength(1);
     useApp.setState({ screen: 'detail' });
     await settle();
-    expect(document.querySelector('[data-component="FrameLine"] [data-component="CheckCropNote"]')).not.toBeNull();
+    expect(document.querySelector('[data-component="SidebarFrame"] [data-component="CheckCropNote"]')).not.toBeNull();
   });
 
   it('⇧C opens it from any tab, as C opens crop mode; Esc cancels', async () => {
@@ -305,7 +305,7 @@ describe('the frame’s corners', () => {
     expect(frame().edit.geometry.corners?.origin).toBe('placed');
     // ⇧: ten of the capture's pixels (6000 × 4000).
     expect(layout().corners[1][1]).toBeCloseTo(before[1] - 10 / 4000, 5);
-    expect(document.querySelector('[data-component="FrameLine"] [data-component="CheckCropNote"]')).toBeNull();
+    expect(document.querySelector('[data-component="SidebarFrame"] [data-component="CheckCropNote"]')).toBeNull();
   });
 
   it('a side moves square to itself, a pixel a press; = and − step it to the next edge found (FR-GEO-09, -10)', async () => {

@@ -4,8 +4,8 @@ import { ColourHint } from './ColourHint';
 
 /** Edit's buttons lead with + or −, their key a hint; Preferences' keys lead with the key. */
 const FACES = {
-  sign: { sign: 'text-body font-semibold', cap: 'text-micro font-medium text-fg-muted' },
-  key: { sign: 'text-body font-medium text-fg-tertiary', cap: 'text-body font-semibold' },
+  sign: { sign: 'text-body font-semibold', cap: 'text-micro font-medium text-fg-tertiary', off: 'text-fg-muted' },
+  key: { sign: 'text-body font-medium text-fg-tertiary', cap: 'text-body font-semibold', off: '' },
 } as const;
 
 interface StepKeyProps {
@@ -35,7 +35,7 @@ export function StepKey({ k, up, more, cap, lead = 'sign', off, changed, title, 
     <>
       <ColourHint k={k} more={more} hidden={off} />
       <span className={cn('font-mono leading-none', face.sign)}>{up ? '+' : '−'}</span>
-      <span className={cn('font-mono leading-none', face.cap, changed && 'text-accent')}>{cap}</span>
+      <span className={cn('font-mono leading-none', face.cap, off && face.off, changed && 'text-accent')}>{cap}</span>
     </>
   );
   return onClick ? (
