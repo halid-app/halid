@@ -247,7 +247,7 @@ type PaletteFor = Pick<AppState, 'rollId' | 'screen' | 'mode' | 'sleeveOpen' | '
 export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
   const roll = (st.rollId ? d.rolls[st.rollId] : undefined) ?? d.rolls[d.order[0]];
   // The palette takes the place of any overlay: the page's, or its mode's.
-  const scopes = stateScopes({ ...st, overlay: null });
+  const scopes = stateScopes({ ...st, overlay: null, failure: null });
   return {
     rolls: d.order.map((id) => d.rolls[id]),
     roll,

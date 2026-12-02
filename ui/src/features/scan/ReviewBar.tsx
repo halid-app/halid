@@ -10,6 +10,7 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
 import { Button, ButtonKey, KeyHintLine } from '../../ui';
+import { StatusLine } from '../app/StatusLine';
 import { FrameHeading } from './FrameHeading';
 import { MiniHistogram } from './Histogram';
 import { RollNavigator } from './RollNavigator';
@@ -70,7 +71,13 @@ export function ReviewBar() {
           <ButtonKey>{keyLabel('export.open')}</ButtonKey>
         </Button>
       </div>
-      <KeyHintLine buttons help={helpHint()} hints={scanHints(false, reviewMode)} className="gap-1.5 px-4.5" />
+      <KeyHintLine
+        buttons
+        help={helpHint()}
+        hints={scanHints(false, reviewMode)}
+        status={<StatusLine />}
+        className="gap-1.5 px-4.5"
+      />
     </div>
   );
 }

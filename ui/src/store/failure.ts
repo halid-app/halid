@@ -1,17 +1,25 @@
-// When something goes wrong (NFR-REL-03): the log (FR-HELP-04) and a toast, or the whole window when the app can't go on.
+// When something goes wrong (NFR-REL-03): the log (FR-HELP-04) and the status line, or the whole window when the app can't go on.
 import { backend, EngineStopped } from '../backend';
+import type { NotStarted } from '../backend/client';
 import { diagnosticsText } from '../domain/diagnostics';
+import { keyLabel } from '../keys/describe';
 import { useData } from './data';
 import type { SliceHost } from './slice';
 
-/** What took the window: the engine stopped, or the UI hit an error it can't draw past. */
-export type Failure = { kind: 'stopped' } | { kind: 'crashed'; message: string };
+/** What took the window: the engine stopped, the UI hit an error it can't draw past, or the start failed. */
+export type Failure =
+  | { kind: 'stopped' }
+  | { kind: 'crashed'; message: string }
+  | { kind: 'start'; message: string }
+  | { kind: 'notStarted'; why: NotStarted };
 
 export interface FailureState {
   failure: Failure | null;
+  /** Where the log is, once the shell has said. */
+  failureLog: string | null;
 }
 
-export const initialFailure = (): FailureState => ({ failure: null });
+export const initialFailure = (): FailureState => ({ failure: null, failureLog: null });
 
 export interface FailureActions {
   fail(failure: Failure): void;
@@ -33,6 +41,13 @@ export function failureActions(host: FailureHost): FailureActions {
   return {
     fail(failure) {
       host.set({ failure });
+      // The shell knows it without the engine; a start that failed may have no shell to ask.
+      void Promise.resolve()
+        .then(() => backend().platform.appInfo())
+        .then(
+          (info) => host.set({ failureLog: info.logPath }),
+          () => {},
+        );
     },
     async copyDiagnostics() {
       const text = await gatherDiagnostics();
@@ -53,7 +68,7 @@ export function catchFailures(fail: (f: Failure) => void, toast: (msg: string) =
   const caught = (e: unknown) => {
     if (e instanceof EngineStopped) return fail({ kind: 'stopped' });
     backend().platform.log(errorLine(e));
-    toast('Something went wrong — it’s in the log. Copy diagnostics from the palette to report it');
+    toast(`Something went wrong — it’s in the log. Report it from Help, ${keyLabel('help.open')}`);
   };
   const onError = (e: ErrorEvent) => caught(e.error ?? e.message);
   const onRejection = (e: PromiseRejectionEvent) => caught(e.reason);
