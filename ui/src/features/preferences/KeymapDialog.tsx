@@ -8,7 +8,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, KeyCap, KeyCaps, KeyText, SectionLabel, SelectionMarker } from '../../ui';
+import { Button, ButtonKey, KeyCap, KeyCaps, KeyText, Section, SelectionMarker } from '../../ui';
 import { SheetDialog } from '../app/SheetDialog';
 
 const HINTS: HintSpec[] = [
@@ -93,8 +93,7 @@ export function KeymapDialog() {
         className="relative min-h-0 flex-1 overflow-auto px-5.5 pt-3 pb-4 outline-none"
       >
         {groups.map((g) => (
-          <div key={g.title} data-group={g.title} className="pb-4">
-            <SectionLabel className="border-b border-line-sheet pb-1">{g.title}</SectionLabel>
+          <Section key={g.title} data-group={g.title} title={g.title} className="pb-4">
             {g.rows.map((row) => {
               const i = at++;
               return (
@@ -108,7 +107,7 @@ export function KeymapDialog() {
                 />
               );
             })}
-          </div>
+          </Section>
         ))}
         {!groups.length && (
           <div className="py-6 text-control text-fg-tertiary">No action or key matches “{remap?.q}”.</div>
@@ -143,14 +142,14 @@ function Row({
       onClick={() => useApp.getState().chooseRemap(at)}
       onDoubleClick={() => runCommand('keymap.change')}
       className={cn(
-        'grid cursor-pointer grid-cols-[--spacing(3)_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-1.75 pr-1 text-control',
+        'grid cursor-pointer grid-cols-[--spacing(3)_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-1.25 pr-1 text-control',
         chosen && 'bg-job-selected',
       )}
     >
       <SelectionMarker on={chosen} />
       <span className="min-w-0 truncate text-fg-soft">
         {row.label}
-        <span className="pl-2 text-fg-tertiary">{row.where}</span>
+        {row.where && <span className="pl-2 text-fg-tertiary">{row.where}</span>}
       </span>
       <span className="flex min-h-5 items-center gap-3">
         {row.changed && !capturing && (

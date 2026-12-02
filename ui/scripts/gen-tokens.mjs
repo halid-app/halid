@@ -70,7 +70,7 @@ add('color-region-fill', t.color.overlay.regionFill);
 group('The capture as a negative: holder, rebate, sprocket light, edge print');
 for (const [k, v] of Object.entries(t.color.capture)) add(`color-capture-${kebab(k)}`, v);
 
-group('Colour hints: the dots on the Lab buttons (never next to a photo)');
+group('Colour hints: the dots on the correction keys (never next to a photo)');
 for (const [k, v] of Object.entries(t.color.colourHint)) if (k !== 'note') add(`color-hint-${k}`, v);
 
 group('Scope tags (ALL), tooltips, the frame panel');

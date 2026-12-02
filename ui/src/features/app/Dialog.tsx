@@ -6,6 +6,7 @@ import type { Scope } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
+import { hideTip } from '../../store/tip';
 import type { OverlayId } from '../../store/overlays';
 import { Button, ButtonKey } from '../../ui';
 
@@ -88,6 +89,8 @@ export function DialogShell(props: OverlayProps | OwnProps) {
               const inside =
                 focusSelector && e.currentTarget instanceof Element && e.currentTarget.querySelector(focusSelector);
               (inside instanceof HTMLElement ? inside : document.getElementById(focusId))?.focus();
+              // A tip is for focus the person moves, not the focus a dialog gives itself.
+              hideTip();
             }}
             className={cn('max-h-full text-body text-fg outline-none', className)}
           >

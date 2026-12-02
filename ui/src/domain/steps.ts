@@ -18,6 +18,20 @@ export const STEP_NAMES = {
   s: 'Saturation',
 } as const satisfies Record<LabControl, string>;
 
+/** What + and − do to the picture, in the default sign convention (FR-LAB-05). */
+export const STEP_EFFECTS = {
+  d: ['darker', 'lighter'],
+  k: ['more contrast', 'less contrast'],
+  s: ['more saturated', 'less saturated'],
+  c: ['more cyan', 'more red'],
+  m: ['more magenta', 'more green'],
+  y: ['more yellow', 'more blue'],
+} as const satisfies Record<LabControl, readonly [string, string]>;
+
+/** With the convention turned round, + does the other thing: D by the density sign, C M Y by the colour sign. */
+export const turnedRound = (k: LabControl, invert: { density: boolean; color: boolean }) =>
+  k === 'd' ? invert.density : k === 'c' || k === 'm' || k === 'y' ? invert.color : false;
+
 /** A step's command, up or down: `lab.density.increase`, `lab.cyan.decrease`, … */
 export type CorrectionId = `lab.${Lowercase<(typeof STEP_NAMES)[LabControl]>}.${'increase' | 'decrease'}`;
 

@@ -133,9 +133,15 @@ describe('the welcome', () => {
   it('offers the key preset with its keys', async () => {
     await startSession(() => createMockBackend({ fresh: true }));
     await library();
-    expect(text('WelcomeDialog')).toContain('W S · E D · R F');
+    const caps = () =>
+      [...document.querySelectorAll('[data-component="WelcomeDialog"] [data-component="StepKey"]')].map(
+        (c) => c.textContent,
+      );
+    // As Edit's Lab tab lays them out: D, K, S, then C, M, Y, each + over −.
+    expect(caps()).toEqual(['+W', '−S', '+E', '−D', '+R', '−F', '+U', '−J', '+I', '−K', '+O', '−L']);
     fireEvent.click(screen.getByRole('button', { name: 'Numpad' }));
     await settle();
     expect(d().preferences!.keys).toBe('numpad');
+    expect(caps().slice(0, 2)).toEqual(['+7', '−4']);
   });
 });

@@ -7,6 +7,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { CompletionList } from '../../ui';
 import { LabelTip, labelTipOnFocus } from '../app/LabelTip';
+import type { LabelWidth } from './DeckControl';
 
 const app = () => useApp.getState();
 
@@ -37,7 +38,13 @@ function ErrorNote({ error, text }: { error: TemplateError; text: string }) {
 }
 
 /** The file name template (FR-EXP-04): tokens go in at the caret, from a chip or the list `{` opens. */
-export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: 'template' }>; labelWidth: number }) {
+export function TemplateField({
+  row,
+  labelWidth,
+}: {
+  row: Extract<Row, { type: 'template' }>;
+  labelWidth: LabelWidth;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const edit = useApp((s) => s.templateEdit);
@@ -63,7 +70,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
   return (
     <div data-component="TemplateField" className="flex flex-none flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.25" {...labelTipOnFocus(row.tip)}>
-        <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
+        <span className={cn('shrink-0 grow-0 text-small text-fg-tertiary', labelWidth)}>
           <LabelTip tip={row.tip}>{row.label}</LabelTip>
         </span>
         <div className="relative min-w-0 flex-[1_1_--spacing(50)]">
@@ -107,7 +114,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
         </div>
       </div>
       <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1.25">
-        <span style={{ flex: `0 0 ${labelWidth}px` }} />
+        <span className={cn('shrink-0 grow-0', labelWidth)} />
         <div className="flex min-w-0 flex-[1_1_--spacing(50)] flex-col gap-1.5">
           <div data-component="TokenList" className="flex flex-wrap gap-1">
             {row.tokens.map((t) => (

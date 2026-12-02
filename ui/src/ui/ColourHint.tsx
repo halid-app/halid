@@ -1,6 +1,6 @@
-import type { LabControl } from '../../backend/contract.gen';
+import type { LabControl } from '../backend/contract.gen';
 
-/** What a Lab button does to the picture: only in the sidebar, never by a photo. */
+/** What a correction key does to the picture, as a dot on the key: never by a photo. */
 const HINTS = {
   d: [{ bg: 'var(--color-raised)', ring: true }, { bg: 'var(--color-fg)' }],
   k: [{ bg: 'linear-gradient(90deg,#0a0a0a 50%,var(--color-on-photo) 50%)' }, { bg: '#7a7a78' }],

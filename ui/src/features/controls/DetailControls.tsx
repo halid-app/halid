@@ -1,11 +1,12 @@
 import type { NoteTone, Row } from '../../controls/rows';
 import { middleCut } from '../../domain/template';
 import { cn } from '../../lib/cn';
-import { DeckControl } from './DeckControl';
+import { DeckControl, type LabelWidth } from './DeckControl';
+import { KeyDeck } from './KeyDeck';
 import { ScopeTag } from './ScopeTag';
 import { TemplateField } from './TemplateField';
 import { hideTip } from '../../store/tip';
-import { Button, ButtonKey, KeyText } from '../../ui';
+import { Button, ButtonKey, KeyText, Section } from '../../ui';
 import { tipOn } from '../app/LabelTip';
 
 const TONES = {
@@ -16,7 +17,7 @@ const TONES = {
   tertiary: 'text-fg-tertiary',
 } as const satisfies Record<NoteTone, string>;
 
-function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWidth: number }) {
+function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWidth: LabelWidth }) {
   switch (row.type) {
     case 'group':
       return (
@@ -39,9 +40,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
     case 'note':
       return (
         <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5 gap-y-1.25">
-          <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
-            {row.label}
-          </span>
+          <span className={cn('shrink-0 grow-0 text-small text-fg-tertiary', labelWidth)}>{row.label}</span>
           <span
             className={cn(
               'min-w-0 flex-[1_1_--spacing(50)] text-pretty',
@@ -54,15 +53,17 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
         </div>
       );
     case 'line':
-      return <p className="flex-none text-small leading-[1.45] text-pretty text-fg-tertiary">{row.text}</p>;
+      return (
+        <p className="flex-none text-small leading-[1.45] text-pretty text-fg-tertiary">
+          <KeyText text={row.text} />
+        </p>
+      );
     case 'template':
       return <TemplateField row={row} labelWidth={labelWidth} />;
     case 'path':
       return (
         <div data-component="DestinationPath" className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5">
-          <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
-            {row.label}
-          </span>
+          <span className={cn('shrink-0 grow-0 text-small text-fg-tertiary', labelWidth)}>{row.label}</span>
           <span title={row.path} className="min-w-0 flex-[1_1_--spacing(50)] truncate font-mono text-meta text-fg-soft">
             {middleCut(row.path, 30)}
             {row.warning && <span className="text-fg"> · {row.warning}</span>}
@@ -72,7 +73,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
     case 'buttons':
       return (
         <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5">
-          <span style={{ flex: `0 0 ${labelWidth}px` }} />
+          <span className={cn('shrink-0 grow-0', labelWidth)} />
           <div className="flex flex-[1_1_--spacing(50)] flex-wrap gap-1.5">
             {row.buttons.map((b) => (
               <Button
@@ -96,23 +97,60 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
           </div>
         </div>
       );
+    case 'keys':
+      return <KeyDeck row={row} />;
   }
 }
 
-/** A panel of controls: Edit's sidebar tabs, the Preferences sheet. */
+/** A panel of controls: Edit's sidebar tabs, the welcome's keys. */
 export function DetailControls({
   rows,
-  labelWidth = 96,
+  labelWidth = 'basis-form-label',
   className,
 }: {
   rows: readonly Row[];
-  labelWidth?: number;
+  labelWidth?: LabelWidth;
   className?: string;
 }) {
   return (
     <div data-component="DetailControls" data-ctl-panel className={cn('flex flex-col gap-2', className)}>
       {rows.map((row, i) => (
         <RowView key={row.key} row={row} first={i === 0} labelWidth={labelWidth} />
+      ))}
+    </div>
+  );
+}
+
+type Group = Extract<Row, { type: 'group' }>;
+
+/** Preferences: each group under its heading; Tab and the arrows still go through them all. */
+export function ControlSections({
+  rows,
+  labelWidth,
+  className,
+}: {
+  rows: readonly Row[];
+  labelWidth: LabelWidth;
+  className?: string;
+}) {
+  const sections: { head: Group | null; rows: Row[] }[] = [];
+  for (const row of rows) {
+    if (row.type === 'group' || !sections.length) sections.push({ head: row.type === 'group' ? row : null, rows: [] });
+    if (row.type !== 'group') sections[sections.length - 1].rows.push(row);
+  }
+  return (
+    <div data-component="ControlSections" data-ctl-panel className={cn('flex flex-col gap-6', className)}>
+      {sections.map(({ head, rows }, i) => (
+        <Section
+          key={head?.key ?? i}
+          data-component="ControlSection"
+          title={head && <KeyText text={head.text} />}
+          className="gap-2"
+        >
+          {rows.map((row) => (
+            <RowView key={row.key} row={row} first={false} labelWidth={labelWidth} />
+          ))}
+        </Section>
       ))}
     </div>
   );

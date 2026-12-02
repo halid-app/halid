@@ -105,7 +105,10 @@ function ChoiceControl({ c }: { c: ControlModel }) {
   );
 }
 
-export function DeckControl({ control: c, labelWidth }: { control: ControlModel; labelWidth: number }) {
+/** The label column's width, a step of the spacing scale: `basis-form-label`, `basis-36`, `basis-auto`. */
+export type LabelWidth = `basis-${string}`;
+
+export function DeckControl({ control: c, labelWidth }: { control: ControlModel; labelWidth: LabelWidth }) {
   return (
     <div
       data-component="DeckControl"
@@ -115,10 +118,10 @@ export function DeckControl({ control: c, labelWidth }: { control: ControlModel;
     >
       <span
         className={cn(
-          'flex min-w-0 items-center gap-1.5 text-small',
+          'flex min-w-0 shrink-0 grow-0 items-center gap-1.5 text-small',
+          labelWidth,
           c.disabled ? 'text-fg-faint' : 'text-fg-tertiary',
         )}
-        style={{ flex: `0 0 ${labelWidth}px` }}
       >
         <LabelTip tip={c.tip}>
           {c.label}

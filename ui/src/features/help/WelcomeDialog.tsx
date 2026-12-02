@@ -10,7 +10,7 @@ import { DetailControls } from '../controls/DetailControls';
 import { SheetDialog } from '../app/SheetDialog';
 import { closeDialog } from '../app/Dialog';
 
-const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour', 'pairs']);
+const PRESET_ROWS = new Set(['keyPreset', 'keyDeck']);
 
 function Point({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -90,7 +90,7 @@ export function WelcomeDialog() {
         </Point>
         <div className="flex flex-col gap-1.5">
           <SectionLabel>YOUR CORRECTION KEYS</SectionLabel>
-          <DetailControls rows={rows} labelWidth={110} />
+          <DetailControls rows={rows} labelWidth="basis-27.5" />
         </div>
         <Point title="A FLAT-FIELD HELPS">
           One frame of just your light, shot once for each setup, evens out the lens and the light towards the corners.

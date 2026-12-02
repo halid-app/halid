@@ -1,18 +1,7 @@
 import type { FilmType, LabControl, LabCorrection } from '../../backend/contract.gen';
-import { isInactive, signed, STEP_GROUPS, STEP_NAMES } from '../../domain/steps';
+import { isInactive, signed, STEP_EFFECTS, STEP_GROUPS, STEP_NAMES, turnedRound } from '../../domain/steps';
 import { cn } from '../../lib/cn';
-import { Button } from '../../ui';
-import { ColourHint } from './ColourHint';
-
-/** What + and − do to the picture, in the default sign convention (FR-LAB-05). */
-const EFFECT = {
-  d: ['darker', 'lighter'],
-  k: ['more contrast', 'less contrast'],
-  s: ['more saturated', 'less saturated'],
-  c: ['more cyan', 'more red'],
-  m: ['more magenta', 'more green'],
-  y: ['more yellow', 'more blue'],
-} as const satisfies Record<LabControl, readonly [string, string]>;
+import { Button, StepKey } from '../../ui';
 
 interface StepsProps {
   film: FilmType;
@@ -23,41 +12,6 @@ interface StepsProps {
   onStep: (k: LabControl, direction: 1 | -1) => void;
   /** The sign conventions: + lightens, + takes the colour out. */
   invert: { density: boolean; color: boolean };
-}
-
-function StepButton({
-  k,
-  up,
-  off,
-  keyText,
-  cap,
-  more,
-  onClick,
-}: {
-  k: LabControl;
-  up: boolean;
-  off: boolean;
-  keyText: string;
-  cap: string;
-  more: boolean;
-  onClick: () => void;
-}) {
-  const effect = EFFECT[k][more ? 0 : 1];
-  return (
-    <button
-      type="button"
-      title={`${STEP_NAMES[k]} ${up ? '+' : '−'} (${keyText}) · ${effect}`}
-      onClick={onClick}
-      className={cn(
-        'flex h-step-button w-full max-w-19 items-center justify-center gap-1.5 rounded-control border border-b-2 border-line-strong bg-raised hover:border-fg-faint hover:bg-hover active:translate-y-px active:border-b',
-        off ? 'text-cap-inactive' : 'text-cap',
-      )}
-    >
-      <ColourHint k={k} more={more} hidden={off} />
-      <span className="font-mono text-body leading-none font-semibold">{up ? '+' : '−'}</span>
-      <span className="font-mono text-micro leading-none font-medium text-fg-muted">{cap}</span>
-    </button>
-  );
 }
 
 function StepColumn({
@@ -73,22 +27,27 @@ function StepColumn({
   value: number;
 }) {
   const off = isInactive(film, k);
-  // With the convention turned round, + does the other thing.
-  const flipped = k === 'd' ? invert.density : k === 'c' || k === 'm' || k === 'y' ? invert.color : false;
+  const flipped = turnedRound(k, invert);
+  const key = (up: boolean, more: boolean) => {
+    const keyText = keyOf(k, up ? 1 : -1);
+    return (
+      <StepKey
+        k={k}
+        up={up}
+        more={more}
+        off={off}
+        cap={capOf(keyText)}
+        title={`${STEP_NAMES[k]} ${up ? '+' : '−'} (${keyText}) · ${STEP_EFFECTS[k][more ? 0 : 1]}`}
+        onClick={() => onStep(k, up ? 1 : -1)}
+      />
+    );
+  };
   return (
     <div data-component="StepColumn" className="flex min-w-0 flex-col items-center gap-0.75">
       <span className={cn('text-meta whitespace-nowrap', off ? 'text-fg-disabled' : 'text-fg-secondary')}>
         {STEP_NAMES[k]}
       </span>
-      <StepButton
-        k={k}
-        up
-        off={off}
-        keyText={keyOf(k, 1)}
-        cap={capOf(keyOf(k, 1))}
-        more={!flipped}
-        onClick={() => onStep(k, 1)}
-      />
+      {key(true, !flipped)}
       <span
         className={cn(
           'py-px font-mono text-[length:var(--spacing-step-value)] leading-none font-medium tabular-nums',
@@ -97,15 +56,7 @@ function StepColumn({
       >
         {signed(value)}
       </span>
-      <StepButton
-        k={k}
-        up={false}
-        off={off}
-        keyText={keyOf(k, -1)}
-        cap={capOf(keyOf(k, -1))}
-        more={flipped}
-        onClick={() => onStep(k, -1)}
-      />
+      {key(false, flipped)}
     </div>
   );
 }
