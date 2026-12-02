@@ -12,3 +12,6 @@ build/
 
 # Rust
 /target/
+
+# Impeccable's critiques and hook cache (the design plugin), in whichever folder it ran.
+.impeccable/
