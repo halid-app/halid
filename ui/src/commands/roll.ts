@@ -21,6 +21,11 @@ const damagedScan = (): ScanId | undefined => {
   return curRoll(s())?.scans.find((e) => unreadable[e.id]?.type === 'damaged')?.id;
 };
 
+const conversionControl = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-component="RollConversion"] [data-ctl]')].find(
+    (el) => el.tabIndex >= 0,
+  );
+
 const choosable = () => !!stepChoice(s().imp);
 
 const listed = () => useData.getState().importFolder.listing;
@@ -63,10 +68,11 @@ export const rollCommands = defineCommands({
   'roll.bringBack': {
     title: 'Bring back the scan’s earlier settings…',
     enabled: () => !!s().rowSel,
-    run: () =>
+    // `name`: those set aside under it; without, the newest.
+    run: (a?: { name: string }) =>
       onRollPage(() => {
         const scan = s().rowSel?.scan;
-        if (scan) void s().askBringBack(scan);
+        if (scan) void s().askBringBack(scan, a?.name);
       }),
   },
   'bringBack.confirm': { title: 'Bring back', run: () => void s().bringBack() },
@@ -81,6 +87,11 @@ export const rollCommands = defineCommands({
   // Review and Edit: a copy of the variant on show, to work on.
   'variant.duplicateOpen': { title: 'Duplicate variant', run: () => void s().duplicateOpen() },
   'roll.editFields': { title: 'Edit roll fields', run: () => void focusById(IDS.rollName) },
+  'roll.focusConversion': {
+    title: 'Into the variant’s conversion settings',
+    enabled: () => !!conversionControl(),
+    run: () => conversionControl()?.focus(),
+  },
   'roll.newScan': { title: 'New scan of this roll…', run: () => s().goImport('existing') },
   'roll.edit': {
     title: 'Edit roll',
@@ -96,7 +107,11 @@ export const rollCommands = defineCommands({
       s().openOverlay('remove');
     },
   },
-  'roll.locate': { title: 'Locate drive…', run: (a: { id: RollId }) => void s().locate(a.id) },
+  // `scan`: that one of the roll's offline scans; without, the first.
+  'roll.locate': {
+    title: 'Locate drive…',
+    run: (a: { id: RollId; scan?: ScanId }) => void s().locate(a.id, a.scan),
+  },
   // FR-LIB-11: what "Locate…" found.
   'relink.ok': { title: 'OK', run: () => s().closeOverlay() },
   'relink.another': { title: 'Choose another folder…', run: () => void s().locateAgain() },

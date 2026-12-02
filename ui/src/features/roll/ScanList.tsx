@@ -1,26 +1,36 @@
-import { runCommand } from '../../commands';
-import type { RollEntry, ScanId } from '../../backend/contract.gen';
+import { runCommand, runRef, type CommandId } from '../../commands';
+import type { RollEntry } from '../../backend/contract.gen';
 import { showMoment, showSavedDay } from '../../domain/dates';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
 import type { ScanInfo } from '../../domain/rolls';
 import { magnificationText } from '../../domain/setups';
-import { progressText, countAccepted } from '../../domain/states';
-import { keyLabel, keysText } from '../../keys/describe';
+import { progressText } from '../../domain/states';
+import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Badge, Button, ButtonKey, ProgressBar, SectionLabel, SelectionMarker } from '../../ui';
+import { Badge, Button, ButtonKey, SectionLabel, SelectionMarker } from '../../ui';
 
 const FLAT_BADGE = { flat: 'FLAT-FIELD', missing: 'FLAT-FIELD MISSING', none: 'NO FLAT-FIELD' } as const;
 
+/** A card's buttons act on its scan: they select it, whichever of its variants was, then run the roll page's command. */
+function onScan(sc: ScanInfo, run: () => void) {
+  const { rowSel, setRowSel } = useApp.getState();
+  if (rowSel?.scan !== sc.id && sc.variants[0]) setRowSel({ scan: sc.id, variant: sc.variants[0].id });
+  run();
+}
+
+const scanCommand = (sc: ScanInfo, id: CommandId) => () => onScan(sc, () => void runRef(id));
+
 /** A button for each of a scan's earlier settings, set aside by start over (FR-DATA-08): the dialog says what they are. */
-function BringBackButtons({ scan }: { scan: ScanId }) {
+function BringBackButtons({ sc }: { sc: ScanInfo }) {
+  const scan = sc.id;
   const earlier = useBackendQuery(
     { type: 'earlierSettings', scan },
     (r) => (r.type === 'earlierSettings' ? r.earlier : undefined),
     () => [],
   );
-  const askBringBack = useApp.getState().askBringBack;
   const saved = (earlier?.value ?? []).flatMap(({ name, settings }) =>
     settings.type === 'saved' ? [{ name, at: settings.saved }] : [],
   );
@@ -32,7 +42,12 @@ function BringBackButtons({ scan }: { scan: ScanId }) {
     return `Bring back settings from ${twice ? showMoment(at) : day(at)}…`;
   };
   return saved.map((s) => (
-    <Button key={s.name} size="22" data-component="EarlierSettings" onClick={() => void askBringBack(scan, s.name)}>
+    <Button
+      key={s.name}
+      size="22"
+      data-component="EarlierSettings"
+      onClick={() => onScan(sc, () => runCommand('roll.bringBack', { name: s.name }))}
+    >
       {label(s)}
     </Button>
   ));
@@ -42,17 +57,15 @@ function BringBackButtons({ scan }: { scan: ScanId }) {
 export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }) {
   const rowSel = useApp((s) => s.rowSel);
   const renaming = useApp((s) => s.renaming);
+  const offline = useData((d) => d.offline);
+  const unreadable = useData((d) => d.unreadable);
   const { setRowSel, setRenameText, commitRename } = useApp.getState();
   const open = () => runCommand('roll.openVariant');
+  // Its only scan: removing it removes the roll, and the dialog asks as such.
+  const removes = roll.scans.length < 2 ? 'Remove roll…' : 'Remove scan…';
   return (
     <div data-component="ScanList" className="flex flex-col gap-3.5">
-      <div className="flex items-baseline gap-2.5">
-        <SectionLabel>SCANS</SectionLabel>
-        <span className="font-mono text-caption text-fg-tertiary">
-          {keysText(['roll.up', 'roll.down'], { family: 'named', separator: '' })} move · {keyLabel('roll.openVariant')}{' '}
-          open · {keyLabel('roll.setPick')} set pick
-        </span>
-      </div>
+      <SectionLabel>SCANS</SectionLabel>
       {scans.map((sc) => {
         const n = sc.frames.length;
         return (
@@ -71,11 +84,21 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                     {[sc.setup.lens, magnificationText(sc.setup.magnification), sc.setup.mirrored && 'mirrored']
                       .filter(Boolean)
                       .join(' · ')}
-                    {sc.removed && ' · its own copy · removed from the library'}
+                    {sc.removed && ' · its setup was removed from the library: the scan keeps its own copy'}
                   </span>
                 </span>
               )}
               <div className="flex-1" />
+              {offline[sc.id] && (
+                <Badge tone="bright" size="inline">
+                  OFFLINE
+                </Badge>
+              )}
+              {unreadable[sc.id] && (
+                <Badge tone="bright" size="inline">
+                  UNREADABLE
+                </Badge>
+              )}
               <Badge
                 tone={sc.flat === 'missing' ? 'bright' : 'info'}
                 size="inline"
@@ -84,27 +107,18 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                 {FLAT_BADGE[sc.flat]}
               </Badge>
               {sc.flat === 'missing' && (
-                <Button size="22" onClick={() => void useApp.getState().locateFlat(sc.id, sc.name)}>
+                <Button size="22" onClick={scanCommand(sc, 'roll.locateFlat')}>
                   Locate…
                 </Button>
               )}
               <span className="font-mono text-small text-fg-tertiary">{n} frames</span>
               <div className="flex basis-full gap-1.5 pt-0.5">
-                <Button size="22" onClick={() => useApp.getState().openSetups({ scan: sc.id, name: sc.name })}>
+                <Button size="22" onClick={scanCommand(sc, 'roll.changeSetup')}>
                   Change setup… <ButtonKey>{keyLabel('roll.changeSetup')}</ButtonKey>
                 </Button>
-                <BringBackButtons scan={sc.id} />
-                <Button
-                  size="22"
-                  variant="quiet"
-                  onClick={() => {
-                    // This scan's, whichever of its variants was selected.
-                    if (rowSel?.scan !== sc.id && sc.variants[0])
-                      setRowSel({ scan: sc.id, variant: sc.variants[0].id });
-                    runCommand('roll.removeScan');
-                  }}
-                >
-                  Remove scan… <ButtonKey>{keyLabel('roll.removeScan')}</ButtonKey>
+                <BringBackButtons sc={sc} />
+                <Button size="22" variant="quiet" onClick={scanCommand(sc, 'roll.removeScan')}>
+                  {removes} <ButtonKey>{keyLabel('roll.removeScan')}</ButtonKey>
                 </Button>
               </div>
             </div>
@@ -112,7 +126,6 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
               const ref = { scan: sc.id, variant: v.id };
               const isPick = roll.pick?.scan === sc.id && roll.pick.variant === v.id;
               const selected = rowSel?.scan === sc.id && rowSel.variant === v.id;
-              const acc = countAccepted(v.states);
               return (
                 <div
                   key={v.id}
@@ -122,7 +135,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                     setTimeout(open, 0);
                   }}
                   className={cn(
-                    'grid cursor-pointer grid-cols-[--spacing(3.5)_minmax(0,1fr)_--spacing(13)_--spacing(35)_--spacing(27.5)] items-center gap-2.5 px-3.5 py-2 hover:bg-row-hover',
+                    'grid cursor-pointer grid-cols-[--spacing(3.5)_minmax(0,1fr)_--spacing(13)_auto] items-center gap-2.5 px-3.5 py-2 hover:bg-row-hover',
                     selected ? 'bg-row-selected' : 'bg-transparent',
                   )}
                 >
@@ -140,7 +153,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                       className="h-6 w-full min-w-0 rounded-badge border border-accent bg-field px-1.5 text-body outline-none"
                     />
                   ) : (
-                    <span className="text-body">{v.name}</span>
+                    <span className="truncate text-body">{v.name}</span>
                   )}
                   <span>
                     {isPick && (
@@ -149,7 +162,6 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                       </Badge>
                     )}
                   </span>
-                  <ProgressBar value={n ? acc / n : 0} />
                   <span className="text-right font-mono text-small text-fg-secondary tabular-nums">
                     {progressText(v.states, n)}
                   </span>
@@ -160,7 +172,6 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
         );
       })}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={open}>Open</Button>
         <Button onClick={() => runCommand('roll.newScan')}>New scan…</Button>
         <Button onClick={() => runCommand('roll.newVariantFromAuto')}>
           New from auto <ButtonKey>{keyLabel('roll.newVariantFromAuto')}</ButtonKey>

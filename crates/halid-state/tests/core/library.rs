@@ -137,6 +137,15 @@ fn a_new_stock_moves_variants_on_its_old_film_type() {
             },
         },
     ));
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::RollUpdated {
+            reformatted: false,
+            moved: 2,
+            film_type: FilmType::Bw
+        }),
+        "the reply counts them"
+    );
     // Both variants were C-41, the old stock's film type: both become B&W.
     let films: Vec<(String, FilmType)> = written(&core, &out)
         .into_iter()
@@ -219,6 +228,13 @@ fn a_new_format_renders_every_frame_at_its_aspect_and_changes_no_frames_settings
             .collect()
     };
     let out = reformat(&mut core, Format::M66);
+    assert!(matches!(
+        out.response.outcome,
+        Outcome::Ok(Reply::RollUpdated {
+            reformatted: true,
+            ..
+        })
+    ));
     assert_eq!(
         aspects(&out),
         [Some(1.0); 2],
@@ -244,6 +260,141 @@ fn a_new_format_renders_every_frame_at_its_aspect_and_changes_no_frames_settings
         },
     ));
     assert_eq!(frames(&mut core)[0].geometry.crop, None);
+}
+
+#[test]
+fn a_new_stock_reads_the_rolls_scans_first_to_count_what_moves() {
+    let mut core = unloaded();
+    let out = core.handle(Input::Command(Command::UpdateRollMeta {
+        roll: ROLL.into(),
+        patch: RollPatch {
+            stock: Some(Some(stock("ilford-hp5-plus"))),
+            ..Default::default()
+        },
+    }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Pending));
+    assert!(out
+        .effects
+        .iter()
+        .any(|e| matches!(e, Effect::ReadScan { scan, .. } if scan.as_str() == SCAN)));
+    // A name needs none.
+    let out = core.handle(Input::Command(Command::UpdateRollMeta {
+        roll: ROLL.into(),
+        patch: RollPatch {
+            name: Some("Harbour".into()),
+            ..Default::default()
+        },
+    }));
+    assert!(matches!(
+        out.response.outcome,
+        Outcome::Ok(Reply::RollUpdated {
+            reformatted: false,
+            moved: 0,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn the_roll_pages_variant_arrives_again_whenever_it_changes() {
+    let mut core = opened(2);
+    let warm = created(&ok(command(
+        &mut core,
+        Command::CreateVariant {
+            scan: SCAN.into(),
+            from: VariantSource::Auto,
+            name: None,
+        },
+    )));
+    let shown = |out: &Output| {
+        out.batch.events.iter().find_map(|e| match e {
+            Event::RollVariant { variant } => Some(variant.clone()),
+            _ => None,
+        })
+    };
+    let out = ok(command(
+        &mut core,
+        Command::SetRollVariant {
+            variant: Some(Pick {
+                scan: SCAN.into(),
+                variant: warm.clone(),
+            }),
+        },
+    ));
+    let view = shown(&out).flatten().expect("its view");
+    assert_eq!(
+        (view.meta.id.clone(), view.meta.film_type),
+        (warm.clone(), FilmType::C41)
+    );
+    // Not the open variant, but the roll page's: a new stock's film type reaches it.
+    let out = ok(command(
+        &mut core,
+        Command::UpdateRollMeta {
+            roll: ROLL.into(),
+            patch: RollPatch {
+                stock: Some(Some(stock("ilford-hp5-plus"))),
+                ..Default::default()
+            },
+        },
+    ));
+    assert_eq!(
+        shown(&out).flatten().map(|v| v.meta.film_type),
+        Some(FilmType::Bw)
+    );
+    // Nothing of it changed: not sent again.
+    let out = ok(command(
+        &mut core,
+        Command::UpdateRollMeta {
+            roll: ROLL.into(),
+            patch: RollPatch {
+                notes: Some("coast".into()),
+                ..Default::default()
+            },
+        },
+    ));
+    assert_eq!(shown(&out), None);
+    let out = ok(command(
+        &mut core,
+        Command::SetRollVariant { variant: None },
+    ));
+    assert_eq!(shown(&out), Some(None));
+}
+
+#[test]
+fn a_scans_number_is_its_place_by_scan_date_the_undated_last() {
+    let scan = |id: &str, date: Option<&str>| ScanEntry {
+        id: id.into(),
+        path: id.into(),
+        summary: date.map(|d| halid_core::model::ScanSummary {
+            scan_date: Some(d.parse().unwrap()),
+            scan_setup_id: None,
+            setup: None,
+            frames: Vec::new(),
+            variants: Vec::new(),
+        }),
+    };
+    let mut core = Core::new(
+        Init {
+            library: LibraryFile::new(vec![RollEntry {
+                meta: meta(),
+                scans: vec![
+                    scan("undated", None),
+                    scan("later", Some("2026-09-02")),
+                    scan("earlier", Some("2026-08-21")),
+                    scan("also-undated", None),
+                ],
+                pick: None,
+            }]),
+            ..Default::default()
+        },
+        Box::new(CountingIds::default()),
+    );
+    let ids: Vec<String> = library(&mut core)[0]
+        .scans
+        .iter()
+        .map(|s| s.id.to_string())
+        .collect();
+    assert_eq!(ids, ["earlier", "later", "undated", "also-undated"]);
 }
 
 #[test]

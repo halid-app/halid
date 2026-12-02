@@ -9,11 +9,11 @@ use halid_core::edges::{CornersFit, CornersHold, Edges};
 use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
 use halid_core::levels::Levels;
 use halid_core::model::{
-    BaseSettings, CatalogStock, Date, DateTime, ExportPreset, ExportPresetsFile, FilmSize, Format,
-    FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences,
-    PreferencesFile, Process, Recipe, RecipesFile, RollEntry, RollId, RollMeta, Scan, ScanFile,
-    ScanFrame, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant,
-    VariantId, VariantLook, VariantMeta,
+    BaseSettings, CatalogStock, Date, DateTime, ExportPreset, ExportPresetsFile, FilmSize,
+    FilmType, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile,
+    Pick, Preferences, PreferencesFile, Process, Recipe, RecipesFile, RollEntry, RollId, RollMeta,
+    Scan, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile,
+    StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
 pub use halid_core::model::{Exposure, RawFile, RawIdentity};
 use halid_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
@@ -213,10 +213,14 @@ pub enum Command {
         from: VariantSource,
         name: Option<String>,
     },
-    /// A variant's own settings, open or not, for the roll page (FR-LIB-13).
+    /// A variant's own settings, open or not.
     GetVariant {
         scan: ScanId,
         variant: VariantId,
+    },
+    /// The roll page's variant (FR-LIB-13): it arrives as [`Event::RollVariant`], and again whenever it changes.
+    SetRollVariant {
+        variant: Option<Pick>,
     },
     VariantControl {
         scan: ScanId,
@@ -1327,6 +1331,14 @@ pub enum Outcome {
 )]
 pub enum Reply {
     Done,
+    /// What a roll's new details did to its frames (FR-LIB-13).
+    RollUpdated {
+        /// A new aspect: every frame renders with its crop at it.
+        reformatted: bool,
+        /// The variants that moved to `film_type`, the new stock's, from the old one's.
+        moved: u32,
+        film_type: FilmType,
+    },
     /// `newer_setup`: its setup was edited since, which the scan asks about (FR-LENS-02).
     Opened {
         newer_setup: Option<NewerSetup>,
@@ -2047,6 +2059,10 @@ pub enum Event {
     },
     VariantChanged {
         variant: VariantView,
+    },
+    /// [`Command::SetRollVariant`]'s; none while it can't be read (offline, say) or there's none.
+    RollVariant {
+        variant: Option<VariantView>,
     },
     FrameRendered {
         frame: FrameId,

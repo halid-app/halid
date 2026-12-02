@@ -99,6 +99,8 @@ export interface DataState {
   /** Where previews render, and what the GPU's self-test found (FR-VIEW-05). */
   preview: PreviewMode;
   view: LibraryView | null;
+  /** The roll page's variant (FR-LIB-13), as the core sends it: none offline. */
+  rollVariant: VariantView | null;
   open: OpenScan | null;
   frames: Record<FrameId, FrameView>;
   /** What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01, -02). */
@@ -131,6 +133,7 @@ export const emptyData = (): DataState => ({
   keymap: [],
   preview: { gpu: false, fallback: false, status: { type: 'untested' } },
   view: null,
+  rollVariant: null,
   open: null,
   frames: {},
   clipboard: null,
@@ -234,6 +237,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, frames: { ...s.frames, ...byId(e.frames, (f) => f.id) } };
     case 'variantChanged':
       return s.open ? { ...s, open: { ...s.open, variant: e.variant } } : s;
+    case 'rollVariant':
+      return { ...s, rollVariant: e.variant };
     // Not data: the session tells the user (store/session.ts).
     case 'saveFailed':
     case 'variantNotDeleted':

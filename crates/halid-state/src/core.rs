@@ -388,6 +388,9 @@ pub struct Core {
     keymap: Vec<KeyOverride>,
     query: LibraryQuery,
     last_view: Option<LibraryView>,
+    /// The roll page's variant (FR-LIB-13), and its view as last sent.
+    roll_variant: Option<Pick>,
+    last_roll_variant: Option<VariantView>,
     open: Option<(ScanId, VariantId)>,
     deleted: Deletions,
     /// "Copy"'s frame, its number, and its settings then, as its controls read them (FR-ROLL-01).
@@ -439,8 +442,10 @@ fn not_found(what: Thing, id: impl ToString) -> CommandError {
 
 impl Core {
     pub fn new(init: Init, ids: Box<dyn IdSource + Send>) -> Self {
+        let mut rolls = init.library.rolls;
+        rolls.iter_mut().for_each(RollEntry::order_scans);
         Self {
-            rolls: init.library.rolls,
+            rolls,
             docs: HashMap::new(),
             offline: BTreeSet::new(),
             unreadable: BTreeMap::new(),
@@ -454,6 +459,8 @@ impl Core {
             keymap: init.keymap,
             query: LibraryQuery::default(),
             last_view: None,
+            roll_variant: None,
+            last_roll_variant: None,
             open: None,
             deleted: Deletions::default(),
             clipboard: None,
@@ -511,6 +518,28 @@ impl Core {
                 ..Needs::default()
             };
         }
+        // A new stock moves the variants on the old one's film type: all of them, so the reply can count them.
+        if let Command::UpdateRollMeta {
+            roll,
+            patch: RollPatch { stock: Some(_), .. },
+        } = command
+        {
+            let scans = self
+                .roll_index(roll)
+                .map(|i| self.rolls[i].scans.as_slice())
+                .unwrap_or_default()
+                .iter()
+                .filter(|e| !self.docs.contains_key(&e.id) && !self.offline.contains(&e.id))
+                .map(|e| ScanToLoad {
+                    scan: e.id.clone(),
+                    folder: e.path.clone(),
+                })
+                .collect();
+            return Needs {
+                scans,
+                ..Needs::default()
+            };
+        }
         let scan = match command {
             Command::OpenScan { scan, .. }
             | Command::CreateVariant { scan, .. }
@@ -521,6 +550,9 @@ impl Core {
             | Command::SetVariantRecipe { scan, .. }
             | Command::RelinkFlat { scan, .. }
             | Command::GetVariant { scan, .. }
+            | Command::SetRollVariant {
+                variant: Some(Pick { scan, .. }),
+            }
             | Command::VariantControl { scan, .. }
             | Command::PlanExport { scan, .. }
             | Command::Export { scan, .. } => scan,
@@ -721,6 +753,13 @@ impl Core {
                     .map(|variant| Reply::Variant {
                         variant: Box::new(variant),
                     })
+            }
+            Command::SetRollVariant { variant } => {
+                self.roll_variant = variant;
+                let view = self.roll_variant_view();
+                self.last_roll_variant = view.clone();
+                tx.events.push(Event::RollVariant { variant: view });
+                Ok(Reply::Done)
             }
             Command::VariantControl {
                 scan,
@@ -1363,10 +1402,14 @@ impl Core {
 
     /// Turn what the input changed into events and effects.
     fn finish(&mut self, tx: &mut Tx) {
-        let changed: Vec<RollEntry> = tx
+        let changed: Vec<RollEntry> = self
             .rolls
-            .iter()
-            .filter_map(|id| self.rolls.iter().find(|r| &r.meta.id == id).cloned())
+            .iter_mut()
+            .filter(|r| tx.rolls.contains(&r.meta.id))
+            .map(|r| {
+                r.order_scans();
+                r.clone()
+            })
             .collect();
         if !changed.is_empty() {
             tx.events.push(Event::RollsChanged { rolls: changed });
@@ -1377,6 +1420,13 @@ impl Core {
                 rolls: std::mem::take(&mut tx.removed),
             });
             tx.view = true;
+        }
+        if self.roll_variant.is_some() {
+            let view = self.roll_variant_view();
+            if view != self.last_roll_variant {
+                self.last_roll_variant = view.clone();
+                tx.events.push(Event::RollVariant { variant: view });
+            }
         }
         if tx.view {
             let offline = &self.offline;

@@ -79,6 +79,8 @@ const SCENARIOS = [
   { name: 'palette', jump: '01', steps: [{ key: 'Shift+Semicolon' }] },
   { name: 'palette-query', jump: '01', steps: [{ key: 'Shift+Semicolon' }, { type: 'portra' }] },
   { name: 'roll-date-picker', jump: '04', steps: [{ click: '#roll-from' }] },
+  // C: into the selected variant's conversion settings, and the hint line follows.
+  { name: 'roll-conversion', jump: '04', app: true, steps: [{ key: 'KeyC' }] },
   { name: 'roll-stock-picker', jump: '04', steps: [{ click: 'input[placeholder="Search film stocks…"]' }] },
   { name: 'roll-delete-variant', jump: '04', steps: [{ key: 'KeyJ' }, { key: 'Backspace' }] },
   { name: 'roll-remove', jump: '04', steps: [{ click: 'button', text: 'Remove from library…' }] },

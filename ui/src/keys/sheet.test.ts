@@ -104,7 +104,7 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
       'Pan when zoomed (⇧ further)',
       'Zoom in / out',
     ]);
-    expect(find('ctrl e')).toContain('Export… (open variant · selected roll’s pick)');
+    expect(find('ctrl e')).toContain('Export… (the variant open or selected · in the library, the roll’s pick)');
     expect(find('ctrl e')).not.toContain('Crop mode');
     expect(find('nothing like this')).toEqual([]);
   });

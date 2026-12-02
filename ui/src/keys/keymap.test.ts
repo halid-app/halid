@@ -388,6 +388,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
     t: 'ROLL PAGE',
     rows: [
       [['↵'], 'Open the variant'],
+      [['C'], 'Into the variant’s conversion settings'],
       [['Ctrl', 'I'], 'New scan of this roll'],
       [['N'], 'New variant from auto'],
       [['Ctrl', '⇧', 'D'], 'Duplicate the variant'],
@@ -400,7 +401,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
   {
     t: 'EXPORT',
     rows: [
-      [['Ctrl', 'E'], 'Export… (open variant · selected roll’s pick)'],
+      [['Ctrl', 'E'], 'Export… (the variant open or selected · in the library, the roll’s pick)'],
       [['Ctrl', '⇧', 'E'], 'Export this frame… (review, edit)'],
       [['Ctrl', 'J'], 'Export queue, everywhere'],
       [['S'], 'Dialog: show / hide the settings'],
