@@ -42,14 +42,6 @@ export function progressText(states: readonly FrameState[], of = states.length):
 /** Every frame is either accepted or skipped. */
 export const isDone = (states: readonly FrameState[]) => states.every(decided);
 
-/** "14/34 accepted · 2 skipped", of the frames not skipped; "34 accepted · 2 skipped" once every frame is decided. Of `of` frames when the states may be fewer (a variant's, of its scan's). */
-export function progressText(states: readonly FrameState[], of = states.length): string {
-  const c = stateCounts(states);
-  const open = of - c.skipped;
-  const accepted = c.accepted < open ? `${c.accepted}/${open} accepted` : `${c.accepted} accepted`;
-  return c.skipped ? `${accepted} · ${c.skipped} skipped` : accepted;
-}
-
 /** What N and Alt+N jump to (§7.4), and what they say when no frame is one. */
 export const LOOK_FOR = {
   undecided: { is: (edit: FrameEdit) => !decided(edit.state), none: 'Every frame is accepted or skipped' },
