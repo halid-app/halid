@@ -52,6 +52,10 @@ const NO_SETUPS = [
   ...Array(6).fill({ click: 'button', text: /^Delete/ }),
 ];
 
+/** The sample folder's setup step: the prototype walks its steps, the app's repeat roll has it a key away (FR-IMP-11). */
+const TO_SETUP = [ENTER, ...[1, 2, 3].map(() => ({ key: 'Enter', proto: true })), { key: 'KeyU', app: true }];
+const BACK = { key: 'Backspace', app: true };
+
 // Each starts from a design-review state; `app`: only the app has it; `query`: the mock's options; `viewport`: other than 1440×900.
 const SCENARIOS = [
   { name: 'review-strip', jump: '06', steps: [{ key: 'KeyV' }] },
@@ -100,38 +104,28 @@ const SCENARIOS = [
   { name: 'roll-remove', jump: '04', steps: [{ click: 'button', text: 'Remove from library…' }] },
   { name: 'import-folder-empty', jump: '05', app: true, steps: [] },
   { name: 'import-folder', jump: '05', steps: [{ key: 'Enter' }] },
-  { name: 'import-roll', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'KeyJ' }] },
-  { name: 'import-metadata', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
+  {
+    name: 'import-roll',
+    jump: '05',
+    steps: [...TO_SETUP.slice(0, 2), { key: 'KeyU', app: true }, BACK, BACK, { key: 'KeyJ' }],
+  },
+  { name: 'import-metadata', jump: '05', steps: [...TO_SETUP.slice(0, 3), { key: 'KeyU', app: true }, BACK] },
   // A scan date typed in a form it can't read (FR-IMP-07).
   {
     name: 'import-metadata-unread-date',
     jump: '05',
     app: true,
-    steps: [...[1, 2, 3].map(() => ({ key: 'Enter' })), { click: 'input[aria-label="Scan date"]' }, { type: '/11' }],
+    steps: [ENTER, { key: 'KeyU' }, BACK, { click: 'input[aria-label="Scan date"]' }, { type: '/11' }],
   },
   // The flat-field's picture (FR-IMP-06): the folder's own, then a file picked.
-  { name: 'import-setup', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
-  {
-    name: 'import-setup-emulsion',
-    jump: '05',
-    steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'KeyS', app: true }],
-  },
+  { name: 'import-setup', jump: '05', steps: TO_SETUP },
+  { name: 'import-setup-emulsion', jump: '05', steps: [...TO_SETUP, { key: 'KeyS', app: true }] },
   {
     name: 'import-setup-file',
     jump: '05',
-    steps: [
-      { key: 'Enter' },
-      { key: 'Enter' },
-      { key: 'Enter' },
-      { key: 'Enter' },
-      { click: '[role="radio"]', text: 'Choose another file…' },
-    ],
+    steps: [...TO_SETUP, { click: '[role="radio"]', text: 'Choose another file…' }],
   },
-  {
-    name: 'import-setup-none',
-    jump: '05',
-    steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'KeyK' }],
-  },
+  { name: 'import-setup-none', jump: '05', steps: [...TO_SETUP, { key: 'KeyK' }] },
   // A folder being read, its files a while each; then another while one is on show.
   { name: 'import-folder-reading', app: true, query: '?glanceMs=60', jump: '05', steps: [{ key: 'Enter', wait: 700 }] },
   {
@@ -147,7 +141,7 @@ const SCENARIOS = [
   {
     name: 'import-progress',
     jump: '05',
-    steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { wait: 5000 }],
+    steps: [...TO_SETUP.slice(0, 4), ENTER, { wait: 5000 }],
   },
   // FR-IMP-09, which the prototype hasn't: CineStill's folder, imported before.
   { name: 'import-settings-library', jump: '05', app: true, steps: [...CINESTILL, { key: 'Enter' }] },
@@ -243,6 +237,8 @@ for (const sc of SCENARIOS) {
   for (const st of sc.steps) {
     // `app`: a step only the app needs (the prototype always shows its filters).
     if (st.app && target !== 'app') continue;
+    // `proto`: a step only the prototype needs (its import walks every step).
+    if (st.proto && target === 'app') continue;
     if (st.key) await page.keyboard.press(st.key);
     if (st.click)
       await page

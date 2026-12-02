@@ -93,8 +93,9 @@ describe('the import’s folder step', () => {
     expect(thumbnails().map((f) => f.title)).toEqual(d().importFolder.listing?.files);
     expect(thumbnails()).toHaveLength(24);
     // Only on the folder step: past it, the folder is chosen.
+    // A repeat roll starts from the folder step (FR-IMP-11).
     await press('Enter');
-    expect(s().imp.step).toBe('roll');
+    expect(s().imp.step).toBe('progress');
     await press('KeyF');
     expect(choose).toHaveBeenCalledTimes(2);
     expect(d().importFolder.listing?.path).toBe(PORTRA);
@@ -118,8 +119,9 @@ describe('a roll scanned at different exposures (FR-IMP-10)', () => {
         'stop. For the best result, scan in manual exposure, every frame at the same settings.',
     );
     // A warning, not a block.
+    // A repeat roll starts from the folder step (FR-IMP-11).
     await press('Enter');
-    expect(s().imp.step).toBe('roll');
+    expect(s().imp.step).toBe('progress');
   });
 });
 
@@ -192,8 +194,9 @@ describe('a folder being read (#339)', () => {
     expect(reading()).toBeUndefined();
     expect(thumbnails()).toHaveLength(37);
     expect(s().imp.scanDate).toBe('22 Sep 2026');
+    // A repeat roll starts from the folder step (FR-IMP-11).
     await press('Enter');
-    expect(s().imp.step).toBe('roll');
+    expect(s().imp.step).toBe('progress');
   });
 
   it('another chosen meanwhile is read instead, the folder on show dimmed until it comes', async () => {

@@ -5,6 +5,7 @@ import { App } from '../../App';
 import { backend } from '../../backend';
 import { createMockBackend } from '../../backend/mock';
 import { useData } from '../../store/data';
+import { fastImport } from '../../store/import';
 import { startSession } from '../../store/session';
 import { press, s, settle } from '../../test/edit';
 
@@ -33,8 +34,11 @@ async function importing(fresh = false) {
   await press('Ctrl+KeyI');
 }
 
+/** A repeat roll's setup is a key away on the folder step (FR-IMP-11); a first roll's is three steps on. */
 async function setupStep() {
-  for (let i = 0; i < 4; i++) await press('Enter');
+  await press('Enter'); // the folder
+  if (fastImport(s().imp, useData.getState())) await press('KeyU');
+  else for (let i = 0; i < 3; i++) await press('Enter');
   expect(s().imp.step).toBe('setup');
 }
 

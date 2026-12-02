@@ -16,14 +16,51 @@ async function importing(fresh = false) {
   await press('Ctrl+KeyI');
 }
 
-/** From the folder step, the mock's picker choosing its sample folder. */
+/** From the folder step, the mock's picker choosing its sample folder: a repeat roll's, so the steps are its setup's way. */
 async function toStep(step: 'roll' | 'metadata' | 'setup') {
-  const n = { roll: 2, metadata: 3, setup: 4 }[step];
-  for (let i = 0; i < n; i++) await press('Enter');
+  await press('Enter');
+  await press('KeyU');
+  for (let i = { setup: 0, metadata: 1, roll: 2 }[step]; i > 0; i--) await press('Backspace');
   expect(s().imp.step).toBe(step);
 }
 
 const part = (name: string) => document.querySelector(`[data-part="${name}"]`)?.textContent ?? null;
+
+describe('a repeat roll (FR-IMP-11)', () => {
+  it('imports from the folder step: its metadata inline, its setup a line, the summary, and ↵ starts', async () => {
+    await importing();
+    await press('Enter');
+    expect(s().imp.step).toBe('folder');
+    expect(part('setup-line')).toContain(d().importView!.setup);
+    expect(part('import-summary')).toContain('Imports 36 frames as a new roll');
+    expect(screen.getByRole('button', { name: /Start import/ })).toBeTruthy();
+    const camera = screen.getByRole('textbox', { name: 'Film camera' });
+    act(() => camera.focus());
+    fireEvent.change(camera, { target: { value: 'Mamiya 7' } });
+    await press('Escape'); // the suggestions
+    await press('Enter');
+    expect(s().imp.step).toBe('progress');
+    await settle();
+    expect(d().rolls[s().imp.imported!.roll].camera).toBe('Mamiya 7');
+  });
+
+  it('U goes to its setup step, from which the other steps are reachable', async () => {
+    await importing();
+    await press('Enter');
+    await press('KeyU');
+    expect(s().imp.step).toBe('setup');
+    await press('Backspace');
+    expect(s().imp.step).toBe('metadata');
+  });
+
+  it('a first roll goes through the steps', async () => {
+    await importing(true);
+    await press('Enter');
+    expect(part('setup-line')).toBeNull();
+    await press('Enter');
+    expect(s().imp.step).toBe('roll');
+  });
+});
 
 describe('a new roll’s format (FR-LIB-06)', () => {
   it('starts as the last roll’s, says so until one is chosen, and the summary names it', async () => {
@@ -132,7 +169,11 @@ describe('leaving the import', () => {
 
   it('while a folder is being read, ↵ says why it waits rather than skip what the read will say', () => {
     const reading = { path: '/scans/next', files: 36, read: 4 };
-    const next = importNext(initialImport(), { reading, listing: null }, null, false);
+    const next = importNext(
+      initialImport(),
+      { importFolder: { reading, listing: null }, importView: null, order: [] },
+      false,
+    );
     expect(next).toMatchObject({ action: null, label: 'Reading…' });
     expect(next.refusal).toBe('Still reading the folder: continue once it’s read');
   });
