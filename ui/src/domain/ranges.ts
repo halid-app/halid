@@ -1,3 +1,5 @@
+import type { ReviewMode } from './types';
+
 /** [1,2,3,5,7,8] → "1–3, 5, 7–8"; empty → "—". */
 export function frameRanges(ns: readonly number[]): string {
   const out: string[] = [];
@@ -18,9 +20,17 @@ export function frameRanges(ns: readonly number[]): string {
   return out.join(', ') || '—';
 }
 
-/** "STRIP 3/6 · 13–18": the strip the active frame is on, of `n` frames `per` strip, and its frames. */
-export function stripInfo(n: number, per: number, active: number) {
+/** "STRIP 3/6 · 13–18": the strip the active frame is on, of `n` frames `per` strip, and its frames; "FRAME 14/36" one a page. */
+export function stripInfo(n: number, per: number, active: number, word = 'strip') {
   const st = Math.floor(active / per);
   const count = Math.ceil(n / per);
-  return `STRIP ${st + 1}/${count} · ${st * per + 1}–${Math.min(n, st * per + per)}`;
+  const [first, last] = [st * per + 1, Math.min(n, st * per + per)];
+  return `${word.toUpperCase()} ${st + 1}/${count}${per > 1 ? ` · ${first}–${last}` : ''}`;
 }
+
+/** The frames each of Review's layouts shows (§5.1), which ↑ ↓ page through and accept strip takes. */
+export const REVIEW_PAGES = {
+  grid: { word: 'strip', accept: 'accept strip', size: (per: number) => per },
+  strip: { word: 'page', accept: 'accept page', size: (per: number) => (per >= 6 ? 3 : 2) },
+  single: { word: 'frame', accept: 'accept & next', size: () => 1 },
+} as const satisfies Record<ReviewMode, { word: string; accept: string; size: (per: number) => number }>;

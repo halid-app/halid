@@ -1,10 +1,11 @@
 import { fmt } from '../../domain/formats';
 import { SURROUNDS } from '../../domain/types';
-import { reviewCount, useApp } from '../../store/app';
+import { pageSize, useApp } from '../../store/app';
 import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
 import { BeforeBadge } from '../../ui';
 import { useEffect, useState } from 'react';
 import { useLaidOutSize } from '../../lib/size';
+import { OfflineBanner } from './OfflineBanner';
 import { fetchAhead, ReviewStrip } from './ReviewStrip';
 
 /** Review, Strip and Single layouts: 3 frames (35mm) or 2 (120), or one, as large as the window allows. */
@@ -15,7 +16,7 @@ export function ReviewFocus() {
   const before = useBefore();
   const surround = useApp((s) => s.surroundReview);
   const single = useApp((s) => s.reviewMode === 'single');
-  const count = useApp(reviewCount);
+  const count = useApp(pageSize);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const box = useLaidOutSize(el);
   const F = fmt(roll?.format ?? '35mm');
@@ -40,6 +41,9 @@ export function ReviewFocus() {
       style={{ background: SURROUNDS[surround].bg }}
     >
       {before && <BeforeBadge shows={before} className="absolute top-3 left-4" />}
+      <div className="absolute inset-x-0 top-0">
+        <OfflineBanner />
+      </div>
       {fw > 0 && (
         <ReviewStrip
           ids={open.frameIds.slice(start, start + count)}
