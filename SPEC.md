@@ -1038,7 +1038,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 +------------------------------------------------------------------+-------------------------+
 |                                                                  | histogram  R  G  B      |
 |                                                                  |  .:|||::.  .:||:.  .:|. |
-|              frame 14, as large as the window allows             | Lab Base Levels Frame Ex|
+|              frame 14, as large as the window allows             |[1 LAB][2 BASE][3 LEV]...|
 |              (fit / 100% / zoom, before/after)                   | TONE       COLOUR       |
 |                                                                  |  D  K  S    C  M  Y     |
 |                                                                  |  0  0 +2   +1  0  0     |
@@ -1053,7 +1053,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 ```
 
 - **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it. Hidden, its readouts stay on a line under the light table, on the surround and never on the picture: the frame's number, state, steps, EV and verdict, in the neutral white of the marks drawn on a photo.
-- **Top to bottom:** the histogram (on the Levels tab, the density with the black and white points drawn on it); the tabs, with a dot on each that has changes and, under them, the open tab's changes in short ("LV Locked  BK +0.03"), both staying in sight while the tab's controls scroll; the tab's controls; and the frame panel.
+- **Top to bottom:** the histogram (on the Levels tab, the density with the black and white points drawn on it); the tabs, a row of keys, each with its digit, the open one lit and a dot on each that has changes, and under them the open tab's changes in short ("LV Locked  BK +0.03"), both staying in sight while the tab's controls scroll; the tab's controls, each group a panel with its heading set in its edge, as the Lab tab's TONE and COLOUR are; and the frame panel.
 - **Tabs,** on keys `1`–`5`:
   - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (`G`, FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
   - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).

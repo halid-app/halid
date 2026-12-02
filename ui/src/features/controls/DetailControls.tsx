@@ -102,21 +102,70 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
   }
 }
 
-/** A panel of controls: Edit's sidebar tabs, the welcome's keys. */
+/** The rows under each group heading, and those before the first. */
+function sections(rows: readonly Row[]) {
+  const out: { group: Group | null; rows: Row[] }[] = [];
+  for (const row of rows)
+    if (row.type === 'group') out.push({ group: row, rows: [] });
+    else if (out.length) out[out.length - 1].rows.push(row);
+    else out.push({ group: null, rows: [row] });
+  return out;
+}
+
+/** A group as a panel of the console, its heading set in its edge, as the Lab tab's TONE and COLOUR are. */
+function Bezel({ group, rows, labelWidth }: { group: Group; rows: Row[]; labelWidth: LabelWidth }) {
+  return (
+    <section
+      className={cn(
+        'relative flex min-w-0 flex-none flex-col gap-2 rounded-control border px-2.5 pt-3 pb-2.5',
+        group.all ? 'border-scope-tag-border' : 'border-line-card',
+      )}
+    >
+      <div className="absolute inset-x-1.5 -top-1.5 flex">
+        <span
+          data-component="ControlGroup"
+          className={cn(
+            'min-w-0 truncate bg-app px-1 font-mono text-badge leading-3 font-semibold tracking-[.12em]',
+            group.all ? 'text-scope-tag' : 'text-fg-muted',
+          )}
+        >
+          <KeyText text={group.text} />
+        </span>
+      </div>
+      {rows.map((row) => (
+        <RowView key={row.key} row={row} first={false} labelWidth={labelWidth} />
+      ))}
+    </section>
+  );
+}
+
+/** A panel of controls: Edit's sidebar tabs (`bezels`, a panel to each group), the welcome's keys. */
 export function DetailControls({
   rows,
   labelWidth = 'basis-form-label',
+  bezels = false,
   className,
 }: {
   rows: readonly Row[];
   labelWidth?: LabelWidth;
+  bezels?: boolean;
   className?: string;
 }) {
   return (
-    <div data-component="DetailControls" data-ctl-panel className={cn('flex flex-col gap-2', className)}>
-      {rows.map((row, i) => (
-        <RowView key={row.key} row={row} first={i === 0} labelWidth={labelWidth} />
-      ))}
+    <div
+      data-component="DetailControls"
+      data-ctl-panel
+      className={cn('flex flex-col', bezels ? 'gap-4.5 pt-1.5' : 'gap-2', className)}
+    >
+      {bezels
+        ? sections(rows).map(({ group, rows }) =>
+            group ? (
+              <Bezel key={group.key} group={group} rows={rows} labelWidth={labelWidth} />
+            ) : (
+              rows.map((row) => <RowView key={row.key} row={row} first={false} labelWidth={labelWidth} />)
+            ),
+          )
+        : rows.map((row, i) => <RowView key={row.key} row={row} first={i === 0} labelWidth={labelWidth} />)}
     </div>
   );
 }
