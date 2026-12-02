@@ -2,10 +2,11 @@ import type { NoteTone, Row } from '../../controls/rows';
 import { middleCut } from '../../domain/template';
 import { cn } from '../../lib/cn';
 import { DeckControl, type LabelWidth } from './DeckControl';
+import { KeyDeck } from './KeyDeck';
 import { ScopeTag } from './ScopeTag';
 import { TemplateField } from './TemplateField';
 import { hideTip } from '../../store/tip';
-import { Button, ButtonKey, KeyText } from '../../ui';
+import { Button, ButtonKey, KeyText, Panel } from '../../ui';
 import { tipOn } from '../app/LabelTip';
 
 const TONES = {
@@ -52,7 +53,11 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
         </div>
       );
     case 'line':
-      return <p className="flex-none text-small leading-[1.45] text-pretty text-fg-tertiary">{row.text}</p>;
+      return (
+        <p className="flex-none text-small leading-[1.45] text-pretty text-fg-tertiary">
+          <KeyText text={row.text} />
+        </p>
+      );
     case 'template':
       return <TemplateField row={row} labelWidth={labelWidth} />;
     case 'path':
@@ -92,10 +97,12 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
           </div>
         </div>
       );
+    case 'keys':
+      return <KeyDeck row={row} />;
   }
 }
 
-/** A panel of controls: Edit's sidebar tabs, the Preferences sheet. */
+/** A panel of controls: Edit's sidebar tabs, the welcome's keys. */
 export function DetailControls({
   rows,
   labelWidth = 'basis-form-label',
@@ -109,6 +116,36 @@ export function DetailControls({
     <div data-component="DetailControls" data-ctl-panel className={cn('flex flex-col gap-2', className)}>
       {rows.map((row, i) => (
         <RowView key={row.key} row={row} first={i === 0} labelWidth={labelWidth} />
+      ))}
+    </div>
+  );
+}
+
+type Group = Extract<Row, { type: 'group' }>;
+
+/** Preferences: each group a panel of its own, as on a machine's setup; Tab and the arrows still go through them all. */
+export function ControlPanels({
+  rows,
+  labelWidth,
+  className,
+}: {
+  rows: readonly Row[];
+  labelWidth: LabelWidth;
+  className?: string;
+}) {
+  const panels: { head: Group | null; rows: Row[] }[] = [];
+  for (const row of rows) {
+    if (row.type === 'group' || !panels.length) panels.push({ head: row.type === 'group' ? row : null, rows: [] });
+    if (row.type !== 'group') panels[panels.length - 1].rows.push(row);
+  }
+  return (
+    <div data-component="ControlPanels" data-ctl-panel className={cn('flex flex-col gap-3', className)}>
+      {panels.map(({ head, rows }, i) => (
+        <Panel key={head?.key ?? i} data-component="ControlPanel" title={head && <KeyText text={head.text} />}>
+          {rows.map((row) => (
+            <RowView key={row.key} row={row} first={false} labelWidth={labelWidth} />
+          ))}
+        </Panel>
       ))}
     </div>
   );

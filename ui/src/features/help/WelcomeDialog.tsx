@@ -10,7 +10,7 @@ import { DetailControls } from '../controls/DetailControls';
 import { SheetDialog } from '../app/SheetDialog';
 import { closeDialog } from '../app/Dialog';
 
-const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour', 'pairs']);
+const PRESET_ROWS = new Set(['keyPreset', 'keyDeck']);
 
 function Point({ title, children }: { title: string; children: React.ReactNode }) {
   return (

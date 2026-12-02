@@ -65,7 +65,7 @@ const preferenceInput = (
   specs: specsOf(controls),
   values: d.preferenceValues,
   preview: d.preview,
-  keysChanged: d.keymap.filter((o) => o.preset === d.preferences.keys).length,
+  keysChanged: d.keymap.filter((o) => o.preset === d.preferences.keys).map((o) => o.command),
   setups: d.setups.length,
 });
 

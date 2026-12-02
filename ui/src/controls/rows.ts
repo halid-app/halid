@@ -1,5 +1,13 @@
 // Edit's sidebar tabs and Preferences are rows: one component draws them, one set of keys drives them.
-import type { Control, ControlSpec, ControlValue, NamePreview, Op, TokenSpec } from '../backend/contract.gen';
+import type {
+  Control,
+  ControlSpec,
+  ControlValue,
+  LabControl,
+  NamePreview,
+  Op,
+  TokenSpec,
+} from '../backend/contract.gen';
 import type { Keyed } from '../keys/describe';
 import { applies, settingControl, type ControlModel, type Overrides, type Specs } from './model';
 
@@ -18,15 +26,32 @@ export interface RowButton {
   run(): void;
 }
 
+/** A correction key: its cap, what it does to the picture, and whether it's the user's key rather than the preset's. */
+export interface DeckKey {
+  cap: string;
+  effect: string;
+  more: boolean;
+  changed: boolean;
+}
+
+/** One hand's steps as Edit's Lab tab lays them out, + over −, and the sign that turns them round. */
+export interface KeyPanel {
+  title: string;
+  steps: { k: LabControl; name: string; up: DeckKey; down: DeckKey }[];
+  sign: ControlModel | null;
+}
+
 export type Row =
   /** A heading: "2 · CLIPPING · APPLIES TO ALL 36 FRAMES"; `all` for what changes every frame. */
   | { type: 'group'; key: string; text: string | Keyed; all: boolean }
   | { type: 'control'; key: string; control: ControlModel }
   /** A sentence across the panel, label column and all: what a panel is for. */
-  | { type: 'line'; key: string; text: string }
+  | { type: 'line'; key: string; text: string | Keyed }
   /** A readout or an explanation; `wrap` for sentences. */
   | { type: 'note'; key: string; label: string; text: string | Keyed; tone: NoteTone; wrap?: boolean }
   | { type: 'buttons'; key: string; buttons: RowButton[] }
+  /** The correction keys, TONE and COLOUR (Preferences, the welcome). */
+  | { type: 'keys'; key: string; panels: KeyPanel[] }
   /** The file name template's field, its tokens and what it gives the frame on show (TemplateField). */
   | {
       type: 'template';

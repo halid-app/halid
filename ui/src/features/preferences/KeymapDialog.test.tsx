@@ -1,5 +1,5 @@
 // Keys (FR-KEY-06) on the rendered app and the mock backend.
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { d, openEdit, press, s, settle } from '../../test/edit';
 
@@ -24,6 +24,45 @@ async function cropInKeys() {
   expect(chosen()?.getAttribute('data-command')).toBe('edit.crop');
 }
 
+/** Preferences' keys: each step's caps, + then −, with what they do to the picture. */
+const deck = () =>
+  [...document.querySelectorAll('[data-component="KeyDeck"] [data-component="KeyColumn"]')].map((col) =>
+    [...col.querySelectorAll('[data-component="StepKey"]')].map(
+      (cap) => `${cap.textContent} ${cap.nextSibling?.textContent}`,
+    ),
+  );
+
+describe('Preferences’ keys (FR-KEY-02, FR-LAB-05)', () => {
+  it('shows each + key over its − key, says what it does, and turns round with the sign', async () => {
+    await openEdit();
+    await press('Ctrl+Comma');
+    expect(deck()[0]).toEqual(['+W darker', '−S lighter']);
+    expect(deck()[3]).toEqual(['+U more cyan', '−J more red']);
+    await act(() => s().setPreference('invertDensity', { type: 'set', value: true }));
+    await settle();
+    expect(deck()[0]).toEqual(['+W lighter', '−S darker']);
+    // Contrast has no sign: it stays as it was.
+    expect(deck()[1]).toEqual(['+E more contrast', '−D less contrast']);
+  });
+
+  it('marks a key that’s the user’s, not the preset’s', async () => {
+    await openEdit();
+    await press('Ctrl+Comma');
+    await click('Change keys…');
+    await press('Slash');
+    fireEvent.change(document.activeElement!, { target: { value: 'density' } });
+    await settle();
+    await press('Enter');
+    await press('KeyT');
+    await press('Escape');
+    await press('Escape');
+    expect(s().overlay).toBe('prefs');
+    const plus = document.querySelector('[data-component="KeyColumn"] [data-component="StepKey"]');
+    expect(plus?.textContent).toBe('+T');
+    expect(plus?.querySelector('.text-accent')?.textContent).toBe('T');
+  });
+});
+
 describe('Keys', () => {
   it('changes crop mode’s key: the new one works at once, the old one is free', async () => {
     await cropInKeys();
@@ -37,6 +76,7 @@ describe('Keys', () => {
       await press('Escape');
       expect(s().overlay).toBe(back);
       if (back === 'prefs') expect(screen.getByText('1 changed from the preset')).toBeTruthy();
+      if (back === 'prefs') expect(document.querySelector('[data-component="KeyDeck"] .text-accent')).toBeNull();
     }
     await press('KeyC');
     expect(s().mode).toBeNull();

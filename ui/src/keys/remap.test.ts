@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { KeyOverride } from '../backend/contract.gen';
 import { parseKeys, sameChord } from './chord';
 import { keymapFor, LETTERS, NUMPAD, type Action, type Binding } from './keymap';
-import { importable, overridesText, refusal, rebindable, withKeys, withPresetKeys } from './remap';
+import { importable, keyGroups, overridesText, refusal, rebindable, withKeys, withPresetKeys } from './remap';
 
 const on = (keymap: readonly Binding[], scope: string, keys: string) => {
   const want = parseKeys(keys);
@@ -22,6 +22,14 @@ const DENSITY_UP = action('edit', 'lab.density.increase');
 const CROP = action('edit', 'edit.crop');
 
 describe('remapping (FR-KEY-06)', () => {
+  it('leaves a row’s place unsaid where its group’s title names it alone', () => {
+    const groups = keyGroups('letters', []);
+    const where = (title: string) => new Set(groups.find((g) => g.title === title)!.rows.map((r) => r.where));
+    expect(where('CORRECTIONS · EDIT')).toEqual(new Set(['']));
+    // Four places in one title: each row still says which.
+    expect([...where('LIBRARY · ROLL · IMPORT · REVIEW')].every(Boolean)).toBe(true);
+  });
+
   it('rebinds a correction key and all it makes: coarse, a control’s silence, Review’s reminder', () => {
     const map = keymapFor('letters', withKeys([], 'letters', DENSITY_UP, ['Q']));
     expect(on(map, 'edit', 'Q')).toEqual(['lab.density.increase']);

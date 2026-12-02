@@ -90,7 +90,7 @@
       "green": "oklch(0.66 0.11 145)",
       "yellow": "oklch(0.72 0.11 95)",
       "blue": "oklch(0.66 0.11 262)",
-      "note": "7px dots on Lab buttons only; never adjacent to a photo"
+      "note": "7px dots on the correction keys only (Edit's Lab buttons, Preferences, the welcome); never adjacent to a photo"
     },
     "tooltip": {
       "bg": "#161616",

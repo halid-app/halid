@@ -977,7 +977,7 @@ These wireframes show structure only. The design itself is being done in Claude 
   - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
   - The active frame is marked on the film edge instead, with a thin neutral line a few pixels clear of the picture (Review). Edit shows the frame alone on the surround (§5.1).
   - Anything drawn on a photo (a crop box, handles, corners, sample rectangles, clipping patterns) is neutral white with a dark outline.
-  - The one exception to "photos and orange": small colour-hint dots on the Lab tab's step buttons, which show which way each key moves the colour (cyan or red, and so on). They sit in the sidebar only, never next to a photo, and are hidden on B&W rolls.
+  - The one exception to "photos and orange": small colour-hint dots on the correction keys, which show which way each key moves the colour (cyan or red, and so on). They sit on the Lab tab's step buttons, hidden on B&W rolls, and on the keys Preferences and the welcome draw: never next to a photo.
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
 - **Film is the visual language.**
   - Frames sit in black film strips: sprocket holes on 35mm, a plain edge on 120.
@@ -1150,15 +1150,15 @@ The Conversion section sits under the strip and names the variant it changes ("C
 
 ### 10.5 Preferences
 
-A compact sheet, opened with `Ctrl+,`, from the command palette, or on macOS from *Preferences…* in the app menu, which holds `⌘,`, and worked with the same keys as Edit's controls. Its groups follow what they're for. The first control takes the focus as it opens, so its keys work at once: the theme, whose change shows at once and goes back as easily, so a stray key never changes what the keys do.
+A compact sheet, opened with `Ctrl+,`, from the command palette, or on macOS from *Preferences…* in the app menu, which holds `⌘,`, and worked with the same keys as Edit's controls. Its groups follow what they're for, each a panel of its own, as on a machine's setup. The first control takes the focus as it opens, so its keys work at once: the theme, whose change shows at once and goes back as easily, so a stray key never changes what the keys do.
 
 - DISPLAY & PREVIEW: the theme (Auto, Standard or High contrast) and the UI scale, 100% to 200% (NFR-ACC-01); what before/after (`\`) shows, the auto result or the uncorrected inversion (FR-VIEW-01); and preview rendering, Auto, GPU or CPU, with the GPU self-test's result (FR-VIEW-05).
-- KEYS, how the hands work: the key preset, Letters or Numpad (FR-KEY-02), with the correction keys it gives, the `+` key of each pair first; *Change keys…*, the key map in use, each action with its keys, to rebind, reset, export or import (FR-KEY-06); and the sign settings, named for what `+` does: *+D makes the picture* darker or lighter, *+C makes the picture* more or less cyan (FR-LAB-05). A line says the frames keep their look either way. The palette's commands for them use the same words. A change to the preset or a sign, here or from the palette, says what `+D` is now and where to change it back ("Numpad keys: Num 7 is +D · Letters again in Preferences"), since it changes every correction key at once.
+- KEYS, how the hands work: the key preset, Letters or Numpad (FR-KEY-02); *Change keys…*, the key map in use, each action with its keys, to rebind, reset, export or import (FR-KEY-06), in a panel per group of the shortcut sheet, a row naming where it works unless its panel's title does; and the correction keys the preset gives, drawn as the Lab tab lays them out: TONE and COLOUR side by side, each step's `+` key over its `−` key, each saying what it does to the picture, and a key that's the user's rather than the preset's in the accent. Under each side, its sign setting, named for what `+` does: *+D makes the picture* darker or lighter, *+C makes the picture* more or less cyan (FR-LAB-05); turning it round turns round what its keys say. A line gives Shift's multiplier and says the frames keep their look either way. The palette's commands for them use the same words. A change to the preset or a sign, here or from the palette, says what `+D` is now and where to change it back ("Numpad keys: Num 7 is +D · Letters again in Preferences"), since it changes every correction key at once.
 - STEP SIZES: D, colour, K and S, and Shift's multiplier (FR-LAB-04).
 - ROLLS: the scan setups, how many there are, and *Scan setups…*, which opens their library over Preferences (FR-LENS-02); whether the analysis skips blank frames (FR-LAB-19); and whether corners placed by hand make the frame the frame reference as they're applied (FR-GEO-11).
 - UPDATES: update checks, off unless turned on (NFR-DIST-02).
 
-A note that explains a setting reads below its label, in plain text; the keys and the self-test's result are readouts, in mono.
+A note that explains a setting reads below its control, in plain text; the self-test's result is a readout, in mono, and keys are keycaps.
 
 The surround isn't here: `B` cycles it in Review and in Edit, each its own, for the session (FR-VIEW-06).
 

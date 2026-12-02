@@ -68,7 +68,7 @@
   --color-capture-sprocket-light: #f4f1ea;
   --color-capture-edge-print-negative: #6e2c0d;
 
-  /* Colour hints: the dots on the Lab buttons (never next to a photo) */
+  /* Colour hints: the dots on the correction keys (never next to a photo) */
   --color-hint-cyan: oklch(0.72 0.11 215);
   --color-hint-red: oklch(0.66 0.11 25);
   --color-hint-magenta: oklch(0.72 0.11 345);

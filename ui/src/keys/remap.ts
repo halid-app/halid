@@ -202,9 +202,18 @@ const SCOPE_NAMES: Partial<Record<Scope, string>> = {
 
 const scopeName = (s: Scope) => SCOPE_NAMES[s] ?? s;
 
+const PLACES = new Set(Object.values(SCOPE_NAMES).map((n) => n.toLowerCase()));
+
+/** The one place a group's title names, which its rows then needn't say: Edit in CORRECTIONS · EDIT. */
+const placeOf = (title: string) => {
+  const places = title.split(' · ').filter((part) => PLACES.has(part.toLowerCase()));
+  return places.length === 1 ? places[0].toLowerCase() : null;
+};
+
 export interface KeyRow {
   action: Action;
   label: string;
+  /** Where its keys work; empty where the group's title says it. */
   where: string;
   /** Its keys' caps, a list per key. */
   caps: string[][];
@@ -238,7 +247,12 @@ export function keyGroups(name: KeyPreset, overrides: readonly KeyOverride[], qu
     const caps = row.caps.flat();
     if (matches(row.label, row.where, caps.join(' '), caps.join(''))) groups.get(groupOf(action))!.push(row);
   }
-  return [...groups].filter(([, rows]) => rows.length).map(([title, rows]) => ({ title, rows }));
+  return [...groups]
+    .filter(([, rows]) => rows.length)
+    .map(([title, rows]) => {
+      const place = placeOf(title);
+      return { title, rows: rows.map((r) => (r.where.toLowerCase() === place ? { ...r, where: '' } : r)) };
+    });
 }
 
 /** Setting them is going back to the preset. */

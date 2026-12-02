@@ -2,19 +2,39 @@
 import type { BeforeShows, Control, LabControl, Op, PreviewMode } from '../backend/contract.gen';
 import { BEFORE_BADGE, CONTROLS, PRESET_NAMES } from '../domain/controls';
 import { selfTestFailed, selfTestText } from '../domain/preview';
-import { correctionCommand, STEP_GROUPS } from '../domain/steps';
+import { correctionCommand, STEP_EFFECTS, STEP_GROUPS, STEP_NAMES, turnedRound } from '../domain/steps';
+import { modifierCap } from '../keys/chord';
 import { key, keyLabel } from '../keys/describe';
+import { COARSE } from '../keys/keymap';
 import type { Values } from '../store/data';
-import type { Specs } from './model';
-import { group, note, settingRows, type Row } from './rows';
+import type { ControlModel, Specs } from './model';
+import { controlsIn, group, note, settingRows, type DeckKey, type KeyPanel, type Row } from './rows';
 
-/** A step's + and − keys: "W S", or "7 4" on the keypad. */
-const pair = (k: LabControl) =>
-  [1, -1].map((d) => keyLabel(correctionCommand(k, d as 1 | -1), ['edit']).replace(/^Num /, '')).join(' ');
+/** A step's key up or down: "W", or "7" for Num 7 on the keypad. */
+const deckKey = (k: LabControl, direction: 1 | -1, more: boolean, changed: readonly string[]): DeckKey => {
+  const command = correctionCommand(k, direction);
+  return {
+    cap: keyLabel(command, ['edit']).replace(/^Num /, ''),
+    effect: STEP_EFFECTS[k][more ? 0 : 1],
+    more,
+    changed: changed.includes(command),
+  };
+};
 
-const keysOf = (group: readonly LabControl[]) => group.map(pair).join(' · ');
-
-const names = (group: readonly LabControl[]) => group.map((k) => k.toUpperCase()).join(' · ');
+const keyPanel = (
+  title: string,
+  steps: readonly LabControl[],
+  invert: { density: boolean; color: boolean },
+  changed: readonly string[],
+  sign: ControlModel | null,
+): KeyPanel => ({
+  title,
+  steps: steps.map((k) => {
+    const flipped = turnedRound(k, invert);
+    return { k, name: STEP_NAMES[k], up: deckKey(k, 1, !flipped, changed), down: deckKey(k, -1, flipped, changed) };
+  }),
+  sign,
+});
 
 /** "3 setups · the rig you scan with: …"; none until one is made. */
 const setupsText = (n: number) =>
@@ -52,8 +72,8 @@ export interface PreferenceInput {
   specs: Specs;
   values: Values;
   preview: PreviewMode;
-  /** How many of the preset's actions have the user's keys. */
-  keysChanged: number;
+  /** The commands whose keys in the preset are the user's. */
+  keysChanged: readonly string[];
   setups: number;
 }
 
@@ -62,17 +82,24 @@ export function preferenceRows(
   act: PreferenceActions,
 ): Row[] {
   const setting = settingRows(specs, () => values, act.set);
+  const sign = (control: Control) => controlsIn(setting(control))[0] ?? null;
   const shows: BeforeShows = values.beforeShows === 'uncorrected' ? 'uncorrected' : 'auto';
-  const plus = keyLabel(correctionCommand('d', 1), ['edit']);
-  const minus = keyLabel(correctionCommand('d', -1), ['edit']);
+  const invert = { density: values.invertDensity === true, color: values.invertColor === true };
+  const coarse = controlsIn(setting('coarseMultiplier'))[0]?.text ?? '';
   return [
     // First, as the control that takes the focus: a change shows at once, and goes back as easily.
     group('DISPLAY & PREVIEW'),
     ...setting('theme'),
     ...setting('uiScale'),
     // FR-VIEW-01.
-    ...setting('beforeShows', { label: `Hold ${keyLabel('view.before')} shows` }),
-    note('badge', 'Badge', BEFORE_BADGE[shows], 'secondary'),
+    ...setting('beforeShows', { label: 'Before shows' }),
+    note(
+      'badge',
+      '',
+      ['Hold ', key('view.before'), ` to see it · the badge reads ${BEFORE_BADGE[shows]}`],
+      'tertiary',
+      true,
+    ),
     // FR-VIEW-05.
     ...setting('previewRendering', { label: 'Rendering' }),
     note('selfTest', 'GPU self-test', selfTestText(preview), selfTestFailed(preview) ? 'fg' : 'secondary'),
@@ -81,20 +108,28 @@ export function preferenceRows(
       key: 'selfTestAgain',
       buttons: [{ id: 'selfTest', label: 'Run the self-test again', run: act.selfTest }],
     },
-    // What every key does (FR-KEY-02, -06; FR-LAB-05).
+    // How the hands work (FR-KEY-02, -06; FR-LAB-05).
     group('KEYS'),
     ...setting('keyPreset'),
     { type: 'buttons', key: 'keys', buttons: [{ id: 'changeKeys', label: 'Change keys…', run: act.changeKeys }] },
-    ...(keysChanged ? [note('keysChanged', '', `${keysChanged} changed from the preset`, 'tertiary', true)] : []),
-    note('tone', names(STEP_GROUPS.tone), keysOf(STEP_GROUPS.tone), 'secondary'),
-    note('colour', names(STEP_GROUPS.colour), keysOf(STEP_GROUPS.colour), 'secondary'),
-    note('pairs', '', `The + key first: ${plus} is +D, ${minus} is −D`, 'tertiary', true),
-    ...setting('invertDensity'),
-    ...setting('invertColor'),
+    ...(keysChanged.length
+      ? [note('keysChanged', '', `${keysChanged.length} changed from the preset`, 'tertiary', true)]
+      : []),
+    {
+      type: 'keys',
+      key: 'keyDeck',
+      panels: [
+        keyPanel('TONE', STEP_GROUPS.tone, invert, keysChanged, sign('invertDensity')),
+        keyPanel('COLOUR', STEP_GROUPS.colour, invert, keysChanged, sign('invertColor')),
+      ],
+    },
     {
       type: 'line',
       key: 'signs',
-      text: 'Your frames keep their look either way: only the keys and the step readouts turn round.',
+      text: [
+        { key: modifierCap(COARSE) },
+        ` with any of them: ${coarse} steps. Your frames keep their look either way: only the keys and the step readouts turn round.`,
+      ],
     },
     group('STEP SIZES'),
     ...setting('stepDensity'),

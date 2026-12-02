@@ -10,6 +10,7 @@ export { HintText } from './HintText';
 export { KeyCap, KeyCaps } from './KeyCap';
 export { KeyHintLine } from './KeyHintLine';
 export { KeyText } from './KeyText';
+export { Panel } from './Panel';
 export { RadioCards } from './RadioCard';
 export { ScreenLayout } from './ScreenLayout';
 export { Segmented } from './Segmented';
