@@ -44,7 +44,7 @@ describe('export, end to end', function () {
     // Review accepts in place: frames 1–3 accepted, frame 4 skipped.
     await press('Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'KeyX');
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(
-      expect.stringContaining('3/35 accepted · 1 skipped'),
+      expect.stringContaining('Accepted3/35Skipped1'),
     );
   });
 

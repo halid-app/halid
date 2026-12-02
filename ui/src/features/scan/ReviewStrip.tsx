@@ -93,7 +93,7 @@ const Tile = memo(function Tile({ id, index, active, before, width, height }: Ti
   );
 });
 
-/** The edge print under a tile; in Overview it carries the frame's corrections. */
+/** The edge print under a tile; in Overview and Single it carries the frame's corrections. */
 const Label = memo(function Label({
   id,
   width,
@@ -131,8 +131,8 @@ interface ReviewStripProps {
   height: number;
   gap: number;
   sprockets: boolean;
-  /** `grid` (Overview) prints the corrections on the edge; `focus` (Strip, Single) in the caption. */
-  layout: 'grid' | 'focus';
+  /** `grid` (Overview) and `single` print the corrections on the edge, `focus` (Strip) in the caption; Single has no caption, as the bar says the one frame's state and EV. */
+  layout: 'grid' | 'focus' | 'single';
 }
 
 export function ReviewStrip({ ids, first, width, height, gap, sprockets, layout }: ReviewStripProps) {
@@ -166,20 +166,22 @@ export function ReviewStrip({ ids, first, width, height, gap, sprockets, layout 
           active={first + j === active}
           selected={isSelected(first + j)}
           film={film}
-          corrections={layout === 'grid'}
+          corrections={layout !== 'focus'}
         />
       )}
     >
-      <FrameRail
-        ids={ids}
-        first={first}
-        active={active}
-        film={film}
-        width={width}
-        gap={gap}
-        layout={layout}
-        onFrameClick={pickFrame}
-      />
+      {layout !== 'single' && (
+        <FrameRail
+          ids={ids}
+          first={first}
+          active={active}
+          film={film}
+          width={width}
+          gap={gap}
+          layout={layout}
+          onFrameClick={pickFrame}
+        />
+      )}
     </FilmStrip>
   );
 }

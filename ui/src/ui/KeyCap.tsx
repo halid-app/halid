@@ -7,6 +7,8 @@ const keyCap = cva(
   {
     variants: {
       size: {
+        /** Beside a readout's label: the key that changes it. */
+        xs: 'h-3.5 min-w-3.5 bg-raised px-0.5 text-tag text-cap',
         sm: 'h-keycap min-w-4.5 bg-raised px-1 text-cap',
         md: 'h-5 min-w-5 bg-toast px-1.25 text-fg',
         deck: 'h-5 min-w-6.5 bg-raised px-1 hover:bg-hover',

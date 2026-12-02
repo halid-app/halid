@@ -50,7 +50,7 @@ describe('the keyboard test', function () {
     // Review: accept the strip (frames 1–6), and on to the next.
     await press('KeyZ', 'Shift+Enter');
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(
-      expect.stringContaining('5/35 accepted · 1 skipped'),
+      expect.stringContaining('Accepted5/35Skipped1'),
     );
 
     const saved = await waitForSave(

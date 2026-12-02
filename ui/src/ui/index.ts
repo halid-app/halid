@@ -19,4 +19,4 @@ export { Slider } from './Slider';
 export { SprocketBand } from './SprocketBand';
 export { StepKey } from './StepKey';
 export { StripFrame } from './StripFrame';
-export { BeforeBadge, CopyableText, Pipe, ProgressBar, SectionLabel, SelectionMarker, VDivider } from './Text';
+export { BeforeBadge, CopyableText, ProgressBar, SectionLabel, SelectionMarker, VDivider } from './Text';

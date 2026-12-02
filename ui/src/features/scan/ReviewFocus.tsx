@@ -22,9 +22,10 @@ export function ReviewFocus() {
   const F = fmt(roll?.format ?? '35mm');
   const start = Math.floor(active / count) * count;
   const gap = single ? 16 : 14;
-  // The page's header and bar are outside the box; inside, the strip's sprockets, edge print and caption, and a margin.
+  // The page's header and bar are outside the box; inside, the strip's sprockets, edge print and caption (none in Single), and a margin.
+  const chrome = single ? 131 : 169;
   const fw = box
-    ? Math.max(100, Math.floor(Math.min((box.width - 120 - gap * (count - 1)) / count, (box.height - 169) * F.ar)))
+    ? Math.max(100, Math.floor(Math.min((box.width - 120 - gap * (count - 1)) / count, (box.height - chrome) * F.ar)))
     : 0;
   const fh = Math.round(fw / F.ar);
   // The next strip at its own size, ahead of time (SPEC §9.4).
@@ -52,7 +53,7 @@ export function ReviewFocus() {
           height={fh}
           gap={gap}
           sprockets={F.sp}
-          layout="focus"
+          layout={single ? 'single' : 'focus'}
         />
       )}
     </div>

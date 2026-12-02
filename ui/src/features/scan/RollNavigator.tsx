@@ -49,12 +49,22 @@ export const RollNavigator = memo(function RollNavigator({ states, per, active, 
   const strips = Array.from({ length: Math.ceil(states.length / per) }, (_, st) =>
     states.slice(st * per, st * per + per),
   );
+  // A frame a group (Single): only the one on show is outlined, so a roll's ticks fit a narrow bar.
+  const tight = per === 1;
   return (
-    <div data-component="RollNavigator" className="flex min-w-0 gap-0.75" style={{ height }}>
+    <div
+      data-component="RollNavigator"
+      className={cn('flex min-w-0', tight ? 'gap-px' : 'gap-0.75')}
+      style={{ height }}
+    >
       {strips.map((group, st) => (
         <div
           key={st}
-          className={cn('flex min-w-0 border px-px', st === current ? 'border-accent' : 'border-well-line')}
+          className={cn(
+            'flex min-w-0',
+            !tight && 'px-px',
+            st === current ? 'border border-accent' : tight ? 'border-0' : 'border border-well-line',
+          )}
           style={{ flex: group.length }}
         >
           {group.map((state, j) => {
@@ -63,7 +73,7 @@ export const RollNavigator = memo(function RollNavigator({ states, per, active, 
               <div
                 key={i}
                 onClick={() => onGo(i)}
-                className="flex min-w-0 flex-1 cursor-pointer flex-col justify-end px-px py-0.5"
+                className={cn('flex min-w-0 flex-1 cursor-pointer flex-col justify-end py-0.5', !tight && 'px-px')}
               >
                 <Tick state={state} active={i === active} />
               </div>

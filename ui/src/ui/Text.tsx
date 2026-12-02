@@ -38,12 +38,6 @@ export function VDivider({ className }: { className?: string }) {
   return <span aria-hidden className={cn('h-4.5 w-px flex-none bg-selected', className)} />;
 }
 
-export const Pipe = () => (
-  <span aria-hidden className="text-line-strong">
-    |
-  </span>
-);
-
 /** Shown while `\` is held. */
 export function BeforeBadge({ shows, className }: { shows: BeforeShows; className?: string }) {
   return (

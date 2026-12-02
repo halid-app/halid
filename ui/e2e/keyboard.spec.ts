@@ -7,11 +7,13 @@ const header = (page: Page) => page.locator('[data-component="ScanHeader"]');
 /** The queue's key as the page writes it: macOS's ⌘ (FR-KEY-03). */
 const QUEUE_KEY = process.platform === 'darwin' ? '⌘J' : 'Ctrl J';
 const bar = (page: Page) => page.locator('[data-component="ReviewBar"]');
+/** The header's progress: its Accepted and Skipped readouts. */
+const progress = (page: Page) => header(page).locator('[data-part="accepted"], [data-part="skipped"]');
 
 test('correct and accept a whole roll from the keyboard, then export', async ({ page }) => {
   // Library → scanning at the first open frame.
   await page.keyboard.press('o');
-  await expect(header(page)).toContainText('14/35 accepted · 1 skipped');
+  await expect(progress(page)).toHaveText(['Accepted14/35', 'Skipped1']);
   await expect(bar(page)).toContainText('CORRECTED');
 
   // Edit the active frame: +D twice, −M once (by physical key position).
@@ -25,10 +27,10 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
 
   // In Edit, accepting moves on to the next frame (FR-LAB-06).
   await page.keyboard.press('Enter');
-  await expect(header(page)).toContainText('15/35 accepted · 1 skipped');
+  await expect(progress(page)).toHaveText(['Accepted15/35', 'Skipped1']);
   await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME17');
   for (let i = 0; i < 20; i++) await page.keyboard.press('Enter');
-  await expect(header(page)).toContainText('35 accepted · 1 skipped');
+  await expect(progress(page)).toHaveText(['Accepted35', 'Skipped1']);
 
   // Back to Review: the export button turns into the orange "Export 35".
   await page.keyboard.press('z');

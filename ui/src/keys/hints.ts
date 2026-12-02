@@ -7,6 +7,8 @@ import type { Scope } from './scopes';
 export type HintSpec = {
   label: string;
   run?: CommandRef;
+  /** One of the page's main decisions, drawn brighter than the rest. */
+  strong?: boolean;
 } & (
   | {
       keys: readonly CommandRef[];
@@ -25,6 +27,7 @@ export interface KeyHint {
   k: string;
   t: string;
   onClick?: () => void;
+  strong?: boolean;
 }
 
 export const show = (command: CommandRef, label: string): HintSpec => ({ keys: [command], label });
@@ -52,5 +55,6 @@ export const resolveHints = (specs: readonly HintSpec[], scopes: readonly Scope[
             }),
       t: h.label,
       onClick: run && (() => void runRef(run)),
+      strong: h.strong,
     };
   });

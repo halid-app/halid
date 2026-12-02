@@ -337,7 +337,7 @@
     "Accent never touches a photo: no orange borders, glows or fills around or behind a frame.",
     "Active frame is marked in the edge print (▲ + frame number in accent) and by a thin neutral line a few pixels clear of the picture, never with a coloured border. Edit shows the frame alone on the surround.",
     "States are always text: AUTO, CORRECTED, ACCEPTED, SKIPPED.",
-    "Non-zero step values use accent; zero uses text.primary (large) or #8a8a87 (small); inactive B&W channels use text.disabled.",
+    "Non-zero step values use accent, except on the film: Review's edge print sets them in the edge colour, like the frame numbers, so only the active frame's marker is orange there. Zero uses text.primary (large) or #8a8a87 (small); inactive B&W channels use text.disabled.",
     "Histograms are neutral grey per channel (parade or stacked) — no RGB hues.",
     "Everything drawn on a photo (crop box, handles, corners, sample rectangles, clipping patterns, zoom viewport) is neutral #f2f2f2 with a dark outline — never orange.",
     "Controls that change every frame of the variant carry an ALL tag and sit under an ALL FRAMES group heading.",

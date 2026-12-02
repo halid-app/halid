@@ -30,7 +30,8 @@ describe('several frames', () => {
     expect(selectedFrames(s())).toHaveLength(4);
     expect(s().active).toBe(22);
     expect(document.querySelector('[data-part="selected"]')?.textContent).toBe('4 SELECTED');
-    expect(underlined()).toBe(3);
+    // All four, the active one too: its ▲ says which it is, not an orange line.
+    expect(underlined()).toBe(4);
     await press('KeyZ');
     expect(selectedFrames(s())).toHaveLength(4);
     // Edit says so too: the paste goes to them all.

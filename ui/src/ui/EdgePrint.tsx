@@ -6,10 +6,10 @@ interface EdgeLabelProps {
   width: number;
   /** Right-hand text: "12A" on film, or a state on the roll page. */
   right?: string;
-  /** The Overview's corrections ("D−2 C+2"); even "" keeps the numbers at the edges. */
+  /** The corrections in Overview and Single ("D−2 C+2"), in the edge's own colour, as the accent stays off the film; even "" keeps the numbers at the edges. */
   middle?: string;
   active?: boolean;
-  /** One of several frames selected (FR-ROLL-03): underlined too, not in the accent. */
+  /** One of several frames selected (FR-ROLL-03): underlined, in grey. */
   selected?: boolean;
   review?: boolean;
 }
@@ -28,7 +28,7 @@ export const EdgeLabel = memo(function EdgeLabel({
       className={cn(
         'flex flex-none justify-between font-mono font-medium tracking-[.08em] text-edge',
         review ? 'h-3.5 items-center border-b-2 text-edge-print' : 'text-mini',
-        review && (active ? 'border-accent' : selected ? 'border-fg-soft' : 'border-transparent'),
+        review && (selected ? 'border-fg-soft' : 'border-transparent'),
       )}
       style={{ width }}
     >
@@ -39,7 +39,7 @@ export const EdgeLabel = memo(function EdgeLabel({
       {middle !== undefined && (
         <span
           data-component="StepReadout"
-          className="min-w-0 flex-1 truncate px-2 text-center text-edge-print tracking-[.04em] text-accent tabular-nums"
+          className="min-w-0 flex-1 truncate px-2 text-center text-edge-print font-semibold tracking-[.04em] text-edge tabular-nums"
         >
           {middle}
         </span>

@@ -166,7 +166,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
 | 120, 6×9 | 2 |
 | Other | 6, adjustable |
 
-- `V` cycles Review through three layouts, and the header and the command palette choose one:
+- `V` cycles Review through three layouts, as does a click on the header's *Layout* readout, and the command palette chooses one:
   - **Overview:** every strip of the scan, stacked. The active strip scrolls into view.
   - **Strip:** a few frames, as large as the window allows: 3 on 35mm, 2 on 120.
   - **Single:** one frame, as large as the window allows.
@@ -175,14 +175,16 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
 - In Review, the **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print, and a thin neutral line clear of the picture. It is never marked with a colored border around the image (§10). Edit shows it alone on the surround, with no film round it: the surround sits right next to the picture there, for judging colour, and the frame panel names the frame. Every key that acts on a frame acts on it.
 - Each frame shows:
   - The **frame number**, as edge print.
-  - Its **non-zero corrections**, for example `D+2 M−1`: in the edge print in Overview, and in the caption in Strip and Single.
-  - Its **state** (*Auto*, *Corrected*, *Accepted* or *Skipped*) and its exposure in EV, in a caption under the frame. Until its conversion arrives, the frame shows the camera's preview (FR-IMP-03) and its caption says CONVERTING where the EV goes. A caption too narrow for all of it leaves out the EV first, then the notes, whole.
-- A slim **header** shows the roll, stock, scan, variant, film type, levels mode (its tip says what Roll and Frame mean), the variant's recipe when it has one (FR-ADJ-06), a *No flat-field* badge when there's no flat, and progress: "14/35 accepted · 1 skipped", the accepted of the frames not skipped, and "35 accepted · 1 skipped" once every frame is accepted or skipped. With too little room, the scan's details shorten first, then its badges fold into one (*2 NOTES*) whose tip lists them, and only then does the roll's name shorten.
-- **Review's bottom bar** holds:
-  - The active frame's number and state.
-  - **A small RGB histogram** of the active frame, with clipping indicators at both ends, and an **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try: "Try lighter in Edit (Z)", since Review changes no frame.
+  - Its **non-zero corrections**, for example `D+2 M−1`: in the edge print in Overview and Single, in the edge print's own colour (the accent stays off the film, §10), and in the caption in Strip.
+  - Its **state** (*Auto*, *Corrected*, *Accepted* or *Skipped*) and its exposure in EV, in a caption under the frame, in Overview and Strip. Single has no caption, so its frame is larger: the bar says the one frame's state and EV. Until its conversion arrives, the frame shows the camera's preview (FR-IMP-03) and its caption says CONVERTING where the EV goes (in Single, the bar says *Not rendered yet*). A caption too narrow for all of it leaves out the EV first, then the notes, whole.
+- A slim **header** is a row of readouts, as on a scanner's status panel: a small label over each value, a hairline between them. They are the roll, stock, scan and variant, film type, levels mode (its tip says what Roll and Frame mean), the notes (the variant's recipe when it has one (FR-ADJ-06), a *No flat-field* badge when there's no flat, and the like), the view (Review or Edit), Review's layout, the surround, and progress: *Accepted* "14/35", the accepted of the frames not skipped, or "35" once every frame is accepted or skipped, and *Skipped*. The view, layout and surround readouts name their keys, and a click on one runs the same command as its key. With too little room, the scan's details drop first, whole (the levels mode, then the scan and the stock), then the notes fold into one (*2 NOTES*) whose tip lists them, and only then does the roll's name shorten.
+- **Review's bottom bar** holds readouts, as the header does. Those up to the roll navigator keep their width, so what's read on every frame stays in place:
+  - The active frame's number, state and notes (CHECK CROP among them in Single, where no caption says it), and how many frames are selected (FR-ROLL-03).
+  - Its non-zero corrections, in full.
+  - An **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try: "Try lighter in Edit (Z)", since Review changes no frame.
+  - **A small RGB histogram** of the active frame, with clipping indicators at both ends. It is the first to go when the window is narrow, as the verdict says what it shows.
   - **The exposure verdict** is the core's, from a render's statistics: shadows clipping, highlights clipping, looks dark, looks bright, or balanced, checked in that order (the thresholds are in `halid-state`'s `verdict.rs`). Each but balanced comes with the steps to try, the likeliest first: lighter for shadows clipping or looking dark, darker for highlights clipping or looking bright, and less contrast too when an end clips. The core gives each step in the user's sign convention (FR-LAB-05). In Edit the hint names each step by its key in the key map in use ("Try S (lighter) or D (less contrast)").
-  - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the frames on show outlined (the strip in Overview, the page in Strip and Single), what accept strip takes. Under it, which strip or page that is, and a legend drawn with the ticks themselves.
+  - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the frames on show outlined (the strip in Overview, the page in Strip and Single), what accept strip takes. Its label says which strip or page that is, with a legend drawn with the ticks themselves, which drops whole when there's no room for it.
   - The export button.
 - **Edit's sidebar** (§10.2), on the right of the frame, holds:
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
@@ -981,7 +983,7 @@ These wireframes show structure only. The design itself is being done in Claude 
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
 - **Film is the visual language.**
   - Frames sit in black film strips: sprocket holes on 35mm, a plain edge on 120.
-  - Edge print (frame numbers such as `12` and `12A`, and the stock name) is in a muted orange, like real edge markings.
+  - Edge print (frame numbers such as `12` and `12A`, the stock name, and Review's corrections on the edge) is in a muted orange, like real edge markings. Only the active frame's marker and number there are in the accent.
   - Restrained, not skeuomorphic.
 - **Type.** Tabular or monospace figures for step readouts, dates and counts. States are always written as text (AUTO, CORRECTED, ACCEPTED, SKIPPED), never shown by color alone (NFR-ACC-01).
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
@@ -1001,11 +1003,12 @@ These wireframes show structure only. The design itself is being done in Claude 
 
 ### 10.1 Scanning view (Review)
 
-Review in its Overview layout, showing one of the scan's strips, cut as it would be for a sleeve (§5.1). The active frame is marked on the edge (`^14`). Under each frame, the edge print carries its number and non-zero corrections, and a caption its state and EV. The bottom bar holds the active frame's state, the histogram with the exposure verdict, the roll navigator and the export button.
+Review in its Overview layout, showing one of the scan's strips, cut as it would be for a sleeve (§5.1). The active frame is marked on the edge (`^14`). Under each frame, the edge print carries its number and non-zero corrections, and a caption its state and EV. The header and the bottom bar are readouts, a small label over each value: the bar holds the active frame's number, state and corrections, the exposure verdict, the histogram, the roll navigator and the export button.
 
 ```
 +--------------------------------------------------------------------------------------------+
-| Portra 400 · Aug 2026 | Scan 2 · neutral | C-41 | Levels: Roll | NO FLAT   14/36 accepted  |
+|  ROLL                  |STOCK     |SCAN       |PROCESS|NOTES     |VIEW Z|LAYOUT V|ACCEPTED |
+|‹ Portra 400 · Aug 2026 |Portra 400|2 · neutral|C-41   |NO FLAT   |Review|Overview|14/36    |
 +--------------------------------------------------------------------------------------------+
 |  o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o |
 |   +----------+  +----------+  +----------+  +----------+  +----------+  +----------+       |
@@ -1016,16 +1019,16 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 |  o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o |
 |   13 D+2… 13A   ^14 C+1 14A   15      15A   16      16A   17      17A   18      18A        |
 |   ACC     +0.1  COR     −0.3  AUTO    +0.8  AUTO    ±0.0  SKIP          AUTO    −0.2       |
-+--------------------------------------------+-------------------------+---------------------+
-| Frame 14 · CORRECTED                       | .:|||::.   Balanced     | Roll navigator      |
-|                                            | clip <  > clip  −0.3 EV | ######[#o....]......|
-| [Export]                                   | No clipping             | strip 3 of 6        |
 +--------------------------------------------------------------------------------------------+
-| ← → frame   ↑↓ strip   Enter accept   Space toggle   X skip   Z edit   V layout            |
+| FRAME |STATE     |STEPS |EXPOSURE        |HISTOGRAM|ROLL · STRIP 3/6 · 13–18   |           |
+|  ^14  |CORRECTED |C+1   |Balanced −0.3 EV|.:|||::.|######[#o....]......        | [Export]  |
+|       |          |      |No clipping     |         |                           |           |
++--------------------------------------------------------------------------------------------+
+| ← → frame   ↑↓ strip   Enter accept   X skip   Z edit   N next to decide   ⇧Enter strip    |
 +--------------------------------------------------------------------------------------------+
 ```
 
-- `V` cycles to the Strip layout (3 frames on 35mm, 2 on 120) and the Single layout, each as large as the window allows, with the same header and bar.
+- `V` cycles to the Strip layout (3 frames on 35mm, 2 on 120) and the Single layout, each as large as the window allows, with the same header and bar. Single has no caption: the bar says its frame's state and EV.
 - On B&W rolls the corrections show only `D` and `K`.
 - No key changes a frame's settings here (FR-LAB-20); `Ctrl+Z` takes back an accept or a skip. The corrections, carrying steps over, pasting, their undo, and the large readout of the six steps are in Edit (§10.2).
 - State badges are text. Abbreviations in the wireframe stand for AUTO, CORRECTED, ACCEPTED and SKIPPED.
@@ -1179,7 +1182,7 @@ The approved design is v7 (`docs/design/handoff`).
 
   Each offer's button shows its key. When an export can't start, the dialog says why and offers the way on: fix the file name, choose a folder, or open a variant that hasn't been analysed. Its export keys do nothing then. From the library it exports the roll's pick, and from the roll page the variant selected (FR-VER-03).
 - **The queue.** While exports run, the right end of the key-hint line shows `EXPORTING 12/36` with a bar, on every page. `Ctrl+J` opens the queue: each job's roll, scan and variant, its destination, settings, progress and outcome, with Cancel and Show in Finder (Show in folder on Windows and Linux). A finished job shows a toast saying what happened, and a frame that failed is listed with its reason. A toast for an export that ends while Halid is behind another window stays until the window is in front again; nothing outside the window signals it.
-- **Review's bottom bar** shows `EXPORTING 12/36` while its roll is in the queue. Nothing is drawn on the frames.
+- **Review's bottom bar** shows `EXPORTING 12/36` over its export button while its roll is in the queue. Nothing is drawn on the frames.
 
 ## 11. Non-functional requirements
 

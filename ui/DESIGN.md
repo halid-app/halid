@@ -204,7 +204,7 @@ From SPEC.md §10, *Visual direction*:
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
 - **Film is the visual language.**
   - Frames sit in black film strips: sprocket holes on 35mm, a plain edge on 120.
-  - Edge print (frame numbers such as `12` and `12A`, and the stock name) is in a muted orange, like real edge markings.
+  - Edge print (frame numbers such as `12` and `12A`, the stock name, and Review's corrections on the edge) is in a muted orange, like real edge markings. Only the active frame's marker and number there are in the accent.
   - Restrained, not skeuomorphic.
 - **Type.** Tabular or monospace figures for step readouts, dates and counts. States are always written as text (AUTO, CORRECTED, ACCEPTED, SKIPPED), never shown by color alone (NFR-ACC-01).
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
@@ -304,7 +304,7 @@ The shared components are in ui/src/ui, each with the design handoff’s `data-c
 - Accent never touches a photo: no orange borders, glows or fills around or behind a frame.
 - Active frame is marked in the edge print (▲ + frame number in accent) and by a thin neutral line a few pixels clear of the picture, never with a coloured border. Edit shows the frame alone on the surround.
 - States are always text: AUTO, CORRECTED, ACCEPTED, SKIPPED.
-- Non-zero step values use accent; zero uses text.primary (large) or #8a8a87 (small); inactive B&W channels use text.disabled.
+- Non-zero step values use accent, except on the film: Review's edge print sets them in the edge colour, like the frame numbers, so only the active frame's marker is orange there. Zero uses text.primary (large) or #8a8a87 (small); inactive B&W channels use text.disabled.
 - Histograms are neutral grey per channel (parade or stacked) — no RGB hues.
 - Everything drawn on a photo (crop box, handles, corners, sample rectangles, clipping patterns, zoom viewport) is neutral #f2f2f2 with a dark outline — never orange.
 - Controls that change every frame of the variant carry an ALL tag and sit under an ALL FRAMES group heading.

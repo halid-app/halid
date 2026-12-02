@@ -10,10 +10,14 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { selectedCount } from '../../store/selection';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Button, ButtonKey, KeyHintLine } from '../../ui';
+import { Badge, Button, ButtonKey, KeyHintLine } from '../../ui';
 import { StatusLine } from '../app/StatusLine';
-import { FrameHeading } from './FrameHeading';
-import { MiniHistogram } from './Histogram';
+import { ExposureVerdict, MiniHistogram } from './Histogram';
+import { FrameNotes } from './FrameNotes';
+import { Readout } from './Readout';
+import { StateBadge } from './StateBadge';
+import { correctionsText } from '../../domain/steps';
+import { EFFECTS, tryText } from '../../domain/exposure';
 import { NavigatorLegend, RollNavigator } from './RollNavigator';
 import { scanHints } from './scanHints';
 
@@ -35,39 +39,96 @@ export function ReviewBar() {
   const done = isDone(states);
   // The navigator outlines what accept strip takes: the frames on show.
   const per = REVIEW_PAGES[reviewMode].size(open.framesPerStrip);
+  const steps = correctionsText(open.variant.meta.filmType, frame.steps);
+  const tried = tryText(verdict, (r) => EFFECTS[r.effect]);
   return (
     <div data-component="ReviewBar" className="flex flex-none flex-col border-t border-line-subtle bg-app">
-      <div className="flex h-17 min-w-0 items-center gap-5.5 px-6">
-        <div className="flex flex-none items-center gap-2.5">
-          <FrameHeading frame={frame} crop={false} numberClassName="min-w-7.5" />
-        </div>
-        <MiniHistogram h={hist} verdict={verdict} />
-        <div className="flex min-w-30 flex-1 flex-col gap-1.25">
-          <RollNavigator states={states} per={per} active={active} onGo={go} height={22} />
-          {/* Narrow, the legend drops from the end, whole: what doesn't fit wraps out of sight. The header has the counts. */}
-          <div className="flex h-3 flex-wrap gap-x-3.5 gap-y-2 overflow-hidden font-mono text-badge leading-3 font-medium tracking-[.06em] whitespace-nowrap text-fg-tertiary">
-            <span>{stripInfo(states.length, per, active, REVIEW_PAGES[reviewMode].word)}</span>
-            <NavigatorLegend />
-          </div>
-        </div>
-        {exporting && (
-          <span
-            title={exporting.title}
-            className="flex-none font-mono text-badge font-semibold tracking-[.12em] text-fg-soft tabular-nums"
-          >
-            {exporting.text}
-          </span>
-        )}
-        {/* Outlined until every frame is accepted or skipped, then an orange "Export N". */}
-        <Button
-          variant={done ? 'primary' : 'outline'}
-          size="30"
-          className={cn('text-small', done && 'border border-transparent')}
-          onClick={() => runCommand('export.open')}
+      {/* Fixed widths up to the navigator: what's read on every frame stays where it is (§10). */}
+      <div className="flex h-17 min-w-0 items-stretch pr-6">
+        <Readout
+          size="bar"
+          label="Frame"
+          className="w-22 border-l-0 pl-6"
+          valueClassName="gap-1 font-mono text-readout-m font-medium text-fg"
         >
-          {done ? `Export ${countAccepted(states)}` : 'Export…'}
-          <ButtonKey>{keyLabel('export.open')}</ButtonKey>
-        </Button>
+          <span aria-hidden className="text-small text-accent">
+            ▲
+          </span>
+          {frame.index}
+        </Readout>
+        {/* Narrow, the notes drop from the end, whole: what doesn't fit wraps out of sight. */}
+        <Readout
+          size="bar"
+          label="State"
+          className="w-44"
+          valueClassName="flex-wrap content-start gap-y-9 overflow-hidden pt-2.5"
+        >
+          <StateBadge edit={frame.edit} />
+          {/* CHECK CROP is in the caption above, but Single has none. */}
+          <FrameNotes frame={frame} crop={reviewMode === 'single'} />
+          {/* Dropped first when there's no room: the hint line says how many an accept takes too. */}
+          {selected > 1 && (
+            <Badge tone="info" data-part="selected">
+              {selected} SELECTED
+            </Badge>
+          )}
+        </Readout>
+        <Readout
+          size="bar"
+          label="Steps"
+          title={steps || undefined}
+          className="w-32"
+          valueClassName="font-mono text-caption font-medium tabular-nums"
+        >
+          {steps ? (
+            <span data-component="StepReadout" className="truncate text-accent">
+              {steps}
+            </span>
+          ) : (
+            <span className="text-fg-faint">—</span>
+          )}
+        </Readout>
+        <Readout size="bar" label="Exposure" title={[verdict.text, tried].filter(Boolean).join(' · ')} className="w-56">
+          <ExposureVerdict verdict={verdict} />
+        </Readout>
+        {/* The first to go when the window is narrow: the verdict says what it shows. */}
+        <Readout size="bar" label="Histogram" className="max-xl:hidden">
+          <MiniHistogram h={hist} />
+        </Readout>
+        <Readout
+          size="bar"
+          label={
+            // Narrow, the legend drops whole: part of it would mislabel the ticks.
+            <span className="flex h-3.5 min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-4 overflow-hidden">
+              <span>Roll · {stripInfo(states.length, per, active, REVIEW_PAGES[reviewMode].word)}</span>
+              <span className="flex flex-none gap-3">
+                <NavigatorLegend />
+              </span>
+            </span>
+          }
+          className="min-w-30 flex-1"
+          valueClassName="block"
+        >
+          <RollNavigator states={states} per={per} active={active} onGo={go} height={22} />
+        </Readout>
+        {/* While this roll exports, its progress heads the button: nothing is drawn on the frames. */}
+        <Readout
+          size="bar"
+          label={exporting && <span className="text-fg-soft">{exporting.text}</span>}
+          title={exporting?.title}
+          className="pr-0 pl-5"
+        >
+          {/* Outlined until every frame is accepted or skipped, then an orange "Export N". */}
+          <Button
+            variant={done ? 'primary' : 'outline'}
+            size="30"
+            className={cn('text-small', done && 'border border-transparent')}
+            onClick={() => runCommand('export.open')}
+          >
+            {done ? `Export ${countAccepted(states)}` : 'Export…'}
+            <ButtonKey>{keyLabel('export.open')}</ButtonKey>
+          </Button>
+        </Readout>
       </div>
       <KeyHintLine
         buttons

@@ -1,24 +1,19 @@
 import { commandTitle, runCommand } from '../../commands';
 import { analysisProblem } from '../../domain/problems';
 import { recipeSteps } from '../../domain/recipes';
-import { progressText } from '../../domain/states';
+import { acceptedText, stateCounts } from '../../domain/states';
 import { PROCESS_LABELS } from '../../domain/stocks';
-import { REVIEW_MODE_KEYS, REVIEW_MODES, SURROUND_KEYS, SURROUNDS } from '../../domain/types';
+import { REVIEW_MODES, SURROUNDS } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
+import { SCREEN_SCOPES } from '../../keys/scopes';
 import { surroundOf, useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { useCurRoll, useOpen, useOpenStates, useScans } from '../../store/hooks';
-import { Badge, Pipe, Segmented } from '../../ui';
+import { Badge } from '../../ui';
+import { Readout } from './Readout';
 import { cn } from '../../lib/cn';
 import { useInnerSize } from '../../lib/size';
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-
-const VIEW = [
-  { value: 'scan', label: 'Review' },
-  { value: 'detail', label: 'Edit' },
-] as const;
-const LAYOUT = REVIEW_MODE_KEYS.map((value) => ({ value, label: REVIEW_MODES[value] }));
-const SURROUND = SURROUND_KEYS.map((value) => ({ value, label: SURROUNDS[value].label }));
 
 const LEVELS = {
   roll: {
@@ -40,7 +35,7 @@ interface ScanNote {
   badge?: (tip: string, label: string) => ReactNode;
 }
 
-/** The roll's name, the scan's details and its notes. The details shorten first; with no room for the notes, one "N NOTES" badge says them in its tip, and only then does the name shorten (§10). */
+/** The roll's name, the scan's details and its notes, as readouts. The details drop first, whole, as the window narrows; with no room for the notes, one "N NOTES" badge says them in its tip, and only then does the name shorten (§10). */
 function ScanTitle({
   name,
   details,
@@ -54,29 +49,38 @@ function ScanTitle({
   const key = shown.map((n) => n.label).join(' ');
   const [zone, setZone] = useState<HTMLElement | null>(null);
   const row = useRef<HTMLDivElement>(null);
-  const folded = useRef<HTMLSpanElement>(null);
-  // Read again whenever the room the details leave changes, which their own length doesn't.
+  // Read again whenever the room the other readouts leave changes.
   const { width } = useInnerSize(zone);
   // The notes' width whole, once per set of them: folded, they aren't there to measure.
   const [whole, setWhole] = useState<{ key: string; width: number } | null>(null);
   const [fold, setFold] = useState(false);
   useLayoutEffect(() => {
     if (!zone) return;
-    const gap = parseFloat(getComputedStyle(zone).columnGap);
-    const need = row.current ? row.current.offsetWidth + gap : whole?.key === key ? whole.width : null;
+    const need = row.current ? row.current.offsetWidth : whole?.key === key ? whole.width : null;
     if (need === null) return setFold(false);
     if (row.current && whole?.key !== key) setWhole({ key, width: need });
-    setFold(need > zone.clientWidth + (folded.current ? folded.current.offsetWidth + gap : 0));
+    setFold(need > zone.clientWidth);
   }, [zone, width, key, whole, fold]);
   return (
     <>
-      <span title={name} className={cn('font-semibold text-fg', fold ? 'min-w-0 truncate' : 'flex-none')}>
-        {name}
-      </span>
-      <div ref={setZone} className="flex min-w-0 flex-[1_1_0] items-center gap-2.5 overflow-hidden">
-        <span className="min-w-0 flex-[0_1_auto] truncate">{details}</span>
+      <Readout
+        label="Roll"
+        title={name}
+        className={cn('border-l-0 pl-1', fold && 'flex-[0_1_auto]')}
+        valueClassName="font-semibold text-fg"
+      >
+        <span className={cn(fold && 'min-w-0 truncate')}>{name}</span>
+      </Readout>
+      {details}
+      <Readout
+        label="Notes"
+        className={fold ? 'flex-[1_0_auto]' : 'flex-[1_1_0]'}
+        valueClassName="overflow-hidden"
+        valueRef={setZone}
+      >
+        {shown.length === 0 && <span className="text-fg-faint">—</span>}
         {!fold && shown.length > 0 && (
-          <div ref={row} className="flex w-max flex-none items-center gap-2.5">
+          <div ref={row} className="flex w-max flex-none items-center gap-2">
             {shown.map((n) =>
               n.badge ? (
                 <Fragment key={n.label}>{n.badge(n.tip, n.label)}</Fragment>
@@ -88,12 +92,12 @@ function ScanTitle({
             )}
           </div>
         )}
-      </div>
-      {fold && (
-        <Badge ref={folded} size="md" data-part="notes" title={shown.map((n) => `${n.label}: ${n.tip}`).join('\n')}>
-          {shown.length} {shown.length > 1 ? 'NOTES' : 'NOTE'}
-        </Badge>
-      )}
+        {fold && (
+          <Badge size="md" data-part="notes" title={shown.map((n) => `${n.label}: ${n.tip}`).join('\n')}>
+            {shown.length} {shown.length > 1 ? 'NOTES' : 'NOTE'}
+          </Badge>
+        )}
+      </Readout>
     </>
   );
 }
@@ -112,16 +116,17 @@ export function ScanHeader() {
   const detail = screen === 'detail';
   const scan = scans.find((s) => s.id === open?.scan.id);
   if (!roll || !open || !scan) return null;
+  const view = detail ? 'detail' : 'scan';
   return (
     <div
       data-component="ScanHeader"
-      className="flex h-header flex-none items-center gap-2.5 overflow-hidden border-b border-line-subtle pr-4 pl-2 text-control whitespace-nowrap text-fg-secondary"
+      className="flex h-header flex-none items-stretch overflow-hidden border-b border-line-subtle pr-3 text-control whitespace-nowrap text-fg-secondary"
     >
       <button
         type="button"
         title={`Back (${keyLabel('nav.up')})`}
         onClick={() => runCommand('nav.up')}
-        className="size-7 flex-none text-heading font-normal text-fg-secondary hover:text-fg"
+        className="w-9 flex-none text-heading font-normal text-fg-secondary hover:text-fg"
       >
         ‹
       </button>
@@ -129,9 +134,18 @@ export function ScanHeader() {
         name={roll.name}
         details={
           <>
-            <Pipe /> {roll.stock?.name ?? 'No stock'} <Pipe /> {scan.name} · {open.variant.meta.name} <Pipe />{' '}
-            <span className="font-mono text-meta">{PROCESS_LABELS[open.variant.meta.filmType]}</span> <Pipe />{' '}
-            <span title={LEVELS[open.variant.levels.mode].tip}>Levels: {LEVELS[open.variant.levels.mode].label}</span>
+            <Readout label="Stock" className="max-lg:hidden">
+              {roll.stock?.name ?? 'No stock'}
+            </Readout>
+            <Readout label="Scan" className="max-lg:hidden">
+              {scan.name} · {open.variant.meta.name}
+            </Readout>
+            <Readout label="Process" valueClassName="font-mono text-small">
+              {PROCESS_LABELS[open.variant.meta.filmType]}
+            </Readout>
+            <Readout label="Levels" title={LEVELS[open.variant.levels.mode].tip} className="max-xl:hidden">
+              {LEVELS[open.variant.levels.mode].label}
+            </Readout>
           </>
         }
         notes={[
@@ -188,43 +202,53 @@ export function ScanHeader() {
           },
         ]}
       />
-      <Segmented
-        size="xs"
-        options={VIEW}
-        value={detail ? 'detail' : 'scan'}
-        onChange={(v) => runCommand(v === 'detail' ? 'edit.open' : 'review.open')}
-        aria-label="Review or edit"
-      />
-      {!detail && (
-        <Segmented
-          size="xs"
-          options={LAYOUT}
-          value={reviewMode}
-          onChange={(layout) => runCommand('review.setLayout', { layout })}
-          aria-label="Review layout"
-        />
-      )}
-      <Pipe />
-      {/* A label, so the first to go when the window is narrow (§10). */}
-      <span className="text-meta text-fg-tertiary max-lg:hidden">Surround</span>
-      <Segmented
-        size="xs"
-        options={SURROUND}
-        value={surround}
-        onChange={(value) => runCommand('view.setSurround', { which: detail ? 'edit' : 'review', value })}
-        optionClassName="px-2"
-        aria-label="Surround"
-      />
-      <Pipe />
-      <span className="flex-none font-mono text-control font-medium text-fg tabular-nums">{progressText(states)}</span>
-      <button
-        type="button"
-        title={commandTitle('shortcuts.toggle')}
-        onClick={() => runCommand('shortcuts.toggle')}
-        className="size-6 flex-none rounded-control border border-line-strong font-mono text-small text-fg-secondary hover:text-fg"
+      <Readout
+        label="View"
+        keyName={keyLabel('view.toggleEdit', SCREEN_SCOPES[view])}
+        part="view"
+        title={commandTitle(detail ? 'review.open' : 'edit.open')}
+        onClick={() => runCommand(detail ? 'review.open' : 'edit.open')}
       >
-        {keyLabel('shortcuts.toggle')}
-      </button>
+        {detail ? 'Edit' : 'Review'}
+      </Readout>
+      {!detail && (
+        <Readout
+          label="Layout"
+          keyName={keyLabel('review.cycleLayout', SCREEN_SCOPES.scan)}
+          part="layout"
+          title={commandTitle('review.cycleLayout')}
+          onClick={() => runCommand('review.cycleLayout')}
+          className="w-24"
+        >
+          {REVIEW_MODES[reviewMode]}
+        </Readout>
+      )}
+      <Readout
+        label="Surround"
+        keyName={keyLabel('view.cycleSurround', SCREEN_SCOPES[view])}
+        part="surround"
+        title={commandTitle('view.cycleSurround')}
+        onClick={() => runCommand('view.cycleSurround')}
+        className="w-23"
+      >
+        {SURROUNDS[surround].label}
+      </Readout>
+      <Readout label="Accepted" part="accepted" valueClassName="font-mono font-medium text-fg tabular-nums">
+        {acceptedText(states)}
+      </Readout>
+      <Readout label="Skipped" part="skipped" valueClassName="font-mono font-medium text-fg tabular-nums">
+        {stateCounts(states).skipped}
+      </Readout>
+      <div className="flex flex-none items-center border-l border-line pl-3">
+        <button
+          type="button"
+          title={commandTitle('shortcuts.toggle')}
+          onClick={() => runCommand('shortcuts.toggle')}
+          className="size-6 rounded-control border border-line-strong font-mono text-small text-fg-secondary hover:text-fg"
+        >
+          {keyLabel('shortcuts.toggle')}
+        </button>
+      </div>
     </div>
   );
 }
