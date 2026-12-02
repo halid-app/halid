@@ -5,10 +5,10 @@ import { cn } from '../lib/cn';
 const button = cva('inline-flex flex-none items-center justify-center gap-2 rounded-control border whitespace-nowrap', {
   variants: {
     variant: {
-      /** Orange: the one primary action on a surface. */
+      /** The one primary action on a surface. */
       primary: 'border-0 bg-accent font-semibold text-accent-ink',
       outline: 'border-line-strong bg-transparent text-fg hover:bg-press',
-      /** Outline for secondary, rarely used actions. */
+      /** Secondary, rarely used actions. */
       quiet: 'border-line-strong bg-transparent text-fg-secondary hover:bg-press hover:text-fg',
       /** A confirmed destructive action in a dialog: never orange. */
       confirm: 'border-line-emphasis bg-press text-fg',
@@ -35,7 +35,6 @@ export function Button({ variant, size, className, type = 'button', ...props }: 
   return <button type={type} className={cn(button({ variant, size }), className)} {...props} />;
 }
 
-/** A key hint printed inside a button, e.g. "Import  Ctrl I". */
 export function ButtonKey({ children, className }: { children: string; className?: string }) {
   return <span className={cn('font-mono text-keycap font-medium opacity-70', className)}>{children}</span>;
 }

@@ -1,5 +1,4 @@
-// Film formats as the UI shows them. What a format means (frames per strip,
-// aspect, sprockets) comes from the backend's catalog; the labels are here.
+// Film formats' labels; what a format means comes from the backend's catalog.
 import type { FilmSize, Format, FormatInfo } from '../backend/contract.gen';
 import { useData } from '../store/data';
 
@@ -36,7 +35,6 @@ const spec = (info: FormatInfo): FormatSpec => {
   return { per: info.framesPerStrip, ar: info.aspect ?? 1.5, sp: info.sprockets, film: info.filmSize, ...text };
 };
 
-/** What a roll's format means for how its film is drawn. */
 export function fmt(format: Format): FormatSpec {
   const info = useData.getState().catalog.formats.find((i) => JSON.stringify(i.format) === JSON.stringify(format));
   return spec(

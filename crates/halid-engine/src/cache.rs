@@ -1,28 +1,4 @@
-//! The preview cache (§9.4), in the OS cache directory:
-//!
-//! ```text
-//! proxies/<key>/tile.fcpx     a frame's stage 1–2 output, ~1024 px
-//! proxies/<key>/detail.fcpx   the same, ~2560 px
-//! proxies/<key>/meta.json     what rendering needs from the RAW
-//! proxies/<key>/observe.json  what detection saw on it (FR-GEO-01)
-//! proxies/<key>/detect.json   the frame placed on it in its roll's setup
-//! flats/<digest of its path>.json   a flat-field's exposure, as its check measured it
-//! thumbs/<scan>/<frame>/<look>-<edge>.jpg   thumbnails, named by look and long edge (FR-LIB-11)
-//! ```
-//!
-//! A proxy's key is a digest of its RAW file (path, size and modification
-//! time) and its flat-field, so a changed file or flat makes new proxies. An
-//! observation holds a digest of the detection's version, and a detection
-//! one of it and the roll's setup: either is made again when they differ,
-//! and only the latest is kept, so a roll whose other frames change places
-//! its frames again. A flat-field's exposure holds a digest of its file's
-//! identity: its check reads the file again only once that has changed.
-//!
-//! The cache keeps to a budget on disk: [`Cache::trim`] deletes
-//! entries another version made, then the least recently used, by when
-//! their `meta.json` was last touched. A frame keeps its latest few
-//! thumbnails, and a scan removed from the library leaves nothing behind
-//! ([`Cache::forget`]).
+//! The preview cache on disk (§9.4).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -36,23 +12,19 @@ use serde::{Deserialize, Serialize};
 
 use crate::analysis::{self, AnalysisError, Flat, FrameMeta, THUMB_LONG_EDGE};
 
-/// Bumped when proxies are made differently, or their meta holds more, so
-/// old ones are made again.
+/// Bumped when proxies or their meta change, so old ones are made again.
 const VERSION: u32 = 5;
 
-/// What the cache may take on disk: a 36-frame roll's proxies take about
-/// 0.5–1 GB, so a few rolls' worth.
+/// A 36-frame roll's proxies take about 0.5–1 GB: a few rolls' worth.
 pub const DISK_BUDGET: u64 = 4 << 30;
 
 /// Thumbnails kept for a frame: its variants' latest looks.
 const THUMBS_KEPT: usize = 4;
 
-/// An entry without its `meta.json` this long after it was begun was never
-/// finished (the app quit while writing it).
+/// An entry still without its meta this long after it was begun was never finished.
 const UNFINISHED: Duration = Duration::from_secs(3600);
 
-/// An entry's meta: written last, it marks the entry complete, and when it
-/// was last touched is when the entry was last used.
+/// Written last, it marks the entry complete; its mtime is when the entry was last used.
 const META: &str = "meta.json";
 
 #[derive(Debug, thiserror::Error)]
@@ -73,13 +45,11 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CacheError + '_ {
     }
 }
 
-/// A frame's observation and its detection, each one file, overwritten:
-/// the latest is the one kept, and says what it was made of.
+/// Each overwritten: the latest is kept, and says what it was made of.
 const OBSERVATION: &str = "observe.json";
 const DETECTION: &str = "detect.json";
 
-/// A value kept in the cache, and what it was made of: a digest of the
-/// detection's version, and for a detection, of its roll's setup.
+/// With a digest of the detection's version and, for a detection, of its roll's setup.
 #[derive(Serialize, Deserialize)]
 struct Kept<T> {
     of: String,
@@ -101,7 +71,6 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), CacheError> {
     .map_err(io(path))
 }
 
-/// What a frame's proxies come with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyMeta {
@@ -115,7 +84,6 @@ struct Version {
     version: u32,
 }
 
-/// A frame's proxies, just made or read back: the tile, and the meta.
 pub struct Proxies {
     pub key: String,
     pub meta: ProxyMeta,
@@ -128,7 +96,6 @@ pub struct Cache {
     root: PathBuf,
     /// The key of each RAW file's last proxies, as written under `keys/`.
     last: Mutex<HashMap<PathBuf, String>>,
-    /// The entries noted as used this session.
     touched: Mutex<HashSet<String>>,
 }
 
@@ -141,7 +108,7 @@ impl Cache {
         }
     }
 
-    /// Note an entry as used, once a session: the trim keeps it longest.
+    /// Once a session: the trim keeps it longest.
     fn touch(&self, key: &str) {
         if self.touched.lock().unwrap().insert(key.to_owned()) {
             if let Ok(f) = std::fs::File::options()
@@ -153,9 +120,7 @@ impl Cache {
         }
     }
 
-    /// Keep the cache under `budget` bytes: entries another version made,
-    /// or never finished, go first; then the least recently used, until the
-    /// rest fit. What it deleted, in bytes.
+    /// Another version's or unfinished entries first, then the least recently used; bytes deleted.
     pub fn trim(&self, budget: u64) -> u64 {
         let Ok(dir) = std::fs::read_dir(self.root.join("proxies")) else {
             return 0;
@@ -212,8 +177,7 @@ impl Cache {
         }
     }
 
-    /// A scan's previews, gone: its RAW files' proxies and their keys, and
-    /// its thumbnails (FR-LIB-02: its files are never touched).
+    /// Its proxies, keys and thumbnails; its files are never touched (FR-LIB-02).
     pub fn forget(&self, scan: &str, raws: &[PathBuf]) {
         for raw in raws {
             if let Some(key) = self.last_key(raw) {
@@ -227,7 +191,6 @@ impl Cache {
         }
     }
 
-    /// The key of a RAW file's proxies with this flat-field.
     fn key(raw: &Path, flat: Option<&Path>) -> Result<String, CacheError> {
         let flat = flat.map(identity).transpose()?;
         Ok(halid_core::digest::digest(&(VERSION, identity(raw)?, flat)))
@@ -237,12 +200,7 @@ impl Cache {
         self.root.join("proxies").join(key)
     }
 
-    /// A frame's proxies: read from the cache, or decoded from the RAW and
-    /// cached. Both sizes are quantised as stored, so a frame renders the
-    /// same from memory as from disk. The flat-field is in the key by its
-    /// file's identity, and `load_flat` decodes it only to make them: a
-    /// roll whose proxies are cached opens without reading it, which on a
-    /// slow share is most of the wait.
+    /// Quantised as stored; `load_flat` decodes the flat only to make them (§9.4).
     pub fn proxies(
         &self,
         raw: &Path,
@@ -290,8 +248,7 @@ impl Cache {
         })
     }
 
-    /// The proxies a RAW file that's gone last had (its scan offline,
-    /// FR-LIB-11), with whatever flat-field: the frame as it last was.
+    /// For a RAW file that's gone (its scan offline, FR-LIB-11), with whatever flat-field.
     pub fn last_proxies(&self, raw: &Path) -> Result<Proxies, CacheError> {
         let missing = || CacheError::Io {
             path: raw.to_owned(),
@@ -334,14 +291,12 @@ impl Cache {
         Some(key)
     }
 
-    /// Where a RAW file's last key is kept: named by its path.
     fn key_file(&self, raw: &Path) -> PathBuf {
         self.root
             .join("keys")
             .join(halid_core::digest::digest(&raw.display().to_string()))
     }
 
-    /// Whether a RAW file's proxies with this flat-field are cached.
     pub fn has_proxies(&self, raw: &Path, flat: Option<&Path>) -> bool {
         Self::key(raw, flat).is_ok_and(|key| self.dir(&key).join(META).is_file())
     }
@@ -390,8 +345,7 @@ impl Cache {
         )
     }
 
-    /// A frame's detection, when it was placed in this setup by this
-    /// version of detection.
+    /// When this version of detection placed it in this setup.
     pub fn detection(&self, key: &str, setup: &Setup) -> Option<Detection> {
         let kept: Kept<Detection> =
             serde_json::from_slice(&std::fs::read(self.dir(key).join(DETECTION)).ok()?).ok()?;
@@ -414,11 +368,7 @@ impl Cache {
         )
     }
 
-    /// A flat-field file's exposure (FR-LENS-03), as its last check
-    /// measured it while the file is the same (its path, size and
-    /// modification time), else `measure`d and kept: its check at open
-    /// needs only the file's size and date, where reading it on a slow
-    /// share takes as long as a RAW file. `None` when it can't be measured.
+    /// Kept by the file's identity: a check at open then needs only its size and date (FR-LENS-03).
     pub fn flat_stats(
         &self,
         flat: &Path,
@@ -446,14 +396,12 @@ impl Cache {
         Some(stats)
     }
 
-    /// Where a scan's thumbnails are kept: `None` for a name that could
-    /// reach outside the cache.
+    /// `None` for a name that could reach outside the cache.
     fn thumbs_of(&self, scan: &str) -> Option<PathBuf> {
         safe(scan).then(|| self.root.join("thumbs").join(scan))
     }
 
-    /// Where a frame's thumbnail is kept, by its look and its size: a new
-    /// size is a new file.
+    /// By look and size: a new size is a new file.
     pub fn thumb_path(&self, scan: &str, frame: &str, look: &str) -> Option<PathBuf> {
         self.thumb_named(scan, frame, look, &format!("{look}-{THUMB_LONG_EDGE}.jpg"))
     }
@@ -469,9 +417,7 @@ impl Cache {
         std::fs::read(self.thumb_path(scan, frame, look)?).ok()
     }
 
-    /// A thumbnail of the look at the size thumbnails had before they were
-    /// named by it: what an offline scan, or one not opened since, shows
-    /// until its frames render again.
+    /// At the size before thumbnails were named by it: shown until the frames render again.
     pub fn older_thumb(&self, scan: &str, frame: &str, look: &str) -> Option<Vec<u8>> {
         std::fs::read(self.thumb_named(scan, frame, look, &format!("{look}.jpg"))?).ok()
     }
@@ -508,8 +454,7 @@ impl Cache {
     }
 }
 
-/// What names a file's content in a key: its path, size and modification
-/// time.
+/// Its path, size and modification time.
 fn identity(p: &Path) -> Result<(String, u64, u128), CacheError> {
     let m = std::fs::metadata(p).map_err(io(p))?;
     let modified = m
@@ -539,7 +484,6 @@ fn dir_size(dir: &Path) -> u64 {
     })
 }
 
-/// A small least-recently-used cache.
 pub struct Lru<K, V> {
     capacity: usize,
     items: VecDeque<(K, V)>,
@@ -576,7 +520,6 @@ impl<K: PartialEq, V: Clone> Lru<K, V> {
         self.items.len()
     }
 
-    /// The value of `key`, put in by `make` when there's none.
     pub fn get_or_insert_with(&mut self, key: K, make: impl FnOnce() -> V) -> V {
         if let Some(value) = self.get(&key) {
             return value;

@@ -1,10 +1,4 @@
-// The import wizard (FR-IMP-01…07), a slice of the app store: what it takes
-// from the folder (the backend's, as it's read: `DataState.importFolder`),
-// what to do with the settings the folder already has (FR-IMP-09), the roll
-// it makes or joins, its recipe, and the import's progress once the backend
-// has it. Its scan setup, the film's side to the camera and the flat-field
-// are the core's to hold and work out (`DataState.importView`): the steps
-// change them with `changeImport`.
+// The import wizard (FR-IMP-01…07); its scan setup, film side and flat-field are the core's (`DataState.importView`).
 import { backend } from '../backend';
 import type {
   FlatChoice,
@@ -36,10 +30,7 @@ import type { useApp } from './app';
 export const IMPORT_CHOICES = {
   /** A new roll, or a new scan of a roll the library has. */
   mode: ['new', 'existing'],
-  /**
-   * Where the flat-field comes from (FR-IMP-06): the one suggested, a file
-   * picked with "Choose another file…", or none. The core holds it.
-   */
+  /** Where the flat-field comes from (FR-IMP-06); the core holds it. */
   flat: ['suggested', 'file', 'none'] satisfies FlatChoice[],
 } as const;
 
@@ -49,7 +40,6 @@ interface ImportStep {
   readonly id: string;
   /** Its name on the step rail. */
   readonly label: string;
-  /** The choice its j/k move through. */
   readonly choice?: Choice;
 }
 
@@ -63,7 +53,6 @@ export const IMPORT_STEPS = [
 
 export type StepId = (typeof IMPORT_STEPS)[number]['id'];
 
-/** A step's place in the import, from 0. */
 export const stepIndex = (step: StepId) => IMPORT_STEPS.findIndex((s) => s.id === step);
 
 const nextStep = (step: StepId): StepId => IMPORT_STEPS[stepIndex(step) + 1]?.id ?? step;
@@ -72,7 +61,6 @@ const nextStep = (step: StepId): StepId => IMPORT_STEPS[stepIndex(step) + 1]?.id
 export const prevStep = (step: StepId): StepId | null =>
   step === 'progress' ? null : (IMPORT_STEPS[stepIndex(step) - 1]?.id ?? null);
 
-/** The import wizard (FR-IMP-01…07). */
 export interface ImportState {
   step: StepId;
   mode: (typeof IMPORT_CHOICES.mode)[number];
@@ -81,38 +69,25 @@ export interface ImportState {
   format: NamedFormat;
   camera: string;
   lens: string;
-  /**
-   * The recipe its first variant starts with (FR-ADJ-06), by name: the one
-   * last used with its stock until one is chosen, `null` for none.
-   */
+  /** By name: the one last used with its stock until one is chosen, `null` for none (FR-ADJ-06). */
   recipe: 'stock' | { name: string | null };
   /** Shot dates as typed: "20 Sep 2026". */
   from: string;
   to: string;
   scanDate: string;
-  /**
-   * What to do with the settings the folder already has, as the person
-   * answered when Continue asked (FR-IMP-09): sent with the import. Start
-   * over goes on through the steps; keep imports at once.
-   */
+  /** The answer to Continue's question (FR-IMP-09), sent with the import. */
   settings: SettingsChoice | null;
   /** What the import made, once the backend has it; `adopted` when it came back with its own settings. */
   imported: { roll: RollId; scan: ScanId; adopted: boolean } | null;
 }
 
-/** The settings the folder chosen already has, as the core read them (FR-IMP-09); null for none. */
 export const foundSettings = (l: FolderListing | null) => l?.settings ?? null;
 
-/**
- * What Continue asks of the settings a folder has (FR-IMP-09), as the core
- * says: the answers they take, the main one (↵) first. None: there's
- * nothing to ask, and Continue is off.
- */
+/** The main answer (↵) first; none: nothing to ask, and Continue is off. */
 export const settingsAnswers = (l: FolderListing | null): readonly SettingsAnswer[] => l?.answers ?? [];
 
 const data = () => useData.getState();
 
-/** The stock the import's roll has: its own, or the roll it joins. */
 const importStock = (imp: ImportState, d: Pick<DataState, 'rolls'>) =>
   imp.mode === 'new' ? imp.stock : (d.rolls[imp.target]?.stock ?? null);
 
@@ -122,12 +97,7 @@ export function importRecipe(imp: ImportState, d: Pick<DataState, 'rolls' | 'rec
   return stockRecipe(importStock(imp, d), d);
 }
 
-/**
- * The folder `by` places from the one being read, or else the one on
- * show, among those beside it (FR-IMP-01): none past either end, or
- * beside a folder of another parent. Pressed twice quickly, it goes two
- * folders on before the first has been read.
- */
+/** None past either end; pressed twice quickly, it goes two folders on before the first is read. */
 export function besideFolder({ reading, listing }: ImportFolder, by: number): Neighbour | null {
   const i = listing ? listing.beside.findIndex((f) => f.path === (reading?.path ?? listing.path)) : -1;
   return i < 0 ? null : (listing?.beside[i + by] ?? null);
@@ -149,7 +119,6 @@ export function importProgress(imp: ImportState, imports: DataState['imports']) 
   };
 }
 
-/** The choice j/k move through on the import's step, if it has one. */
 export function stepChoice(imp: ImportState): Choice | null {
   const step: ImportStep = IMPORT_STEPS[stepIndex(imp.step)];
   return step.choice ?? null;
@@ -168,12 +137,7 @@ export interface ImportNext {
   blocked: boolean;
 }
 
-/**
- * What Continue does now and says: one decision for the key and the
- * button. `folder` is the one chosen, as it's read; `view`, the import as
- * the core has it set up; `finished`, whether the import has read every
- * frame.
- */
+/** One decision for Continue's key and its button. */
 export function importNext(
   imp: ImportState,
   folder: ImportFolder,
@@ -189,11 +153,9 @@ export function importNext(
   });
   switch (imp.step) {
     case 'folder':
-      // Nothing to go on with until the folder chosen is summed up.
       if (folder.reading) return says(null, 'Reading…', { keyed: false });
       if (!folder.listing) return says('chooseFolder', 'Choose folder…', { keyed: false });
-      // A folder with settings asks what to do with them first (FR-IMP-09);
-      // ones that can't be imported nor moved, nothing.
+      // A folder with settings asks about them first (FR-IMP-09).
       if (!folder.listing.settings) return says('nextStep', 'Continue');
       if (!settingsAnswers(folder.listing).length) return says(null, 'Continue', { blocked: true });
       return says('askSettings', 'Continue');
@@ -207,11 +169,7 @@ export function importNext(
   }
 }
 
-/**
- * A new import: nothing about the roll made up (FR-LIB-06). Its stock,
- * dates, camera and lens are the user's to give; the camera and lens
- * fields offer the library's earlier ones.
- */
+/** Nothing about the roll made up (FR-LIB-06): its stock, dates, camera and lens are the user's to give. */
 export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId): ImportState => {
   const d = data();
   return {
@@ -231,11 +189,7 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
   };
 };
 
-/**
- * A folder summed up for the import (FR-IMP-01) sets the scan date it
- * suggests (FR-LIB-05) in its field, until it's typed otherwise. What to
- * do with its settings is asked again (FR-IMP-09).
- */
+/** A folder summed up suggests its scan date (FR-LIB-05) until one is typed, and asks about its settings again (FR-IMP-09). */
 export function watchImport(app: typeof useApp) {
   useData.subscribe((d, prev) => {
     const l = d.importFolder.listing;
@@ -250,11 +204,7 @@ export interface ImportActions {
   changeImport(patch: ImportPatch): Promise<void>;
   /** The flat-field the setup step shows, checked against the folder (FR-LENS-03). */
   checkImportFlat(): Promise<void>;
-  /**
-   * Sum up a folder to import (FR-IMP-02). Its files are read in the
-   * background, the folder step saying how far it has got; one asked for
-   * meanwhile is read instead.
-   */
+  /** Read in the background; one asked for meanwhile is read instead. */
   readFolder(path: string): Promise<void>;
   /** ← and →: the folder `by` places beside the one on show (FR-IMP-01). */
   stepFolder(by: number): void;
@@ -270,7 +220,6 @@ export interface ImportActions {
   impPrev(): void;
   /** j/k: the step's choice moved by `by`, round its options. */
   impChoose(by: number): void;
-  /** What to do with the folder's settings, as asked (FR-IMP-09): an answer they take. */
   answerSettings(answer: SettingsAnswer): Promise<void>;
 }
 
@@ -278,10 +227,8 @@ export interface ImportHost
   extends
     SliceHost<{ imp: ImportState; screen: Screen; overlay: Overlay }, { imp: ImportState }>,
     OverlayHost<'importSettings', object> {
-  /** Import, from the start. */
   goImport(): void;
   openVariant(roll: RollId, ref: VariantRef, frame?: number): Promise<void>;
-  /** The roll page, with `row` selected. */
   openRoll(roll: RollId, row: VariantRef): void;
   /** A new variant from auto of the roll page's selected scan. */
   newVariant(): Promise<void>;
@@ -346,10 +293,7 @@ export function importActions(host: ImportHost): ImportActions {
     impSet({ imported: { roll: reply.roll, scan: reply.scan, adopted: false } });
   };
 
-  /**
-   * The folder imported with its own settings (FR-LIB-12): its scan
-   * and its roll come back as they were, so the other steps don't apply.
-   */
+  /** Its scan and roll come back as they were (FR-LIB-12), so the other steps don't apply. */
   const adopt = async () => {
     const im = host.state().imp;
     const { listing } = data().importFolder;

@@ -1,7 +1,6 @@
-// What the UI says about scan setups and their flat-fields (FR-LENS-02,
-// -03): the library's rows and badges, a flat's problems, and the
-// confirmations. The rules are the backend's.
+// What the UI says about scan setups and their flat-fields (FR-LENS-02, -03); the rules are the backend's.
 import type { FlatState, FlatWarning, ScanSetup, SetupChange, SetupView } from '../backend/contract.gen';
+import { baseName } from '../lib/paths';
 import { showDay } from './dates';
 
 /** A flat-field's badge: FLAT · OK, … */
@@ -76,7 +75,6 @@ export const MIRRORED_OPTIONS = [
   { value: 'yes', label: 'Yes' },
 ] as const;
 
-/** When a setup is mirrored, and what it does. */
 export const MIRRORED_HINT = 'Emulsion side to the camera: frames are flipped back';
 
 /** "Nikkor 60mm f/2.8 Micro · 1.0× · k1 +0.004", and "· mirrored" when it is. */
@@ -88,18 +86,14 @@ export const setupSub = (s: ScanSetup) =>
     ...(s.mirrored ? ['mirrored'] : []),
   ].join(' · ');
 
-/**
- * The setup an import gives its scan, in a line under its name (FR-IMP-06):
- * "Nikkor 60mm f/2.8 Micro · 1.0× · mirrored · flat DSC_0001.NEF". What
- * isn't set is left out; the flat-field never is.
- */
+/** "Nikkor 60mm f/2.8 Micro · 1.0× · flat DSC_0001.NEF" (FR-IMP-06): unset parts are left out, the flat-field never. */
 export const setupLine = (s: ScanSetup) =>
   [
     s.lens,
     magnificationText(s.magnification),
     s.k1 ? `k1 ${k1Text(s.k1)}` : '',
     s.mirrored ? 'mirrored' : '',
-    s.flatField ? `flat ${fileName(s.flatField)}` : 'no flat-field',
+    s.flatField ? `flat ${baseName(s.flatField)}` : 'no flat-field',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -118,15 +112,13 @@ export const setupOption = (s: SetupView, flats: Flats) => {
   return status === 'OK' ? s.name : `${s.name} · flat ${status.toLowerCase()}`;
 };
 
-export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
-
 /** How a setup edited since renders a scan differently, a sentence each (FR-LENS-02). */
 const CHANGES: { [T in SetupChange['type']]: (c: Extract<SetupChange, { type: T }>) => string } = {
   mirrored: (c) =>
     c.now
       ? 'Now mirrored: the film faced the camera emulsion side, so every frame is flipped back.'
       : 'No longer mirrored: frames come out as shot.',
-  flatField: (c) => (c.now ? `A new flat-field: ${fileName(c.now)}.` : 'No flat-field now.'),
+  flatField: (c) => (c.now ? `A new flat-field: ${baseName(c.now)}.` : 'No flat-field now.'),
   distortion: () => 'Another lens distortion.',
 };
 

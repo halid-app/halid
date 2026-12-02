@@ -1,7 +1,4 @@
-// The WebDriver the real-app tests drive the app through. macOS's WKWebView
-// has no driver of its own, so the `e2e` build embeds one, and Linux uses it
-// too. Windows uses WebView2's own (msedgedriver, through tauri-driver): the
-// embedded one doesn't build there.
+// The `e2e` build embeds a WebDriver, as WKWebView has none; Windows uses msedgedriver.
 import { execFileSync } from 'node:child_process';
 import net from 'node:net';
 
@@ -10,12 +7,7 @@ export const DRIVER: 'embedded' | 'external' = process.platform === 'win32' ? 'e
 /** The embedded driver's port, which the service is given too: `TAURI_WEBDRIVER_PORT`, else 4445. */
 export const PORT = Number(process.env.TAURI_WEBDRIVER_PORT ?? 4445);
 
-/**
- * What answers on `port` on this machine, by process ID and command line,
- * or `null` when nothing does. The service takes whatever answers on its
- * port for the app it started, so another checkout's test app there would
- * get a run's commands.
- */
+/** The service takes whatever answers on its port, so another checkout's app would get our commands. */
 export async function portHolder(port: number): Promise<string | null> {
   const taken = await new Promise<boolean>((resolve) => {
     const socket = net.connect(port, '127.0.0.1');
@@ -35,10 +27,5 @@ export async function portHolder(port: number): Promise<string | null> {
   }
 }
 
-/**
- * The app's arguments. In the background, macOS naps an app: its timers
- * are put off, and its threads run at background priority, three or four
- * times slower. The tests' window is rarely in front, so the app
- * runs as if it were (`NSAppSleepDisabled`, read from its arguments).
- */
+/** No App Nap, three or four times slower: the tests' window is rarely in front. */
 export const APP_ARGS = process.platform === 'darwin' ? ['-NSAppSleepDisabled', 'YES'] : [];

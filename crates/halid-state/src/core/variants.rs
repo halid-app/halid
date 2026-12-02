@@ -1,8 +1,4 @@
-//! A scan's variants (FR-VER-02): made from auto or as a duplicate,
-//! renamed and deleted, with the roll page's undo of a delete, and a
-//! variant's own settings, changed from Edit or the roll page (FR-LIB-13).
-//! A change to them renders every frame again, keeping their states, and
-//! analyses the roll again.
+//! A scan's variants (FR-VER-02) and their own settings (FR-LIB-13).
 
 use std::collections::BTreeSet;
 
@@ -28,7 +24,6 @@ impl Core {
                 .ok_or_else(|| not_found(Thing::Variant, variant))?,
             VariantSource::Auto => docs.variants.first().expect("a loaded scan has a variant"),
         };
-        // Unnamed: "variant 3" from auto, "warm copy" (then "warm copy 2") for a duplicate.
         let taken_name = |n: &str| docs.variants.iter().any(|v| v.meta.name == n);
         let name = match name.map(|n| n.trim().to_owned()) {
             Some(n) if n.is_empty() => return Err(CommandError::EmptyName),
@@ -59,8 +54,7 @@ impl Core {
         let variant = match from {
             VariantSource::Duplicate { .. } => Variant { meta, ..template },
             VariantSource::Auto => {
-                // From auto: every frame at auto, on the scan's film base and
-                // levels until the analysis has run for it.
+                // On the scan's film base and levels until the analysis has run for it.
                 let mut v = Variant::new(
                     VariantMeta {
                         bw_source: Default::default(),
@@ -144,9 +138,6 @@ impl Core {
         Ok(Reply::Removal { pick })
     }
 
-    /// Where the roll's pick moves when the variant at `position` of `scan`
-    /// goes: to its neighbour, the one before it, else the one after
-    /// (FR-VER-03). None when it isn't the pick.
     fn pick_without(&self, roll: &RollId, scan: &ScanId, position: usize) -> Option<Pick> {
         let variants = &self.docs.get(scan)?.variants;
         let pick = self.rolls[self.roll_index(roll).ok()?].pick.as_ref()?;
@@ -160,8 +151,6 @@ impl Core {
         })
     }
 
-    /// Remove a variant; if it was the pick, the pick moves
-    /// ([`Self::pick_without`]).
     fn remove_variant(
         &mut self,
         roll: &RollId,
@@ -219,9 +208,7 @@ impl Core {
         Ok(reply)
     }
 
-    /// A deleted variant back where it was, with its session and the roll's
-    /// pick as they were, to be saved again. Whether it could be: not when
-    /// its scan has left the library or isn't loaded.
+    /// False when its scan has left the library or isn't loaded.
     fn put_back(&mut self, d: &mut Deleted, tx: &mut Tx) -> bool {
         let (Ok(roll), true) = (self.roll_of(&d.scan), self.docs.contains_key(&d.scan)) else {
             return false;
@@ -243,10 +230,7 @@ impl Core {
         true
     }
 
-    /// A variant whose file the shell couldn't delete is still in its
-    /// folder, and would come back when the scan is read again: it's put
-    /// back now, no longer a delete to undo, and the user is told. One
-    /// whose folder has gone is offline too (FR-LIB-11).
+    /// Its file is still in its folder and would come back on the next read, so it's put back now.
     pub(super) fn variant_not_deleted(
         &mut self,
         scan: ScanId,
@@ -300,7 +284,6 @@ impl Core {
         Ok(reply)
     }
 
-    /// A variant of a loaded scan, as the UI shows it.
     pub(super) fn variant_view(&self, scan: &ScanId, variant: &VariantId) -> Result<VariantView> {
         let docs = self.docs(scan)?;
         let v = docs
@@ -309,8 +292,6 @@ impl Core {
         Ok(VariantView::of(scan, v, docs.analysis(variant)))
     }
 
-    /// A variant's own setting from the roll page (FR-LIB-13): the open
-    /// variant's or another's, one change to undo as Edit's are.
     pub(super) fn variant_control(
         &mut self,
         scan: &ScanId,
@@ -338,9 +319,6 @@ impl Core {
             })
     }
 
-    /// A variant's own settings changed by hand (its controls, the base
-    /// eyedropper): one change to undo, or a step of `run`'s, then the
-    /// variant's look as any.
     pub(super) fn change_variant(
         &mut self,
         scan: &ScanId,
@@ -376,8 +354,6 @@ impl Core {
         }
     }
 
-    /// A variant's own settings set: every frame renders again, keeping its
-    /// state, and the roll is analysed again (its base and levels).
     pub(super) fn set_look(
         &mut self,
         scan: &ScanId,
@@ -399,7 +375,6 @@ impl Core {
         self.refresh_summary(scan, tx);
     }
 
-    /// A variant's own settings to the UI again, if it is the one open.
     pub(super) fn show_variant(&self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) {
         if !self.is_open(scan, variant) {
             return;

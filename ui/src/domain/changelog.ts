@@ -1,7 +1,4 @@
-// The changelog (NFR-DIST-02): CHANGELOG.md as Knope writes it, split into
-// versions for Help's What's new, the first start after an update, and the
-// update's notes, which show the versions after the one that runs. Each
-// version's Markdown is rendered by ChangelogText.
+// CHANGELOG.md as Knope writes it, split into versions (NFR-DIST-02).
 import { REPO } from './help';
 
 export interface ChangelogVersion {
@@ -57,11 +54,7 @@ export function since(versions: readonly ChangelogVersion[], from: string, to?: 
   );
 }
 
-/**
- * Where a changelog link goes: its page on Halid's GitHub (a relative link is
- * to a file in the repository, as a change file writes it), or null for any
- * other site, which the app doesn't open.
- */
+/** A relative link is to a file in the repository; another site's is null, as the app doesn't open it. */
 export function linkTarget(href: string): string | null {
   if (href.startsWith(`${REPO}/`)) return href;
   if (/^[a-z][a-z\d+.-]*:|^\/\/|^#/i.test(href)) return null;

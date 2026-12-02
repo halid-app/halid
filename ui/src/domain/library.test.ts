@@ -1,7 +1,4 @@
-// The library's labels: what each filter and sort matches is the backend's
-// (crates/halid-state/src/query.rs, tested there); the tables here only name
-// them, and the palette and filter bar are built from those tables and the
-// values the backend sends.
+// The library's labels; what each filter and sort matches is tested in halid-state.
 import { describe, expect, it } from 'vitest';
 import { filterPalette, paletteContext, paletteItems } from '../commands/palette';
 import { useApp } from '../store/app';

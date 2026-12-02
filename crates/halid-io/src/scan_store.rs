@@ -1,29 +1,4 @@
-//! A scan folder's state (FR-DATA-02/03/05, §9.6).
-//!
-//! * The state lives in `<scan>/.halid/`: `scan.json`, and one
-//!   `variants/<id>.json` per variant. The folder is hidden, with the
-//!   hidden attribute on Windows.
-//! * Until M4 it was `<scan>/.filmconv/`. A scan that only has that
-//!   one is read from it, and its next save moves it to `.halid/`, so a
-//!   scan only ever has one.
-//! * If the folder is read-only, the same files go to
-//!   `<data dir>/scans/<hash of the folder's path>/` instead. For each file,
-//!   the more recently written copy wins: a folder that became read-only
-//!   after its first save keeps stale files while newer saves go to the
-//!   fallback, and a save that reaches the folder again retires the
-//!   fallback copy.
-//! * Writes are atomic (temp file + rename), and only into a folder that's
-//!   there: a scan's folder gone offline is never made again by a save.
-//!   Nor into one whose `scan.json` names another scan: a scan's state is
-//!   written and deleted only where the folder holds its own, or none.
-//! * Each file keeps the one its last save replaced as `<name>.bak`, and a
-//!   damaged file is read from it; a file of a newer schema version is never
-//!   written over ([`crate::versioned`], NFR-REL-02).
-//! * An M0 folder (schema v1: `.filmconv/roll.json`) is migrated on first
-//!   load, and its `roll.json` is kept as `roll.json.v1`.
-//! * A flat-field file inside the scan's folder is kept by its path from
-//!   the folder, so it is found wherever the folder goes: moved, or opened
-//!   on another computer. One elsewhere keeps its full path.
+//! A scan folder's state (FR-DATA-02, -03, -05, §9.6).
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -34,12 +9,11 @@ use halid_core::model::{
 };
 
 use crate::dirs::Renamed;
-use crate::migrate_v1::{self, RollFileV1};
-use crate::versioned::{self, is_read_only, Loaded, Migration, StoreError};
-use crate::{migrate_v2, migrate_v3};
+use crate::migrate::scan_v1_split::{self, RollFileV1};
+use crate::migrate::{self, with_variant};
+use crate::versioned::{self, is_read_only, Loaded, StoreError};
 
 pub const STATE_DIR: &str = ".halid";
-/// The state's folder until M4.
 pub const OLD_STATE_DIR: &str = ".filmconv";
 pub const SCAN_FILE: &str = "scan.json";
 pub const VARIANTS_DIR: &str = "variants";
@@ -47,53 +21,30 @@ pub const VARIANTS_DIR: &str = "variants";
 pub const V1_FILE: &str = "roll.json";
 pub const V1_KEPT: &str = "roll.json.v1";
 
-/// Per-file migrations of `scan.json`, `(from_version, migration)`.
-/// Version 2 is the first version of these files: v1→v2 splits M0's
-/// `roll.json` (see [`ScanStore::load_scan`]). From v2 on, `scan.json` only
-/// gains fields with defaults.
-pub const SCAN_MIGRATIONS: &[(u64, Migration<'static>)] =
-    &[(2, versioned::UNCHANGED), (3, versioned::UNCHANGED)];
-
-/// Per-file migrations of the variant files, as [`SCAN_MIGRATIONS`], given
-/// to `run`. From v3 a step needs to know whether the scan is mirrored,
-/// which its `scan.json` says: `scan_mirrored` reads it, only when a step
-/// does.
-pub(crate) fn with_variant_migrations<R>(
-    scan_mirrored: &dyn Fn() -> Result<bool, String>,
-    run: impl FnOnce(&[(u64, Migration<'_>)]) -> R,
-) -> R {
-    let v3 = |file| migrate_v3::variant_v3_to_v4(file, scan_mirrored()?);
-    run(&[(2, &migrate_v2::variant_v2_to_v3), (3, &v3)])
-}
-
-/// A variant file's bytes, migrated to this build's version.
 pub fn parse_variant(
     bytes: &[u8],
     path: &Path,
     scan_mirrored: &dyn Fn() -> Result<bool, String>,
 ) -> Result<VariantFile, StoreError> {
-    with_variant_migrations(scan_mirrored, |steps| {
+    with_variant(scan_mirrored, |steps| {
         versioned::parse(bytes, path, steps, SCHEMA_VERSION)
     })
 }
 
-/// The state of one scan folder.
 #[derive(Clone, Debug)]
 pub struct ScanStore {
     folder: PathBuf,
     fallback: Option<PathBuf>,
     /// Where M0 kept the state of a read-only folder.
     v1_fallback: Option<PathBuf>,
-    /// The name of earlier settings, set aside as `<dir>.<name>`, that this
-    /// store reads ([`ScanStore::earlier`]); none for the folder's own.
+    /// Earlier settings, set aside as `<dir>.<name>`, this store reads; none for the folder's own.
     earlier: Option<String>,
 }
 
-/// A loaded `scan.json`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadedScan {
     pub file: ScanFile,
-    /// Where it was read from (the folder or the fallback).
+    /// The folder or the fallback.
     pub path: PathBuf,
     /// Set when this load migrated an M0 folder: the `roll.json` it came from.
     pub migrated_from: Option<PathBuf>,
@@ -101,21 +52,18 @@ pub struct LoadedScan {
     pub restored: bool,
 }
 
-/// A scan folder's whole state: `scan.json` and every variant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedScan {
     pub file: ScanFile,
     pub variants: Vec<Variant>,
     /// The files that were damaged, and came from their `.bak`.
     pub restored: Vec<PathBuf>,
-    /// The data directory's fallback, when the state was read from there:
-    /// the folder couldn't take it (FR-DATA-02).
+    /// The fallback it was read from: the folder couldn't take it (FR-DATA-02).
     pub kept_at: Option<PathBuf>,
 }
 
 impl ScanStore {
-    /// The state of `folder`. `data_dir` holds the fallback for read-only
-    /// folders; without one, saving to a read-only folder fails.
+    /// `data_dir` holds the fallback; without one, saving to a read-only folder fails.
     pub fn new(folder: impl Into<PathBuf>, data_dir: Option<&Path>) -> Self {
         let folder = folder.into();
         let key = path_key(&folder);
@@ -127,9 +75,7 @@ impl ScanStore {
         }
     }
 
-    /// The folder's earlier settings of `name`, set aside by start over
-    /// ([`ScanStore::set_aside`]) as `<dir>.<name>` in every place the state
-    /// is kept: a store to read them, as the folder's own are read.
+    /// Settings start over set aside as `<dir>.<name>`, read as the folder's own are.
     pub fn earlier(&self, name: &str) -> ScanStore {
         Self {
             folder: self.folder.clone(),
@@ -143,7 +89,6 @@ impl ScanStore {
         &self.folder
     }
 
-    /// `<scan>/.halid`, which was `.filmconv` until M4.
     fn state_dirs(&self) -> Renamed {
         match &self.earlier {
             None => Renamed::new(&self.folder, STATE_DIR, OLD_STATE_DIR),
@@ -155,8 +100,7 @@ impl ScanStore {
         }
     }
 
-    /// Every place the state is kept: the folder's (`.halid`, or the
-    /// `.filmconv` before it) and the data directory's fallbacks.
+    /// The folder's (`.halid`, or `.filmconv` before it) and the data directory's fallbacks.
     fn places(&self) -> impl Iterator<Item = PathBuf> {
         let Renamed { new, old } = self.state_dirs();
         [
@@ -174,9 +118,7 @@ impl ScanStore {
         self.state_dirs().current()
     }
 
-    /// Where a save goes: `<scan>/.halid`, moved there from `.filmconv` if
-    /// the scan has only that. If it can't be moved, the save goes where the
-    /// state is, so a scan never has both.
+    /// Moved from `.filmconv` first; if it can't be, the save goes there, so a scan never has both.
     fn state_dir_to_write(&self) -> PathBuf {
         let (dir, moved) = self.state_dirs().settle();
         if moved {
@@ -190,15 +132,13 @@ impl ScanStore {
         self.fallback.as_deref()
     }
 
-    /// Read `scan.json`, migrating an M0 folder first if that is all there
-    /// is (the new roll and scan get IDs from `ids`). `Ok(None)` when the
-    /// folder has no state yet.
+    /// An M0 folder is migrated first, its roll and scan IDs from `ids`; `Ok(None)` with no state.
     pub fn load_scan(&self, ids: &mut dyn IdSource) -> Result<Option<LoadedScan>, StoreError> {
         if let Some(path) = self.locate(Path::new(SCAN_FILE))? {
             let Some(Loaded {
                 value: file,
                 restored,
-            }) = versioned::read(&path, SCAN_MIGRATIONS, SCHEMA_VERSION)?
+            }) = versioned::read(&path, migrate::SCAN, SCHEMA_VERSION)?
             else {
                 return Ok(None);
             };
@@ -214,9 +154,8 @@ impl ScanStore {
         let Some((v1_path, v1)) = self.read_v1()? else {
             return Ok(None);
         };
-        let (file, variant) = migrate_v1::split(v1, ids);
-        // The variant first: scan.json is the commit point, so a crash in
-        // between leaves the folder to be migrated again.
+        let (file, variant) = scan_v1_split::split(v1, ids);
+        // The variant first: scan.json is the commit point, so a crash between migrates again.
         self.save_variant(&file.scan.id, &variant)?;
         let path = self.save_scan(&file)?;
         self.retire_v1();
@@ -232,14 +171,11 @@ impl ScanStore {
         }))
     }
 
-    /// The folder's `scan.json` as [`ScanStore::load_scan`] would read it,
-    /// without writing anything: from its `.bak` when it is damaged,
-    /// and an M0 folder's `roll.json` split in memory, its IDs made up.
-    /// `Ok(None)` when it has no state.
+    /// As [`ScanStore::load_scan`] reads it, writing nothing: an M0 folder split in memory.
     pub fn peek_scan(&self) -> Result<Option<ScanFile>, StoreError> {
         if let Some(path) = self.locate(Path::new(SCAN_FILE))? {
             let file = versioned::peek(&path, |bytes, path| {
-                versioned::parse(bytes, path, SCAN_MIGRATIONS, SCHEMA_VERSION)
+                versioned::parse(bytes, path, migrate::SCAN, SCHEMA_VERSION)
             })?;
             return Ok(file.map(|f| self.loaded(f)));
         }
@@ -247,13 +183,11 @@ impl ScanStore {
             return Ok(None);
         };
         Ok(Some(
-            migrate_v1::split(v1, &mut halid_core::model::CountingIds::default()).0,
+            scan_v1_split::split(v1, &mut halid_core::model::CountingIds::default()).0,
         ))
     }
 
-    /// When the folder's state was last written: the newest of its scan and
-    /// variant files, the folder's and the fallback's. `None` when it has
-    /// none, or the system doesn't say.
+    /// The newest scan or variant file, the folder's or the fallback's; `None` if none, or unknown.
     pub fn last_saved(&self) -> Option<SystemTime> {
         let dirs = [Some(self.state_dir()), self.fallback.clone()];
         let files = dirs.into_iter().flatten().flat_map(|dir| {
@@ -270,8 +204,7 @@ impl ScanStore {
             .max()
     }
 
-    /// An M0 folder's `roll.json`, the folder's or M0's fallback's, and
-    /// where it is. `Ok(None)` when there's none.
+    /// The folder's `roll.json` or M0's fallback's, and where it is.
     fn read_v1(&self) -> Result<Option<(PathBuf, RollFileV1)>, StoreError> {
         let Some(path) = self.newest_of(Path::new(V1_FILE), self.v1_fallback.as_deref())? else {
             return Ok(None);
@@ -282,8 +215,7 @@ impl ScanStore {
         Ok(Some((path, v1)))
     }
 
-    /// The folder's whole state: [`ScanStore::load_scan`], then every
-    /// variant. `Ok(None)` when it has none yet.
+    /// `Ok(None)` when the folder has no state yet.
     pub fn load(&self, ids: &mut dyn IdSource) -> Result<Option<SavedScan>, StoreError> {
         let Some(scan) = self.load_scan(ids)? else {
             return Ok(None);
@@ -318,21 +250,17 @@ impl ScanStore {
         )
     }
 
-    /// The scan whose state the folder holds: the one its `scan.json`
-    /// names, read as [`ScanStore::load_scan`] reads it. `None` when it has
-    /// none, or it can't be read.
+    /// The scan its `scan.json` names; `None` when it has none, or it can't be read.
     pub fn holder(&self) -> Option<ScanId> {
         let path = self.locate(Path::new(SCAN_FILE)).ok()??;
         let file: ScanFile = versioned::peek(&path, |bytes, path| {
-            versioned::parse(bytes, path, SCAN_MIGRATIONS, SCHEMA_VERSION)
+            versioned::parse(bytes, path, migrate::SCAN, SCHEMA_VERSION)
         })
         .ok()??;
         Some(file.scan.id)
     }
 
-    /// Refuse `scan`'s state for a folder that holds another scan's: it
-    /// isn't this scan's folder any more (FR-LIB-11), and the other's
-    /// isn't written over.
+    /// A folder holding another scan's isn't this scan's any more (FR-LIB-11): it's left alone.
     fn holds(&self, scan: &ScanId) -> Result<(), StoreError> {
         match self.holder() {
             Some(found) if &found != scan => Err(StoreError::NotThisScan {
@@ -343,7 +271,7 @@ impl ScanStore {
         }
     }
 
-    /// A `scan.json` as read, its flat-field where it is.
+    /// Its flat-field where it is.
     fn loaded(&self, file: ScanFile) -> ScanFile {
         with_flat(file, |flat| loaded_flat(flat, &self.folder))
     }
@@ -381,8 +309,7 @@ impl ScanStore {
         Ok(self.read_variant(id)?.map(|v| v.value))
     }
 
-    /// [`ScanStore::load_variant`], saying whether it was damaged and came
-    /// from its `.bak`.
+    /// Saying whether it was damaged and came from its `.bak`.
     pub fn read_variant(&self, id: &VariantId) -> Result<Option<Loaded<Variant>>, StoreError> {
         let rel = variant_path(id)?;
         let Some(path) = self.locate(&rel)? else {
@@ -391,8 +318,7 @@ impl ScanStore {
         versioned::load(&path, |bytes, path| self.parse_variant_of(id, bytes, path))
     }
 
-    /// A variant as [`ScanStore::load_variant`] would read it, without
-    /// writing anything: from its `.bak` when it is damaged.
+    /// As [`ScanStore::load_variant`] reads it, writing nothing.
     pub fn peek_variant(&self, id: &VariantId) -> Result<Option<Variant>, StoreError> {
         let rel = variant_path(id)?;
         let Some(path) = self.locate(&rel)? else {
@@ -401,7 +327,6 @@ impl ScanStore {
         versioned::peek(&path, |bytes, path| self.parse_variant_of(id, bytes, path))
     }
 
-    /// The variant `id` from its file's bytes, migrated.
     fn parse_variant_of(
         &self,
         id: &VariantId,
@@ -418,8 +343,7 @@ impl ScanStore {
         Ok(file.variant)
     }
 
-    /// Whether the scan's copy of its setup is mirrored, as its `scan.json`
-    /// says at any version: what a variant's migration from v3 needs.
+    /// From `scan.json` at any version: what a variant's migration from v3 needs.
     fn scan_mirrored(&self) -> Result<bool, String> {
         let Some(path) = self
             .locate(Path::new(SCAN_FILE))
@@ -444,7 +368,6 @@ impl ScanStore {
         Ok(out)
     }
 
-    /// Write a variant of `scan`.
     pub fn save_variant(&self, scan: &ScanId, variant: &Variant) -> Result<PathBuf, StoreError> {
         let rel = variant_path(&variant.meta.id)?;
         self.write(
@@ -454,10 +377,7 @@ impl ScanStore {
         )
     }
 
-    /// Delete a variant of `scan`: its file, and its `.bak`. Fails with
-    /// [`StoreError::ReadOnly`] when the folder is read-only, and with
-    /// [`StoreError::Missing`] when it's gone, rather than leaving a copy
-    /// that comes back.
+    /// Fails, rather than leave a copy that comes back, when the folder is read-only or gone.
     pub fn delete_variant(&self, scan: &ScanId, id: &VariantId) -> Result<(), StoreError> {
         if !self.folder.is_dir() {
             return Err(StoreError::Missing {
@@ -504,8 +424,7 @@ impl ScanStore {
         )
     }
 
-    /// Write `rel` of `scan`'s state into the folder, or into the fallback
-    /// when the folder is read-only. Returns where it went.
+    /// Into the fallback when the folder is read-only; returns where it went.
     fn write(&self, scan: &ScanId, rel: &Path, bytes: &[u8]) -> Result<PathBuf, StoreError> {
         if !self.folder.is_dir() {
             return Err(StoreError::Missing {
@@ -541,8 +460,7 @@ impl ScanStore {
         }
     }
 
-    /// Keep migrated M0 files as `roll.json.v1`. Best effort: a read-only
-    /// folder keeps its `roll.json`, and the newer `scan.json` wins over it.
+    /// Best effort: a read-only folder keeps its `roll.json`, and the newer `scan.json` wins.
     fn retire_v1(&self) {
         for dir in [Some(&self.state_dir()), self.v1_fallback.as_ref()]
             .into_iter()
@@ -555,11 +473,7 @@ impl ScanStore {
         }
     }
 
-    /// Start the scan over: every place its state is kept, the
-    /// folder's and the fallbacks, moved aside as `<name>.<suffix>` (its
-    /// `.halid` as `.halid.damaged`, say), so the folder reads as having
-    /// none. Nothing is deleted. Returns where each went. When one can't be
-    /// moved, those moved already go back.
+    /// Every place's state moved aside as `<name>.<suffix>`, nothing deleted; a failure undoes it.
     pub fn set_aside(&self, suffix: &str) -> Result<Vec<PathBuf>, StoreError> {
         Ok(self
             .move_aside(suffix)?
@@ -576,9 +490,7 @@ impl ScanStore {
         self.rename_all(moves.collect())
     }
 
-    /// The names of the earlier settings in the folder, set aside by start
-    /// over (FR-DATA-08): "previous", "previous-2", "damaged"… in every
-    /// place the state is kept.
+    /// Set aside by start over (FR-DATA-08): "previous", "previous-2", "damaged"…
     pub fn earlier_names(&self) -> Vec<String> {
         let mut names = std::collections::BTreeSet::new();
         for dir in self.places() {
@@ -602,11 +514,7 @@ impl ScanStore {
         names.into_iter().collect()
     }
 
-    /// Bring back the earlier settings of `name` (FR-DATA-08): the folder's
-    /// own, if it has any, are set aside first, as "previous" (numbered),
-    /// then the earlier ones take their place, in every place they're kept.
-    /// Nothing is deleted, and when one can't be moved every move goes back.
-    /// Returns the name the folder's own were set aside as.
+    /// The folder's own set aside as "previous" first, whose name it returns (FR-DATA-08).
     pub fn bring_back(&self, name: &str) -> Result<Option<String>, StoreError> {
         let earlier = self.earlier(name);
         let back: Vec<(PathBuf, PathBuf)> = earlier
@@ -635,7 +543,7 @@ impl ScanStore {
         }))
     }
 
-    /// Each of `moves`, in turn; when one can't be made, those made go back.
+    /// When one can't be made, those made go back.
     fn rename_all(
         &self,
         moves: Vec<(PathBuf, PathBuf)>,
@@ -656,14 +564,13 @@ impl ScanStore {
     }
 }
 
-/// `moves` made, taken back, the last first.
+/// The last first.
 fn undo(moves: &[(PathBuf, PathBuf)]) {
     for (from, to) in moves.iter().rev() {
         let _ = std::fs::rename(to, from);
     }
 }
 
-/// `<dir>.<name>`, beside `dir`.
 fn named(dir: &Path, name: &str) -> PathBuf {
     let base = dir
         .file_name()
@@ -672,7 +579,7 @@ fn named(dir: &Path, name: &str) -> PathBuf {
     dir.with_file_name(format!("{base}.{name}"))
 }
 
-/// `<dir>.<suffix>`, or the first of `<dir>.<suffix>-2`, `-3`… that isn't taken.
+/// Or the first of `<dir>.<suffix>-2`, `-3`… that isn't taken.
 fn aside(dir: &Path, suffix: &str) -> PathBuf {
     let name = dir
         .file_name()
@@ -690,8 +597,7 @@ fn aside(dir: &Path, suffix: &str) -> PathBuf {
         .expect("a name that isn't taken")
 }
 
-/// The state's folder hidden on Windows too, where a leading dot doesn't
-/// hide it. Best effort: it only changes how the folder shows.
+/// On Windows a leading dot doesn't hide it. Best effort: it only changes how it shows.
 #[cfg(windows)]
 fn hide(dir: &Path) {
     use std::os::windows::ffi::OsStrExt;
@@ -711,7 +617,7 @@ fn hide(dir: &Path) {
 #[cfg(not(windows))]
 fn hide(_dir: &Path) {}
 
-/// Remove `path`, and then its `.bak`. One that isn't there is gone already.
+/// One that isn't there is gone already.
 fn remove_with_bak(path: &Path) -> io::Result<()> {
     match std::fs::remove_file(path) {
         Ok(()) => {}
@@ -722,8 +628,7 @@ fn remove_with_bak(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The most recently written of `candidates`. On a tie, the later candidate
-/// (the fallback) wins: it is only written when the folder was read-only.
+/// On a tie the fallback wins: it's only written when the folder was read-only.
 fn newest(candidates: impl Iterator<Item = PathBuf>) -> Result<Option<PathBuf>, StoreError> {
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
     for path in candidates {
@@ -741,7 +646,6 @@ fn newest(candidates: impl Iterator<Item = PathBuf>) -> Result<Option<PathBuf>, 
     Ok(best.map(|(_, p)| p))
 }
 
-/// `file`, its setup's flat-field changed by `change`.
 fn with_flat(mut file: ScanFile, change: impl FnOnce(&str) -> String) -> ScanFile {
     if let Some(flat) = file.scan.setup.as_mut().and_then(|s| s.flat_field.as_mut()) {
         *flat = change(flat);
@@ -749,9 +653,7 @@ fn with_flat(mut file: ScanFile, change: impl FnOnce(&str) -> String) -> ScanFil
     file
 }
 
-/// A flat-field as `scan.json` keeps it: inside `folder`, by its path from
-/// there, its parts joined by `/` whichever computer saves it; elsewhere,
-/// as it is.
+/// Inside `folder`, by its path from there joined by `/`, so any computer reads it; else as it is.
 fn saved_flat(flat: &str, folder: &Path) -> String {
     let parts: Option<Vec<&str>> = Path::new(flat)
         .strip_prefix(folder)
@@ -771,8 +673,6 @@ fn saved_flat(flat: &str, folder: &Path) -> String {
     }
 }
 
-/// A flat-field `scan.json` keeps, where it is: a path from the folder,
-/// joined to `folder`; a full path, as it is.
 fn loaded_flat(saved: &str, folder: &Path) -> String {
     if saved.is_empty() || is_full_path(saved) {
         return saved.to_owned();
@@ -784,9 +684,7 @@ fn loaded_flat(saved: &str, folder: &Path) -> String {
         .to_string()
 }
 
-/// Whether a saved path is a full one on some computer: `/…` on macOS and
-/// Linux, `C:\…` or `\\server\…` on Windows. [`Path::is_absolute`] knows
-/// only this computer's.
+/// On any computer: [`Path::is_absolute`] knows only this one's.
 fn is_full_path(path: &str) -> bool {
     let b = path.as_bytes();
     matches!(b.first(), Some(b'/' | b'\\'))
@@ -814,22 +712,15 @@ fn variant_path(id: &VariantId) -> Result<PathBuf, StoreError> {
     Ok(Path::new(VARIANTS_DIR).join(format!("{id}.json")))
 }
 
-/// The fallback key: a stable 64-bit FNV-1a hash of the folder's canonical
-/// path, so it survives upgrades (and matches M0's).
+/// FNV-1a of the canonical path: stable across upgrades, and M0's.
 fn path_key(folder: &Path) -> String {
     let canonical = folder
         .canonicalize()
         .unwrap_or_else(|_| folder.to_path_buf());
-    format!("{:016x}", fnv1a64(canonical.to_string_lossy().as_bytes()))
-}
-
-fn fnv1a64(bytes: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in bytes {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
+    format!(
+        "{:016x}",
+        halid_core::digest::fnv1a64(canonical.to_string_lossy().as_bytes())
+    )
 }
 
 #[cfg(test)]
@@ -840,9 +731,8 @@ mod tests {
     use halid_core::LabCorrection;
 
     use super::*;
-    use crate::migrate_v1::tests::V1_EXAMPLE;
+    use crate::migrate::scan_v1_split::tests::V1_EXAMPLE;
 
-    /// The scan [`sample`] makes.
     const SCAN: &str = "s-000000000001";
 
     fn sample(folder: &Path) -> (ScanFile, Variant) {
@@ -870,9 +760,7 @@ mod tests {
         (ScanFile::new(scan, roll), v)
     }
 
-    /// A folder that holds another scan's state isn't this scan's (#480):
-    /// none of its state is written or deleted there, and the other's
-    /// stays as it was.
+    /// A folder holding another scan's state isn't this scan's (#480): nothing there is touched.
     #[test]
     fn another_scans_state_is_never_written_over() {
         let dir = tempfile::tempdir().unwrap();
@@ -939,8 +827,6 @@ mod tests {
         );
     }
 
-    /// Each save keeps the file it replaced; a damaged file comes back from
-    /// it, and says so (NFR-REL-02).
     #[test]
     fn damaged_files_come_back_from_their_bak() {
         let dir = tempfile::tempdir().unwrap();
@@ -1004,9 +890,7 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"{");
     }
 
-    /// When a folder's state was last written, for an import to say
-    /// (FR-IMP-09): the newest of its scan and variant files, a `.bak` not
-    /// among them; none without state.
+    /// For an import to say (FR-IMP-09): a `.bak` doesn't count; none without state.
     #[test]
     fn the_state_was_last_saved_when_its_newest_file_was() {
         let dir = tempfile::tempdir().unwrap();
@@ -1031,9 +915,7 @@ mod tests {
         assert_eq!(store.last_saved(), Some(at(1_700_000_500)));
     }
 
-    /// A flat-field in the scan's folder goes where the folder goes: moved,
-    /// or opened on another computer (#338). One elsewhere keeps its full
-    /// path, and so does one another computer wrote.
+    /// Moved, or opened on another computer (#338); one elsewhere keeps its full path.
     #[test]
     fn a_flat_field_in_the_folder_is_kept_by_its_path_from_there() {
         let root = tempfile::tempdir().unwrap();
@@ -1124,8 +1006,7 @@ mod tests {
         assert_eq!(saved_file_name("_1122942.RW2"), "_1122942.RW2");
     }
 
-    /// A peek at a folder's scan (#228) reads it as a load would, and
-    /// writes nothing: not the `.bak` back, nor an M0 folder's migration.
+    /// Not the `.bak` back, nor an M0 folder's migration (#228).
     #[test]
     fn a_peek_at_a_scan_writes_nothing() {
         let dir = tempfile::tempdir().unwrap();
@@ -1173,8 +1054,7 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"{");
     }
 
-    /// Starting a scan over (#224) moves its state aside, the fallback's
-    /// too, and deletes nothing: the folder then reads as new.
+    /// Its state moved aside, the fallback's too, nothing deleted (#224).
     #[test]
     fn a_scan_set_aside_reads_as_new() {
         let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1206,8 +1086,6 @@ mod tests {
         assert_eq!(store.set_aside("damaged").unwrap(), Vec::<PathBuf>::new());
     }
 
-    /// When one of the scan's state folders can't be moved, the ones moved
-    /// before it go back: nothing changes.
     #[cfg(unix)]
     #[test]
     fn a_set_aside_that_fails_changes_nothing() {
@@ -1227,10 +1105,7 @@ mod tests {
         assert!(!dir.path().join(".halid.damaged").exists());
     }
 
-    /// Earlier settings, set aside by start over, are listed and read as
-    /// the folder's own are, and come back (FR-DATA-08): the folder's own
-    /// set aside in their place, nothing deleted, so they can come back
-    /// in turn.
+    /// Listed, read as the folder's own, and back with the folder's own set aside (FR-DATA-08).
     #[test]
     fn earlier_settings_are_read_and_come_back() {
         let dir = tempfile::tempdir().unwrap();
@@ -1274,8 +1149,6 @@ mod tests {
         assert_eq!(store.earlier_names(), ["previous"]);
     }
 
-    /// When earlier settings can't all be moved back, every move goes back:
-    /// the folder's own are where they were, and the earlier ones too.
     #[cfg(unix)]
     #[test]
     fn a_bring_back_that_fails_changes_nothing() {
@@ -1352,8 +1225,7 @@ mod tests {
         assert!(!data.path().join("scans").exists());
     }
 
-    /// The state's folder before M4 is read while it is the only one, and
-    /// its next save moves it, everything in it, to the new name (#155).
+    /// Read while it's the only one; the next save moves it, all of it (#155).
     #[test]
     fn the_old_state_folder_is_read_then_moved_by_a_save() {
         let dir = tempfile::tempdir().unwrap();
@@ -1511,8 +1383,7 @@ mod tests {
         assert_eq!((again.file, again.migrated_from), (loaded.file, None));
     }
 
-    /// A crash after the variant but before scan.json migrates again; a
-    /// crash after scan.json (the commit point) only has the rename left.
+    /// Before scan.json it migrates again; after it (the commit point), only the rename is left.
     #[test]
     fn interrupted_migrations_complete() {
         let dir = tempfile::tempdir().unwrap();
@@ -1598,9 +1469,7 @@ mod tests {
         writable(folder.path());
     }
 
-    /// The folder was writable for the first save and read-only later: the
-    /// newer fallback save must win over the stale in-folder file, and a
-    /// save that reaches the folder again retires the fallback copy.
+    /// The newer fallback save wins over stale folder state; reaching the folder retires it.
     #[cfg(unix)]
     #[test]
     fn newer_fallback_wins_over_stale_folder_state() {
@@ -1655,8 +1524,7 @@ mod tests {
         );
     }
 
-    /// An M0 folder that was read-only kept its state in M0's fallback,
-    /// `<data>/rolls/<key>/roll.json`; it migrates from there.
+    /// `<data>/rolls/<key>/roll.json`.
     #[cfg(unix)]
     #[test]
     fn migrates_from_the_m0_fallback() {
@@ -1690,12 +1558,7 @@ mod tests {
 
     #[test]
     fn fallback_key_is_stable() {
-        assert_eq!(fnv1a64(b""), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
-        assert_eq!(
-            path_key(Path::new("/no/such/scan")),
-            path_key(Path::new("/no/such/scan"))
-        );
+        assert_eq!(path_key(Path::new("/no/such/scan")), "491f72e0efa1d483");
         let store = ScanStore::new("/no/such/scan", Some(Path::new("/data")));
         assert_eq!(
             store.fallback_dir().unwrap(),

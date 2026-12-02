@@ -1,21 +1,4 @@
-//! A roll's analysis (§8, FR-CONV-02, FR-LVL-01): its steps, which the
-//! previews' analysis runs ([`crate::previews::Previews::analyse`]), and
-//! with which `halid golden detect` finds the frames of a roll:
-//!
-//! ```text
-//! 1. decode each frame at proxy resolution; flat-field it
-//! 2. observe each frame's detail-size image (FR-GEO-01): its steps; keep
-//!    a ~1024 px image (the tile proxy)
-//! 3. the roll's gate from every frame's observation, and each frame
-//!    placed in it, with its film base
-//! 4. each frame's base sample: its detection's, from its rebate, or from
-//!    outside its corners when they were placed by hand
-//! 5. each frame's scan exposure from its EXIF, in stops from the roll's;
-//!    the roll's base: the median of the samples of the frames not
-//!    skipped, each brought to the roll's exposure
-//! 6. stages 3–5 on the small images, inside each frame's crop, against
-//!    its base at its exposure → each frame's statistics → roll levels
-//! ```
+//! A roll's analysis (§8, FR-CONV-02, FR-LVL-01): the steps the previews' analysis runs.
 
 use std::path::Path;
 
@@ -31,15 +14,11 @@ use halid_core::{
 use halid_raw::{DecodeOptions, RawInfo};
 use serde::{Deserialize, Serialize};
 
-/// Long edge of a tile proxy, which the roll's statistics are taken from too
-/// (§9.4).
+/// The roll's statistics are taken from the tile too (§9.4).
 pub const TILE_LONG_EDGE: usize = 1024;
-/// Long edge of a detail proxy, for Edit (§9.4). Proxies shrink by whole
-/// factors, so a detail proxy is between half this and this.
+/// For Edit (§9.4); proxies shrink by whole factors, so a detail is half this to this.
 pub const DETAIL_LONG_EDGE: usize = 2560;
-/// Long edge of a thumbnail (§9.4): the largest a thumbnail is shown, a 6×9
-/// frame on the roll page at 180 × 120 CSS pixels, on a 2× screen. One size
-/// serves every place, as thumbnails are kept by look for offline scans.
+/// The largest a thumbnail is shown: a 6×9 frame on the roll page, on a 2× screen (§9.4).
 pub const THUMB_LONG_EDGE: u32 = 360;
 
 #[derive(Debug, thiserror::Error)]
@@ -63,7 +42,6 @@ impl AnalysisError {
     }
 }
 
-/// What the UI is told of a RAW file that couldn't be read.
 pub fn raw_problem(e: &halid_raw::RawError) -> halid_state::FileProblem {
     match e {
         halid_raw::RawError::Io { error, .. } => halid_state::FileProblem::of(error),
@@ -73,7 +51,6 @@ pub fn raw_problem(e: &halid_raw::RawError) -> halid_state::FileProblem {
     }
 }
 
-/// What rendering a frame needs to know about its RAW file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameMeta {
@@ -86,8 +63,7 @@ pub struct FrameMeta {
     pub cam_to_2020: Mat3,
     /// Camera-RGB luminance weights, for B&W.
     pub luma: [f32; 3],
-    /// How it was scanned, when its EXIF says: its base follows it
-    /// (FR-CONV-02).
+    /// When its EXIF says: its base follows it (FR-CONV-02).
     pub exposure: Option<halid_core::model::Exposure>,
     /// What the decoder had to say (a missing colour matrix, say).
     pub notes: Vec<String>,
@@ -127,8 +103,7 @@ pub fn load_flat(path: &Path) -> Result<Flat, AnalysisError> {
     read_flat(path).map(|(flat, _)| flat)
 }
 
-/// A flat-field file decoded at proxy size (stage 1), and its gain map
-/// from that: its check makes its picture from the same decode.
+/// At proxy size, with its gain map: its check makes its picture from the same decode.
 pub fn read_flat(path: &Path) -> Result<(Flat, LinearFrame), AnalysisError> {
     let d = halid_raw::decode_file(path, &DecodeOptions::proxy())?;
     let field = FlatField::from_linear(
@@ -150,22 +125,18 @@ pub fn read_flat(path: &Path) -> Result<(Flat, LinearFrame), AnalysisError> {
     ))
 }
 
-/// A frame at proxy resolution (stages 1–2): the superpixel decode,
-/// flat-fielded.
+/// At proxy resolution (stages 1–2), flat-fielded.
 pub fn decode(path: &Path, flat: Option<&Flat>) -> Result<(LinearFrame, FrameMeta), AnalysisError> {
     let d = decode_with(path, flat, &DecodeOptions::proxy())?;
     Ok((d.frame, FrameMeta::of(&d.info)))
 }
 
-/// Stages 1–2 of a RAW file at full resolution, with the export's demosaic
-/// (§9.5): what zoomed views render from (FR-VIEW-03).
+/// With the export's demosaic (§9.5): what zoomed views render from (FR-VIEW-03).
 pub fn decode_full(path: &Path, flat: Option<&Flat>) -> Result<LinearFrame, AnalysisError> {
     Ok(decode_with(path, flat, &DecodeOptions::full())?.frame)
 }
 
-/// Stages 1–2 with the pixels `scale` (per full-resolution pixel) needs:
-/// the superpixel decode when it has them, a fraction of the time, else
-/// [`decode_full`].
+/// The superpixel decode when it has the pixels `scale` needs, in a fraction of the time.
 pub fn decode_at(
     path: &Path,
     flat: Option<&Flat>,
@@ -181,13 +152,11 @@ pub fn decode_at(
     decode_full(path, flat)
 }
 
-/// Whether a frame decoded at `have` has the pixels `want` needs: a hair
-/// short of it is rounding.
+/// A hair short of `want` is rounding.
 pub fn covers(have: f32, want: f32) -> bool {
     have >= want * 0.999
 }
 
-/// Stages 1–2 as `opts` say, flat-fielded.
 fn decode_with(
     path: &Path,
     flat: Option<&Flat>,
@@ -200,9 +169,7 @@ fn decode_with(
     Ok(d)
 }
 
-/// A frame's film base sample (FR-CONV-02): its detection's, from its
-/// rebate; or from outside its corners, on its detail-size image, when they
-/// were placed by hand.
+/// Its detection's, from its rebate; from outside its corners when they were placed by hand.
 pub fn base_sample<D: std::ops::Deref<Target = LinearFrame>>(
     geometry: &Geometry,
     detection: &Detection,
@@ -214,8 +181,7 @@ pub fn base_sample<D: std::ops::Deref<Target = LinearFrame>>(
     }
 }
 
-/// A frame's geometry with its detection taken: what the core writes
-/// (FR-GEO-01), so the statistics are taken inside the same crop.
+/// What the core writes (FR-GEO-01), so the statistics are taken inside the same crop.
 pub fn detected_geometry(geometry: &Geometry, detection: Option<&Detection>) -> Geometry {
     let mut g = geometry.clone();
     if let Some(d) = detection {
@@ -224,14 +190,7 @@ pub fn detected_geometry(geometry: &Geometry, detection: Option<&Detection>) -> 
     g
 }
 
-/// The roll's frames placed (FR-GEO-01): each capture's setup, from every
-/// frame's observation in the order they were captured (`None` for a
-/// frame that couldn't be read or shows no film), in a format of `aspect`,
-/// with what a frame placed by hand teaches its run (`teacher`: its index,
-/// and its corners normalised to its capture, FR-GEO-11); and each frame
-/// placed in its setup by `place` (its index, and the setup), in parallel.
-/// A frame with no observation, or that `place` can't place, has no
-/// detection.
+/// `None` observations (unread, or no film) get no setup; `teacher`'s corners are normalised.
 pub fn place_roll(
     observations: &[Option<Observation>],
     aspect: Option<f32>,
@@ -259,27 +218,21 @@ pub fn place_roll(
         .collect()
 }
 
-/// The detail proxy of a frame decoded at proxy resolution, its samples
-/// rounded as the cache stores them: the frame is found on the same image
-/// in the app and in the CLI.
+/// Rounded as the cache stores them: the app and `halid golden detect` see the same image.
 pub fn detail(proxy: &LinearFrame) -> LinearFrame {
     let mut d = proxy.downsample(DETAIL_LONG_EDGE);
     halid_io::proxy::quantize(&mut d);
     d
 }
 
-/// The tile proxy of a frame decoded at proxy resolution, its samples
-/// rounded as the cache stores them: a frame's statistics are the same
-/// whether its tile was decoded now or read from the cache.
+/// Rounded as the cache stores them: statistics match whether decoded now or read back.
 pub fn tile(proxy: &LinearFrame) -> LinearFrame {
     let mut t = proxy.downsample(TILE_LONG_EDGE);
     halid_io::proxy::quantize(&mut t);
     t
 }
 
-/// The roll's film base: the median of the frames' base samples, each
-/// brought from its frame's scan exposure (`stops`) to the roll's, the
-/// skipped frames left out (FR-CONV-02, FR-LAB-08).
+/// Each sample brought from its frame's exposure to the roll's, skipped frames left out.
 pub fn roll_base(
     samples: &[Option<[f32; 3]>],
     stops: &[f32],
@@ -295,7 +248,6 @@ pub fn roll_base(
     halid_core::base::roll_base(&used)
 }
 
-/// How the roll's statistics are taken.
 #[derive(Clone, Copy, Debug)]
 pub struct StatsParams {
     /// The frame's base, at its scan exposure.
@@ -304,12 +256,9 @@ pub struct StatsParams {
     pub bw_source: BwSource,
     pub has_flat: bool,
     pub clip: ClipFractions,
-    /// `None`: plain FR-LVL-01 pooling.
-    pub rejection: Option<OutlierRejection>,
 }
 
-/// One frame's statistics, from its small image after stages 3–5: inside
-/// its crop (FR-LVL-05).
+/// From its small image after stages 3–5, inside its crop (FR-LVL-05).
 pub fn frame_stats(
     small: &LinearFrame,
     meta: &FrameMeta,
@@ -327,12 +276,11 @@ pub fn frame_stats(
         .stats(p.has_flat)
 }
 
-/// The roll's levels from each frame's statistics; skipped frames are left
-/// out (FR-LAB-08), and the steps aren't an input (FR-LVL-06).
+/// Skipped (FR-LAB-08) and outlier frames (FR-LVL-01) left out; the steps aren't an input.
 pub fn roll_levels(
     stats: &[Option<FrameStats>],
     skipped: &[bool],
     p: &StatsParams,
 ) -> Option<RollLevels> {
-    roll_levels_detailed(stats, skipped, p.clip, p.rejection)
+    roll_levels_detailed(stats, skipped, p.clip, Some(OutlierRejection::default()))
 }

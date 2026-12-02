@@ -1,10 +1,4 @@
-// Edit's modes (SPEC §10.2, §7.4): the base eyedropper and Pick neutral,
-// crop mode and the frame's corners. Each takes over the light table with
-// a draft the keys and the mouse change: ↵ applies it, Esc cancels it, and
-// the correction keys are off. Ctrl+Z undoes the mode's own steps, newest
-// first, back to where it opened. The drafts are the UI's, and so are their
-// steps; what they may be is the backend's, which the samplers' dry runs,
-// `fit_crop` and `fit_corners` ask.
+// Edit's modes (SPEC §10.2, §7.4): the drafts and their steps are the UI's; what they may be, the backend's.
 import type {
   Action,
   CornersFit,
@@ -35,44 +29,35 @@ import { initialZoom, type ZoomState } from './zoom';
 export type Probe =
   { kind: 'base'; on: Surface; base: [number, number, number] | null } | { kind: 'neutral'; steps: LabCorrection };
 
-/** The base eyedropper on the whole capture, or Pick neutral on the photo. */
 export interface SamplingMode {
   kind: 'base' | 'neutral';
   /** The rectangle, normalised in the view the sampler shows: the capture, or the frame as it renders. */
   region: Crop;
-  /** The capture's view: the negative, or converted (`N`). */
   negative: boolean;
-  /** The base eyedropper's zoom, 1–8×. */
+  /** 1–8×. */
   zoom: number;
-  /** The latest dry run of `region`. */
   probe: Probe | null;
 }
 
-/** Crop mode (`C`): the box over the straightened frame, uncropped. */
+/** The box over the straightened frame, uncropped. */
 export interface CropMode {
   kind: 'crop';
   /** The box in the frame view, as the frame would keep it. */
   draft: Crop;
   /** How the frame view was turned when the box was fitted: a turn since moves it. */
   turn: ViewTurn;
-  /**
-   * The box as it was set, at the mode's start or by hand since, and the
-   * view's turn then: what a straighten fits again, so straightening back
-   * gives it back, and what applying saves (the frame clamps it as it
-   * renders). `byHand`: it was set in the mode.
-   */
+  /** The box as last set, and the view's turn then: what a straighten fits again and applying saves. */
   chosen: { box: Crop; turn: ViewTurn };
   byHand: boolean;
   /** Back on the detected frame (`⌫`): applying resets the crop. */
   reset: boolean;
 }
 
-/** The frame's corners on the whole capture. */
 export interface CornersMode {
   kind: 'corners';
   /** TL, TR, BR, BL, normalised in the capture view. */
   draft: Quad;
-  /** The corner or side the keys move (Tab), round the frame (domain/corners.ts). */
+  /** The corner or side the keys move (Tab), round the frame. */
   selected: Handle;
   negative: boolean;
   /** Back on the detected corners (`⌫`): applying detects again. */
@@ -84,16 +69,10 @@ export interface CornersMode {
 export type EditMode = SamplingMode | CropMode | CornersMode;
 export type ModeKind = EditMode['kind'];
 
-/**
- * One step to undo in a mode: the mode as it was before a run of changes
- * by hand, or a run of changes the mode made to the frame (crop mode's
- * straightening), which the frame's own undo takes back by the run's number,
- * so never a change made outside the mode since.
- */
+/** A frame step is a run the mode made to the frame, undone by its number: never a change made since outside the mode. */
 type ModeStep = { type: 'draft'; mode: EditMode } | { type: 'frame'; run: number };
 
 export interface ModeState {
-  /** A mode open in Edit: a sampler, crop mode or the frame's corners. */
   mode: EditMode | null;
 }
 
@@ -107,50 +86,35 @@ const MODE_TAB = {
   corners: 'Frame',
 } as const satisfies Record<ModeKind, DetailTab>;
 
-/**
- * The mode's changes by hand. Each says its drag (lib/drag.ts), or a key's
- * auto-repeat (`held`): a run of them is one step to undo (domain/runs.ts).
- */
+/** A drag (lib/drag.ts) or a key's auto-repeat (`held`) is a run: one step to undo (domain/runs.ts). */
 export interface ModeActions {
   startMode(kind: ModeKind): void;
-  /** A rectangle drawn or dragged with the mouse. */
   setRegion(region: Crop, drag?: symbol): void;
-  /** A crop box dragged with the mouse, holding what the hand did: fitted by the backend. */
+  /** Fitted by the backend, holding what the hand did. */
   setCropDraft(crop: Crop, hold: CropHold, drag?: symbol): void;
-  /** A corner dragged with the mouse, which it also selects; pressed, only selects. */
+  /** It also selects the corner; a press only selects. */
   setCorner(i: number, p: [number, number], drag?: symbol): void;
-  /** Side `k` dragged square to itself (the corners as it leaves them), which it also selects; pressed, only selects. */
+  /** `draft`: the corners as side `k`, dragged square to itself, leaves them; it also selects the side, a press only selects. */
   setSide(k: number, draft: Quad, drag?: symbol): void;
-  /**
-   * A corner or side let go after drag `run`: fitted to the edges found
-   * within `tolerance` (a share of the capture's width), or where the hand
-   * let go (`null`, Alt held). The fit is the drag's own step to undo.
-   */
+  /** Fitted to the edges within `tolerance` (a share of the capture's width), or left where it is (`null`, Alt held): one step with its drag. */
   dropHandle(run: symbol, tolerance: number | null): Promise<void>;
   /** The selected side onto the next edge found beyond it, outwards or inwards (FR-GEO-09). */
   stepToEdge(outward: boolean): Promise<void>;
   /** The arrows: the rectangle, the box, or the selected corner or side (⇧: ten times as far). */
   modeMove(dx: number, dy: number, far: boolean, held?: boolean): void;
-  /**
-   * The open frame's geometry changed, whatever changed it (a straighten,
-   * a turn, new corners, an undo): the crop box is fitted to the picture
-   * it now sits on.
-   */
+  /** Whatever changed the open frame's geometry, the crop box is fitted to the picture it now sits on. */
   geometryChanged(before: Geometry, after: Geometry): void;
   /** Alt+arrows: an edge out, or (with ⇧) in. */
   modeResize(edge: Edge, out: boolean, held?: boolean): void;
   /** `⌫`: back to the detected frame or corners. */
   modeReset(): void;
-  /** Tab: the next corner or side round the frame (or the previous). */
   modeNextCorner(by: 1 | -1): void;
-  /** `N`: the capture as the negative or converted. */
   toggleNegative(): void;
   zoomMode(inwards: boolean): void;
   /** `,` `.` in crop mode: straighten, which applies at once. */
   straightenInMode(clockwise: boolean, coarse: boolean, held?: boolean): Promise<void>;
   /** Ctrl+Z: the mode's newest step undone, back to where it opened; never the frame's earlier changes. */
   modeUndo(): Promise<void>;
-  /** Ctrl+⇧+Z: the step undone last, redone. */
   modeRedo(): Promise<void>;
   /** Whether there's a step to undo (`back`) or redo, or a fit still out may keep one to undo. */
   modeCanWalk(back: boolean): boolean;
@@ -158,15 +122,13 @@ export interface ModeActions {
   cancelMode(): void;
 }
 
-/** What the modes need from the app store they live in: a mode opens on Edit, on its tab, its view fitted. */
+/** A mode opens on Edit, on its tab, its view fitted. */
 export interface ModeHost extends SliceHost<
   ModeState,
   Partial<ModeState & ZoomState> & { screen?: 'detail'; detailTab?: DetailTab }
 > {
-  /** The active frame's ID. */
   frame(): string | undefined;
   act(action: Action): Promise<Reply | null>;
-  /** A new run's number, for the backend (`RunId`). */
   newRun(): number;
 }
 
@@ -178,8 +140,7 @@ export function watchMode(app: typeof useApp) {
     const [before, after] = id ? [prev.frames[id]?.edit.geometry, d.frames[id]?.edit.geometry] : [];
     if (before && after && before !== after) app.getState().geometryChanged(before, after);
   });
-  // A mode belongs to its frame and its tab: moving to another frame, tab or
-  // page closes it, as Esc does.
+  // Another frame, tab or page closes the mode, as Esc does.
   app.subscribe((s, prev) => {
     if (!s.mode) return;
     if (s.screen !== 'detail' || s.active !== prev.active || s.detailTab !== MODE_TAB[s.mode.kind])
@@ -229,7 +190,7 @@ export function modeActions(host: ModeHost): ModeActions {
     past.push(step);
     future.length = 0;
   };
-  /** The mode changed by hand to `next`: the first change of a run keeps the mode as it was, to undo. */
+  /** The first change of a run keeps the mode as it was, to undo. */
   const change = (next: EditMode, id: RunId, held: boolean) => {
     const m = mode();
     if (!m) return;
@@ -237,15 +198,10 @@ export function modeActions(host: ModeHost): ModeActions {
     setMode(next);
   };
 
-  /** A sampler's command on its rectangle: a dry run, or applied. */
   const sample = (m: SamplingMode, frame: string, apply: boolean, messages?: Messages) =>
     host.send({ type: m.kind === 'base' ? 'sampleBase' : 'pickNeutral', frame, region: m.region, apply }, messages);
 
-  /**
-   * Ask what the rectangle lies on, or would set. One dry run at a time:
-   * while one is out, the rectangle may move on, and the latest is asked
-   * about when it returns.
-   */
+  /** One dry run at a time: the rectangle moves on meanwhile, and the latest is asked about when it returns. */
   let probing = false;
   const probe = async () => {
     const m = mode();
@@ -268,26 +224,12 @@ export function modeActions(host: ModeHost): ModeActions {
     void probe();
   };
 
-  /**
-   * The crop box as the frame would keep it (`fit_crop`). It only ever
-   * shows fitted: drawn where the hand alone put it, past the picture's
-   * edge, it would jump back and forth as the fits came in. One fit is out
-   * at a time; every reply shows, and the latest box asked for meanwhile
-   * goes next.
-   */
+  /** One fit out at a time, and the box only shows fitted: past the picture's edge it would jump as the fits came in. */
   let fitting: Promise<void> | null = null;
   let wanted: { crop: Crop | null; hold: CropHold; drawnIn: ViewTurn; byHand: boolean; run: RunId | null } | undefined;
-  /**
-   * The run by hand whose step to undo has begun, while none of its fits
-   * has changed the box: the box as it was is kept with the first that
-   * does, so a move that can't move keeps no step.
-   */
+  /** A run by hand none of whose fits has changed the box yet: a move that can't move keeps no step. */
   let begun: RunId | null = null;
-  /**
-   * Fit a box: one set by hand (in run `id`) becomes the chosen one; a
-   * refit of the chosen one only changes what shows, unless the view
-   * turned, when the chosen box turns with it.
-   */
+  /** A box set by hand becomes the chosen one; a refit only changes what shows, unless the view turned. */
   const fit = (crop: Crop | null, hold: CropHold, byHand: boolean, id: RunId | null = null, held = false) => {
     const m = mode();
     if (m?.kind !== 'crop') return fitting;
@@ -325,10 +267,9 @@ export function modeActions(host: ModeHost): ModeActions {
   const withCrop = (draft: Crop, hold: CropHold, id: RunId, held: boolean) => {
     if (mode()?.kind === 'crop') void fit(draft, hold, true, id, held);
   };
-  /** Crop mode's box as chosen, fitted again to the picture it sits on now. */
   const refit = (m: CropMode) => fit(m.reset ? null : m.chosen.box, REFITTED, false);
 
-  /** The corners mode's draft moved by hand, `selected` the handle that moved it; where it is already, only selected. */
+  /** Where the draft is already, the handle is only selected. */
   const withDraft = (next: Quad, selected: Handle, id: RunId, held: boolean) => {
     const m = mode();
     if (m?.kind !== 'corners') return;
@@ -343,11 +284,7 @@ export function modeActions(host: ModeHost): ModeActions {
   /** The capture's size in full-resolution pixels: what a key's step is a pixel of. */
   const captureSize = () => view(host.frame())?.layout?.captureSize;
 
-  /**
-   * The draft fitted by the backend (`fit_corners`), as the hand left it:
-   * shown in the same run, so a drop and its fit are one step to undo. A
-   * draft moved again meanwhile keeps the hand's place.
-   */
+  /** Shown in the drag's run, so a drop and its fit are one step; a draft moved meanwhile keeps the hand's place. */
   const fitCorners = async (how: CornersFit, id: RunId) => {
     const m = mode();
     const frame = host.frame();
@@ -361,11 +298,7 @@ export function modeActions(host: ModeHost): ModeActions {
     withDraft(reply.corners, now.selected, id, true);
   };
 
-  /**
-   * A step's mode back, as the mode shows now (`N` and the zoom aren't
-   * steps), and what follows from it: the box fitted to the picture as it
-   * is, the rectangle asked about.
-   */
+  /** `N` and the zoom aren't steps: they stay as they show now. */
   const putBack = (was: EditMode, now: EditMode) => {
     const shown: { negative?: boolean; zoom?: number } = {};
     if ('negative' in now) shown.negative = now.negative;
@@ -375,7 +308,6 @@ export function modeActions(host: ModeHost): ModeActions {
     else if (was.kind !== 'corners') void probe();
   };
 
-  /** Undo (`back`) or redo the mode's newest step. */
   const walk = async (back: boolean) => {
     const frame = host.frame();
     if (!mode() || !frame) return;
@@ -522,8 +454,7 @@ export function modeActions(host: ModeHost): ModeActions {
         op: { type: 'nudge', direction: clockwise ? 'increase' : 'decrease', coarse },
         run: straightening,
       });
-      // A run whose first press changed nothing (refused, or at the end of its range) made no
-      // change to undo: it keeps no step, and the next press begins a run of its own, and a step.
+      // A run whose first press changed nothing keeps no step: the next press begins its own.
       if (step && !(reply?.type === 'changed' && reply.frames > 0)) {
         past.splice(past.indexOf(step), 1);
         last = null;

@@ -1,10 +1,6 @@
-// What the UI remembers between sessions on its own, per window: the Edit
-// sidebar's width and whether it is hidden. Settings are the backend's;
-// these are only the layout.
-// Storage can be missing or refuse (a private window): then nothing is
-// remembered and the defaults apply.
+// The sidebar's layout, remembered per window; without storage (a private window) the defaults apply.
 
-/** The sidebar's width: 380 px by default, between 320 and 560. */
+/** CSS pixels. */
 export const SIDEBAR = { default: 380, min: 320, max: 560 } as const;
 
 export interface SidebarLayout {

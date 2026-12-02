@@ -1,14 +1,11 @@
-//! The mask: where a capture shows no film. The holder, wherever it is
-//! plainly one and reaches in from the capture's border, straight or not;
-//! and light, through a sprocket hole or past the film's edge. No crop holds
-//! any of it that reaches in over one of its sides (see [`Mask::clear`]).
+//! Where a capture shows no film: the holder reaching in from its border, and light (§9.3).
 
 use super::classes::{log_density, Class, Levels};
 use super::lines::{corners_of, sides_of, Line};
 use super::sides::{Side, Sides};
 use crate::pipeline::LinearFrame;
 
-/// A capture's pixels that show no film.
+/// A run this long is film: the ramp from the holder down to light passes through film's densities.
 const FILM_RUN: usize = 8;
 
 pub(super) struct Mask {
@@ -17,22 +14,15 @@ pub(super) struct Mask {
     off: Vec<bool>,
 }
 
-/// The pixels off the film inside a crop, each by how far inside each side
-/// it reaches (whole pixels): the row of that side it is in.
+/// Off-film pixels inside a crop, each by the row of each side it lies in.
 struct Inside {
     rows: Vec<Sides<usize>>,
-    /// Those that reach in over a side: the rest are specks in the picture
-    /// (a pinhole, a scratch), or a hole the crop holds whole.
+    /// The rest are specks in the picture (a pinhole, a scratch), or a hole the crop holds whole.
     reaching: Vec<bool>,
 }
 
 impl Mask {
-    /// From a capture and the densities that tell its classes apart. Film
-    /// as dense as the holder is told from it by where it lies: the holder
-    /// reaches the capture's border, a picture's highlights don't, unless
-    /// they touch the holder. Where the holder isn't plainly one (dense
-    /// film at the border, see [`Levels::opaque`]), only light is off the
-    /// film.
+    /// Film as dense as the holder is told from it by where it lies: the holder reaches the border.
     pub(super) fn of(frame: &LinearFrame, levels: &Levels) -> Self {
         let (w, h) = (frame.image.width, frame.image.height);
         let class: Vec<Class> = frame
@@ -53,11 +43,7 @@ impl Mask {
         Self { w, h, off }
     }
 
-    /// Where the film starts on each side, pixels down or across the
-    /// capture: past the holder and light at the border, on half the
-    /// columns (or rows) that show film. Film is [`FILM_RUN`] pixels of it:
-    /// the ramp from the holder down to light passes through film's
-    /// densities.
+    /// Where the film starts on each side, on half the columns (or rows) that show film.
     pub(super) fn window(&self) -> Sides<f32> {
         let (w, h) = (self.w, self.h);
         let start = |len: usize, off: &dyn Fn(usize) -> bool| {
@@ -93,8 +79,7 @@ impl Mask {
         }
     }
 
-    /// The pixels off the film inside the sides `lines`, or within `guard`
-    /// pixels outside them, no further than `reach` rows inside one of them.
+    /// Within `guard` pixels outside `lines` too, and no further than `reach` rows in.
     fn inside(&self, lines: &Sides<Line>, guard: f32, reach: usize) -> Inside {
         let wide = lines.map(|l| l.moved(-guard));
         let c = corners_of(&wide);
@@ -128,7 +113,6 @@ impl Mask {
                 }
             }
         }
-        // Those in a side's first row, and those that touch them.
         let mut reached = vec![false; bw * bh];
         let first =
             (0..bw * bh).filter(|&i| at[i] != usize::MAX && rows[at[i]].iter().any(|&d| d == 0));
@@ -140,9 +124,7 @@ impl Mask {
         Inside { rows, reaching }
     }
 
-    /// How many pixels inside the quad `corners` (TL, TR, BR, BL) show no
-    /// film: those of the holder or light reaching in over one of its
-    /// sides, and the rest.
+    /// Inside `corners` (TL, TR, BR, BL): [reaching in over a side, the rest].
     pub(super) fn count(&self, corners: [[f32; 2]; 4]) -> [usize; 2] {
         let centre = [0, 1].map(|k| corners.iter().map(|p| p[k]).sum::<f32>() / 4.0);
         let lines = sides_of(corners).map(|[a, b]| Line::through(a, b, centre));
@@ -151,13 +133,7 @@ impl Mask {
         [reaching, inside.rows.len() - reaching]
     }
 
-    /// The sides `lines` moved in until none of the holder or light that
-    /// reaches in over them is inside them, nor within `guard` pixels of
-    /// them, where it ends within `reach` pixels of the side; `None` when
-    /// no side moves. Row by row: the side whose next
-    /// row holds the biggest share of it moves in past that row, so a
-    /// holder along one side moves that side, and one across a corner the
-    /// side it lies along the most.
+    /// `guard` pixels clear of what reaches in and ends within `reach`; `None` when no side moves.
     pub(super) fn clear(&self, lines: Sides<Line>, guard: f32, reach: f32) -> Option<Sides<Line>> {
         let reach = (guard + reach).ceil() as usize;
         let inside = self.inside(&lines, guard, reach);
@@ -172,7 +148,6 @@ impl Mask {
             return None;
         }
         let len = sides_of(corners_of(&lines)).map(|[a, b]| (b[0] - a[0]).hypot(b[1] - a[1]));
-        // Per side, the pixels in each of its rows.
         let rows = |pick: fn(&Sides<usize>) -> usize| {
             let mut rows: Vec<Vec<usize>> = Vec::new();
             for (i, p) in pixels.iter().enumerate() {
@@ -192,12 +167,9 @@ impl Mask {
         };
         let mut left_in = pixels.len();
         let mut out = vec![false; pixels.len()];
-        // How far each side has moved in.
         let mut depth: Sides<usize> = Sides::default();
         while left_in > 0 {
-            // Each side's next row with any of it: the share of the side it
-            // holds, for each row the side moves in to leave it out. The
-            // side that leaves out the most for the least moves.
+            // The side that leaves out the most for the least moves.
             let next = |side: Side| {
                 (depth[side]..rows[side].len()).find_map(|k| {
                     let n = rows[side][k].iter().filter(|&&i| !out[i]).count();
@@ -221,10 +193,7 @@ impl Mask {
             depth[side] = row + 1;
         }
         debug_assert_eq!(left_in, 0, "off the film, inside the crop");
-        // What still goes on where the reach ends is no edge of the holder
-        // or of a hole: a picture's highlight as dense as the holder that
-        // touches it, or the holder far inside a frame placed wrong. The
-        // side stays where it was placed.
+        // What goes on past the reach is a highlight touching the holder, or a frame placed wrong.
         let depth = depth.map(|d| if d < reach { d } else { 0 });
         if depth.iter().sum::<usize>() == 0 {
             return None;
@@ -233,8 +202,6 @@ impl Mask {
     }
 }
 
-/// Mark in `reached` (a grid `w` by `h`) every pixel `open` that touches one
-/// of `from`, side to side, through pixels that are `open`.
 fn flood(
     w: usize,
     h: usize,
@@ -272,8 +239,6 @@ mod tests {
     const BASE: f32 = 0.3;
     const HOLDER: f32 = 2.6;
 
-    /// The mask of a capture 400 × 300 of log densities `density(x, y)`,
-    /// its base at 0.3 and its holder plainly one.
     fn mask(density: impl Fn(usize, usize) -> f32) -> Mask {
         let (w, h) = (400, 300);
         let data = (0..h)
@@ -289,12 +254,11 @@ mod tests {
         Mask::of(&frame, &levels)
     }
 
-    /// A crop from (20, 20) to (380, 280).
     fn crop() -> Sides<Line> {
         lines_of([[20.0, 20.0], [380.0, 20.0], [380.0, 280.0], [20.0, 280.0]])
     }
 
-    /// How far each side of [`crop`] moved in (top, right, bottom, left).
+    /// Top, right, bottom, left.
     fn moved(mask: &Mask, guard: f32) -> [f32; 4] {
         let c = corners_of(&mask.clear(crop(), guard, 400.0).unwrap_or(crop()));
         assert_eq!(mask.count(c)[0], 0, "off the film");
@@ -309,8 +273,7 @@ mod tests {
     #[test]
     fn a_crop_on_the_film_stays() {
         assert_eq!(moved(&mask(|_, _| 0.9), 2.0), [0.0; 4]);
-        // A highlight as dense as the holder, away from the border, is the
-        // picture's; so is a pinhole.
+        // A highlight as dense as the holder, off the border, is the picture's; so is a pinhole.
         let picture = |x: usize, y: usize| match (x, y) {
             (100..140, 100..140) => HOLDER,
             (200, 200) => -1.0,
@@ -321,8 +284,6 @@ mod tests {
 
     #[test]
     fn a_ragged_holder_along_a_side_moves_that_side_in() {
-        // The holder on the right, its edge wandering between columns 350
-        // and 359: it makes no straight line.
         let ragged = |x: usize, y: usize| {
             if x >= 350 + (y / 7 * 5) % 10 {
                 HOLDER
@@ -336,8 +297,7 @@ mod tests {
 
     #[test]
     fn a_holder_along_a_side_on_the_captures_border_moves_that_side_in() {
-        // No pixel lies in the guard past the border: the side's first rows
-        // are empty, and still it is the one to move.
+        // The side's first rows lie past the border, empty, and still it is the one to move.
         let band = |x: usize, _: usize| if x >= 350 { HOLDER } else { 0.9 };
         let crop = lines_of([[20.0, 24.0], [400.0, 20.0], [400.0, 280.0], [20.0, 280.0]]);
         let c = corners_of(&mask(band).clear(crop, 2.0, 400.0).expect("moved"));
@@ -347,8 +307,6 @@ mod tests {
 
     #[test]
     fn a_highlight_that_touches_the_holder_and_goes_on_is_the_pictures() {
-        // The holder 10 pixels into the crop's top, and under it a
-        // highlight as dense, 60 wide, 150 down into the picture.
         let touching = |x: usize, y: usize| match (x, y) {
             (_, 0..30) => HOLDER,
             (200..260, 30..180) => HOLDER,
@@ -364,14 +322,12 @@ mod tests {
 
     #[test]
     fn a_holder_across_a_corner_moves_the_side_it_lies_along() {
-        // Over the crop's top right corner: 100 along the top, 12 down.
         let corner = |x: usize, y: usize| if x >= 280 && y < 32 { HOLDER } else { 0.9 };
         assert_eq!(moved(&mask(corner), 0.0), [12.0, 0.0, 0.0, 0.0]);
     }
 
     #[test]
     fn light_reaching_in_over_a_side_is_left_out() {
-        // A sprocket hole cut by the crop's bottom side.
         let hole = |x: usize, y: usize| match (x, y) {
             (150..190, 270..290) => -0.5,
             _ => 0.9,

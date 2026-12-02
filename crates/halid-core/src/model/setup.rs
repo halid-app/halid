@@ -4,9 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::IdSource;
 
-/// A reusable scanning setup, stored in the app config directory; scans
-/// reference it by `id` (§9.6), which is random, as a scan's is: it travels
-/// with their folders.
+/// Its `id` is random, as a scan's is, because it travels with their folders (§9.6).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -17,23 +15,18 @@ pub struct ScanSetup {
     pub flat_field: Option<String>,
     pub lens: Option<String>,
     pub magnification: Option<f32>,
-    /// The lens's radial distortion (FR-LENS-05). 0 is none.
+    /// Radial distortion (FR-LENS-05); 0 is none.
     #[serde(default)]
     pub k1: f32,
-    /// Its captures are mirror images of the film: film loaded emulsion side
-    /// to the camera. Every frame is flipped back (FR-GEO-03).
+    /// Film loaded emulsion side to the camera: every frame is flipped back (FR-GEO-03).
     #[serde(default)]
     pub mirrored: bool,
-    /// How many times its flat-field, k1 or mirror was corrected (FR-LENS-02):
-    /// the film side an import picks counts, the new flat-field it brings
-    /// doesn't. A scan's copy has the count of the setup it took, or last
-    /// chose to keep its own over.
+    /// Times its flat-field, k1 or mirror was changed (FR-LENS-02); a scan's copy has its setup's.
     #[serde(default)]
     pub edits: u32,
 }
 
 impl ScanSetup {
-    /// A new setup, with a new ID: `setup-` and 12 hex digits.
     pub fn new(name: &str, flat_field: Option<String>, ids: &mut dyn IdSource) -> Self {
         Self {
             id: format!("setup-{}", ids.hex(12)),

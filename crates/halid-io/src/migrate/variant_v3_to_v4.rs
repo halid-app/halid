@@ -1,17 +1,8 @@
-//! Migrating a scan folder's files from schema v3 (M2) to v4 (M3, §9.6).
-//!
-//! * `scan.json` doesn't change.
-//! * A frame's straighten is kept in its own orientation, before the flip,
-//!   like its quarter turns, so a flip (the frame's, or its scan's mirror)
-//!   mirrors the frame and never tilts it. v3 kept it as shown: a frame
-//!   whose output was flipped has it negated. Whether its scan is mirrored
-//!   is in the scan's `scan.json`, so this step takes it from there
-//!   ([`crate::scan_store::parse_variant`]).
+//! Schema v3 (M2) to v4 (M3, §9.6): straighten kept before the flip.
 
 use serde_json::Value;
 
-/// `variants/<id>.json`, v3 → v4, for a scan whose copy of its setup is
-/// `mirrored` or not.
+/// `mirrored` comes from the scan's `scan.json`.
 pub(crate) fn variant_v3_to_v4(mut file: Value, mirrored: bool) -> Result<Value, String> {
     if let Some(frames) = file.get_mut("frames").and_then(Value::as_object_mut) {
         for frame in frames.values_mut() {
@@ -39,8 +30,7 @@ mod tests {
 
     use crate::scan_store::{parse_variant, ScanStore};
 
-    /// A variant file as M2 wrote it: one frame flipped, one not, both
-    /// straightened.
+    /// As M2 wrote it: one frame flipped, one not, both straightened.
     const V3_VARIANT: &str = r#"{
       "schemaVersion": 3,
       "variant": { "id": "default", "name": "default", "filmType": "c41" },

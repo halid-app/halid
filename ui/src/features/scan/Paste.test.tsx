@@ -1,7 +1,4 @@
-// Copy and paste between frames (FR-ROLL-01, -02) on the rendered app and
-// the mock backend: the clipboard's keys copy a frame's settings in Review
-// and Edit and paste them in Edit, Ctrl ⇧ V chooses what, and text fields
-// keep theirs.
+// Copy and paste between frames (FR-ROLL-01, -02) on the rendered app and the mock backend.
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { PASTE_GROUPS } from '../../domain/paste';

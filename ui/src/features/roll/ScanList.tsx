@@ -1,6 +1,6 @@
 import { runCommand } from '../../commands';
 import type { RollEntry, ScanId } from '../../backend/contract.gen';
-import { showMoment } from '../../domain/dates';
+import { showMoment, showSavedDay } from '../../domain/dates';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
 import type { ScanInfo } from '../../domain/rolls';
 import { magnificationText } from '../../domain/setups';
@@ -11,40 +11,31 @@ import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { Badge, Button, ProgressBar, SectionLabel, SelectionMarker } from '../../ui';
 
-/** A scan's flat-field, as its card says it. */
 const FLAT_BADGE = { flat: 'FLAT-FIELD', missing: 'FLAT-FIELD MISSING', none: 'NO FLAT-FIELD' } as const;
 
-/**
- * A scan's earlier settings, set aside by start over (FR-DATA-08): each
- * that can come back, newest first, with what it is and when it was last
- * saved.
- */
-function EarlierSettingsRows({ scan }: { scan: ScanId }) {
+/** A button for each of a scan's earlier settings, set aside by start over (FR-DATA-08): the dialog says what they are. */
+function BringBackButtons({ scan }: { scan: ScanId }) {
   const earlier = useBackendQuery(
     { type: 'earlierSettings', scan },
     (r) => (r.type === 'earlierSettings' ? r.earlier : undefined),
     () => [],
   );
   const askBringBack = useApp.getState().askBringBack;
-  return earlier?.value.map(({ name, settings }) =>
-    settings.type === 'saved' ? (
-      <div key={name} data-component="EarlierSettings" className="flex basis-full items-center gap-2.5 pt-0.5">
-        <span className="font-mono text-micro font-semibold tracking-[.1em] text-fg-tertiary">EARLIER SETTINGS</span>
-        <span className="min-w-0 truncate text-small text-fg-muted">
-          {[
-            settings.scan.roll,
-            `${settings.scan.files} frames`,
-            settings.saved !== null && `last saved ${showMoment(settings.saved)}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
-        <Button size="22" onClick={() => void askBringBack(scan, name)}>
-          Bring back…
-        </Button>
-      </div>
-    ) : null,
+  const saved = (earlier?.value ?? []).flatMap(({ name, settings }) =>
+    settings.type === 'saved' ? [{ name, at: settings.saved }] : [],
   );
+  // The day says which; the time too when two were set aside the same day.
+  const day = (at: number | null) => (at === null ? null : showSavedDay(at));
+  const label = ({ at }: { at: number | null }) => {
+    if (at === null) return 'Bring back earlier settings…';
+    const twice = saved.filter((o) => day(o.at) === day(at)).length > 1;
+    return `Bring back settings from ${twice ? showMoment(at) : day(at)}…`;
+  };
+  return saved.map((s) => (
+    <Button key={s.name} size="22" data-component="EarlierSettings" onClick={() => void askBringBack(scan, s.name)}>
+      {label(s)}
+    </Button>
+  ));
 }
 
 /** The roll's scans and their variants (FR-VER-01…03), with the pick marked. */
@@ -102,6 +93,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                 <Button size="22" onClick={() => useApp.getState().openSetups({ scan: sc.id, name: sc.name })}>
                   Change setup… {keyLabel('roll.changeSetup')}
                 </Button>
+                <BringBackButtons scan={sc.id} />
                 <Button
                   size="22"
                   variant="quiet"
@@ -115,7 +107,6 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                   Remove scan… {keyLabel('roll.removeScan')}
                 </Button>
               </div>
-              <EarlierSettingsRows scan={sc.id} />
             </div>
             {sc.variants.map((v) => {
               const ref = { scan: sc.id, variant: v.id };

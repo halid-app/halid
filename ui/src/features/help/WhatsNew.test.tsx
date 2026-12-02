@@ -1,8 +1,4 @@
-// What's new (NFR-DIST-02) on the rendered app and the mock backend: once on
-// the first start after an update, with the releases since the version that
-// ran before; never on a first start, which has the welcome, nor when the
-// version is the same; and from Help, every release. The changelog's
-// Markdown: its parts, a link that opens Halid's GitHub, and no image or HTML.
+// What's new (NFR-DIST-02) on the rendered app and the mock backend.
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

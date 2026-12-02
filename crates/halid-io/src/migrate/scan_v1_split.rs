@@ -1,14 +1,4 @@
-//! Migrating an M0 folder (schema v1) to schema v2 (§9.6), and on to the
-//! current version.
-//!
-//! v1 kept one `roll.json` per folder. v2 splits it into `scan.json` (the
-//! scan and a copy of its roll's metadata) and `variants/default.json` (the
-//! corrections). One file becomes several, so this runs on the folder
-//! ([`crate::scan_store::ScanStore::load_scan`]) rather than through a
-//! per-file migration chain. M0's types are kept here, privately, so the
-//! mapping is checked by the compiler. A frame's geometry and adjustments
-//! are kept as M0 wrote them, the v2 shape, and the variant then goes
-//! through the per-file migrations from v2 like any other.
+//! M0 folders (schema v1) to v2 (§9.6): one file becomes several, so it runs on the folder.
 
 use halid_core::levels::Levels;
 use halid_core::model::stock::find_by_name;
@@ -21,7 +11,7 @@ use halid_core::LabCorrection;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::scan_store::with_variant_migrations;
+use super::with_variant;
 use crate::versioned;
 
 /// The v1 file: `{ "schemaVersion": 1, "roll": {...}, "base": ..., ... }`.
@@ -91,9 +81,7 @@ struct FrameV1 {
     adjust: Option<Value>,
 }
 
-/// The state of a v1 folder: its `scan.json` and its one variant,
-/// `default`, at the current schema version. The roll and scan get new IDs;
-/// importing the folder into the library creates its roll.
+/// New roll and scan IDs: importing the folder into the library creates its roll.
 pub(crate) fn split(v1: RollFileV1, ids: &mut dyn IdSource) -> (ScanFile, Variant) {
     let RollFileV1 {
         info,
@@ -119,8 +107,7 @@ pub(crate) fn split(v1: RollFileV1, ids: &mut dyn IdSource) -> (ScanFile, Varian
             .collect(),
     };
     let mut roll = RollMeta::new(RollId::generate(ids), info.name);
-    // The v1 stock was free text: match it against the catalog by name, and
-    // keep it as a custom stock otherwise (§9.6).
+    // Free text, matched to the catalog by name, else a custom stock (§9.6).
     roll.stock = info
         .stock
         .as_deref()
@@ -157,7 +144,7 @@ pub(crate) fn split(v1: RollFileV1, ids: &mut dyn IdSource) -> (ScanFile, Varian
         "frames": frames,
     });
     // M0 scans had no setup, so none is mirrored.
-    let current = with_variant_migrations(&|| Ok(false), |steps| {
+    let current = with_variant(&|| Ok(false), |steps| {
         versioned::migrate(v2, steps, SCHEMA_VERSION)
     })
     .expect("a split v1 folder is a valid v2 variant");
@@ -264,8 +251,7 @@ pub(crate) mod tests {
                 }
             )
         );
-        // Flipped then turned once in M0; v3 turns, then flips: three turns look the same.
-        // −0.4° as shown is 0.4° before the flip (v4).
+        // Flipped, turned once in M0: three turns, then a flip; −0.4° shown is 0.4° before it.
         assert_eq!(
             (
                 f12.geometry.rotate90,

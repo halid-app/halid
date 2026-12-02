@@ -1,8 +1,4 @@
-//! Analysing and rendering a variant (§9.4): the effects that ask the
-//! shell to, what they render from (the scan's folder, flat-field and
-//! optics), and what the shell reports back: a variant's base and roll
-//! levels, and where detection found each frame (FR-GEO-01). Where previews
-//! render follows the preference and the GPU (FR-VIEW-05).
+//! Analysing and rendering a variant (§9.4): the effects that ask the shell, and what it reports.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,8 +12,6 @@ use crate::contract::*;
 use crate::preview;
 
 impl Core {
-    /// What the shell samples a frame of the open scan with (pick neutral,
-    /// the base eyedropper, §9.3): its render's inputs.
     pub(crate) fn sample_job(&self, frame: &FrameId) -> Result<SampleJob> {
         let (scan, docs, v) = self.editing()?;
         let variant = &v.meta.id;
@@ -45,8 +39,6 @@ impl Core {
         preview::mode(self.prefs.preview, &self.gpu)
     }
 
-    /// What the UI found of the GPU (FR-VIEW-05), and where previews render
-    /// with it.
     pub(super) fn report_gpu(&mut self, report: GpuReport, tx: &mut Tx) {
         let was = self.preview_mode();
         self.gpu = preview::status(report);
@@ -56,9 +48,7 @@ impl Core {
         }
     }
 
-    /// What a scan renders from: its folder, the flat-field of its own copy
-    /// of its setup, and its optics. A flat-field file that is missing is
-    /// left out until it is found again.
+    /// A missing flat-field file is left out until it is found again.
     pub(super) fn source(&self, scan: &ScanId) -> Option<Source> {
         let docs = self.docs.get(scan)?;
         let flat = docs.flat_field().filter(|f| !self.flat_missing(f));
@@ -70,9 +60,6 @@ impl Core {
         })
     }
 
-    /// Every frame of a variant changes its look (a new base, levels or film
-    /// type): new revisions, and renders of them all. The open variant's
-    /// frames go to the UI again.
     pub(super) fn render_all(&mut self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) {
         let ids: Vec<FrameId> = self
             .docs
@@ -86,8 +73,7 @@ impl Core {
         tx.render(scan, variant, ids);
     }
 
-    /// An analysis of a variant as it is now, at a new revision: what one
-    /// still under way finds from now on is superseded.
+    /// At a new revision, so what one still under way finds is superseded.
     pub(super) fn analyse_effect(&mut self, scan: &ScanId, variant: &VariantId) -> Option<Effect> {
         let docs = self.docs.get(scan)?;
         let v = docs.variant(variant)?;
@@ -115,11 +101,7 @@ impl Core {
         })
     }
 
-    /// Whether what a variant's analysis at `rev` found is superseded: a
-    /// newer analysis has been asked for since, a change made while it ran,
-    /// and what that one finds is coming. Like an older revision's render,
-    /// it is dropped, whichever finishes first: its base, levels and blank
-    /// frames are those of settings the variant no longer has.
+    /// A newer analysis was asked for since: what this one found is of settings no longer there.
     fn superseded(&self, scan: &ScanId, variant: &VariantId, rev: u64) -> bool {
         self.docs
             .get(scan)
@@ -127,7 +109,6 @@ impl Core {
             .is_some_and(|s| rev < s.analysis_rev)
     }
 
-    /// Where a scan's frames' files are, for their embedded previews.
     pub(super) fn frame_files_effect(&self, scan: &ScanId) -> Option<Effect> {
         let frames = self.docs.get(scan)?.file.scan.frames.clone();
         Some(Effect::FrameFiles {
@@ -199,12 +180,7 @@ impl Core {
         })
     }
 
-    /// A variant's film base, its frames' scan exposures and its roll
-    /// levels, worked out from its frames (FR-CONV-02, FR-LVL-06): when they
-    /// changed, every frame renders again. The exposures are kept in either
-    /// base mode, as a manual base follows them too (FR-CONV-03); like the
-    /// base, they aren't a change to undo. The blank frames it found start
-    /// skipped (FR-LAB-19). A superseded analysis's are dropped.
+    /// Exposures are kept in either base mode, as a manual base follows them too (FR-CONV-03).
     #[allow(clippy::too_many_arguments)] // `Fact::Analysed`'s seven fields, as each fact's handler takes its own
     pub(super) fn analysed(
         &mut self,
@@ -259,11 +235,7 @@ impl Core {
         Reply::Done
     }
 
-    /// What an analysis found of the frames it was to decide the skip of
-    /// (FR-LAB-19): a blank one starts skipped, the app's to say why; one
-    /// the app skipped that isn't blank any more opens again. A frame whose
-    /// skip someone else has decided since is left be. Like the roll levels,
-    /// it is not a change to undo.
+    /// A frame whose skip someone else has decided since is left be (FR-LAB-19).
     pub(super) fn found_blanks(
         &mut self,
         scan: &ScanId,
@@ -308,8 +280,6 @@ impl Core {
         self.refresh_summary(scan, tx);
     }
 
-    /// A variant's analysis that found no base and levels: it says why
-    /// until one does.
     pub(super) fn analysis_failed(
         &mut self,
         scan: &ScanId,
@@ -330,8 +300,6 @@ impl Core {
         }
     }
 
-    /// A frame rendered at `rev`: its stats, and its capture's size, which
-    /// lays it out. An older revision's render is superseded.
     #[allow(clippy::too_many_arguments)] // `Fact::Rendered`'s six fields, as each fact's handler takes its own
     pub(super) fn rendered(
         &mut self,
@@ -375,8 +343,7 @@ impl Core {
         }
     }
 
-    /// The analysis that followed a frame's teaching is in (FR-GEO-11): the
-    /// open variant's says how many frames to check it placed again.
+    /// After a frame's teaching (FR-GEO-11): how many frames to check it placed again.
     fn lesson_learned(&mut self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) {
         let Some(Lesson { frame, placed }) = self
             .docs
@@ -394,8 +361,6 @@ impl Core {
         }
     }
 
-    /// A frame that couldn't be rendered at `rev`: it says why until a
-    /// render of it succeeds. An older revision's report is superseded.
     pub(super) fn render_failed(
         &mut self,
         scan: &ScanId,
@@ -423,8 +388,6 @@ impl Core {
         }
     }
 
-    /// A frame of a scan to the UI again, in the variant open, if it is
-    /// one of the scan's.
     pub(super) fn frame_changed(&mut self, scan: &ScanId, frame: &FrameId, tx: &mut Tx) {
         let Some((_, variant)) = self.open.clone() else {
             return;
@@ -432,11 +395,7 @@ impl Core {
         self.show_frames(scan, &variant, std::slice::from_ref(frame), tx);
     }
 
-    /// A frame found on its capture (FR-GEO-01): remembered, with the edges
-    /// found there (FR-GEO-09), and written into the frame in every variant,
-    /// except over corners placed by hand. Like the roll levels, it is not a
-    /// change to undo. A superseded analysis's is dropped: the newer one
-    /// finds every frame again.
+    /// Written into the frame in every variant, except over corners placed by hand (FR-GEO-01).
     #[allow(clippy::too_many_arguments)] // `Fact::FrameDetected`'s six fields, as each fact's handler takes its own
     pub(super) fn detected(
         &mut self,
@@ -464,9 +423,7 @@ impl Core {
             && docs.captures.contains_key(&frame);
         let mut changed = Vec::new();
         for v in &mut docs.variants {
-            // An accepted frame keeps the geometry it was accepted with: a
-            // detection that comes later waits until the frame is changed
-            // again, when `change_frames` takes it (§5.3).
+            // An accepted frame keeps its geometry until it is changed again (§5.3).
             if v.frame_mut(&frame).is_some_and(|edit| {
                 edit.state != FrameState::Accepted && edit.geometry.take_detected(corners)
             }) {
@@ -514,9 +471,7 @@ impl Core {
     }
 }
 
-/// Whether the analysis decides a frame's skip (FR-LAB-19): nobody else
-/// has, and it is as the analysis left it, at auto or skipped by it. A
-/// corrected or accepted frame is the operator's.
+/// Only at auto or skipped by the analysis: a corrected or accepted frame is the operator's.
 pub(super) fn finds_blank(edit: &FrameEdit) -> bool {
     match edit.skip_by {
         SkipBy::App(_) => edit.state == FrameState::Skipped,

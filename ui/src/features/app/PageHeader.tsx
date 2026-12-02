@@ -9,11 +9,9 @@ interface PageHeaderProps {
   backKey?: string;
   onBack: () => void;
   title: ReactNode;
-  /** Right-aligned actions. */
   children?: ReactNode;
 }
 
-/** The 48px header of the roll page and import: ‹ back, a divider, the title, actions. */
 export function PageHeader({ backLabel, backKey, onBack, title, children }: PageHeaderProps) {
   return (
     <div className="flex h-top-bar flex-none items-center gap-3.5 border-b border-line-subtle pr-6 pl-3">
@@ -29,7 +27,6 @@ export function PageHeader({ backLabel, backKey, onBack, title, children }: Page
   );
 }
 
-/** A banner under the roll page's header: what's wrong, where, why, and what can be done about it. */
 function Banner({
   label,
   path,
@@ -56,11 +53,7 @@ function Banner({
   );
 }
 
-/**
- * The roll page's banner while a scan's saved settings can't be read
- * (NFR-REL-02): why, and where they are. Damaged with no good copy, the scan
- * can start over.
- */
+/** While a scan's saved settings can't be read (NFR-REL-02); damaged with no good copy, the scan can start over. */
 export function UnreadableBanner({
   path,
   problem,
@@ -82,7 +75,6 @@ export function UnreadableBanner({
   );
 }
 
-/** The roll page's banner while the roll's drive is disconnected. */
 export function OfflineBanner({ path, onLocate }: { path: string; onLocate: () => void }) {
   return (
     <Banner

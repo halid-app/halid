@@ -16,12 +16,7 @@ interface SuggestFieldProps {
   'aria-label'?: string;
 }
 
-/**
- * A text field that offers what the library already has (FR-LIB-06): while
- * it has focus, the earlier values that contain what's typed, most recent
- * first. ↑ ↓ choose one, ↵ takes it, Esc closes the list; anything else can
- * still be typed.
- */
+/** Offers the library's earlier values that contain what's typed, most recent first (FR-LIB-06); anything can still be typed. */
 export function SuggestField({ field, value, onText, onBlur, names, roll, ...rest }: SuggestFieldProps) {
   const list = useApp((s) => (s.suggest?.field === field ? s.suggest : null));
   const { offerSuggestions, hideSuggestions, takeSuggestion } = useApp.getState();

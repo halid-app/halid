@@ -1,52 +1,10 @@
-//! Auto neutral (FR-LVL-07): the roll's neutral axis, found in its own
-//! pixels.
-//!
-//! Each channel's percentile levels (FR-LVL-01) take the darkest and densest
-//! pixels of that channel to be neutral. On a roll of strong colours they
-//! aren't: the densest red is a neon sign, not a white wall, and every grey
-//! of the roll lands off neutral. Most of a roll's pixels are near-neutral,
-//! though, so in density they lie along a ridge, its greys: for each green
-//! density, the red and blue density a grey has. That ridge is the axis.
-//!
-//! ```text
-//! D_R = a_R + b_R·D_G        D_B = a_B + b_B·D_G        (a grey of green density D_G)
-//! ```
-//!
-//! Green's levels stay the percentiles'; red's and blue's are where the axis
-//! meets green's black and white points, so every grey on it renders with
-//! `N_R = N_G = N_B`, and the roll's tones are what they were.
-//!
-//! - **A straight line per channel.** On four real rolls of four stocks, the
-//!   ridge found here keeps within 0.011 to 0.015 `N` of its line from `N`
-//!   0.09 up, under 1.5 colour steps on the print; only below that, where
-//!   the print is all but black, does the film's toe bend it. A curve
-//!   fitted per roll followed sky and water instead of the film.
-//! - **Only pixels that could be neutral count.** Each pixel weighs by its
-//!   chroma, its distance from the axis in red and blue together, through
-//!   Tukey's biweight: from full weight on the axis to none at [`REACH`].
-//!   The fit is taken again from each result, so a colour beyond the reach
-//!   never pulls it, however much of the roll it fills; and it keeps near
-//!   the axis it started from ([`TRUST`]), so a colour that shades into the
-//!   greys can't lead it away either. Where it starts is in [`fit`].
-//! - **Each band of tone counts once.** The line goes through a point per
-//!   band of green density, the mean of its near-neutral pixels, so a roll
-//!   of night shots doesn't fit its shadows alone; and it is least squares,
-//!   so the bands at the ends of the tonal range, where the greys are least
-//!   in doubt, keep their leverage.
-//! - **An unclear axis is left alone** ([`NeutralFit::is_clear`]): too few
-//!   pixels near it, too few bands of tone with them, or a slope no film
-//!   has. The levels are then the percentiles', as without auto neutral.
-//!
-//! The fit is equivariant: a constant added to a channel's densities (an
-//! error in the film base) moves its axis by as much, so `N` stays
-//! independent of the base, as it is with percentiles alone.
+//! Auto neutral (FR-LVL-07): the roll's neutral axis, fitted to its own pixels (§8, stage 7).
 
 use std::ops::RangeInclusive;
 
 use crate::levels::Levels;
 
-/// The channels of a pixel's `[R, G, B]` densities, and of levels: green is
-/// what the axis is measured along, and red and blue are fitted to it.
+/// Green is what the axis is measured along; red and blue are fitted to it.
 const RED: usize = 0;
 const GREEN: usize = 1;
 const BLUE: usize = 2;
@@ -54,42 +12,23 @@ const FITTED: [usize; 2] = [RED, BLUE];
 
 /// Bands of green density between green's black and white points.
 pub const BANDS: usize = 16;
-/// Chroma, in density, at which a pixel stops counting: about 15 colour
-/// steps from neutral at mid-grey. On the test rolls, 0.06 or 0.10 moved
-/// their levels by at most 1.6 colour steps.
+/// Chroma where a pixel stops counting; 0.06 or 0.10 moved levels at most 1.6 colour steps.
 pub const REACH: f32 = 0.08;
-/// How far, in chroma, a fit may follow its pixels from the axis it
-/// started from: each pixel weighs as well by Tukey's biweight of its chroma
-/// off that axis, to none at `TRUST`. A colour that shades into the greys
-/// with nothing between, a blue sky, would otherwise walk the fit along it,
-/// pass by pass, into the colour: on the test roll of sky and snow, 64
-/// passes went three times as far as 16. At three times [`REACH`], 16 and
-/// 64 passes agree within 0.1 colour step on every test roll, and the
-/// largest correction (13.7 steps in a roll's shadows) is 4% less.
+/// Chroma off the starting axis: at 3 × [`REACH`], 16 and 64 passes agree within 0.1 step.
 pub const TRUST: f32 = 0.24;
-/// Fits taken, each from the last one's axis. The test rolls settle within
-/// 16: 64 change none by more than 0.1 colour step.
+/// The test rolls settle within 16: 64 change none by more than 0.1 colour step.
 pub const ITERATIONS: usize = 16;
 /// The share of the pixels' weight that must lie near the axis.
 pub const MIN_NEAR: f32 = 0.2;
-/// Bands of tone that must have near-neutral pixels: half of them.
+/// Bands of tone that must have near-neutral pixels.
 pub const MIN_BANDS: usize = BANDS / 2;
-/// A band has near-neutral pixels when they carry this share of all the
-/// pixels' weight, a 25th of what a band carries when a roll's tones are
-/// spread evenly…
+/// A 25th of the weight a band carries when a roll's tones are spread evenly.
 const MIN_BAND_SHARE: f64 = 0.0025;
-/// …and are this many, counted by their weights (`(Σw)² / Σw²`): their
-/// mean has a fifth of their spread, which within [`REACH`] of the axis
-/// puts the band's point within about half a colour step. Both were set on
-/// the test rolls, with the constants above.
+/// By weight, `(Σw)² / Σw²`: enough to place a band's point within half a colour step.
 const MIN_BAND_PIXELS: f64 = 25.0;
-/// Red's and blue's slopes against green that a film's neutral axis can
-/// have: its dye layers' contrasts, as the camera sees them, are within a
-/// factor of two of each other.
+/// A film's dye layers' contrasts, as the camera sees them, are within a factor of two.
 pub const SLOPES: RangeInclusive<f32> = 0.5..=2.0;
 
-/// A straight neutral axis: a grey of green density `g` has density
-/// `offset[c] + slope[c]·g` in channel `c` (green's is `0 + 1·g`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NeutralAxis {
     pub offset: [f32; 3],
@@ -97,8 +36,7 @@ pub struct NeutralAxis {
 }
 
 impl NeutralAxis {
-    /// The axis levels put greys on: each channel's black point against
-    /// green's, and its white point against green's.
+    /// The axis the percentile levels put greys on.
     pub fn of(levels: &Levels) -> Self {
         let slope = std::array::from_fn(|c| {
             (levels.hi[c] - levels.lo[c]) / (levels.hi[GREEN] - levels.lo[GREEN])
@@ -107,13 +45,10 @@ impl NeutralAxis {
         Self { offset, slope }
     }
 
-    /// Channel `c`'s density of the grey of green density `g`.
     pub fn at(&self, c: usize, g: f32) -> f32 {
         self.offset[c] + self.slope[c] * g
     }
 
-    /// `levels` with red's and blue's black and white points moved onto the
-    /// axis, at green's.
     pub fn levels(&self, levels: &Levels) -> Levels {
         let mut on = *levels;
         for c in FITTED {
@@ -126,18 +61,14 @@ impl NeutralAxis {
     }
 }
 
-/// A neutral axis fitted to a roll's pixels, and how clearly they show it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NeutralFit {
     pub axis: NeutralAxis,
-    /// The share of the pixels' weight near the axis, 0–1.
     pub near: f32,
-    /// Bands of tone with near-neutral pixels, of [`BANDS`].
     pub bands: usize,
 }
 
 impl NeutralFit {
-    /// Whether the pixels show the axis clearly enough to set levels by it.
     pub fn is_clear(&self) -> bool {
         self.near >= MIN_NEAR
             && self.bands >= MIN_BANDS
@@ -145,7 +76,6 @@ impl NeutralFit {
     }
 }
 
-/// Weighted sums of one band's pixels.
 #[derive(Clone, Copy, Default)]
 struct Band {
     w: f64,
@@ -163,20 +93,7 @@ impl Band {
     }
 }
 
-/// The neutral axis of `frames`' pixels (each frame's `[R, G, B]`
-/// densities, each frame weighing the same), between green's black and
-/// white points in `levels`. `None` without pixels.
-///
-/// A roll's fit starts from the axis `levels` put greys on: the extremes'
-/// guess. When it finds no clear axis within reach of that, it starts again
-/// from the bands' medians, taking most pixels to be near-neutral: a roll
-/// whose neon signs set its levels has its greys far from the first, and a
-/// roll mostly of one colour has its medians in that colour.
-///
-/// A frame of a roll (`roll`, the roll's levels) starts from the roll's
-/// axis instead, and from nowhere else: a frame is often mostly one
-/// subject, a blue sky or a lit wall, which its own extremes and medians
-/// would take for grey, and which the roll's axis keeps out of reach.
+/// A roll's frame starts from the roll's axis alone: its own takes a sky filling it for grey.
 pub fn fit(frames: &[&[[f32; 3]]], levels: &Levels, roll: Option<&Levels>) -> Option<NeutralFit> {
     let pixels = Pixels::of(frames, levels)?;
     if let Some(roll) = roll {
@@ -195,7 +112,6 @@ pub fn fit(frames: &[&[[f32; 3]]], levels: &Levels, roll: Option<&Levels>) -> Op
     )
 }
 
-/// A roll's pixels, in bands of green density.
 struct Pixels<'a> {
     frames: Vec<&'a [[f32; 3]]>,
     lo: f32,
@@ -225,12 +141,10 @@ impl<'a> Pixels<'a> {
         })
     }
 
-    /// Whether a band's pixels, by their weights, are enough to place it.
     fn enough(&self, b: &Band) -> bool {
         b.w / self.frames.len() as f64 >= MIN_BAND_SHARE && b.w * b.w / b.w2 >= MIN_BAND_PIXELS
     }
 
-    /// The axis through each band's point, a line per channel.
     fn through(points: &[[f64; 3]]) -> Option<NeutralAxis> {
         if points.len() < 2 {
             return None;
@@ -264,9 +178,7 @@ impl<'a> Pixels<'a> {
         Self::through(&points)
     }
 
-    /// The fit from `axis`, taken again from each result: every pixel weighs
-    /// by its chroma off the axis, and each band's near-neutral pixels make
-    /// one point on the ridge.
+    /// Each pass weighs pixels by their chroma off the last axis, and off `start` to stay near it.
     fn refine(&self, start: NeutralAxis) -> NeutralFit {
         let mut axis = start;
         let mut taken = 0;
@@ -302,8 +214,7 @@ impl<'a> Pixels<'a> {
     }
 }
 
-/// A pixel's chroma off `axis`, squared: its distance from it in red and
-/// blue together, in density.
+/// Squared, in density: red and blue together.
 fn chroma2(p: &[f32; 3], axis: &NeutralAxis) -> f32 {
     (p[RED] - axis.at(RED, p[GREEN])).powi(2) + (p[BLUE] - axis.at(BLUE, p[GREEN])).powi(2)
 }
@@ -318,8 +229,6 @@ fn biweight(p: &[f32; 3], axis: &NeutralAxis, reach: f32) -> f64 {
     }
 }
 
-/// Channel `c` of the pixel at which `pixels`' weights, in order of that
-/// channel, pass `half`.
 fn weighted_median(pixels: &mut [(&[f32; 3], f64)], c: usize, half: f64) -> f64 {
     pixels.sort_by(|a, b| a.0[c].total_cmp(&b.0[c]));
     let mut acc = 0.0;
@@ -332,11 +241,7 @@ fn weighted_median(pixels: &mut [(&[f32; 3], f64)], c: usize, half: f64) -> f64 
         .map_or(0.0, |(p, _)| p[c] as f64)
 }
 
-/// The least-squares line through points `(x, y)`: its value at 0 and its
-/// slope. A robust line (Theil–Sen, plain or weighted) ignored the bands at
-/// the ends of the tonal range, where the greys are least in doubt, when
-/// the mid-tones were full of sky: the fit then followed the sky a little
-/// further with every pass.
+/// Least squares, not Theil–Sen: a robust line ignored the surest end bands and followed a sky.
 fn line(points: impl Iterator<Item = (f64, f64)> + Clone) -> (f32, f32) {
     let n = points.clone().count() as f64;
     let (mx, my) = points
@@ -354,14 +259,11 @@ mod tests {
     use super::*;
     use crate::synth::SplitMix64;
 
-    /// A roll's levels as its percentiles would set them.
     const LEVELS: Levels = Levels {
         lo: [0.02, 0.0, -0.02],
         hi: [0.82, 1.0, 1.08],
     };
 
-    /// Greys on `axis` at green densities spread over 0–1, a little grain on
-    /// each channel.
     fn greys(axis: &NeutralAxis, n: usize, rng: &mut SplitMix64) -> Vec<[f32; 3]> {
         (0..n)
             .map(|_| {
@@ -376,8 +278,6 @@ mod tests {
             .collect()
     }
 
-    /// Saturated colours at green densities spread over 0–1: each at least
-    /// 0.15 off `axis` in red or blue.
     fn colours(axis: &NeutralAxis, n: usize, rng: &mut SplitMix64) -> Vec<[f32; 3]> {
         (0..n)
             .map(|_| {
@@ -424,8 +324,6 @@ mod tests {
         }
     }
 
-    /// The roll in #283: greys tilted off the line the percentiles join,
-    /// their red lower than the densest red and their blue higher.
     #[test]
     fn greys_off_the_percentiles_axis_are_found() {
         let truth = NeutralAxis {
@@ -448,8 +346,6 @@ mod tests {
         );
     }
 
-    /// Levels set by colours far from every grey: nothing is within reach
-    /// of their axis, so the fit starts again from the bands' medians.
     #[test]
     fn greys_out_of_reach_of_the_percentiles_axis_are_found_from_the_medians() {
         let truth = NeutralAxis {
@@ -469,8 +365,7 @@ mod tests {
         assert!(close(&fit.axis, &truth, 0.005), "{:?}", fit.axis);
     }
 
-    /// The guard: a roll whose pixels are mostly one colour, at every tone
-    /// (a forest). The bands' plain medians would take the colour for grey.
+    /// A forest: the bands' plain medians would take the colour for grey.
     #[test]
     fn a_roll_mostly_one_colour_keeps_to_its_greys() {
         let truth = NeutralAxis::of(&LEVELS);
@@ -497,7 +392,6 @@ mod tests {
         assert!(crate::image::median_in_place(&mut reds).unwrap() < -0.15);
     }
 
-    /// A roll with no greys at all is left to its percentiles.
     #[test]
     fn a_roll_with_no_greys_has_no_clear_axis() {
         let axis = NeutralAxis::of(&LEVELS);
@@ -508,7 +402,6 @@ mod tests {
         assert!(fit.near < MIN_NEAR, "{fit:?}");
     }
 
-    /// Greys at a few tones only (a foggy roll) can't set a slope.
     #[test]
     fn greys_in_too_few_tones_have_no_clear_axis() {
         let axis = NeutralAxis::of(&LEVELS);
@@ -530,8 +423,7 @@ mod tests {
 
     #[test]
     fn each_frame_weighs_the_same() {
-        // Two frames' greys 0.03 apart in red and in blue: by pixel count,
-        // the fit would sit 0.003 from the big frame's, not half way.
+        // By pixel count the fit would sit 0.003 from the big frame's, not half way.
         let truth = NeutralAxis {
             offset: [0.05, 0.0, -0.04],
             slope: [0.70, 1.0, 1.0],
@@ -552,8 +444,6 @@ mod tests {
         }
     }
 
-    /// A film base off in some channel moves that channel's densities by a
-    /// constant: the axis moves with them.
     #[test]
     fn a_base_error_moves_the_axis_by_as_much() {
         let truth = NeutralAxis {

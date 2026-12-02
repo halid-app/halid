@@ -1,7 +1,4 @@
-//! A variant's analysis (§9.4): its frames read and observed, the roll's
-//! setup and each frame placed in it, the base sampled, each frame's scan
-//! exposure read, the blank frames found (FR-LAB-19), and the roll's base
-//! and levels.
+//! A variant's analysis (§9.4): frames observed and placed, base, exposure, blanks, levels.
 
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -18,8 +15,7 @@ use crate::analysis::{self, FrameMeta, StatsParams};
 use crate::budget::{decode_bytes, on_threads, DECODES};
 use crate::frames::{frame_stats, linear, proxies, stats_params, RenderError};
 
-/// A frame's detail proxy: `fresh` when it was just made, or read from the
-/// cache.
+/// `fresh` when it was just made, else read from the cache.
 fn with_detail<T>(
     s: &Shared,
     key: &str,
@@ -38,9 +34,7 @@ fn with_detail<T>(
     }
 }
 
-/// A frame's observation: from the cache, or made on its detail proxy and
-/// cached, so it runs once per proxy (FR-GEO-01). `None` when the capture
-/// shows no film.
+/// Cached, so it runs once per proxy (FR-GEO-01); `None` when the capture shows no film.
 fn observation(s: &Shared, key: &str, fresh: Option<&LinearFrame>) -> Option<Observation> {
     if let Some(o) = s.frames.cache.observation(key) {
         return Some(o);
@@ -52,8 +46,7 @@ fn observation(s: &Shared, key: &str, fresh: Option<&LinearFrame>) -> Option<Obs
     Some(o)
 }
 
-/// A frame's detection in its roll's setup: from the cache, or placed on
-/// its detail proxy and cached, so it runs once per proxy and setup.
+/// Cached, so it runs once per proxy and setup.
 fn detection(s: &Shared, key: &str, observation: &Observation, setup: &Setup) -> Detection {
     if let Some(d) = s.frames.cache.detection(key, setup) {
         return d;
@@ -68,8 +61,7 @@ fn detection(s: &Shared, key: &str, observation: &Observation, setup: &Setup) ->
     d
 }
 
-/// A frame's base sample (see [`analysis::base_sample`]). One from outside
-/// corners placed by hand is kept by them.
+/// One from outside corners placed by hand is kept by them.
 fn base_sample(
     s: &Shared,
     key: &str,
@@ -93,15 +85,13 @@ fn base_sample(
     b
 }
 
-/// A frame the analysis read: its proxies' key, and what rendering needs
-/// from its RAW file.
+/// Its proxies' key, and what rendering needs from its RAW file.
 struct Read {
     key: String,
     meta: FrameMeta,
 }
 
-/// The frame whose corners, placed by hand, teach its run of the roll
-/// (FR-GEO-11): its index, and its corners normalised to its capture.
+/// Hand-placed corners that teach their run of the roll (FR-GEO-11), normalised to the capture.
 fn teacher(
     job: &AnalyseJob,
     made: &[Option<(Read, Option<Observation>)>],
@@ -117,11 +107,7 @@ fn teacher(
     })
 }
 
-/// A frame read, and observed. One whose proxies aren't cached yet is
-/// decoded under the decodes' memory budget (budget.rs), and only its
-/// proxies' key and meta are kept: the images are in the disk cache. A
-/// roll's worth of them held in memory, the decodes unbounded, took the
-/// import to 3.8 GB on a 24 MP roll and 6.7 GB on a 60 MP one (NFR-MEM-01).
+/// Decoded under the memory budget, only its key kept: a roll held took 6.7 GB at 60 MP.
 fn read(s: &Shared, job: &AnalyseJob, f: &AnalyseFrame) -> Option<(Read, Option<Observation>)> {
     let flat_path = job.source.flat.as_deref();
     let raw = job.source.folder.join(&f.file);
@@ -159,7 +145,6 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     use rayon::prelude::*;
     embedded_first(s, job);
     let flat_path = job.source.flat.as_deref();
-    // Each frame read, and observed.
     let made: Vec<Option<(Read, Option<Observation>)>> = on_threads(&job.frames, |f| {
         if s.superseded(job) {
             return None;
@@ -174,8 +159,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             None
         })
     });
-    // The roll's setup, from every frame it read, and each frame placed in
-    // it. A frame read with no film in view has nothing to place.
+    // A frame read with no film in view has nothing to place.
     let observations: Vec<Option<Observation>> = made
         .iter()
         .map(|m| m.as_ref().and_then(|(_, o)| o.clone()))
@@ -199,8 +183,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     if s.superseded(job) {
         return None;
     }
-    // Each frame's detection goes to the core once, placed in the roll's
-    // setup.
+    // Each detection goes to the core once, placed in the roll's setup.
     for (f, d) in job.frames.iter().zip(&detections) {
         if let Some(d) = d {
             (s.report)(Fact::FrameDetected {
@@ -213,8 +196,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             });
         }
     }
-    // The statistics are taken inside each frame where the core now has it
-    // on its capture (FR-LVL-05).
+    // Statistics inside each frame where the core now has it on its capture (FR-LVL-05).
     let geometries: Vec<Geometry> = job
         .frames
         .iter()
@@ -237,8 +219,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             base_sample(s, &p.key, g, d.as_ref()?)
         })
         .collect();
-    // Each frame's scan exposure, from its EXIF: its base follows it
-    // (FR-CONV-02). A roll scanned at one exposure has none.
+    // Each frame's base follows its EXIF exposure (FR-CONV-02).
     let stops = halid_core::base::exposure_stops(
         &made
             .iter()
@@ -260,7 +241,6 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             job.look.base.rgb
         }
     };
-    // The roll's base, and each frame's from it.
     let settings_for = |rgb| BaseSettings {
         rgb: Some(rgb),
         exposure: exposure.clone(),
@@ -279,13 +259,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         });
     };
     let flat = flat_path.is_some();
-    let params_for = |base| {
-        let mut params = stats_params(&job.look, base, flat);
-        if !s.tuning.outlier_rejection {
-            params.rejection = None;
-        }
-        params
-    };
+    let params_for = |base| stats_params(&job.look, base, flat);
     // Each frame's statistics, against its own base.
     let stats_for = |params: &StatsParams| -> Vec<Option<FrameStats>> {
         let bases = settings_for(params.base);
@@ -311,9 +285,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     };
     let mut params = params_for(base);
     let mut stats = stats_for(&params);
-    // Blank frames and fogged leader start skipped (FR-LAB-19), and leave
-    // the base and the levels as if skipped by hand: the base again without
-    // them, and the statistics again from it.
+    // Blank frames start skipped (FR-LAB-19): base and statistics again, as if skipped by hand.
     let blanks: Vec<FoundBlank> = job
         .frames
         .iter()

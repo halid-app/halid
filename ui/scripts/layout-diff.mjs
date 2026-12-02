@@ -1,6 +1,4 @@
-// Compare element boxes between the prototype and the app in one
-// design-review state (scripts/jumps.mjs), to pinpoint layout offsets that a pixel diff only shows as smears.
-//   node scripts/layout-diff.mjs 01 [--steps KeyJ,Enter]
+// Element boxes, prototype against app, for offsets a pixel diff only smears: layout-diff.mjs 01.
 import { chromium } from '@playwright/test';
 import { openJump } from './jumps.mjs';
 

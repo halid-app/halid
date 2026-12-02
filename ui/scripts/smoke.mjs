@@ -1,9 +1,4 @@
-// A bundle's smoke check: its app starts on a scratch library and
-// stays up, then quits. A release build has no WebDriver server, so what the
-// window does (the library, an import, an export) is the real-app tests'
-// (the `e2e` build of the same sources, ui/e2e-app).
-//   node scripts/smoke.mjs <the app's executable>
-// On Linux, under a display: `xvfb-run -a node scripts/smoke.mjs …`.
+// A bundle's smoke check: it starts on a scratch library, stays up and quits (`xvfb-run -a` on Linux).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';

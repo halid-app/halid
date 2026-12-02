@@ -1,5 +1,4 @@
-//! Stage 1 end to end: synthetic DNGs written by `halid_io::dng`, decoded by
-//! rawler through `halid-raw`.
+//! Stage 1 end to end: DNGs written by `halid_io::dng`, decoded through `halid-raw`.
 
 use halid_io::dng::{self, CfaDng};
 use halid_io::Overwrite;
@@ -9,17 +8,14 @@ use halid_raw::{
 
 const BLACK: u16 = 512;
 const WHITE: u16 = 16383;
-/// Every fixture's EXIF capture time.
 const CAPTURED: &str = "2026:09:22 14:02:31";
-/// And its exposure: 1/320 s at f/5.6, ISO 200.
 const EXPOSED: halid_core::model::Exposure = halid_core::model::Exposure {
     time: 1.0 / 320.0,
     aperture: Some(5.6),
     iso: Some(200),
 };
 
-/// Linear value of the synthetic scene: four vertical colour bands and a
-/// clipped band on the right.
+/// Four colour bands and a clipped one on the right.
 fn scene(x: usize, w: usize) -> [f32; 3] {
     match x * 5 / w {
         0 => [0.60, 0.30, 0.10],
@@ -30,12 +26,10 @@ fn scene(x: usize, w: usize) -> [f32; 3] {
     }
 }
 
-/// Layout of a synthetic DNG beyond its CFA.
 struct Layout<'a> {
-    /// DNG `ActiveArea` (top, left, bottom, right); `None` = whole image.
+    /// (top, left, bottom, right); `None` = the whole image.
     active: Option<[u32; 4]>,
-    /// Black-level repeat pattern (rows, cols) and values, anchored at the
-    /// active area's top-left corner as DNG specifies.
+    /// Anchored at the active area's corner, as DNG specifies.
     black: (&'a [u16], (u16, u16)),
 }
 
@@ -170,9 +164,7 @@ fn bayer_dng_proxy_and_full() {
     assert_eq!(proxy.info.matrix_illuminant.as_deref(), Some("D65"));
 }
 
-/// A synthetic RAW embeds a preview, as a camera's does: the folder's
-/// thumbnail and the frame's preview are it, and the RAW image decodes as
-/// it would without it, at its own size.
+/// The thumbnail and preview are the embedded one; the RAW image decodes as without it.
 #[test]
 fn a_synthetic_raws_preview_is_found_beside_its_raw_image() {
     let dir = tempfile::tempdir().unwrap();
@@ -188,8 +180,7 @@ fn a_synthetic_raws_preview_is_found_beside_its_raw_image() {
         exposure: None,
     };
     dng::write_linear(&path, &scene_image, &synthetic).unwrap();
-    // A third of the size, the smallest whole share within 256 px, its
-    // values sRGB-encoded.
+    // A third of the size, the smallest whole share within 256 px, sRGB-encoded.
     let srgb = |v: f32| (halid_core::color::OutputSpace::Srgb.encode(v) * 255.0).round() as u8;
     let thumbnail = glance(&path).unwrap().thumbnail.expect("a thumbnail");
     assert_eq!((thumbnail.width, thumbnail.height), (200, 133));
@@ -232,10 +223,7 @@ fn xtrans_dng_proxy_and_full() {
     check_bands(&full.frame.image, &full.frame.clipped, 2e-3);
 }
 
-/// An odd ActiveArea origin and a per-position black level. DNG anchors both
-/// the CFA pattern and the black-level pattern at the active area's corner;
-/// getting either origin wrong swaps colours or black offsets between
-/// channels.
+/// Getting either DNG origin wrong swaps colours or black offsets between channels.
 #[test]
 fn bayer_dng_with_active_area_and_black_pattern() {
     let dir = tempfile::tempdir().unwrap();
@@ -267,8 +255,7 @@ fn bayer_dng_with_active_area_and_black_pattern() {
     check_bands(&full.frame.image, &full.frame.clipped, 2e-4);
 }
 
-/// X-Trans with an active area offset from the sensor origin: the 3×3
-/// superpixel phase must be found on the shifted pattern.
+/// The 3×3 superpixel phase must be found on the shifted pattern.
 #[test]
 fn xtrans_dng_with_active_area() {
     let dir = tempfile::tempdir().unwrap();
@@ -300,9 +287,7 @@ fn xtrans_dng_with_active_area() {
     check_bands(&full.frame.image, &full.frame.clipped, 2e-3);
 }
 
-/// The camera and capture time come from the metadata alone (FR-LIB-05,
-/// FR-EXP-07), for every fixture's layout; the exposure with the decode
-/// too.
+/// Camera and time from the metadata alone (FR-LIB-05, FR-EXP-07), the exposure with the decode.
 #[test]
 fn every_fixture_glances_its_camera_capture_time_and_exposure() {
     let dir = tempfile::tempdir().unwrap();
@@ -389,8 +374,7 @@ fn every_fixture_glances_its_camera_capture_time_and_exposure() {
     }
 }
 
-/// A file that can't be opened says why: one that isn't there isn't taken
-/// for one that isn't a RAW (#338). One that opens but doesn't decode is.
+/// One that isn't there isn't taken for one that isn't a RAW (#338).
 #[test]
 fn a_file_that_cant_be_opened_says_why() {
     let dir = tempfile::tempdir().unwrap();
@@ -411,8 +395,7 @@ fn a_file_that_cant_be_opened_says_why() {
     assert!(matches!(e, Some(RawError::Decode { .. })), "{e:?}");
 }
 
-/// A DNG whose black level has no values parses, but can't be decoded: it
-/// says why, where it panicked scaling its pixels.
+/// It says why, where it panicked scaling its pixels.
 #[test]
 fn a_dng_with_no_black_level_fails_its_decode() {
     let dir = tempfile::tempdir().unwrap();
@@ -440,9 +423,7 @@ fn a_dng_with_no_black_level_fails_its_decode() {
     }
 }
 
-/// Decode real RAW files when `FC_RAW_SAMPLES` points at a folder of them
-/// (e.g. CC0 samples from raw.pixls.us). Every file must either decode
-/// consistently or fail with an error; nothing may panic.
+/// When `FC_RAW_SAMPLES` names a folder of RAWs: each decodes consistently or errs, never panics.
 #[test]
 fn real_samples_if_available() {
     let Some(dir) = std::env::var_os("FC_RAW_SAMPLES") else {

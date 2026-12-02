@@ -1,29 +1,11 @@
-//! Stage 2: flat-field correction (FR-LENS-01) and flat validation
-//! (FR-LENS-03).
-//!
-//! ```text
-//! I'_c = I_c / F̂_c,   F̂_c = blur(flat_c) / mean(blur(flat_c))
-//! ```
-//!
-//! The flat is reduced to a coarse grid of per-cell medians, blurred with a
-//! Gaussian, normalised per channel and then sampled bilinearly in
-//! normalised image coordinates. Because the gain map lives in normalised
-//! coordinates, one flat serves proxies and full-resolution exports alike.
+//! Stage 2: flat-field correction (FR-LENS-01) and its checks (FR-LENS-03).
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::image::{median_in_place, Mask, RgbImage};
 
-/// Low-pass parameters.
-///
-/// SPEC: FR-LENS-01 asks for a low-pass blur "so dust and texture on the
-/// light source don't imprint" but gives no radius or method. We reduce the
-/// flat to a 128-cell long edge (≈ 47 px cells on a 6000 px frame) using the
-/// per-cell **median**, then blur with σ = 1.5 cells. The median rejects any
-/// dust speck covering less than half a cell outright (a mean would only
-/// dilute it), and for a smooth falloff it equals the cell-centre value, so
-/// vignetting is still followed.
+/// SPEC: FR-LENS-01 sets no blur; a median per cell drops dust that a mean would only dilute.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlatFieldParams {
     pub grid_long_edge: usize,
@@ -39,21 +21,17 @@ impl Default for FlatFieldParams {
     }
 }
 
-/// Exposure statistics of the flat, for validation.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FlatStats {
-    /// Peak of the blurred flat per channel, as a fraction of full scale.
+    /// Of the blurred flat, per channel, as a share of full scale.
     pub peak: [f32; 3],
-    /// Mean of the blurred flat per channel.
     pub mean: [f32; 3],
-    /// Fraction of pixels flagged as clipped in the RAW.
     pub clipped_fraction: f32,
-    /// Dimensions of the decoded flat at full resolution.
     pub full_width: usize,
     pub full_height: usize,
 }
 
-/// The normalised gain map `F̂`.
+/// `F̂`, sampled in normalised coordinates so one flat serves proxies and exports alike.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlatField {
     pub grid_w: usize,
@@ -67,17 +45,18 @@ pub struct FlatField {
 pub enum FlatFieldError {
     #[error("flat-field image is empty")]
     Empty,
-    /// Narrower or lower than the gain map's grid, which needs two cells
-    /// a side and a pixel a cell.
+    /// The grid needs two cells a side and a pixel a cell.
     #[error("flat-field image is too small: {width}×{height} pixels")]
-    TooSmall { width: usize, height: usize },
+    TooSmall {
+        width: usize,
+        height: usize,
+    },
     #[error("flat-field channel {0} has no signal")]
     NoSignal(usize),
 }
 
 impl FlatField {
-    /// Build `F̂` from a decoded linear flat (stage 1 output). `full_size` is
-    /// the flat's full-resolution size, used to validate it against the roll.
+    /// From stage 1; `full_size` is what the roll is checked against.
     pub fn from_linear(
         img: &RgbImage,
         clipped: Option<&Mask>,
@@ -99,7 +78,6 @@ impl FlatField {
         let grid_w = ((w as f64 / long * cells).round() as usize).clamp(2, w);
         let grid_h = ((h as f64 / long * cells).round() as usize).clamp(2, h);
 
-        // Reduce to cells with a per-cell median.
         let grid: Vec<[f32; 3]> = (0..grid_h * grid_w)
             .into_par_iter()
             .map(|cell| {
@@ -158,9 +136,7 @@ impl FlatField {
         })
     }
 
-    /// `F̂` at normalised coordinates (`u`, `v` in [0, 1] across the frame).
-    /// Bilinear between cell centres, linearly extrapolated over the outer
-    /// half cell so the corners keep their falloff.
+    /// `u`, `v` in 0–1; extrapolated over the outer half cell so the corners keep their falloff.
     #[inline]
     pub fn gain_at(&self, u: f32, v: f32) -> [f32; 3] {
         let gx = u * self.grid_w as f32 - 0.5;
@@ -180,7 +156,6 @@ impl FlatField {
         out
     }
 
-    /// Stage 2, in place: `I' = I / F̂`.
     pub fn apply(&self, img: &mut RgbImage) {
         let (w, h) = (img.width, img.height);
         img.data.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
@@ -196,10 +171,7 @@ impl FlatField {
     }
 }
 
-/// Separable Gaussian on the coarse grid with odd (point) reflection at the
-/// borders: `f(−k) = 2·f(0) − f(k)`. Odd reflection keeps a linear gradient
-/// linear under the blur, so the falloff at the frame edge is not pulled
-/// towards the centre value.
+/// Reflected oddly at the borders, so a linear falloff stays linear up to the edge.
 fn gaussian_blur_grid(grid: &[[f32; 3]], w: usize, h: usize, sigma: f32) -> Vec<[f32; 3]> {
     if sigma <= 0.0 {
         return grid.to_vec();
@@ -211,13 +183,11 @@ fn gaussian_blur_grid(grid: &[[f32; 3]], w: usize, h: usize, sigma: f32) -> Vec<
     let ksum: f32 = kernel.iter().sum();
     let kernel: Vec<f32> = kernel.iter().map(|k| k / ksum).collect();
 
-    // Along the rows, then down the columns.
     let rows = blur_pass(grid, &kernel, h, w, |y, x| y * w + x);
     blur_pass(&rows, &kernel, w, h, |x, y| y * w + x)
 }
 
-/// One pass of the blur over `lines` lines of `n` values, value `i` of line
-/// `l` at `at(l, i)`.
+/// Value `i` of line `l` is at `at(l, i)`.
 fn blur_pass(
     src: &[[f32; 3]],
     kernel: &[f32],
@@ -243,7 +213,6 @@ fn blur_pass(
     out
 }
 
-/// Value `i` of a line of `n`, reflected oddly about its ends past them.
 fn reflected(line: impl Fn(usize) -> [f32; 3], n: usize, i: isize) -> [f32; 3] {
     let last = n as isize - 1;
     let (edge, inner) = if i < 0 {
@@ -261,7 +230,6 @@ fn reflected(line: impl Fn(usize) -> [f32; 3], n: usize, i: isize) -> [f32; 3] {
     ]
 }
 
-/// Camera and size of an image, for matching a flat against a roll.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceInfo {
     pub make: String,
@@ -270,7 +238,7 @@ pub struct SourceInfo {
     pub height: usize,
 }
 
-/// FR-LENS-03 warnings. They never block conversion.
+/// FR-LENS-03's warnings: they never block conversion.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(
@@ -280,11 +248,18 @@ pub struct SourceInfo {
 )]
 pub enum FlatWarning {
     /// This share of its pixels is clipped in the RAW.
-    Clipped { fraction: f32 },
+    Clipped {
+        fraction: f32,
+    },
     /// Its brightest channel peaks at this share of full scale.
-    Underexposed { brightest: f32 },
+    Underexposed {
+        brightest: f32,
+    },
     /// Shot with another camera than the frames.
-    CameraMismatch { flat: String, roll: String },
+    CameraMismatch {
+        flat: String,
+        roll: String,
+    },
     /// The frames' size turned 90°.
     OrientationMismatch {
         flat: (usize, usize),
@@ -319,14 +294,12 @@ impl std::fmt::Display for FlatWarning {
     }
 }
 
-/// FR-LENS-03: "brightest channel below about 25% of full scale".
+/// FR-LENS-03's threshold.
 pub const FLAT_MIN_PEAK: f32 = 0.25;
-/// SPEC: FR-LENS-03 does not say how much clipping is too much. We warn
-/// above 0.1% of pixels, which tolerates a few hot pixels.
+/// SPEC: FR-LENS-03 sets no limit; 0.1% tolerates a few hot pixels.
 pub const FLAT_MAX_CLIPPED: f32 = 0.001;
 
-/// A flat-field's exposure alone (FR-LENS-03): clipped, or underexposed.
-/// What a setup's flat is checked for without a roll to match.
+/// Without a roll to match: what a setup's flat is checked for.
 pub fn validate_exposure(stats: &FlatStats) -> Vec<FlatWarning> {
     let mut out = Vec::new();
     if stats.clipped_fraction > FLAT_MAX_CLIPPED {
@@ -341,17 +314,7 @@ pub fn validate_exposure(stats: &FlatStats) -> Vec<FlatWarning> {
     out
 }
 
-/// FR-LENS-03 checks: clipping, underexposure, camera, and image size or
-/// orientation.
-///
-/// SPEC: the orientation check compares image dimensions only, so it
-/// catches a flat and a roll whose frames are rotated relative to each
-/// other (e.g. different crop modes or bodies), but **not** the same camera
-/// turned 90° on the stand between the flat and the roll: the sensor
-/// dimensions are identical then. The RAW orientation tag can't close that
-/// gap reliably: rawler reports it only for DNG, and on a copy stand
-/// pointing down the camera's orientation sensor is arbitrary. Detecting it
-/// would need content (the falloff pattern of the roll itself).
+/// SPEC: misses a camera turned 90° on the stand: same size, and no orientation tag to trust.
 pub fn validate_flat(
     flat: &FlatField,
     flat_info: &SourceInfo,
@@ -379,19 +342,10 @@ pub fn validate_flat(
     out
 }
 
-/// Above this [`unevenness`], a file doesn't look like a flat-field.
-///
-/// SPEC: FR-IMP-02 says a flat-field candidate is "even and featureless"
-/// without a measure. A flat's light falls off smoothly and its dust
-/// averages away in the grid, which leaves well under 1%; a frame of film
-/// has its picture, its rebate and the holder's edges, well over 5%.
+/// SPEC: FR-IMP-02 gives no measure; a flat leaves well under 1%, a frame of film well over 5%.
 pub const FLAT_CANDIDATE_MAX_UNEVENNESS: f32 = 0.03;
 
-/// How far an image is from a smooth falloff, to find a folder's
-/// flat-field (FR-IMP-02): its luminance, averaged over a grid of up to 48
-/// cells on the long edge across the central 80%, against the best-fitting
-/// quadratic surface. The RMS residual relative to the mean. `None` when
-/// the image is too small or too dark to tell.
+/// How far from a smooth falloff (FR-IMP-02); `None` when too small or dark to tell.
 pub fn unevenness(img: &RgbImage) -> Option<f32> {
     const CELLS: usize = 48;
     let (w, h) = (img.width, img.height);
@@ -453,8 +407,7 @@ pub fn unevenness(img: &RgbImage) -> Option<f32> {
     Some(((residual / cells.len() as f64).sqrt() / mean) as f32)
 }
 
-/// Gauss–Jordan elimination with partial pivoting on an augmented 6×7
-/// system.
+/// Gauss–Jordan with partial pivoting.
 fn solve6(mut a: [[f64; 7]; 6]) -> Option<[f64; 6]> {
     for col in 0..6 {
         let pivot = (col..6).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))?;
@@ -504,13 +457,11 @@ mod tests {
         let flat = falloff_image(w, h, [0.9, 0.8, 0.7], 0.45);
         let even = unevenness(&flat).unwrap();
         assert!(even < FLAT_CANDIDATE_MAX_UNEVENNESS / 3.0, "a flat: {even}");
-        // A flat with dust: a few dark specks barely move it.
         let mut dusty = flat.clone();
         for (x, y) in [(40, 30), (90, 70), (120, 50)] {
             *dusty.get_mut(x, y) = [0.1; 3];
         }
         assert!(unevenness(&dusty).unwrap() < FLAT_CANDIDATE_MAX_UNEVENNESS);
-        // A picture: the same light through a negative with something on it.
         let mut picture = flat.clone();
         for y in 0..h {
             for x in 0..w {
@@ -530,8 +481,7 @@ mod tests {
 
     #[test]
     fn removes_known_radial_falloff() {
-        // §12: after flat-field correction, corner-to-centre density
-        // difference < 0.01.
+        // §12: corner-to-centre density within 0.01 after correction.
         let (w, h) = (1500, 1000);
         let flat_img = falloff_image(w, h, [0.9, 0.8, 0.7], 0.45);
         let flat =
@@ -565,8 +515,7 @@ mod tests {
 
     #[test]
     fn dust_on_the_flat_does_not_imprint() {
-        // A 3000 px proxy (6000 px sensor) with a 10 px dust speck at 40%
-        // transmission (≈ 20 px at full resolution).
+        // A 10 px speck on a 3000 px proxy: about 20 px at full resolution.
         let (w, h) = (3000, 2000);
         let mut flat_img = RgbImage::new_filled(w, h, [0.8, 0.8, 0.8]);
         for y in 995..1005 {

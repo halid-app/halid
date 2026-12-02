@@ -1,8 +1,3 @@
-//! Colour science: 3×3 matrices, RGB spaces, transfer functions, CIELAB and
-//! CIEDE2000.
-//!
-//! Matrices are built in `f64` and converted to `f32` for per-pixel use.
-
 use serde::{Deserialize, Serialize};
 
 pub type Mat3 = [[f64; 3]; 3];
@@ -86,7 +81,6 @@ impl Xy {
 pub const D65: Xy = Xy(0.3127, 0.3290);
 pub const D50: Xy = Xy(0.3457, 0.3585);
 
-/// An RGB colour space defined by primaries and a white point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Primaries {
     pub r: Xy,
@@ -107,15 +101,14 @@ pub const SRGB: Primaries = Primaries {
     b: Xy(0.15, 0.06),
     white: D65,
 };
-/// Adobe RGB (1998) primaries. The space is exported as "Adobe RGB
-/// (1998)-compatible" because the name is a trademark.
+/// Exported as "Adobe RGB (1998)-compatible": the name is a trademark.
 pub const ADOBE_RGB: Primaries = Primaries {
     r: Xy(0.64, 0.33),
     g: Xy(0.21, 0.71),
     b: Xy(0.15, 0.06),
     white: D65,
 };
-/// ProPhoto / ROMM RGB (ISO 22028-2), D50 white.
+/// ROMM RGB (ISO 22028-2).
 pub const PROPHOTO: Primaries = Primaries {
     r: Xy(0.7347, 0.2653),
     g: Xy(0.1596, 0.8404),
@@ -150,7 +143,6 @@ const BRADFORD: Mat3 = [
     [0.0389, -0.0685, 1.0296],
 ];
 
-/// Bradford chromatic adaptation matrix in XYZ from white `from` to `to`.
 pub fn bradford(from: Xy, to: Xy) -> Mat3 {
     let src = mat_vec(&BRADFORD, from.to_xyz());
     let dst = mat_vec(&BRADFORD, to.to_xyz());
@@ -159,8 +151,6 @@ pub fn bradford(from: Xy, to: Xy) -> Mat3 {
     mat_mul(&inv, &mat_mul(&scale, &BRADFORD))
 }
 
-/// Linear RGB in `src` → linear RGB in `dst`, with Bradford adaptation when
-/// the white points differ.
 pub fn rgb_to_rgb(src: &Primaries, dst: &Primaries) -> Mat3 {
     let to_xyz = src.rgb_to_xyz();
     let adapt = if src.white == dst.white {
@@ -184,8 +174,7 @@ pub enum OutputSpace {
 }
 
 impl OutputSpace {
-    /// Every space, in the order the GPU's look format numbers them
-    /// ([`crate::gpu`]).
+    /// In the order the GPU's look format numbers them.
     pub const ALL: [OutputSpace; 3] = [
         OutputSpace::Srgb,
         OutputSpace::AdobeRgb,
@@ -200,14 +189,11 @@ impl OutputSpace {
         }
     }
 
-    /// Linear Rec.2020 (working space) → linear export space.
     pub fn from_rec2020(self) -> Mat3 {
         rgb_to_rgb(&REC2020, self.primaries())
     }
 
-    /// Encode linear → non-linear (the space's OETF). Input is clamped to
-    /// `[0, 1]`, and its ends stay exactly 0 and 1: a channel at 1 is what
-    /// counts as clipped at white ([`crate::render::clips`]).
+    /// The space's OETF, with 0 and 1 exact: clipping counts a channel at 1.
     #[inline]
     pub fn encode(self, v: f32) -> f32 {
         let v = v.clamp(0.0, 1.0);
@@ -216,8 +202,7 @@ impl OutputSpace {
                 if v <= 0.003_130_8 {
                     12.92 * v
                 } else {
-                    // 1.055·v^(1/2.4) − 0.055, written so that 1 stays 1:
-                    // in f32 that form gives 0.99999994.
+                    // Rearranged: in f32, 1.055·v^(1/2.4) − 0.055 maps 1 to 0.99999994.
                     1.0 + 1.055 * (v.powf(1.0 / 2.4) - 1.0)
                 }
             }
@@ -232,7 +217,6 @@ impl OutputSpace {
         }
     }
 
-    /// Decode non-linear → linear (inverse of [`Self::encode`]).
     #[inline]
     pub fn decode(self, e: f32) -> f32 {
         let e = e.clamp(0.0, 1.0);
@@ -265,21 +249,12 @@ impl OutputSpace {
     }
 }
 
-/// Rec.2020 luminance coefficients (the Y row of its RGB→XYZ matrix).
 pub fn rec2020_luma() -> [f32; 3] {
     let m = REC2020.rgb_to_xyz();
     [m[1][0] as f32, m[1][1] as f32, m[1][2] as f32]
 }
 
-/// Build the stage-9 camera matrix `M_cam→2020` from a RAW file's XYZ→camera
-/// matrix (DNG `ColorMatrix` convention, D65).
-///
-/// SPEC: §8 stage 9 says only "the camera matrix". Auto levels (stage 7)
-/// already map each channel's black and white points to the same `N`, so a
-/// neutral patch reaches stage 9 with P_R ≈ P_G ≈ P_B. The matrix therefore
-/// has to map camera (1,1,1) to working-space white. We normalise the rows of
-/// `xyz_to_cam · M_2020→XYZ` to sum to 1 before inverting (the dcraw
-/// convention), which gives exactly that.
+/// SPEC: DNG's XYZ→camera (D65), rows normalised so camera (1,1,1) is white: the levels balance.
 pub fn camera_to_rec2020(xyz_to_cam: &Mat3) -> Option<Mat3> {
     let cam_from_2020 = mat_mul(xyz_to_cam, &REC2020.rgb_to_xyz());
     let mut normalized = cam_from_2020;
@@ -293,8 +268,6 @@ pub fn camera_to_rec2020(xyz_to_cam: &Mat3) -> Option<Mat3> {
     mat_inverse(&normalized)
 }
 
-/// Luminance weights for camera-native RGB, derived from `M_cam→2020`.
-/// Used to collapse RGB to one channel on the B&W path.
 pub fn camera_luma_weights(cam_to_2020: &Mat3) -> [f32; 3] {
     let y = rec2020_luma();
     let mut w = [0.0f32; 3];
@@ -308,9 +281,7 @@ pub fn camera_luma_weights(cam_to_2020: &Mat3) -> [f32; 3] {
     w
 }
 
-// --- CIELAB and CIEDE2000 -------------------------------------------------
-
-/// XYZ → CIELAB relative to `white` (XYZ, Y = 1).
+/// `white` in XYZ, Y = 1.
 pub fn xyz_to_lab(xyz: [f64; 3], white: [f64; 3]) -> [f64; 3] {
     fn f(t: f64) -> f64 {
         const D: f64 = 6.0 / 29.0;
@@ -326,7 +297,7 @@ pub fn xyz_to_lab(xyz: [f64; 3], white: [f64; 3]) -> [f64; 3] {
     [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
 }
 
-/// Encoded export-space RGB (0..1) → CIELAB, relative to the space's white.
+/// Relative to the space's own white.
 pub fn encoded_to_lab(space: OutputSpace, rgb: [f32; 3]) -> [f64; 3] {
     let lin = rgb.map(|v| space.decode(v) as f64);
     let prim = space.primaries();
@@ -466,11 +437,8 @@ mod tests {
                 assert!((back - v).abs() < 2e-6, "{space:?} {v} -> {back}");
             }
         }
-        // sRGB mid-grey 18% encodes to ~0.4613.
         assert!((OutputSpace::Srgb.encode(0.18) - 0.4613).abs() < 1e-3);
-        // Adobe RGB uses gamma 563/256.
         assert!((OutputSpace::AdobeRgb.encode(0.5) - 0.5f32.powf(256.0 / 563.0)).abs() < 1e-7);
-        // ProPhoto linear segment below 1/512.
         assert!((OutputSpace::ProPhoto.encode(0.001) - 0.016).abs() < 1e-7);
     }
 

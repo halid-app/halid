@@ -1,11 +1,4 @@
-//! The export queue (FR-EXP-05, §9.5): jobs, one running at a time, in the
-//! order they were started. A job is a snapshot: its frames, their names,
-//! the settings and what renders each frame were taken when Export was
-//! pressed, and a later change never alters it.
-//!
-//! The queue decides; the shell writes. When a job's turn comes the queue
-//! hands back its effect ([`ExportJob`]); the shell reports each frame as it
-//! starts and ends; cancelling keeps the frames already written.
+//! The export queue (FR-EXP-05, §9.5): a job is a snapshot taken when Export was pressed.
 
 use std::path::PathBuf;
 
@@ -19,11 +12,9 @@ use ts_rs::TS;
 use crate::contract::{FileProblem, RenderFrame, Source};
 use halid_core::model::IfExists;
 
-/// An export job's number, unique for the session.
+/// Unique for the session.
 pub type JobId = u32;
 
-/// What the shell writes for a job (§9.5): what renders each frame, its
-/// name, where it goes and how.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -32,18 +23,15 @@ pub struct ExportJob {
     pub source: Source,
     pub look: VariantLook,
     pub lab: LabConfig,
-    /// The folder the files go in; made when it isn't there.
+    /// Made when it isn't there.
     pub destination: PathBuf,
     pub output: OutputSpec,
     pub if_exists: IfExists,
-    /// The roll's details, which the files carry with the scanning camera's
-    /// (FR-EXP-07); none when the settings leave the metadata out.
+    /// The roll's details for the files (FR-EXP-07); none when the settings leave them out.
     pub roll: Option<RollMeta>,
     pub frames: Vec<ExportFrame>,
 }
 
-/// A frame to export: what renders it, and its file name (folders and
-/// extension included) in the destination.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -52,7 +40,6 @@ pub struct ExportFrame {
     pub name: String,
 }
 
-/// How a frame's export ended, as the shell reports it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -61,22 +48,28 @@ pub struct ExportFrame {
     rename_all_fields = "camelCase"
 )]
 pub enum FrameOutcome {
-    /// Written. `renamed`: a file was there, and both were kept, the new
-    /// one under the next free `_N`.
-    Written { path: PathBuf, renamed: bool },
+    /// `renamed`: a file was there and both were kept, the new one as the next free `_N`.
+    Written {
+        path: PathBuf,
+        renamed: bool,
+    },
     /// A file was there, and was replaced.
-    Replaced { path: PathBuf },
+    Replaced {
+        path: PathBuf,
+    },
     /// A file was there, and stays; the frame wasn't written.
-    Skipped { path: PathBuf },
-    /// It couldn't be written: a full disk, a folder that can't be written
-    /// to, a RAW file gone.
-    Failed { reason: ExportFailure },
+    Skipped {
+        path: PathBuf,
+    },
+    /// It couldn't be written: a full disk, a read-only folder, a RAW file gone.
+    Failed {
+        reason: ExportFailure,
+    },
     /// The job was cancelled before it was written.
     Cancelled,
 }
 
-/// Why a frame couldn't be exported (NFR-REL-03), for the UI to word. What
-/// the system said, if anything, is in the log (FR-HELP-04).
+/// For the UI to word (NFR-REL-03); what the system said is in the log (FR-HELP-04).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -86,17 +79,22 @@ pub enum FrameOutcome {
 )]
 pub enum ExportFailure {
     /// Its RAW file isn't there: its drive or folder is gone.
-    RawGone { file: String },
-    /// A file it's made from (its RAW file, or the flat-field) can't be read.
-    Unreadable { file: String, problem: FileProblem },
-    /// Its file couldn't be written: a full disk, a folder that can't be
-    /// written to.
-    NotWritten { problem: FileProblem },
+    RawGone {
+        file: String,
+    },
+    /// Its RAW file or the flat-field can't be read.
+    Unreadable {
+        file: String,
+        problem: FileProblem,
+    },
+    /// A full disk, or a folder that can't be written to.
+    NotWritten {
+        problem: FileProblem,
+    },
     /// Something went wrong in the app.
     Internal,
 }
 
-/// A job as the queue shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -114,7 +112,7 @@ pub enum JobState {
     Cancelled,
 }
 
-/// What a job is of, taken when it starts: the queue's titles.
+/// The queue's titles, taken when the job starts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -128,7 +126,6 @@ pub struct JobTitle {
     pub greyscale: bool,
 }
 
-/// The frame a job is writing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -146,7 +143,6 @@ pub struct FailedFrame {
     pub reason: ExportFailure,
 }
 
-/// A job in the `exports` event (FR-EXP-05).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -154,15 +150,13 @@ pub struct JobView {
     pub job: JobId,
     pub title: JobTitle,
     pub state: JobState,
-    /// Whether its turn came: a job cancelled while it waited never started.
+    /// False for a job cancelled while it waited.
     pub started: bool,
     pub total: u32,
     /// Frames finished, whatever their outcome.
     pub finished: u32,
-    /// The frames being written now, in order.
     pub writing: Vec<Writing>,
-    /// Files written: new ones, and of them, those numbered beside one
-    /// that was there (kept both) and those put in its place (replaced).
+    /// New files, `kept_both` and `replaced` among them.
     pub written: u32,
     pub kept_both: u32,
     pub replaced: u32,
@@ -205,12 +199,10 @@ impl Job {
     }
 }
 
-/// What the shell is to do after a change to the queue.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Next {
     /// Jobs to stop: the shell finishes the frames it is writing.
     pub cancel: Vec<JobId>,
-    /// The job whose turn has come.
     pub start: Option<ExportJob>,
 }
 
@@ -221,7 +213,7 @@ pub struct Queue {
 }
 
 impl Queue {
-    /// The running job: the first one not finished.
+    /// The first job not finished.
     fn running(&self) -> Option<JobId> {
         self.jobs.iter().find(|j| !j.finished()).map(|j| j.id)
     }
@@ -239,8 +231,6 @@ impl Queue {
         Some(effect)
     }
 
-    /// Queue a job, with what the shell is to write: its frames, each its
-    /// number and name, in order. It starts at once if nothing runs.
     pub fn add(&mut self, title: JobTitle, mut effect: ExportJob) -> (JobId, Next) {
         self.next_id += 1;
         let id = self.next_id;
@@ -286,7 +276,6 @@ impl Queue {
         true
     }
 
-    /// A frame ended. When its job is then finished, the next one starts.
     pub fn ended(&mut self, job: JobId, frame: &FrameId, outcome: FrameOutcome) -> Option<Next> {
         let f = self
             .job_mut(job)?
@@ -303,9 +292,7 @@ impl Queue {
         })
     }
 
-    /// Cancel a job. A waiting one is dropped; the running one stops after
-    /// the frames being written, which the shell still reports. The frames
-    /// already written stay.
+    /// The running job stops after the frames being written, which the shell still reports.
     pub fn cancel(&mut self, job: JobId) -> Option<Next> {
         let running = self.running() == Some(job);
         let j = self.job_mut(job)?;
@@ -326,7 +313,6 @@ impl Queue {
         })
     }
 
-    /// Cancel every job not finished (before quitting).
     pub fn cancel_all(&mut self) -> Next {
         let ids: Vec<JobId> = self
             .jobs
@@ -345,7 +331,6 @@ impl Queue {
         next
     }
 
-    /// Finished jobs leave the list.
     pub fn clear(&mut self) {
         self.jobs.retain(|j| !j.finished());
     }
@@ -355,8 +340,7 @@ impl Queue {
         self.running().is_some()
     }
 
-    /// Every job: the running one, the waiting ones in order, then the
-    /// finished ones, newest first.
+    /// The running job, the waiting ones in order, then the finished ones, newest first.
     pub fn views(&self) -> Vec<JobView> {
         let running = self.running();
         let mut place = 0;
@@ -446,7 +430,6 @@ mod tests {
         }
     }
 
-    /// A job of `n` frames.
     fn effect(n: u32) -> ExportJob {
         let frame = |i: u32| ExportFrame {
             render: RenderFrame {

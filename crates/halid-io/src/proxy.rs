@@ -1,17 +1,9 @@
-//! Preview proxies on disk (§9.4): a frame's stage 1–2 output (linear camera
-//! RGB, flat-fielded, and the mask of pixels clipped in the RAW) at one
-//! preview size, so a preview never decodes the RAW again.
-//!
-//! The file is `FCPX`, a version byte, then, little-endian: width and height
-//! (`u32`), scale (`f32`), every sample as a half float (IEEE 754 binary16:
-//! 0.05% relative precision at any level, which is what densities need,
-//! dense negatives included), and the mask, a bit per pixel. Uncompressed:
-//! the samples carry the sensor's noise, so zlib saved 18% and took longer
-//! than everything else in making a proxy.
+//! Preview proxies (§9.4): `FCPX`, a version, size and scale, half-float samples, then the mask.
 
 use std::io::{self, Write};
 use std::path::Path;
 
+use half::f16;
 use halid_core::{LinearFrame, Mask, RgbImage};
 
 use crate::atomic::{write_atomic, Overwrite};
@@ -19,60 +11,20 @@ use crate::atomic::{write_atomic, Overwrite};
 const MAGIC: &[u8; 4] = b"FCPX";
 const VERSION: u8 = 3;
 
-/// `f32` to binary16, rounding to nearest even. Negatives become 0.
+/// Rounding to nearest even; negatives, −0 and NaN become 0.
 pub fn to_half(v: f32) -> u16 {
-    let b = v.max(0.0).to_bits();
-    let exp = ((b >> 23) & 0xff) as i32;
-    let man = b & 0x7f_ffff;
-    if exp == 0xff {
-        return if man != 0 { 0x7e00 } else { 0x7c00 };
+    if v > 0.0 {
+        f16::from_f32(v).to_bits()
+    } else {
+        0
     }
-    let e = exp - 127 + 15;
-    if e >= 31 {
-        return 0x7c00;
-    }
-    let round = |half: u32, rem: u32, mid: u32| {
-        if rem > mid || (rem == mid && half & 1 == 1) {
-            half + 1
-        } else {
-            half
-        }
-    };
-    if e <= 0 {
-        if e < -10 {
-            return 0;
-        }
-        let m = man | 0x80_0000;
-        let shift = (14 - e) as u32;
-        return round(m >> shift, m & ((1 << shift) - 1), 1 << (shift - 1)) as u16;
-    }
-    // A carry out of the mantissa moves to the next exponent, as it should.
-    round(((e as u32) << 10) | (man >> 13), man & 0x1fff, 0x1000) as u16
 }
 
 pub fn from_half(h: u16) -> f32 {
-    let sign = ((h & 0x8000) as u32) << 16;
-    let exp = ((h >> 10) & 0x1f) as u32;
-    let man = (h & 0x3ff) as u32;
-    let bits = match (exp, man) {
-        (0, 0) => sign,
-        (0, _) => {
-            // Subnormal: normalise.
-            let (mut e, mut m) = (1i32, man);
-            while m & 0x400 == 0 {
-                m <<= 1;
-                e -= 1;
-            }
-            sign | (((e + 127 - 15) as u32) << 23) | ((m & 0x3ff) << 13)
-        }
-        (31, _) => sign | 0x7f80_0000 | (man << 13),
-        _ => sign | ((exp + 127 - 15) << 23) | (man << 13),
-    };
-    f32::from_bits(bits)
+    f16::from_bits(h).to_f32()
 }
 
-/// Round every sample as the file stores it, so a frame kept in memory
-/// renders exactly as one read back from disk.
+/// So a frame kept in memory renders exactly as one read back from disk.
 pub fn quantize(frame: &mut LinearFrame) {
     for p in &mut frame.image.data {
         for v in p.iter_mut() {
@@ -162,6 +114,8 @@ mod tests {
         }
         assert_eq!(to_half(1.0), 0x3c00);
         assert_eq!(to_half(-1.0), 0, "negatives clamp to 0");
+        assert_eq!(to_half(-0.0), 0, "with no sign");
+        assert_eq!(to_half(f32::NAN), 0);
         assert_eq!(to_half(1.0e6), 0x7c00, "too large is infinity");
         // Every half survives the trip.
         for h in 0..0x7c00u16 {

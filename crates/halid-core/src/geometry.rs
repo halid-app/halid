@@ -1,37 +1,4 @@
-//! Stage 3: geometry (§8, FR-GEO-01–04, FR-LENS-04, -05).
-//!
-//! One resample on linear data. Each output pixel is traced back through a
-//! chain of coordinate spaces, all in full-resolution pixels:
-//!
-//! ```text
-//! output ─ rotate 90° / flip ─▶ crop ─▶ straightened frame ─ straighten ─▶ frame
-//!        ─ corners (perspective) ─▶ undistorted capture ─ k1 ─▶ capture
-//! ```
-//!
-//! * **Capture:** the RAW as decoded, uncropped. A frame's [`Corners`] are
-//!   here.
-//! * **Undistorted capture:** the capture without its lens's radial
-//!   distortion, the scan setup's `k1` (FR-LENS-05).
-//! * **Frame:** the corners mapped to a W × H rectangle, W and H the mean
-//!   lengths of opposite sides. With [`Perspective::Auto`] a homography does
-//!   it, straightening the film and its keystone (FR-LENS-04, FR-GEO-06);
-//!   with [`Perspective::Off`] a turn about the corners' centre, keeping the
-//!   keystone. A frame without corners is the whole capture.
-//! * **Straightened frame:** the frame turned clockwise by `straighten`
-//!   about its centre (FR-GEO-04), on the same W × H canvas.
-//! * **Crop:** a rectangle in the straightened frame at the format's aspect,
-//!   inside the picture (FR-GEO-02). Without one, the largest such
-//!   rectangle, centred.
-//! * **Output:** the crop, turned by quarter turns and flipped (FR-GEO-03),
-//!   as exact pixel permutations after the resample, so they never move the
-//!   crop. A scan whose setup captures film mirrored flips every frame back
-//!   here, and the frame's own flip goes on top: each undoes the other.
-//!
-//! [`Resolved`] is the chain for one capture, and [`InverseMap`] runs it for
-//! an image at a scale (a proxy passes its `scale`, proxy pixels per
-//! full-resolution pixel). The UI never does this maths: a [`FrameLayout`]
-//! tells it where the overlays sit in the images it shows, in normalised
-//! coordinates, and [`Resolved::crop_from_view`] takes a crop back.
+//! Stage 3, geometry: one resample, traced back through crop, straighten, corners and k1 (§8).
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -45,37 +12,23 @@ use crate::image::{Image, Mask, RgbImage};
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct Geometry {
-    /// Where the frame lies on the capture (FR-GEO-01). `None` until it has
-    /// been detected or placed: the whole capture.
+    /// On the capture; `None`: the whole capture, until detected or placed (FR-GEO-01).
     pub corners: Option<Corners>,
-    /// Rectify the frame from its corners (FR-LENS-04).
     pub perspective: Perspective,
-    /// Degrees, clockwise positive, ±10 (FR-GEO-04), in the frame's own
-    /// orientation: before the flip, so a flip mirrors the frame and never
-    /// tilts it. On a flipped output it shows the other way
-    /// ([`Self::shown_straighten`]).
+    /// Degrees clockwise, ±10, before the flip, so a flip never tilts it (FR-GEO-04).
     pub straighten: f32,
-    /// The crop in the straightened frame (FR-GEO-02). `None`: the largest
-    /// one at the format's aspect.
+    /// In the straightened frame; `None`: the largest at the format's aspect (FR-GEO-02).
     pub crop: Option<Crop>,
-    /// Quarter turns clockwise (FR-GEO-03), before the flip, like
-    /// `straighten`: on a flipped output they show the other way
-    /// ([`Self::shown_turns`]). Any integer; taken mod 4.
+    /// Quarter turns clockwise, before the flip; taken mod 4 (FR-GEO-03).
     pub rotate90: i32,
-    /// Horizontal flip (FR-GEO-03), applied after `rotate90`: it mirrors
-    /// the output left to right as it is shown, portrait or landscape. On a
-    /// mirrored scan ([`ScanOptics::mirrored`]) it undoes the scan's flip.
+    /// Left to right as shown, after `rotate90`; on a mirrored scan it undoes the scan's flip.
     pub flip: bool,
-    /// Its corners, placed by hand, teach the run of its roll they lie in
-    /// the frame's size: detection places the frames of the run it isn't
-    /// sure of by them (FR-GEO-11). One frame of a variant at most; left
-    /// out when off.
+    /// Its placed corners teach its run of the roll the frame's size (FR-GEO-11).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub teaches: bool,
 }
 
-/// A frame's four corners on its capture.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -85,18 +38,14 @@ pub struct Corners {
     pub origin: CornerOrigin,
 }
 
-/// Where a frame's corners came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum CornerOrigin {
-    /// Found by frame detection (FR-GEO-01).
     Detected,
-    /// Found by frame detection, which wasn't sure of them: the frame's crop
-    /// needs a check (CHECK CROP).
+    /// Detected, but not sure: the frame's crop needs a check (CHECK CROP).
     Unsure,
-    /// Placed by hand, or set with `halid --crop`. Detection never replaces
-    /// them unless asked to.
+    /// By hand: detection never replaces them unless asked to.
     Placed,
 }
 
@@ -105,16 +54,14 @@ pub enum CornerOrigin {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Perspective {
-    /// The corners are mapped to a rectangle: keystone and rotation both
-    /// corrected.
+    /// Keystone and rotation both corrected.
     #[default]
     Auto,
-    /// The best-fitting rotated rectangle: rotation corrected, keystone kept.
+    /// The best-fitting rotated rectangle: the keystone kept.
     Off,
 }
 
-/// A crop rectangle, normalised to the straightened frame: `x` and `y` are
-/// its top-left corner, `w` and `h` its size, all in 0–1.
+/// Normalised to the straightened frame: top-left corner and size, 0–1.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Crop {
@@ -124,32 +71,28 @@ pub struct Crop {
     pub h: f32,
 }
 
-/// What a crop drawn by hand holds on to as it is fitted inside the
-/// picture at its aspect (FR-GEO-02, crop mode).
+/// What a crop drawn by hand holds on to as it is fitted inside the picture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum CropHold {
-    /// Its centre: it shrinks about it as little as it takes. A crop set
-    /// from outside.
+    /// Its centre, shrinking about it as little as it takes: a crop set from outside.
     #[default]
     Centre,
-    /// Its size: the box was moved, so it stops at the picture's edge and
-    /// slides along it.
+    /// Its size: a moved box stops at the picture's edge and slides along it.
     Size,
-    /// One of its sides, on its line in the frame view (`at` is x for left
-    /// and right, y for top and bottom): the opposite edge was dragged, so
-    /// this side stays on its line and the box grows from it as far as it
-    /// can, sliding along it when it must.
-    Side { side: CropSide, at: f32 },
-    /// A point of it, in the frame view: a corner was dragged, so the
-    /// opposite one stays where it is and the box stops growing at the
-    /// picture's edge.
-    Point { at: [f32; 2] },
+    /// A side kept on its line as the opposite edge is dragged; `at` is x or y in the view.
+    Side {
+        side: CropSide,
+        at: f32,
+    },
+    /// A point kept in place, in the view, as the opposite corner is dragged.
+    Point {
+        at: [f32; 2],
+    },
 }
 
-/// How the frame view is turned and flipped: a box drawn in it is in its
-/// coordinates (FR-GEO-03, -04).
+/// How the frame view is turned and flipped: a box drawn in it is in its coordinates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -169,14 +112,10 @@ pub enum CropSide {
     Bottom,
 }
 
-/// How far, in pixels, a held side or a box at the largest size may read
-/// outside the picture and still count as on it: they come from boxes
-/// fitted before, through the view's `f32` coordinates, which are off by
-/// far less than this.
+/// Pixels a fitted box may read outside the picture and still be on it: `f32` round-off.
 const SLACK: f64 = 1e-3;
 
-/// What [`Resolved::crop_px`] keeps of a crop, in the straightened frame's
-/// pixels.
+/// What [`Resolved::crop_px`] keeps of a crop.
 #[derive(Clone, Copy, Debug)]
 enum Keep {
     /// The largest crop, centred.
@@ -192,7 +131,6 @@ enum Keep {
 }
 
 impl Crop {
-    /// The whole straightened frame.
     pub const WHOLE: Crop = Crop {
         x: 0.0,
         y: 0.0,
@@ -211,7 +149,6 @@ impl Crop {
         .corners()
     }
 
-    /// The box around points.
     fn bounds(points: impl IntoIterator<Item = P2>) -> Crop {
         let (mut x0, mut y0, mut x1, mut y1) = (
             f64::INFINITY,
@@ -232,8 +169,7 @@ impl Crop {
 }
 
 impl ViewTurn {
-    /// Its quarter turns, then its flip, on normalised coordinates of the
-    /// straightened frame (as a point is seen in the frame view).
+    /// Quarter turns then the flip, on normalised coordinates of the straightened frame.
     fn orient(self, p: P2) -> P2 {
         let mut p = p;
         for _ in 0..self.rotate90.rem_euclid(4) {
@@ -246,7 +182,6 @@ impl ViewTurn {
         }
     }
 
-    /// The inverse of [`Self::orient`].
     fn unorient(self, p: P2) -> P2 {
         let mut p = if self.flip { [1.0 - p[0], p[1]] } else { p };
         for _ in 0..self.rotate90.rem_euclid(4) {
@@ -255,35 +190,25 @@ impl ViewTurn {
         p
     }
 
-    /// A crop as this view shows it.
     fn oriented(self, crop: Crop) -> Crop {
         Crop::bounds(crop.corners().map(|p| self.orient(p)))
     }
 
-    /// A crop drawn in this view, un-turned: in the straightened frame.
     fn unoriented(self, view: Crop) -> Crop {
         Crop::bounds(view.corners().map(|p| self.unorient(p)))
     }
 }
 
-/// What stage 3 needs from the scan rather than the frame: the lens's
-/// distortion and the format's aspect.
+/// What stage 3 needs from the scan rather than the frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ScanOptics {
-    /// The lens's radial distortion, from the scan's copy of its setup
-    /// (FR-LENS-05): a point at radius `r` from the capture's centre (as a
-    /// fraction of its half-diagonal) is captured at `r·(1 + k1·r²)`.
-    /// Positive is pincushion, negative barrel.
+    /// `r` (of the half-diagonal) is captured at `r·(1 + k1·r²)`; + is pincushion (FR-LENS-05).
     pub k1: f32,
-    /// The format's frame, width over height as it lies in the strip
-    /// (FR-LIB-04). `None` for other formats: the frame's own.
+    /// Width over height as it lies in the strip; `None`: the frame's own (FR-LIB-04).
     pub aspect: Option<f32>,
-    /// The captures are mirror images of the film, from the scan's copy of
-    /// its setup: every frame's output is flipped back (FR-GEO-03). Left out
-    /// when off, so the looks of scans that aren't keep their digests
-    /// (§9.4).
+    /// Captures mirror the film, so outputs flip back; left out when off, keeping digests (§9.4).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub mirrored: bool,
@@ -292,17 +217,14 @@ pub struct ScanOptics {
 /// How much of the straightened frame an image shows (§9.4 views).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Extent {
-    /// The crop: what a frame renders as.
     #[default]
     Crop,
     /// The whole straightened frame, uncropped: crop mode's view.
     Frame,
-    /// Part of the crop, as the final view shows it (turned and flipped),
-    /// normalised to it: a zoomed view's region at full resolution.
+    /// Part of the crop as shown (turned and flipped), normalised to it: a zoomed view.
     Region(Crop),
 }
 
-/// Everything stage 3 does to one frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stage3<'a> {
     pub geometry: &'a Geometry,
@@ -311,7 +233,6 @@ pub struct Stage3<'a> {
 }
 
 impl<'a> Stage3<'a> {
-    /// A frame as it renders: cropped.
     pub fn cropped(geometry: &'a Geometry, optics: ScanOptics) -> Self {
         Self {
             geometry,
@@ -336,7 +257,7 @@ fn len(a: P2) -> f64 {
     a[0].hypot(a[1])
 }
 
-/// A rectangle in pixels: its top-left corner, and its size.
+/// In pixels: top-left corner and size.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Rect {
     x: f64,
@@ -346,7 +267,6 @@ struct Rect {
 }
 
 impl Rect {
-    /// `w` × `h`, centred on `c`.
     fn centred(c: P2, w: f64, h: f64) -> Self {
         Self {
             x: c[0] - w / 2.0,
@@ -362,7 +282,6 @@ impl Rect {
         [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
     }
 
-    /// Scaled by `s` about `p`.
     fn scaled_about(&self, p: P2, s: f64) -> Self {
         Self {
             x: p[0] + (self.x - p[0]) * s,
@@ -398,8 +317,7 @@ impl Lens {
         add(self.centre, mul(d, 1.0 + self.k1 * r2))
     }
 
-    /// Where a captured point lies undistorted (fixed-point iteration; |k1|
-    /// is small, so it converges in a few steps).
+    /// Fixed-point iteration: |k1| is small, so it converges in a few steps.
     fn undistort(&self, p: P2) -> P2 {
         let d = sub(p, self.centre);
         let mut u = d;
@@ -411,7 +329,6 @@ impl Lens {
     }
 }
 
-/// A plane-to-plane homography, as a 3 × 3 matrix on `[x, y, 1]`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Homography(pub(crate) Mat3);
 
@@ -462,8 +379,7 @@ impl Homography {
         ]
     }
 
-    /// Where it takes the origin, when all it does to the unit square is
-    /// scale it to a `size` rectangle and move it.
+    /// Its shift, when all it does to the unit square is scale it to `size` and move it.
     fn translation(&self, size: P2) -> Option<P2> {
         const EPS: f64 = 1e-9;
         let [[a, b, c], [d, e, f], [g, h, _]] = self.0;
@@ -483,7 +399,11 @@ enum Placement {
     /// From the unit square: the frame scaled to 1 × 1.
     Projective(Homography),
     /// Turned by an angle about `centre`, the frame's centre landing on it.
-    Turned { centre: P2, cos: f64, sin: f64 },
+    Turned {
+        centre: P2,
+        cos: f64,
+        sin: f64,
+    },
 }
 
 impl Placement {
@@ -498,8 +418,7 @@ impl Placement {
         }
     }
 
-    /// The frame-to-capture offset when the placement is only a shift by
-    /// whole frame pixels (no scale, turn or keystone), for exact crops.
+    /// The offset when the placement only shifts by whole frame pixels, for exact crops.
     fn translation(&self, size: P2) -> Option<P2> {
         const EPS: f64 = 1e-9;
         match *self {
@@ -511,8 +430,7 @@ impl Placement {
     }
 }
 
-/// A frame's geometry resolved against its capture: the whole chain, in
-/// full-resolution pixels.
+/// A frame's geometry resolved against its capture, in full-resolution pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
     capture: P2,
@@ -520,35 +438,29 @@ pub struct Resolved {
     corners: [P2; 4],
     lens: Option<Lens>,
     placement: Placement,
-    /// The frame's size, W × H.
+    /// W × H.
     frame: P2,
-    /// The straightening the resample does: `straighten`, in the frame's own
-    /// orientation, before the turns and the flip.
+    /// `straighten`, in the frame's own orientation, before the turns and the flip.
     cos: f64,
     sin: f64,
-    /// The crop's aspect, width over height.
+    /// Width over height.
     aspect: f64,
     /// The crop in the straightened frame, in pixels.
     crop: Rect,
-    /// The output's quarter turns, and its flip: the frame's, on top of its
-    /// scan's mirror.
+    /// The frame's turns and flip, on top of its scan's mirror.
     turn: ViewTurn,
 }
 
 impl Geometry {
-    /// The frame's corners in source pixels, when it has any.
     pub fn quad(&self) -> Option<[[f32; 2]; 4]> {
         self.corners.map(|c| c.points)
     }
 
-    /// Whether the output is mirrored: the frame's flip on top of its scan's
-    /// mirror ([`ScanOptics::mirrored`]).
     pub fn flipped(&self, mirrored: bool) -> bool {
         self.flip != mirrored
     }
 
-    /// `straighten` as the output shows it, clockwise positive: a mirror
-    /// reverses a turn (FR-GEO-04).
+    /// Clockwise positive as shown: a mirror reverses a turn (FR-GEO-04).
     pub fn shown_straighten(&self, mirrored: bool) -> f32 {
         if self.flipped(mirrored) {
             0.0 - self.straighten // never −0
@@ -557,7 +469,6 @@ impl Geometry {
         }
     }
 
-    /// Straighten by `degrees` as the output shows them.
     pub fn set_shown_straighten(&mut self, degrees: f32, mirrored: bool) {
         self.straighten = if self.flipped(mirrored) {
             0.0 - degrees
@@ -566,8 +477,7 @@ impl Geometry {
         };
     }
 
-    /// The quarter turns clockwise as the output shows them, 0–3: `]` adds
-    /// one, `[` takes one away (FR-GEO-03).
+    /// As shown, 0–3: `]` adds one, `[` takes one away (FR-GEO-03).
     pub fn shown_turns(&self, mirrored: bool) -> i32 {
         (if self.flipped(mirrored) {
             -self.rotate90
@@ -577,7 +487,6 @@ impl Geometry {
         .rem_euclid(4)
     }
 
-    /// Turn by `turns` quarter turns clockwise as the output shows them.
     pub fn set_shown_turns(&mut self, turns: i32, mirrored: bool) {
         self.rotate90 = (if self.flipped(mirrored) {
             -turns
@@ -587,9 +496,7 @@ impl Geometry {
         .rem_euclid(4);
     }
 
-    /// Whether it is the geometry a frame is found with: corners detected
-    /// (or none), rectified, not straightened, turned or flipped, and the
-    /// largest crop.
+    /// Whether it is the geometry a frame is found with.
     pub fn is_default(&self) -> bool {
         self.corners
             .is_none_or(|c| c.origin != CornerOrigin::Placed)
@@ -600,11 +507,7 @@ impl Geometry {
             && !self.flip
     }
 
-    /// What the roll's statistics see of the frame (FR-LVL-05): where it
-    /// lies on its capture, detected or placed, and whether it teaches its
-    /// run; not how the hand frames it (perspective, straighten, crop, turns,
-    /// flip), so framing one frame leaves the roll's levels, and the other
-    /// frames, as they are.
+    /// What the roll's statistics see: framing by hand leaves the roll's levels alone (FR-LVL-05).
     pub fn for_roll(&self) -> Geometry {
         Geometry {
             corners: self.corners,
@@ -613,8 +516,7 @@ impl Geometry {
         }
     }
 
-    /// Take a detection's corners (FR-GEO-01): corners placed by hand stay,
-    /// and any others follow the detection. Whether they changed.
+    /// Placed corners stay; others follow the detection. Whether they changed.
     pub fn take_detected(&mut self, corners: Option<Corners>) -> bool {
         debug_assert!(
             corners.is_none_or(|c| c.origin != CornerOrigin::Placed),
@@ -631,8 +533,7 @@ impl Geometry {
         true
     }
 
-    /// Corners placed by hand (or with `halid --crop`) at an axis-aligned
-    /// rectangle `x0,y0`–`x1,y1`.
+    /// Corners placed by hand at an axis-aligned rectangle.
     pub fn placed_rect(x0: f32, y0: f32, x1: f32, y1: f32) -> Corners {
         Corners {
             points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
@@ -640,7 +541,6 @@ impl Geometry {
         }
     }
 
-    /// The chain for a capture of `capture` full-resolution pixels.
     pub fn resolve(&self, capture: [f64; 2], optics: ScanOptics) -> Resolved {
         let lens = Lens::new(optics.k1, capture);
         let corners: [P2; 4] = match self.quad() {
@@ -659,8 +559,6 @@ impl Geometry {
         .map(|v| v.max(1.0));
         let placement = match (self.perspective, self.quad()) {
             (Perspective::Off, Some(_)) => {
-                // The frame's x axis: its top and bottom edges, and its left
-                // and right edges turned back by 90°, averaged.
                 let unit = |v: P2| mul(v, 1.0 / len(v).max(1e-12));
                 let turn_back = |v: P2| [v[1], -v[0]];
                 let axis = [
@@ -726,7 +624,6 @@ impl Resolved {
         self.normalised(self.crop)
     }
 
-    /// A rectangle in the straightened frame, normalised to it.
     fn normalised(&self, r: Rect) -> Crop {
         Crop {
             x: (r.x / self.frame[0]) as f32,
@@ -736,13 +633,11 @@ impl Resolved {
         }
     }
 
-    /// A rectangle in the straightened frame as the frame view shows it:
-    /// normalised, turned and flipped.
+    /// As the frame view shows it: normalised, turned and flipped.
     fn shown(&self, r: Rect) -> Crop {
         self.turn.oriented(self.normalised(r))
     }
 
-    /// A straightened-frame point in the frame (undoing the straightening).
     fn unstraighten(&self, p: P2) -> P2 {
         let c = mul(self.frame, 0.5);
         add(c, self.unturn(sub(p, c)))
@@ -756,7 +651,6 @@ impl Resolved {
         ]
     }
 
-    /// A frame point in the straightened frame.
     fn straighten(&self, f: P2) -> P2 {
         let c = mul(self.frame, 0.5);
         let d = sub(f, c);
@@ -775,24 +669,18 @@ impl Resolved {
         self.lens.map_or(u, |l| l.distort(u))
     }
 
-    /// Whether a straightened-frame point shows the picture.
     fn inside(&self, p: P2) -> bool {
         let f = self.unstraighten(p);
         const EPS: f64 = 1e-6;
         f[0] >= -EPS && f[1] >= -EPS && f[0] <= self.frame[0] + EPS && f[1] <= self.frame[1] + EPS
     }
 
-    /// A crop in pixels, at the crop's aspect and inside the picture, keeping
-    /// what `keep` says: the largest centred one; `crop` moved and shrunk
-    /// about its centre as little as it takes; `crop` at its size, moved in
-    /// as little as it takes; or `crop` shrunk about a point of it. A crop
-    /// set from outside is clamped, never refused.
+    /// At the crop's aspect inside the picture, holding `keep`; one set from outside is clamped.
     fn crop_px(&self, crop: Crop, keep: Keep) -> Rect {
         let [fw, fh] = self.frame;
         let (c, s) = (self.cos.abs(), self.sin.abs());
         let a = self.aspect;
-        // The largest centred crop: its corners, turned back into the frame,
-        // stay within it.
+        // The largest centred crop whose corners, turned back, stay in the frame.
         let w = (fw / (c + s / a)).min(fh / (s + c / a));
         let biggest = Rect {
             x: (fw - w) / 2.0,
@@ -844,7 +732,6 @@ impl Resolved {
         }
         let mid = mul(self.frame, 0.5);
         if !self.inside(centre) {
-            // Towards the frame's centre until it is in the picture.
             let (mut lo, mut hi) = (0.0, 1.0);
             for _ in 0..40 {
                 let t = (lo + hi) / 2.0;
@@ -860,9 +747,7 @@ impl Resolved {
             .unwrap_or(biggest)
     }
 
-    /// The picture's nearest point to `p`. A held corner comes from a box
-    /// fitted before, through the view's `f32` coordinates: on a tilted
-    /// picture's edge it can read as a hair outside.
+    /// The picture's nearest point: a held corner can read a hair outside a tilted edge.
     fn onto_picture(&self, p: P2) -> P2 {
         let f = self.unstraighten(p);
         self.straighten([
@@ -871,10 +756,7 @@ impl Resolved {
         ])
     }
 
-    /// Where the centre of a box of this size can be with every corner in
-    /// the picture: unstraightened, each corner is the centre plus a fixed
-    /// offset, so it's a rectangle there, `lo` to `hi`. None when the box
-    /// is too big.
+    /// Where, unstraightened, a box's centre can be with every corner in; `None`: too big.
     fn room(&self, w: f64, h: f64) -> Option<(P2, P2)> {
         let offsets = Rect::centred([0.0, 0.0], w, h)
             .corners()
@@ -894,9 +776,7 @@ impl Resolved {
         Some((lo, hi))
     }
 
-    /// The box of this size nearest to `centre` with every corner in the
-    /// picture, if there is one: the turn keeps distances, so the nearest
-    /// centre is clamped into its room.
+    /// The nearest box of this size inside: the turn keeps distances, so clamp into its room.
     fn slid(&self, centre: P2, w: f64, h: f64) -> Option<Rect> {
         let (lo, hi) = self.room(w, h)?;
         let f = self.unstraighten(centre);
@@ -904,10 +784,7 @@ impl Resolved {
         Some(Rect::centred(c, w, h))
     }
 
-    /// The largest box up to this size with a side on the line where
-    /// coordinate `k` is `v`, on `centre`'s side of it, slid along the line
-    /// as little as it takes from `centre`. Smaller boxes fit wherever a
-    /// larger one does (the picture is convex), so the size is bisected.
+    /// Up to this size, a side on line `k` = `v`; bisected, as smaller boxes fit where larger do.
     fn grown_from(&self, k: usize, v: f64, centre: P2, w: f64, h: f64) -> Option<Rect> {
         let (o, dir) = (1 - k, if centre[k] >= v { 1.0 } else { -1.0 });
         let at = |s: f64| -> Option<Rect> {
@@ -951,11 +828,7 @@ impl Resolved {
         best.filter(|b| b.w > 1e-6)
     }
 
-    /// `b` scaled about `p` as far as it can go, up to its size, with every
-    /// corner in the picture, to `slack` pixels; none smaller than a pixel.
-    /// `p` must be in the picture. A held corner on a tilted picture's edge
-    /// can have the box's own corner a hair from it, pointing out: [`SLACK`]
-    /// keeps that from stopping the box dead.
+    /// `b` scaled about `p` (in the picture) as far as it fits, up to its size, within `slack`.
     fn scaled_about(&self, p: P2, b: Rect, slack: f64) -> Option<Rect> {
         let fp = self.unstraighten(p);
         let mut scale: f64 = 1.0;
@@ -972,20 +845,16 @@ impl Resolved {
         (scale.is_finite() && b.w * scale >= 1.0).then(|| b.scaled_about(p, scale))
     }
 
-    /// `crop` clamped as a crop set from outside is: at the crop's aspect,
-    /// inside the picture.
+    /// As a crop set from outside is clamped: at the crop's aspect, inside the picture.
     pub fn clamp(&self, crop: Crop) -> Crop {
         self.normalised(self.crop_px(crop, Keep::Centre))
     }
 
-    /// Where the overlays sit in the views the UI shows, with the corners
-    /// detection found (which the frame keeps unless they were placed) and
-    /// the edges it found (FR-GEO-09).
+    /// Where the overlays sit in the UI's views, with detection's corners and edges (FR-GEO-09).
     pub fn layout(&self, detected: Option<&Corners>, edges: Option<&Edges>) -> FrameLayout {
         let swap = self.turn.rotate90.rem_euclid(2) == 1;
         let turn = |s: P2| if swap { [s[1], s[0]] } else { s };
         let norm = |p: P2| [p[0] / self.frame[0], p[1] / self.frame[1]];
-        // The capture view shows the RAW as captured.
         let to_capture = |p: [f64; 2]| {
             [
                 (p[0] / self.capture[0]) as f32,
@@ -1024,14 +893,9 @@ impl Resolved {
         }
     }
 
-    /// A crop drawn in the frame view as the frame would keep it, in the
-    /// frame view: at the crop's aspect, inside the picture, holding what
-    /// the hand did (`hold`). The box and its hold are read in the view as
-    /// it was turned when they were drawn (`drawn_in`). Without one, the largest: the crop the
-    /// detected frame gives. Crop mode's draft.
+    /// Crop mode's draft, fitted as the frame would keep it; `None`: the largest.
     pub fn fit_view_crop(&self, view: Option<Crop>, hold: CropHold, drawn_in: ViewTurn) -> Crop {
-        // Read in the view it was drawn in, which may have turned since; the
-        // answer is in the frame view as it is.
+        // Read in the view as drawn, which may have turned since; answered in the view as it is.
         let fitted = match view {
             None => self.crop_px(Crop::WHOLE, Keep::Largest),
             Some(v) => {
@@ -1067,13 +931,11 @@ impl Resolved {
         self.shown(fitted)
     }
 
-    /// How the frame view is turned and flipped now.
     pub fn view_turn(&self) -> ViewTurn {
         self.turn
     }
 
-    /// A region of the final view (normalised to the crop as shown, turned
-    /// and flipped) in the straightened frame, in pixels.
+    /// A region of the final view, normalised to the crop as shown, in straightened-frame pixels.
     fn region(&self, view: Crop) -> Rect {
         let Rect { x, y, w, h } = self.crop;
         let r = self.crop_from_view(view);
@@ -1086,15 +948,11 @@ impl Resolved {
         }
     }
 
-    /// A crop drawn in the frame view, as stored: un-turned, and as drawn.
-    /// The frame fits it inside the picture as it renders (at its aspect,
-    /// about its centre), so a crop a straighten shrank grows back when
-    /// straightened back (FR-GEO-02).
+    /// Stored as drawn, so a crop a straighten shrank grows back when straightened back.
     pub fn crop_from_view(&self, view: Crop) -> Crop {
         self.turn.unoriented(view)
     }
 
-    /// What `extent` shows of the straightened frame, in pixels.
     fn extent_rect(&self, extent: Extent) -> Rect {
         match extent {
             Extent::Crop => self.crop,
@@ -1108,8 +966,7 @@ impl Resolved {
         }
     }
 
-    /// `extent`'s size as the output shows it, turned, in full-resolution
-    /// pixels: what a view's size in pixels is a scale of (§9.4).
+    /// As shown, turned, in full-resolution pixels: what a view's size scales (§9.4).
     pub fn shown_size(&self, extent: Extent) -> [f64; 2] {
         let r = self.extent_rect(extent);
         if self.turn.rotate90.rem_euclid(2) == 1 {
@@ -1119,8 +976,7 @@ impl Resolved {
         }
     }
 
-    /// The map for an output of exactly `size` pixels, before the turns,
-    /// showing `extent`: a view's ([`apply_sized`]).
+    /// For an output of exactly `size` pixels, before the turns ([`apply_sized`]).
     fn sized_map(&self, size: [usize; 2], extent: Extent) -> InverseMap {
         let Rect { x, y, w, h } = self.extent_rect(extent);
         let [out_w, out_h] = size.map(|v| v.max(1));
@@ -1135,13 +991,11 @@ impl Resolved {
         }
     }
 
-    /// The map for an image of this capture at `scale` image pixels per
-    /// full-resolution pixel, showing `extent`.
+    /// For an image at `scale` image pixels per full-resolution pixel.
     pub fn inverse_map(&self, scale: f32, extent: Extent) -> InverseMap {
         let scale = scale as f64;
         let Rect { x, y, w, h } = self.extent_rect(extent);
-        // A region is asked for in whole pixels (a 512 px tile) through
-        // normalised coordinates, which round: the nearest size, not one short.
+        // A region's whole-pixel tile came through normalised coordinates: round, not one short.
         let whole = |v: f64| {
             if matches!(extent, Extent::Region(_)) {
                 v.round()
@@ -1169,48 +1023,33 @@ impl Resolved {
     }
 }
 
-/// Where a frame's overlays sit in the images the UI shows (§9.4 views), in
-/// normalised 0–1 coordinates of each image.
+/// Where a frame's overlays sit in the UI's images (§9.4), normalised 0–1 to each.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct FrameLayout {
-    /// The capture view (the RAW as captured): its size in full-resolution
-    /// pixels.
+    /// The capture view's size, in full-resolution pixels.
     pub capture_size: [f32; 2],
     /// The frame's corners in the capture view, TL, TR, BR, BL.
     pub corners: [[f32; 2]; 4],
-    /// Where the base eyedropper starts (FR-CONV-03), in the capture view:
-    /// on the film's edge above the frame.
+    /// Where the base eyedropper starts, in the capture view (FR-CONV-03).
     pub base_probe: Crop,
-    /// Where detection found the frame, in the capture view: what "Detect
-    /// frame again" goes back to. None before detection has run, or when it
-    /// found no film.
+    /// Detection's corners, for "Detect frame again"; `None` before it ran or with no film.
     pub detected: Option<[[f32; 2]; 4]>,
-    /// The lines detection found on the capture that could be the frame's
-    /// sides, in the capture view, per side (top, right, bottom, left): what
-    /// corners moved by hand are fitted to (FR-GEO-09). Empty before
-    /// detection has run.
+    /// Detection's candidate sides, which corners moved by hand snap to (FR-GEO-09).
     pub edges: Edges,
-    /// The frame view (the straightened frame, uncropped, turned and
-    /// flipped as the output is): its size in full-resolution pixels.
+    /// The frame view's size: straightened, uncropped, turned; in full-resolution pixels.
     pub frame_size: [f32; 2],
     /// The crop, in the frame view.
     pub crop: Crop,
-    /// The picture's outline in the frame view, TL, TR, BR, BL of the frame
-    /// as straightened: a crop stays inside it.
+    /// The straightened frame's outline, TL, TR, BR, BL: a crop stays inside it.
     pub picture: [[f32; 2]; 4],
     /// The output's size in full-resolution pixels.
     pub output_size: [f32; 2],
-    /// How the frame view is turned and flipped: the frame's quarter turns,
-    /// and its flip on top of its scan's mirror.
     pub turn: ViewTurn,
 }
 
-/// Where the base eyedropper starts on a frame with these corners (TL, TR,
-/// BR, BL, normalised in the capture view): just outside its top edge, on
-/// the rebate, before any sprocket holes or the holder further out. A
-/// sampler's rectangle is never under a hundredth of the view.
+/// Just outside the frame's top edge: on the rebate, inside any sprocket holes.
 fn base_probe(corners: [[f32; 2]; 4]) -> Crop {
     const MIN: f64 = 0.01;
     let [tl, tr, ..] = corners.map(|p| p.map(f64::from));
@@ -1235,8 +1074,7 @@ pub struct InverseMap {
     pub out_h: usize,
     /// The output's origin in the straightened frame (full-resolution).
     origin: P2,
-    /// Output pixels per full-resolution pixel, across and down: the same
-    /// but for a view's size ([`apply_sized`]), which can differ by a pixel.
+    /// Across and down: a view's size ([`apply_sized`]) can differ by a pixel.
     scale: [f64; 2],
     resolved: Resolved,
     /// The image pixel the output starts at, when it is an exact copy.
@@ -1244,8 +1082,7 @@ pub struct InverseMap {
 }
 
 impl InverseMap {
-    /// Where output pixel centre (`x + 0.5`, `y + 0.5`) was captured, in
-    /// full-resolution pixels, before the 90° turns and the flip.
+    /// Where the output pixel's centre was captured, before the turns and the flip.
     #[inline]
     fn capture_of(&self, x: usize, y: usize) -> [f64; 2] {
         let p = [
@@ -1256,19 +1093,12 @@ impl InverseMap {
     }
 }
 
-/// Apply stage 3 to a linear image and its exclusion mask, at the image's
-/// own scale.
-///
-/// Output pixels whose source position falls outside the image, or whose
-/// bilinear footprint touches an excluded pixel, are excluded.
+/// At the image's own scale; pixels outside it, or touching an excluded one, are excluded.
 pub fn apply(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32) -> (RgbImage, Mask) {
     apply_at(stage, img, excluded, scale, scale)
 }
 
-/// [`apply`] with the output at `out_scale` output pixels per
-/// full-resolution pixel, for an image at `scale` image pixels per
-/// full-resolution pixel: an export at a long edge (§9.5), made smaller as a
-/// view is ([`resample`]).
+/// [`apply`] at `out_scale` output pixels per full-resolution pixel: an export's long edge.
 pub fn apply_at(
     stage: &Stage3,
     img: &RgbImage,
@@ -1303,8 +1133,7 @@ pub fn apply_at(
     (oriented(out, turn), oriented(mask, turn))
 }
 
-/// Like [`apply`], but takes ownership, so an identity geometry costs no
-/// copy of a full-resolution frame.
+/// Like [`apply`], but an identity geometry costs no copy of a full-resolution frame.
 pub fn apply_owned(stage: &Stage3, img: RgbImage, excluded: Mask, scale: f32) -> (RgbImage, Mask) {
     let capture = [
         img.width as f64 / scale as f64,
@@ -1315,7 +1144,6 @@ pub fn apply_owned(stage: &Stage3, img: RgbImage, excluded: Mask, scale: f32) ->
         .resolve(capture, stage.optics)
         .inverse_map(scale, stage.extent);
     if map.exact == Some((0, 0)) && (map.out_w, map.out_h) == (img.width, img.height) {
-        // The whole image: turned and flipped, or moved as it is.
         let turn = map.resolved.view_turn();
         (oriented(img, turn), oriented(excluded, turn))
     } else {
@@ -1323,9 +1151,7 @@ pub fn apply_owned(stage: &Stage3, img: RgbImage, excluded: Mask, scale: f32) ->
     }
 }
 
-/// Stage 3 for a view (§9.4): `stage`'s extent at exactly `size` pixels as
-/// shown (turned and flipped), from an image at `scale` image pixels per
-/// full-resolution pixel ([`resample`]). Exclusion is as [`apply`]'s.
+/// Stage 3 for a view (§9.4): `stage`'s extent at exactly `size` pixels as shown.
 pub fn apply_sized(
     stage: &Stage3,
     img: &RgbImage,
@@ -1353,18 +1179,11 @@ pub fn apply_sized(
     (oriented(out, turn), oriented(mask, turn))
 }
 
-/// Each output pixel of `map` from an image at `scale` image pixels per
-/// full-resolution pixel, before the turns. Where the image has more pixels
-/// than the output, each output pixel weighs the image under it with a
-/// Lanczos-3 window stretched to its footprint: it keeps the detail the
-/// output can show and drops what would alias. At the image's own scale or
-/// above it samples bilinearly, so a full-size export, the proxies' renders
-/// and 100% are the image's pixels as they always were.
+/// Lanczos-3 stretched to the footprint where minifying, else bilinear (§9.4).
 fn resample(map: &InverseMap, img: &RgbImage, excluded: &Mask, scale: f32) -> (RgbImage, Mask) {
     let (w, h) = (map.out_w, map.out_h);
     let scale = scale as f64;
-    // Image pixels per output pixel: the window's stretch, the same both
-    // ways, whichever way the frame lies on its capture.
+    // One stretch both ways, whichever way the frame lies on its capture.
     let footprint = map.scale.iter().map(|&s| scale / s).fold(0.0, f64::max);
     let mut data = vec![[0.0; 3]; w * h];
     let mut m = vec![false; w * h];
@@ -1394,15 +1213,10 @@ fn resample(map: &InverseMap, img: &RgbImage, excluded: &Mask, scale: f32) -> (R
     (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
 }
 
-/// Image pixels per output pixel up to which stage 3 samples bilinearly: a
-/// view's tile of a fractional crop, asked for in whole pixels, is a hair
-/// off the image's own scale.
+/// A view's tile of a fractional crop is a hair off the image's own scale.
 const ONE_TO_ONE: f64 = 1.01;
 
-/// Lanczos-3: a view's minifying window (§9.4), tabulated: `KERNEL_STEPS`
-/// to a lobe put each tap's weight within 0.00034 of the window's (its
-/// steepest slope, 1.37, over a step), a tenth of an 8-bit level, in a
-/// table of 12,289 values.
+/// 4096 steps a lobe keep each tap's weight within a tenth of an 8-bit level.
 const LOBES: f64 = 3.0;
 const KERNEL_STEPS: f64 = 4096.0;
 static KERNEL: std::sync::LazyLock<Vec<f32>> = std::sync::LazyLock::new(|| {
@@ -1427,8 +1241,7 @@ fn lanczos(t: f64) -> f32 {
     }
 }
 
-/// A Lanczos window's weights along each axis, kept from one output pixel
-/// to the next.
+/// A Lanczos window's weights per axis, kept from one output pixel to the next.
 #[derive(Default)]
 struct Window {
     x: Vec<f32>,
@@ -1436,8 +1249,7 @@ struct Window {
 }
 
 impl Window {
-    /// The weights round continuous position `c` (pixel centres at +0.5) of
-    /// a window stretched `stretch` times: the first pixel they start at.
+    /// Pixel centres at +0.5; returns the first pixel the weights start at.
     fn weights(c: f64, stretch: f64, out: &mut Vec<f32>) -> isize {
         let c = c - 0.5;
         let reach = LOBES * stretch;
@@ -1449,9 +1261,7 @@ impl Window {
         first
     }
 
-    /// The image at (`sx`, `sy`), seen by an output pixel `stretch` image
-    /// pixels across. Edge pixels repeat beyond the edge; light can't be
-    /// negative, so the window's undershoot stops at 0.
+    /// Edge pixels repeat; light can't be negative, so the undershoot stops at 0.
     fn sample(&mut self, img: &RgbImage, sx: f64, sy: f64, stretch: f64) -> [f32; 3] {
         let x0 = Self::weights(sx, stretch, &mut self.x);
         let y0 = Self::weights(sy, stretch, &mut self.y);
@@ -1486,15 +1296,12 @@ impl Window {
     }
 }
 
-/// Whether a continuous source position lies outside the image.
 #[inline]
 fn outside(img: &RgbImage, sx: f64, sy: f64) -> bool {
     !(sx >= 0.0 && sy >= 0.0 && sx <= img.width as f64 && sy <= img.height as f64)
 }
 
-/// Bilinear sample at continuous source position (pixel centres at +0.5).
-/// Always inlined: it's the export's inner loop, which with two callers
-/// LLVM leaves out of line, a quarter slower.
+/// Inlined: the export's inner loop, which LLVM leaves out of line with two callers, ¼ slower.
 #[inline(always)]
 fn sample_bilinear(img: &RgbImage, excluded: &Mask, sx: f64, sy: f64) -> ([f32; 3], bool) {
     let (w, h) = (img.width as f64, img.height as f64);
@@ -1529,7 +1336,6 @@ fn sample_bilinear(img: &RgbImage, excluded: &Mask, sx: f64, sy: f64) -> ([f32; 
     (p, m)
 }
 
-/// Mirror left to right (exact pixel permutation).
 pub fn flip_h<T: Copy + Send + Sync>(img: &Image<T>) -> Image<T> {
     permuted(
         img,
@@ -1540,7 +1346,7 @@ pub fn flip_h<T: Copy + Send + Sync>(img: &Image<T>) -> Image<T> {
     )
 }
 
-/// Rotate by `quarter_turns × 90°` clockwise (exact pixel permutation).
+/// Clockwise.
 pub fn rotate90<T: Copy + Send + Sync>(img: &Image<T>, quarter_turns: i32) -> Image<T> {
     permuted(
         img,
@@ -1551,8 +1357,7 @@ pub fn rotate90<T: Copy + Send + Sync>(img: &Image<T>, quarter_turns: i32) -> Im
     )
 }
 
-/// An image turned and flipped as the output is (FR-GEO-03); one that
-/// isn't comes back as it is, uncopied.
+/// As the output is turned and flipped; one that isn't comes back uncopied.
 fn oriented<T: Copy + Send + Sync>(img: Image<T>, turn: ViewTurn) -> Image<T> {
     if turn.rotate90.rem_euclid(4) == 0 && !turn.flip {
         img
@@ -1561,8 +1366,7 @@ fn oriented<T: Copy + Send + Sync>(img: Image<T>, turn: ViewTurn) -> Image<T> {
     }
 }
 
-/// A copy of an image turned by quarter turns clockwise, then flipped: one
-/// pass, each output pixel read from where the turns and the flip take it.
+/// Turned clockwise, then flipped, in one pass.
 fn permuted<T: Copy + Send + Sync>(img: &Image<T>, turn: ViewTurn) -> Image<T> {
     let (w, h) = (img.width, img.height);
     let turns = turn.rotate90.rem_euclid(4);
@@ -1785,7 +1589,7 @@ mod tests {
             if g.straighten == 0.0 {
                 assert_eq!(view, export, "{g:?}");
             }
-            // A fractional crop in whole pixels is a hair off its scale: sampled as the export is, not windowed.
+            // A fractional crop is a hair off scale in whole pixels: sampled as export does it.
             let (a, b) = (view.0.get(80, 90)[0], export.0.get(80, 90)[0]);
             assert!((a - b).abs() < 0.5, "{g:?}: {a} against {b}");
         }
@@ -1793,11 +1597,7 @@ mod tests {
 
     #[test]
     fn a_smaller_view_keeps_what_it_can_show_and_drops_what_would_alias() {
-        // A third of the size: stripes of 16 image pixels are 5.3 output
-        // pixels, well inside what the output can show; stripes of 2.5 are
-        // 0.83, past its Nyquist limit of 2, where one sample every third
-        // pixel turns them into a false pattern of 5 output pixels at full
-        // strength.
+        // A third: 16 px stripes are 5.3 output px, shown; 2.5 px are past Nyquist and alias.
         let (w, h) = (420, 42);
         let g = Geometry::default();
         let (coarse, _) = sized(&g, Extent::Crop, &grating(w, h, 16.0), 1.0, [w / 3, h / 3]);
@@ -1888,9 +1688,7 @@ mod tests {
     #[test]
     fn rotate90_and_flip() {
         let img = Image::from_vec(3, 2, vec![1, 2, 3, 4, 5, 6]);
-        // 1 2 3      cw:  4 1
-        // 4 5 6           5 2
-        //                 6 3
+        // 1 2 3 / 4 5 6, turned clockwise: 4 1 / 5 2 / 6 3.
         assert_eq!(rotate90(&img, 1).data, vec![4, 1, 5, 2, 6, 3]);
         assert_eq!(rotate90(&img, -1).data, vec![3, 6, 2, 5, 1, 4]);
         assert_eq!(rotate90(&img, 2).data, vec![6, 5, 4, 3, 2, 1]);
@@ -1898,8 +1696,7 @@ mod tests {
         assert_eq!(flip_h(&img).data, vec![3, 2, 1, 6, 5, 4]);
     }
 
-    /// A 400×300 frame with a horizontal band tilted counter-clockwise by 2°
-    /// (it rises to the right).
+    /// A 400 × 300 frame with a band tilted 2° counter-clockwise, rising to the right.
     fn ccw_tilted_band() -> RgbImage {
         let (w, h) = (400, 300);
         let theta = 2f64.to_radians();
@@ -1959,7 +1756,6 @@ mod tests {
 
     #[test]
     fn a_flip_mirrors_the_output_left_to_right_as_shown_at_every_turn() {
-        // A small image with one bright pixel near its top left.
         let mut img = RgbImage::from_vec(8, 6, vec![[0.0; 3]; 48]);
         img.data[6 + 1] = [1.0; 3];
         let bright = |out: &RgbImage| {
@@ -1999,9 +1795,7 @@ mod tests {
 
     #[test]
     fn straightening_as_shown_levels_a_flipped_frame() {
-        // Captured mirrored: flipped back, the band shows a 2°
-        // counter-clockwise tilt, so 2° clockwise as shown straightens it,
-        // whichever flip it is.
+        // Flipped back, the band tilts 2° counter-clockwise: 2° clockwise as shown levels it.
         let img = flip_h(&ccw_tilted_band());
         for (flip, mirrored) in [(true, false), (false, true)] {
             let mut g = Geometry {
@@ -2172,8 +1966,7 @@ mod tests {
         );
     }
 
-    /// A capture whose pixels hold the frame position they show, under a
-    /// frame-to-capture map: what a resample of the frame must give back.
+    /// A capture whose pixels hold the frame position they show: what a resample gives back.
     fn capture_of(w: usize, h: usize, to_frame: impl Fn(P2) -> P2) -> RgbImage {
         RgbImage::from_vec(
             w,
@@ -2187,8 +1980,7 @@ mod tests {
         )
     }
 
-    /// The largest error, in frame pixels, between what each output pixel
-    /// shows and where it is, over pixels not excluded.
+    /// The largest error, in frame pixels, over pixels not excluded.
     fn worst(out: &RgbImage, mask: &Mask, origin: P2, per_px: f64) -> f64 {
         let mut worst: f64 = 0.0;
         for y in 0..out.height {
@@ -2209,8 +2001,7 @@ mod tests {
 
     #[test]
     fn a_keystoned_turned_frame_comes_out_rectangular() {
-        // A 600 × 400 frame, turned by 3° and keystoned, on an 800 × 600
-        // capture: a homography the tests define themselves.
+        // A 600 × 400 frame turned 3° and keystoned on an 800 × 600 capture.
         let (fw, fh) = (600.0, 400.0);
         let t = 3f64.to_radians();
         let g = Homography([
@@ -2232,7 +2023,6 @@ mod tests {
             crop: Some(Crop::WHOLE),
             ..Default::default()
         };
-        // At full resolution: the corners are in the image's own pixels.
         let scale: f32 = 1.0;
         let r = geometry.resolve([800.0, 600.0], NONE);
         let (out, mask) = apply(
@@ -2245,8 +2035,7 @@ mod tests {
             &Mask::none(800, 600),
             scale,
         );
-        // Each output pixel shows the frame point it stands for, scaled from
-        // the resolved frame (W × H) to the true one (600 × 400).
+        // Each pixel shows its frame point, scaled from the resolved W × H to the true 600 × 400.
         let [rw, rh] = r.frame_size();
         let mut worst_px: f64 = 0.0;
         for y in 2..out.height - 2 {
@@ -2306,8 +2095,7 @@ mod tests {
                 "{a:?} {o:?}"
             );
         }
-        // Keystoned: Off keeps the frame's top edge where the corners' turn
-        // puts it, so the keystone stays in the picture.
+        // Keystoned: Off puts the top edge where the corners' turn does, so the keystone stays.
         let key = [
             [300.0, 100.0],
             [500.0, 100.0],
@@ -2326,8 +2114,7 @@ mod tests {
         );
     }
 
-    /// The undistorted position of a captured point under the tests' own
-    /// k1 model, by bisection on the radius.
+    /// The undistorted position under the tests' own k1 model, by bisection on the radius.
     fn undistorted(p: P2, k1: f64, centre: P2, half_diag: f64) -> P2 {
         let d = sub(p, centre);
         let rd = len(d) / half_diag;
@@ -2421,7 +2208,6 @@ mod tests {
         )
     }
 
-    /// Two crops agree to `tol` in every coordinate.
     fn assert_crops_close(a: Crop, b: Crop, tol: f32, what: &str) {
         for (u, v) in [(a.x, b.x), (a.y, b.y), (a.w, b.w), (a.h, b.h)] {
             assert!((u - v).abs() < tol, "{what}: {a:?} vs {b:?}");
@@ -2485,8 +2271,7 @@ mod tests {
         assert_eq!(r.clamp(inside), inside);
     }
 
-    /// A frame 3000 × 2000, straightened by `straighten`, with a 3:2 crop
-    /// set in the middle; the view isn't turned, so view and frame agree.
+    /// A 3000 × 2000 frame, straightened, with a 3:2 crop in the middle; the view isn't turned.
     fn crop_mode(straighten: f32) -> (Resolved, Crop) {
         let r = placed_3000x2000(Geometry {
             straighten,
@@ -2561,7 +2346,7 @@ mod tests {
     fn a_dragged_edge_grows_the_box_from_the_opposite_side_sliding_along_it() {
         for straighten in [0.0, 2.0] {
             let (r, draft) = crop_mode(straighten);
-            // Moved up against the top first, so growing about its middle would hit the top at once.
+            // Against the top first, so growing about its middle would hit the top at once.
             let high = r.fit_view_crop(
                 Some(Crop { y: 0.0, ..draft }),
                 CropHold::Size,
@@ -2654,10 +2439,7 @@ mod tests {
         }
     }
 
-    /// At a tilt the largest box touches the picture's edges with its
-    /// corners, and the view's `f32` puts them a hair either side. Held,
-    /// they stay where they are and the box can't grow: it doesn't shrink
-    /// or wander off.
+    /// At a tilt `f32` puts the largest box's corners a hair off the edges: held, it stays put.
     #[test]
     fn a_corner_or_side_held_on_a_tilted_pictures_edge_stays_put() {
         for straighten in [3.0, -3.0, 0.7, -0.7] {
@@ -2877,8 +2659,7 @@ mod tests {
                     .iter()
                     .flatten()
                     .all(|v| (0.0..=1.0).contains(v)));
-                // Crop mode's draft fits as the crop is kept: a crop drawn
-                // where it is stays put, one too big comes back inside.
+                // The draft fits as the crop is kept: in place it stays, too big it comes back in.
                 let fit = r.fit_view_crop(Some(layout.crop), CropHold::Centre, r.view_turn());
                 assert_crops_close(
                     fit,

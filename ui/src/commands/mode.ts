@@ -1,13 +1,4 @@
-// Keys for Edit's modes (SPEC §10.2, §7.4): the base eyedropper, Pick
-// neutral, crop mode and the frame's corners. ↵ applies and Esc cancels,
-// never accepting the frame. The arrows move the rectangle, the box or the
-// selected corner or side (⇧ ten times as far); Alt+arrows push an edge out
-// and Alt+⇧+arrows pull it in; ⌫ goes back to the detected frame or
-// corners; Tab chooses a corner or side; `=` `−` step a side to the next
-// edge found; `N` shows the capture as the negative or converted; `Ctrl = −`
-// zooms the capture; `,` `.` straighten. Ctrl+Z and Ctrl+⇧+Z undo and redo
-// the mode's own steps. Their keys are the `mode` scope's, there only while
-// a mode is open; what each needs is the open mode's (`kind`).
+// Edit's modes (SPEC §10.2, §7.4): ↵ applies and Esc cancels, never accepting the frame.
 import { sideOf } from '../domain/corners';
 import { ARROWS, type Edge } from '../domain/region';
 import { useApp } from '../store/app';

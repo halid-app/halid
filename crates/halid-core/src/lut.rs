@@ -1,27 +1,11 @@
-//! Stages 6–8 baked into one per-channel lookup table (§8, §9.4).
-//!
-//! ```text
-//! 6  Δ_c  = s_D·d + s_col·k_c                     print density at mid-grey
-//! 7  N_c  = (D_c − Lo_c) / (Hi_c − Lo_c) − Δ_c / g
-//! 8  P_c  = print(N_m + 1.05^k·(N_c − N_m); γ, N₀, Dp_range)
-//! ```
-//!
-//! `g` is the print curve's slope at mid-grey ([`PrintCurve::mid_grey_gain`]),
-//! so a step moves mid-grey on the print by its size, whatever the
-//! channel's levels. `N_m` is where the curve prints mid-grey: K turns the
-//! contrast about it ([`PrintCurve::mid_grey_n`]).
-//!
-//! Each channel's LUT is sampled uniformly in `N` over the range where the
-//! print curve is not yet saturated, and indexed by density. Outside that
-//! range the curve is flat to within [`SATURATION_TOL`], so clamping is safe.
+//! Stages 6–8 baked per channel, sampled in `N` where the print curve isn't flat (§8, §9.4).
 
 use crate::lab::{LabConfig, LabCorrection};
 use crate::levels::Levels;
 use crate::model::FilmType;
 use crate::print::PrintCurve;
 
-/// Entries per channel. 4096 keeps the texture small for the GPU path
-/// (§9.4) and the interpolation error below 16-bit quantisation.
+/// Small for the GPU's texture (§9.4), with interpolation error below 16-bit quantisation.
 pub const LUT_SIZE: usize = 4096;
 
 /// The logistic is within this of its asymptotes at the LUT domain edges.
@@ -54,8 +38,7 @@ impl ChannelLut {
     }
 }
 
-/// Everything that changes on a keypress, baked. Three channels for C-41,
-/// one for B&W.
+/// Everything that changes on a keypress, baked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lut {
     pub channels: Vec<ChannelLut>,
@@ -70,8 +53,7 @@ pub struct LutParams<'a> {
     pub film: FilmType,
 }
 
-/// Reference (unbaked) stages 6–8 for one channel value. The LUT must agree
-/// with this to well below 16-bit precision.
+/// Unbaked: the LUT must agree with it to well below 16-bit precision.
 pub fn eval_exact(p: &LutParams, channel: usize, d: f32) -> f32 {
     let shift = shifts(p)[channel];
     let lo = p.levels.lo[channel] as f64;
@@ -90,7 +72,6 @@ fn shifts(p: &LutParams) -> [f64; 3] {
         .map(|o| o as f64 / gain)
 }
 
-/// Bake stages 6–8.
 pub fn bake(p: &LutParams) -> Lut {
     let shift = shifts(p);
     let curve = p.print.eval_prepared(p.lab.contrast_scale(p.lab_config));
@@ -172,8 +153,7 @@ mod tests {
                 film: FilmType::C41,
             };
             let lut = bake(&p);
-            // Compare where it matters: after stage 10 clips to [0, 1] and
-            // encodes. (Above paper white, P > 1 is clipped anyway.)
+            // Compared where it matters: after stage 10 clips and encodes.
             let enc = |v: f32| crate::color::OutputSpace::Srgb.encode(v);
             let mut max_err = 0f32;
             for i in 0..20_000 {

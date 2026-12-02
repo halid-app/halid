@@ -1,23 +1,17 @@
-// The app started on the mock backend, for every spec: the stock photos
-// answered, the page opened, and the test begun once what the URL opens
-// shows. The start is a fixture with a timeout of its own, so a slow runner's
-// start neither fails at expect's 5 s nor counts against the test's 30 s, as
-// a hook's time would (#401). Any runtime or console error fails the test.
+// The start is a fixture with a timeout of its own: a hook's time would count against the test's.
 import { expect, test as base, type Route } from '@playwright/test';
 
 export { expect };
 
-/** How the app starts. A spec or a `describe` sets another with `test.use({ start })`. */
+/** A spec or a `describe` sets another with `test.use({ start })`. */
 export interface Start {
   /** The page, with the mock's options: `/?fresh`, `/?glanceMs=60`, `/?rolls=500`. */
   url: string;
-  /** A selector for what shows once the app is up. */
   shows: string;
   /** The stock photos, which come over the network (picsum.photos): blank ones, or none that ever arrive. */
   photos: keyof typeof PHOTOS;
 }
 
-/** The library, as the mock's sample starts. */
 export const LIBRARY: Start = { url: '/', shows: 'text=CineStill 400D · Sep 2026', photos: 'blank' };
 
 /** How long the app has to start: the mock reads every scan's files, slow on a CI runner. */

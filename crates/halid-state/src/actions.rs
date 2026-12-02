@@ -1,8 +1,4 @@
-//! Frame actions (§5.3, FR-LAB-03…14, FR-GEO-01–04): what each one does to
-//! the frames of a variant. Pure: frames in scan order go in, the changed
-//! frames come out. A setting's control works through the registry
-//! ([`crate::controls`]); a variant's settings are the core's to change.
-//! The steps pick neutral sets are worked out here too (FR-LAB-18).
+//! Frame actions (§5.3): a variant's frames in scan order go in, the changed frames come out.
 
 use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{FrameEdit, FrameState};
@@ -11,27 +7,18 @@ use halid_core::{LabConfig, LabCorrection, StepConvention};
 use crate::contract::{Action, CommandError, Direction};
 use crate::controls;
 
-/// What an action needs besides the frames.
 #[derive(Clone, Copy, Debug)]
 pub struct Context {
-    /// What the frame's settings read and change by: its film, its last
-    /// render's levels and its scan's optics.
     pub rules: controls::Context,
-    /// What a key's step is: Shift's multiplier and the sign conventions.
     pub steps: StepConvention,
-    /// Frames per strip, from the roll's format (§5.1).
     pub frames_per_strip: u32,
-    /// The frame's capture size, once a render has told it: what the crop
-    /// and the corners are placed on, with the scan's optics.
+    /// None until a render has told it.
     pub capture: Option<[u32; 2]>,
-    /// Corners placed by hand teach their run of the roll as they are
-    /// placed (FR-GEO-11): the preference.
+    /// The preference: corners placed by hand teach their run of the roll (FR-GEO-11).
     pub teach: bool,
 }
 
-/// Apply `action` to the frame at `at`. Returns the frames it changed, by
-/// position, with their new settings; an action that changes nothing
-/// returns nothing, so it leaves no undo entry.
+/// The frames it changed, by position; none when nothing changed, so no undo entry is left.
 pub fn apply(
     frames: &[&FrameEdit],
     at: usize,
@@ -84,8 +71,7 @@ pub fn apply(
                 },
                 ctx.rules.film,
             );
-            // Any edit leaves the frame open, even an accepted or skipped one
-            // (FR-LAB-07): accepted means signed off on exactly this.
+            // Accepted means signed off on exactly this, so any edit opens the frame (FR-LAB-07).
             if lab == frame.lab {
                 Vec::new()
             } else {
@@ -221,10 +207,7 @@ pub fn apply(
     })
 }
 
-/// `next`, the frame at `at`, teaching its run of the roll (FR-GEO-11), and
-/// the frame that taught it before stopping: one frame of a variant does.
-/// What teaches is no setting of the frame's: it stays as it was, accepted
-/// or not.
+/// One frame of a variant teaches its run (FR-GEO-11); teaching leaves a frame's state alone.
 fn teaching(frames: &[&FrameEdit], at: usize, mut next: FrameEdit) -> Vec<(usize, FrameEdit)> {
     next.geometry.teaches = true;
     let before = frames
@@ -241,12 +224,7 @@ fn teaching(frames: &[&FrameEdit], at: usize, mut next: FrameEdit) -> Vec<(usize
         .collect()
 }
 
-/// Pick neutral (FR-LAB-18): whole C, M and Y steps that make a region
-/// sampled at `n` (its mean `N` per channel with no Lab steps) neutral,
-/// keeping its density. A C/M/Y step moves its channel's `N` by `s_col / g`
-/// (§8, stage 7), the same in every channel, so the region's channels meet
-/// at the mean of their `N`s. The frame's own steps sit on `under`, the
-/// variant's recipe (FR-ADJ-06), so they make up what it leaves.
+/// Pick neutral (FR-LAB-18): whole C/M/Y steps that meet the channels at their mean `N` (§8).
 pub fn neutral(
     lab: LabCorrection,
     under: LabCorrection,
@@ -309,7 +287,6 @@ mod tests {
         states.iter().map(|&s| frame(s, 0)).collect()
     }
 
-    /// Apply an action and return every frame afterwards.
     fn run(
         frames: &[FrameEdit],
         at: usize,
@@ -650,8 +627,7 @@ mod tests {
         );
     }
 
-    /// Each frame's state comes from its own settings, not the frame the
-    /// steps came from (#499).
+    /// #499: each frame's state comes from its own settings, not the source frame's.
     #[test]
     fn apply_to_remaining_opens_each_frame_by_its_own_settings() {
         let turned = |state, d| {

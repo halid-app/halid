@@ -1,7 +1,4 @@
-// Where the frame corners' loupe sits (§10.2): off every corner's handle and
-// the light table's own controls, and clear of the corner it magnifies, so
-// the spot it zooms in on stays in sight. It is layout in CSS pixels, all in
-// one space, the capture's as the light table draws it.
+// Where the corners' loupe sits (§10.2), in CSS pixels in the capture's space as the light table draws it.
 import type { Crop } from '../backend/contract.gen';
 import tokens from '../styles/design-tokens.json';
 import type { Size } from './shape';
@@ -14,16 +11,9 @@ export interface Rect {
   h: number;
 }
 
-/** It magnifies 5×. */
 export const LOUPE_ZOOM = 5;
 
-/**
- * What a window `win` CSS pixels across shows of the capture drawn `size`
- * CSS pixels, `at` (normalised to it) in its middle: `rect`, the part in
- * sight, normalised to the capture and never past its edges, and `px`, the
- * device pixels that covers. What the loupe, and the corners mode zoomed,
- * ask for of the capture's full resolution (FR-GEO-10).
- */
+/** What a window `win` round `at` shows of the capture drawn `size`, normalised, and the device pixels it covers. */
 export function inSight(at: readonly [number, number], size: Size, win: Size, dpr: number): { rect: Crop; px: Size } {
   const span = (c: number, across: number, seen: number) => [
     Math.max(0, c - seen / 2 / across),
@@ -43,11 +33,7 @@ export function inSight(at: readonly [number, number], size: Size, win: Size, dp
 /** Its diameters, largest first: the design's, and smaller only where no spot is free at a larger one. */
 const SIZES = [1, 0.75, 0.5].map((f) => Math.round(tokens.size.loupe * f));
 
-/**
- * Where it may sit, in the order they're tried, as fractions of the way it
- * can move across and down the room: the light table's corners, top right
- * first as the design has it, then the middles of its edges, then its centre.
- */
+/** Fractions of the way across and down the room, in the order tried: corners (top right first), edges, centre. */
 export const LOUPE_SPOTS = [
   [1, 0],
   [0, 0],
@@ -60,20 +46,15 @@ export const LOUPE_SPOTS = [
   [0.5, 0.5],
 ] as const satisfies readonly (readonly [number, number])[];
 
-/** From the room's edges. */
 const MARGIN = 12;
 /** The least room between its ring and anything it keeps off. */
 const GAP = 8;
-/**
- * How much more than `GAP` a larger size must have before the loupe grows
- * back, so a handle dragged along the line doesn't make it flicker.
- */
+/** More than `GAP` a larger size needs to grow back, so a handle dragged along the line doesn't make it flicker. */
 const HYSTERESIS = 16;
 
 export interface LoupeLayout {
   /** Where it may sit: the whole light table. */
   room: Rect;
-  /** The corners' handles. */
   handles: readonly Rect[];
   /** The handle it magnifies: that corner and what the loupe shows round it stay in sight. */
   selected: number;
@@ -128,13 +109,7 @@ function first(layout: LoupeLayout, gap: number, below = SIZES.length): LoupePla
   return null;
 }
 
-/**
- * Where the loupe goes. It keeps its spot (`kept`) while that spot is free,
- * so it never moves while nothing is under it; it grows back only with
- * `HYSTERESIS` to spare. Otherwise it takes the first free spot at the
- * largest size that has one. Null where no spot is free at any size: no
- * loupe, rather than one over a handle.
- */
+/** It keeps a free spot, so it never moves while nothing is under it; null rather than over a handle. */
 export function placeLoupe(layout: LoupeLayout, kept: LoupeSpot | null): LoupePlace | null {
   const still = kept && at(layout, kept, GAP);
   if (still) return first(layout, GAP + HYSTERESIS, kept.size) ?? still;

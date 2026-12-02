@@ -1,9 +1,7 @@
-// NFR-PLAT-02: the webview's own context menu opens only where its Cut, Copy
-// and Paste are wanted.
+// NFR-PLAT-02: the webview's context menu opens only where its Cut, Copy and Paste are wanted.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { listenForContextMenu } from './contextMenu';
 
-/** Whether a right-click on `el` would open the webview's menu. */
 function opens(el: Element, init: MouseEventInit = {}) {
   const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...init });
   el.dispatchEvent(e);

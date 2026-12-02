@@ -1,11 +1,8 @@
-// The scan-setup library (FR-LENS-02, -03):
-// the setups, the last used first, and the selected one's fields and
-// flat-field. Opened to look, or to pick a setup for an import or a scan.
+// The scan-setup library (FR-LENS-02, -03): opened to look, or to pick a setup for an import or a scan.
 import type { SetupView } from '../../backend/contract.gen';
 import {
   candidateLines,
   deleteText,
-  fileName,
   flatProblems,
   flatStatus,
   k1Text,
@@ -23,6 +20,7 @@ import { useDraft } from '../../hooks/useDraft';
 import { keyLabel } from '../../keys/describe';
 import { show, type HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
+import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
@@ -32,7 +30,6 @@ import { LibraryDetail, LibraryDialog } from '../app/LibraryDialog';
 
 const app = () => useApp.getState();
 
-/** The footer's keys: ↵ uses the setup when the library was opened to pick one. */
 const hints = (pick: boolean): HintSpec[] => [
   { keys: ['setups.up', 'setups.down'], label: 'choose' },
   show('setups.enter', pick ? 'use' : 'edit name'),
@@ -40,7 +37,6 @@ const hints = (pick: boolean): HintSpec[] => [
   show('dialog.close', 'close'),
 ];
 
-/** A flat-field's badge: the bad ones inverted. */
 function FlatBadge({ status, prefix = '' }: { status: FlatStatus | 'CHECKED'; prefix?: string }) {
   const bad = status === 'CLIPPED' || status === 'UNDEREXPOSED' || status === 'MISSING';
   return (
@@ -83,10 +79,7 @@ function SetupRow({ s, first, selected, flats }: { s: SetupView; first: boolean;
   );
 }
 
-/**
- * A field of the selected setup: what's typed shows until it's left, and
- * goes to the backend as it's typed when it reads as a value.
- */
+/** What's typed shows until it's left, and goes to the backend as it's typed when it reads as a value. */
 function SetupField({
   label,
   value,
@@ -172,7 +165,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
       >
         <div className="flex items-center gap-2.5">
           <span className="font-mono text-label font-semibold tracking-[.14em] text-fg-muted">FLAT-FIELD</span>
-          <span className="truncate font-mono text-control">{s.flatField ? fileName(s.flatField) : 'none'}</span>
+          <span className="truncate font-mono text-control">{s.flatField ? baseName(s.flatField) : 'none'}</span>
           <FlatBadge status={status} />
         </div>
         {problems.map((p) => (
@@ -186,7 +179,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
               <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-muted">
                 NEW FILE · CHECKED
               </span>
-              <span className="truncate font-mono text-small">{fileName(candidate.flat)}</span>
+              <span className="truncate font-mono text-small">{baseName(candidate.flat)}</span>
               <FlatBadge status={'error' in candidate ? 'MISSING' : warnedStatus(candidate.warnings)} />
             </div>
             {('error' in candidate

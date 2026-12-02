@@ -1,20 +1,13 @@
-// Edit's zoom (FR-VIEW-03): fit, or 25–400% of the frame's full
-// resolution, with the view's centre kept on the frame. A zoom counts
-// screen pixels per output pixel, so 100% shows the frame's full
-// resolution pixel for pixel; a scale counts CSS pixels per output pixel,
-// as the light table lays the frame out (`dpr` screen pixels per CSS pixel).
+// Edit's zoom (FR-VIEW-03): a zoom counts screen pixels per output pixel, a scale CSS pixels.
 import type { Crop } from '../backend/contract.gen';
 import { deviceSpan, type PixelBox, type Size } from './shape';
 
-/** The zoom steps, 25% to 400%. */
 const ZOOMS = [0.25, 0.5, 1, 2, 4] as const;
 
 export type Zoom = 'fit' | number;
 
-/** Room round the photo when it fits: 24px each side, 14px above and below. */
 const FIT_PAD: Size = { w: 48, h: 28 };
 
-/** The room a fitted photo has in the light table. */
 export const roomOf = (table: Size): Size => ({
   w: Math.max(100, table.w - FIT_PAD.w),
   h: Math.max(100, table.h - FIT_PAD.h),
@@ -44,11 +37,7 @@ export function doubleClicked(zoom: Zoom, fit: number): Zoom {
   return fit < 0.99 ? 1 : stepZoom('fit', fit, true);
 }
 
-/**
- * The centre that keeps the frame's point under `point` (in the light
- * table's CSS pixels) under it, going from `now` to `next`, the same frame
- * at another zoom.
- */
+/** The centre that keeps the frame's point under `point` (the table's CSS pixels) there at the `next` zoom. */
 export function centreKeeping(
   now: Pick<ZoomView, 'left' | 'top' | 'w' | 'h'>,
   next: Pick<ZoomView, 'w' | 'h'>,
@@ -59,15 +48,12 @@ export function centreKeeping(
   return [on[0] + (table.w / 2 - point[0]) / next.w, on[1] + (table.h / 2 - point[1]) / next.h];
 }
 
-/** The light table at a zoom: where the frame's output sits in it, and what it shows. */
 export interface ZoomView {
   /** CSS pixels per output pixel. */
   scale: number;
   /** Screen pixels per output pixel: the zoom, or the fit's. */
   zoom: number;
-  /** The fit's zoom, for stepping out of it. */
   fit: number;
-  /** The output at this scale, and where its top left sits in the table. */
   w: number;
   h: number;
   left: number;
@@ -104,38 +90,22 @@ export function zoomView(zoom: Zoom, centre: [number, number], output: Size, tab
   };
 }
 
-/**
- * Where the frame's output sits in the light table at a view, on whole
- * device pixels: drawn there, a picture of its pixels shows one to one.
- */
+/** On whole device pixels, so a picture of the frame's pixels shows one to one. */
 export const frameBox = (view: Pick<ZoomView, 'left' | 'top' | 'w' | 'h'>, dpr: number): PixelBox => ({
   x: deviceSpan(view.left, view.left + view.w, dpr),
   y: deviceSpan(view.top, view.top + view.h, dpr),
 });
 
-/**
- * How many of the detail preview's pixels a screen pixel needs before it
- * looks sharp: the preview is binned from the RAW (2×2) and resampled at
- * that size, so shown near one to one it is soft.
- */
+/** Preview pixels per screen pixel to look sharp: the preview is binned 2×2 and resampled, so soft near one to one. */
 const PREVIEW_OVERSAMPLE = 2;
 
-/**
- * The scale to render full-resolution tiles at, in output pixels per
- * full-resolution pixel: none while the detail preview (`detail` of its
- * pixels per output pixel) has twice as many pixels as the screen shows.
- */
+/** Output pixels per full-resolution pixel; none while the preview (`detail` per output pixel) is sharp enough. */
 export const tileScale = (zoom: number, detail: number): number | null =>
   zoom * PREVIEW_OVERSAMPLE > detail ? Math.min(1, zoom) : null;
 
-/** Full-resolution renders come in tiles this many pixels square. */
 const TILE = 512;
 
-/**
- * The tiles a view needs at a tile scale: those it shows and half a tile
- * round them, top row first, so the view fills in from the top. A tile
- * stays the same while the view pans, so only the new ones are rendered.
- */
+/** Those shown and half a tile round, top row first; a tile stays put as the view pans, so only new ones render. */
 export function tiles(visible: Crop, output: Size, scale: number): Crop[] {
   const tw = TILE / (output.w * scale);
   const th = TILE / (output.h * scale);

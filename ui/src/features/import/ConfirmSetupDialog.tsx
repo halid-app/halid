@@ -4,7 +4,7 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { cancel, ConfirmDialog, ConfirmNote } from '../app/ConfirmDialog';
 
-/** "Change setup…", confirmed: every variant of the scan renders again (FR-LENS-02), with another setup or its own as edited since. */
+/** Every variant of the scan renders again (FR-LENS-02), with another setup or its own as edited since. */
 export function ConfirmSetupDialog() {
   const pending = useApp((s) => s.pendingSetup);
   const setup = useData((d) => d.setups.find((s) => s.id === pending?.setup));

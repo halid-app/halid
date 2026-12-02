@@ -1,7 +1,4 @@
-// NFR-ACC-01 in the browser build: every control Tab reaches shows where
-// the focus is, in both themes; and every page fits the smallest window the
-// layout is made for, a 1920×1080 screen at 200% (960×500), and 1366×768 at
-// 100%, with nothing cut part-way: Help's pages and the welcome included.
+// NFR-ACC-01: every control Tab reaches shows its focus, and every page fits the smallest window.
 import type { Page } from '@playwright/test';
 import { expect, LIBRARY, test } from './fixtures';
 import { tab } from './tab';
@@ -9,10 +6,7 @@ import { tab } from './tab';
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 const highContrast = (page: Page) => page.evaluate(() => (document.documentElement.dataset.contrast = 'high'));
 
-/**
- * How the focused element shows its focus: a ring at least `width` wide,
- * an accent border (its own or its field's), or accent text; null if it doesn't.
- */
+/** A ring at least `width` wide, an accent border (its own or its field's), or accent text. */
 const focusShown = (page: Page, width: number) =>
   page.evaluate((width) => {
     const el = document.activeElement;
@@ -96,8 +90,7 @@ const cut = (page: Page) =>
       }
       if (scrolled) continue;
       [l, t, rr, b] = [Math.max(l, 0), Math.max(t, 0), Math.min(rr, innerWidth), Math.min(b, innerHeight)];
-      // Out of sight whole (a hint that didn't fit) is fine; so is a photo larger than its view, and crop mode's
-      // handles, which sit across the frame's edge.
+      // Out of sight whole is fine, as is a photo larger than its view, or a handle across an edge.
       if (rr - l <= 0.5 || b - t <= 0.5) continue;
       const name = el.getAttribute('data-component');
       if (name === 'Frame' || name === 'CropHandle') continue;

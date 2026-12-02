@@ -1,12 +1,5 @@
-// Generate src/styles/tokens.css (a Tailwind v4 @theme block) from the
-// Claude Design handoff tokens in src/styles/design-tokens.json, and the
-// high-contrast theme's colours (NFR-ACC-01) from src/styles/high-contrast.json.
-// From the same utilities it writes DESIGN.md, the design system as design
-// tools read it (Google's DESIGN.md format), with index.css's greys and SPEC
-// §10's visual direction. It sits beside package.json, where Impeccable's
-// detector looks for it, not at the repository's root.
-//   node scripts/gen-tokens.mjs          write tokens.css and DESIGN.md
-//   node scripts/gen-tokens.mjs --check  fail if either is out of date
+// tokens.css from design-tokens.json and high-contrast.json, and DESIGN.md (Google's DESIGN.md format)
+// beside package.json, where Impeccable's detector looks; `--check` fails when either is stale.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -32,8 +25,7 @@ const group = (title) => {
   lines.push('', `  /* ${title} */`);
 };
 
-// Only the design palette exists: the default Tailwind colours are removed so
-// a stray `bg-blue-500` fails to compile instead of breaking the monochrome rule.
+// Only the design palette exists: a stray `bg-blue-500` fails to compile.
 lines.push('  --color-*: initial;');
 add('color-black', '#000000');
 add('color-white', '#ffffff');
@@ -138,11 +130,9 @@ add('spacing-indicator-bar', t.export.indicatorBarWidth);
 add('spacing-export-label', t.export.labelColumn);
 add('spacing-queue-offset', t.export.queueOffsetBottom);
 
-// The `space` tokens (2, 4, 6, 8, 12 … 40px) match Tailwind's default 4px
-// spacing scale (0.5, 1, 1.5, 2, 3 … 10), so they are used through it directly.
+// The `space` tokens match Tailwind's 4px spacing scale, so they're used through it.
 
-// High contrast: the same names, brighter, while the root says so. The
-// utilities read the variables, so nothing else changes.
+// High contrast: the same names, brighter, while the root says so.
 const contrast = Object.entries(high)
   .filter(([k]) => !k.startsWith('$'))
   .map(([k, v]) => `  --${k}: ${v};`);

@@ -1,8 +1,4 @@
-// The scan-setup library (FR-LENS-02, -03), a slice of the app store: which
-// setup is selected, what it was opened to pick for (an import, or a scan's
-// "Change setup…"), a new flat-field checked before it's used, a delete
-// waiting for its confirmation, and an opened scan's question about its
-// setup, edited since. The rules are the backend's.
+// The scan-setup library (FR-LENS-02, -03); the rules are the backend's.
 import { backend } from '../backend';
 import type {
   FlatWarning,
@@ -14,8 +10,9 @@ import type {
   SetupView,
 } from '../backend/contract.gen';
 import { findScan } from '../domain/rolls';
-import { fileName, flatWarningText } from '../domain/setups';
+import { flatWarningText } from '../domain/setups';
 import { clampIndex } from '../lib/lists';
+import { baseName } from '../lib/paths';
 import { focusById, IDS, selectField } from './dom';
 import { useData } from './data';
 import type { Messages } from './messages';
@@ -64,7 +61,6 @@ export interface SetupActions {
   /** Open the library: to look, or to pick a setup for an import or a scan. */
   openSetups(pickFor?: SetupPick): void;
   selectSetup(id: string): void;
-  /** ↑ ↓: the setup above or below. */
   moveSetup(by: number): void;
   /** ↵: pick it, or edit its name. */
   enterSetup(): void;
@@ -92,9 +88,7 @@ export interface SetupHost
   extends
     SliceHost<SetupState, Partial<SetupState>>,
     OverlayHost<'setups' | 'confirmSetup' | 'newerSetup', Partial<SetupState>> {
-  /** The import's scan setup changed (FR-IMP-06). */
   changeImport(patch: ImportPatch): Promise<void>;
-  /** The folder of a scan, and what it holds: frames and variants. */
   scan(scan: ScanId): { folder: string; frames: number; variants: number } | null;
 }
 
@@ -177,7 +171,7 @@ export function setupActions(host: SetupHost): SetupActions {
         const r = await backend().call({ type: 'checkFlat', flat, folder: setup.folder });
         if (r.type === 'flatChecked') patchLib({ candidate: { setup: setup.id, flat, ...r } });
       } catch {
-        patchLib({ candidate: { setup: setup.id, flat, error: `Can’t read ${fileName(flat)} as a RAW file` } });
+        patchLib({ candidate: { setup: setup.id, flat, error: `Can’t read ${baseName(flat)} as a RAW file` } });
       }
     },
     async useCandidate() {
@@ -222,10 +216,10 @@ export function setupActions(host: SetupHost): SetupActions {
         const r = await backend().call({ type: 'checkFlat', flat, folder: held.folder });
         if (r.type === 'flatChecked') problems = r.warnings.map(flatWarningText);
       } catch {
-        return host.toast(`Can’t read ${fileName(flat)} as a RAW file`);
+        return host.toast(`Can’t read ${baseName(flat)} as a RAW file`);
       }
       if (!(await host.send({ type: 'relinkFlat', scan, flat }))) return;
-      host.toast(`Found ${fileName(flat)} — ${name} relinked${problems.length ? `. ${problems[0]}` : ''}`);
+      host.toast(`Found ${baseName(flat)} — ${name} relinked${problems.length ? `. ${problems[0]}` : ''}`);
     },
     offerNewerSetup(scan, newer) {
       host.open('newerSetup', { newerSetup: { scan, ...newer } });

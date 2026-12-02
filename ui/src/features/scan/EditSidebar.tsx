@@ -48,10 +48,7 @@ function SidebarResizeHandle() {
 /** The clipping legend's two lines, and the gap above them. */
 const CLIP_LEGEND = 44;
 
-/**
- * The histogram, or on the Levels tab the density with the points drawn on
- * it; and with the clipping warnings on, what their patterns mean.
- */
+/** On the Levels tab, the density with the points on it; with the clipping warnings on, their legend. */
 function SidebarHistogram({ tab }: { tab: DetailTab }) {
   const { hist } = useActiveHistogram();
   const frame = useFrame(useActive().id);
@@ -103,10 +100,7 @@ function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
   );
 }
 
-/**
- * Under the steps: the variant's recipe, which they sit on (FR-ADJ-06),
- * and keeping these steps as one.
- */
+/** The variant's recipe, which the steps sit on (FR-ADJ-06). */
 function LabRecipe() {
   const open = useOpen();
   const steps = useData((d) => preferences(d).steps);
@@ -132,7 +126,6 @@ function LabRecipe() {
   );
 }
 
-/** The Lab tab: the steps, with their keys, and the recipe under them. */
 function LabTab() {
   const open = useOpen();
   const frame = useFrame(useActive().id);
@@ -156,10 +149,7 @@ function LabTab() {
   );
 }
 
-/**
- * On the Export tab, the name the template gives the frame on show and
- * where it would go, asked again when either could change.
- */
+/** The name the template gives the frame on show, asked again when it could change. */
 function useNamePreview(on: boolean) {
   const { id } = useActive();
   const v = useData((d) => d.preferenceValues);
@@ -168,7 +158,6 @@ function useNamePreview(on: boolean) {
   }, [on, id, v.exportTemplate, v.exportFormat, v.exportDestination, v.exportFolder]);
 }
 
-/** The tabs, what's changed on this one, and its controls. */
 function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
   const view = tabs.find((t) => t.tab === tab);
   useNamePreview(tab === 'Export');
@@ -201,7 +190,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
   );
 }
 
-/** Pinned at the bottom on every tab: the frame, its exposure, the roll, and Accept / Prev / Skip / Auto. */
+/** Pinned at the bottom on every tab. */
 function SidebarFrame() {
   const open = useOpen();
   const { index: active, id } = useActive();
@@ -250,11 +239,7 @@ function SidebarFrame() {
   );
 }
 
-/**
- * Edit's sidebar (SPEC §10.2): the histogram, the tabs and their controls,
- * and the frame panel pinned at the bottom. Resizable, and hidden with
- * `Ctrl B`.
- */
+/** Edit's sidebar (SPEC §10.2). */
 export function EditSidebar() {
   const tabs = useSidebarTabs();
   const tab = useApp((s) => s.detailTab);

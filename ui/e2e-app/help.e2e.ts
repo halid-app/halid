@@ -1,5 +1,4 @@
-// Help on the real app (FR-HELP-03): F1 opens it with the app's version, on
-// every platform; and a build without the third-party notices says so.
+// Help on the real app (FR-HELP-03): F1 opens it with the version; missing notices say so.
 import { browser, expect } from '@wdio/globals';
 import { press, text } from './app';
 
@@ -14,8 +13,7 @@ describe('Help', () => {
     await browser.waitUntil(async () => /\d+\.\d+\.\d+ · \w+/.test(await text('[data-part="version"]')), {
       timeoutMsg: 'no version',
     });
-    // Down to the licences, wherever Help lists them, and only then Enter:
-    // on another entry it could open the browser (Report a problem…).
+    // Down to the licences, then Enter: on another entry it could open the browser.
     const licences = browser.$('[data-component="HelpSheet"] [data-command="help.licences"]');
     for (let i = 0; i < 20 && (await licences.getAttribute('aria-selected')) !== 'true'; i++) await press('ArrowDown');
     await expect(licences).toHaveAttribute('aria-selected', 'true');

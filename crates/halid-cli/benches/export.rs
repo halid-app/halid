@@ -1,18 +1,4 @@
 //! Full-resolution export benchmark (NFR-PERF-05: < 2 s per 24 MP frame).
-//!
-//! Source frame: the RAW file in `FC_BENCH_RAW` if set (e.g. a real 24 MP
-//! NEF), otherwise a synthetic 6000×4000 Bayer DNG. Stages, all at full
-//! resolution:
-//!
-//! * `decode`: rawler decode + black/white scaling + PPG demosaic (stage 1)
-//! * `stages_2_10`: flat-field, geometry, base, density, LUT, colour, 16-bit
-//! * `tiff_deflate`: 16-bit TIFF encode with Deflate + ICC (in memory)
-//! * `end_to_end`: decode, stages 2–5, then stages 6–10 fused with the
-//!   strip-parallel TIFF encoder, as `halid convert` does
-//!
-//! And `xtrans_24mp`: a synthetic 6000×4000 X-Trans DNG decoded at full
-//! resolution with Markesteijn's 1 and 3 passes, the time the
-//! choice of passes costs.
 
 use std::hint::black_box;
 use std::path::PathBuf;
@@ -71,7 +57,7 @@ fn export(c: &mut Criterion) {
     let geometry = Geometry::default();
     let icc = halid_io::icc::icc_bytes(OutputSpace::Srgb, halid_io::Channels::Rgb).unwrap();
 
-    // Levels and base as the CLI would get them from the proxy analysis.
+    // Levels and base as the analysis gets them, from the proxy.
     let proxy = halid_raw::decode_file(&fx.raw, &DecodeOptions::proxy()).unwrap();
     let base = halid_core::detect::detect(
         &proxy

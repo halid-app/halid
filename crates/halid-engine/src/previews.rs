@@ -1,32 +1,4 @@
-//! Previews (§9.4): the frames' proxies and renders, made on worker threads,
-//! and what the UI asks for through `fc://preview`.
-//!
-//! * **Analysis** (an [`Effect::Analyse`](halid_state::Effect)): every frame's
-//!   proxies, made at import and cached; the roll's base and levels from
-//!   them, reported as [`Fact::Analysed`].
-//! * **Renders** (an `Effect::Render`): stages 3–10 on the tile proxy, as a
-//!   PNG, with its statistics reported as [`Fact::Rendered`]; a thumbnail is
-//!   kept on disk by its look. Each frame has at most one render waiting: a
-//!   newer revision replaces it, so holding a key never builds a backlog
-//!   (FR-KEY-04).
-//! * **Detail, before and the other views**: rendered when asked for, from
-//!   the detail proxy (Edit), at step 0 (`\`, FR-VIEW-01), or as a
-//!   [`View`]: the frame uncropped (crop mode), or the whole capture,
-//!   converted or as the negative (the frame's corners, the base
-//!   eyedropper); and at the exact pixels a view shows it at
-//!   ([`PreviewSize::Pixels`]), from the smallest source that has them.
-//! * **Embedded previews** (FR-IMP-03): what a frame shows until it's
-//!   converted. An analysis makes them first for the frames it reads for
-//!   the first time, before their proxies take the cores, so an import's
-//!   grid fills at once (NFR-PERF-04). Before that, the folder listed for
-//!   import shows its files' embedded thumbnails (FR-IMP-01), and its
-//!   setup step the flat-fields checked (FR-IMP-06).
-//!
-//! By job: the workers ([`queue`]), the analysis ([`analyse`]), rendering
-//! ([`render`]), the finished renders kept for the views ([`renders`]), what
-//! the views ask for ([`serve`]), the samplers ([`samplers`]), thumbnails
-//! and embedded previews ([`thumbs`]), and the flat-fields' pictures
-//! ([`flats`]).
+//! Previews (§9.4): proxies and renders on worker threads, served through `fc://`.
 
 mod analyse;
 mod flats;
@@ -56,64 +28,48 @@ use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, FlatState, RenderF
 use crate::activity::{Activity, Source as ActivitySource};
 use crate::cache::{Cache, Lru};
 use crate::frames::{Frames, Job, RenderError};
-use crate::Tuning;
 use queue::{flat_found, flat_state, trim, work};
 use render::Densities;
 use renders::{Done, Renders};
 
-/// JPEG quality of thumbnails, kept on disk (§9.4). Previews go to the
-/// webview as PNGs, every sample as rendered.
+/// Thumbnails' on disk (§9.4); previews go to the webview as PNGs.
 pub const JPEG_QUALITY: u8 = 90;
-/// Stage-5 buffers kept in memory, each size's apart: the tiles of the
-/// current strip and the next, and a few detail frames (§9.4).
+/// Stage-5 buffers in memory: this strip's tiles and the next's, and a few details (§9.4).
 const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
-/// Views' densities at their own pixels, made from the decoded RAW: Edit's
-/// frame, its before, and the next frame's, made ahead.
+/// Edit's frame, its before, and the next frame's, made ahead.
 const SIZED_DENSITIES: usize = 3;
 /// Embedded previews kept in memory: a roll or two's.
 const EMBEDDED: usize = 80;
 /// Flat-field pictures kept: the import's choices of flat, a few at most.
 const FLAT_PICTURES: usize = 4;
 
-/// How long a variant goes without another analysis asked for before one
-/// asked for again runs: a held key or a drag analyses its roll, and
-/// renders it again, once it stops, not at every step (§9.4).
+/// A held key or a drag analyses its roll once it stops, not at every step (§9.4).
 const SETTLE: Duration = Duration::from_millis(150);
 
-/// The longest an analysis waits for its variant to settle: changes that
-/// never stop for [`SETTLE`] still get one this often.
+/// Changes that never stop for [`SETTLE`] still get an analysis this often.
 const SETTLE_AT_MOST: Duration = Duration::from_secs(1);
 
-/// What a preview shows (§9.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum View {
-    /// The frame as it renders.
     #[default]
     Final,
-    /// The straightened frame, uncropped: crop mode (FR-GEO-02).
+    /// Straightened, uncropped: crop mode (FR-GEO-02).
     Frame,
-    /// The whole capture, as the negative it is: the frame's corners and
-    /// the base eyedropper (FR-LENS-04, FR-CONV-03).
+    /// The frame's corners and the base eyedropper (FR-LENS-04, FR-CONV-03).
     CaptureNegative,
-    /// The whole capture, converted.
     CaptureConverted,
 }
 
-/// A proxy (§9.4): what a frame renders from, and the renders made at its
-/// size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Proxy {
-    /// ~1024 px: the statistics and the thumbnail, and what a view shows
-    /// until its own size has come; Edit's first render after a change.
+    /// ~1024 px: the statistics, the thumbnail, and a view until its own size has come.
     Tile,
     /// ~2560 px: Edit's, and the GPU's density.
     Detail,
 }
 
-/// A size in pixels, across and down: what a view shows a frame, or part
-/// of it, at (§9.4), from its `fc://` URL (`WxH`) to the key its render is
-/// kept by.
+/// Across and down, as a view shows a frame (§9.4); `WxH` in its `fc://` URL.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PixelSize {
     pub across: u32,
@@ -125,37 +81,29 @@ impl PixelSize {
         Self { across, down }
     }
 
-    /// Each side through `f`.
     pub(crate) fn map(self, f: impl Fn(u32) -> u32) -> Self {
         Self::new(f(self.across), f(self.down))
     }
 }
 
-/// As halid-core's pipeline takes it.
 impl From<PixelSize> for [usize; 2] {
     fn from(px: PixelSize) -> Self {
         [px.across as usize, px.down as usize]
     }
 }
 
-/// How large a preview is asked for (§9.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PreviewSize {
-    /// A proxy's own size.
     Proxy(Proxy),
-    /// Exactly the pixels a view shows the frame at: from the smallest
-    /// source that has them, never more than the frame's own.
+    /// From the smallest source that has them, never more than the frame's own.
     Pixels(PixelSize),
 }
 
-/// A frame of a variant.
 pub type FrameKey = (ScanId, VariantId, FrameId);
 
-/// Why a sampler couldn't sample a frame.
 #[derive(Debug, thiserror::Error)]
 pub enum SampleError {
-    /// The roll's film base or levels aren't known yet: its analysis is
-    /// still running (FR-IMP-04).
+    /// The roll's analysis is still running (FR-IMP-04).
     #[error("not analysed yet")]
     NotAnalysed,
     #[error("{0:?}")]
@@ -179,7 +127,6 @@ impl From<RenderError> for SampleError {
 struct AnalyseJob {
     scan: ScanId,
     variant: VariantId,
-    /// Its revision, which what it reports carries.
     rev: u64,
     source: Source,
     look: VariantLook,
@@ -194,24 +141,18 @@ enum Task {
 #[derive(Default)]
 struct Queue {
     tasks: VecDeque<Task>,
-    /// Frames with a render waiting in `tasks`: a newer job just replaces
-    /// the settings it will use.
+    /// Frames with a render in `tasks`: a newer job only replaces its settings.
     waiting: HashSet<FrameKey>,
-    /// Tasks taken from `tasks` and under way: with none queued, the
-    /// previews are idle ([`Previews::wait_idle`]).
+    /// Under way: with none queued too, the previews are idle.
     working: usize,
     /// Whether the engine's activity has been told there's work.
     told: ActivitySource,
     /// When each variant's analysis was last asked for.
     asked: HashMap<(ScanId, VariantId), Instant>,
-    /// Analyses asked for again within [`SETTLE`] of the last, by variant:
-    /// each joins `tasks` once its variant has gone that long without
-    /// another, or has waited [`SETTLE_AT_MOST`]. Out of `tasks` meanwhile,
-    /// so no view waits for it.
+    /// Out of `tasks` until their variant settles, so no view waits for them.
     settling: HashMap<(ScanId, VariantId), Settling>,
 }
 
-/// An analysis waiting for its variant to settle.
 struct Settling {
     /// When it joins the queue.
     due: Instant,
@@ -231,10 +172,7 @@ impl Queue {
         self.tasks.is_empty() && self.settling.is_empty() && self.working == 0
     }
 
-    /// An analysis asked for at `now`, in place of one of its variant still
-    /// waiting: to the front, or, asked for again within [`SETTLE`] of the
-    /// last, settling until its variant has gone that long without another,
-    /// for at most [`SETTLE_AT_MOST`].
+    /// Replaces its variant's waiting one: to the front, or settling if asked again soon (§9.4).
     fn ask(&mut self, job: Box<AnalyseJob>, now: Instant) {
         let key = (job.scan.clone(), job.variant.clone());
         self.tasks
@@ -252,8 +190,7 @@ impl Queue {
         }
     }
 
-    /// The analyses that have settled to the front of `tasks`, as any
-    /// analysis goes ahead of the renders; when the next one will.
+    /// Moves the settled ones to the front of `tasks`; returns when the next one will be.
     fn settled(&mut self, now: Instant) -> Option<Instant> {
         let due: Vec<_> = self
             .settling
@@ -269,17 +206,15 @@ impl Queue {
     }
 }
 
-type Report = Box<dyn Fn(Fact) + Send + Sync>;
+pub(crate) type Report = Box<dyn Fn(Fact) + Send + Sync>;
 
-/// Embedded previews as JPEGs, by frame: made (`None` for a file without
-/// one), or being made by an analysis.
+/// `None` made for a file without one.
 struct Embedded {
     made: Lru<(ScanId, FrameId), Option<Arc<Vec<u8>>>>,
     making: HashSet<(ScanId, FrameId)>,
 }
 
-/// The folder last listed for import, and its files' embedded thumbnails
-/// as JPEGs, by name: what the folder step shows (FR-IMP-01).
+/// What the folder step shows (FR-IMP-01): its files' embedded thumbnails, by name.
 struct ListedFolder {
     folder: PathBuf,
     thumbnails: HashMap<String, Vec<u8>>,
@@ -297,48 +232,36 @@ struct Shared {
     done: Mutex<Renders>,
     /// What `done` may keep, in bytes.
     done_budget: AtomicUsize,
-    /// The last revision of each frame whose tile couldn't be rendered: a
-    /// request for it needn't wait (NFR-REL-03).
+    /// Last revision whose tile failed, by frame: a request for it needn't wait (NFR-REL-03).
     failed: Mutex<HashMap<FrameKey, u64>>,
     finished: Condvar,
     tile_densities: Mutex<Lru<(String, String), Arc<PreparedFrame>>>,
     detail_densities: Mutex<Lru<(String, String), Arc<PreparedFrame>>>,
     sized_densities: Densities,
-    /// Base samples from outside corners placed by hand, by proxy and by
-    /// the corners: analysing again doesn't read the detail proxy again.
+    /// By proxy and corners: analysing again doesn't read the detail proxy again.
     bases: Mutex<HashMap<PlacedKey, Option<[f32; 3]>>>,
     /// Where each frame's RAW file is, for its embedded preview.
     files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
-    /// Each variant's analysis asked for last, while it's to do: one under
-    /// way that a newer one supersedes ([`Effect::Analyse`]) stops.
+    /// The latest asked for, by variant: one under way that a newer supersedes stops.
     analyses: Mutex<HashMap<(ScanId, VariantId), u64>>,
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
     listed: Mutex<Option<ListedFolder>>,
-    /// The flat-field files checked last, and their pictures as JPEGs: what
-    /// the import's setup step shows of them (FR-IMP-06).
+    /// The import's setup step shows them (FR-IMP-06).
     flat_pictures: Mutex<Lru<PathBuf, Vec<u8>>>,
-    /// The active frame decoded for zoomed views (FR-VIEW-03) and fit's
-    /// sharp density, with its halvings ([`decoded`]): one at a time, by its
-    /// proxies' key.
+    /// The active frame for zoomed views and fit's sharp density, with its halvings: one at a time.
     decoded: Mutex<Option<(String, Arc<Vec<LinearFrame>>)>>,
-    /// Renders a view is waiting on, in flight: full-resolution regions
-    /// wait until there are none, so they never slow a correction (§9.4).
+    /// Full-resolution regions wait until there are none, so they never slow a correction.
     views: InFlight,
-    /// What a view asked for that is being worked out now (a detail, a
-    /// before or a mode's view, the GPU's density and look): the workers'
-    /// next tasks wait for it a moment, so a correction's comes first.
+    /// A view's detail, before, density or look being made: the workers' next tasks yield to it.
     computing: InFlight,
-    /// Full-resolution regions render one at a time, on threads of their
-    /// own: on the shared pool, a region's parallel work would hold up the
-    /// details and densities a correction waits on.
+    /// One at a time, on their own threads: on the pool they'd hold up a correction's work.
     region_turn: Mutex<()>,
     region_pool: rayon::ThreadPool,
     /// Signalled when the last task under way ends with none queued.
     rested: Condvar,
     /// Whether the engine has work under way, the exports' too.
     activity: Arc<Activity>,
-    tuning: Tuning,
     report: Report,
     stop: AtomicBool,
 }
@@ -348,15 +271,14 @@ pub struct Previews {
     workers: Mutex<Vec<JoinHandle<()>>>,
 }
 
-/// Work of a kind in flight, counted: what waits for there to be none
-/// waits on `none`, which the last to end signals.
+/// Counted: the last to end signals `none`.
 #[derive(Default)]
 struct InFlight {
     count: Mutex<usize>,
     none: Condvar,
 }
 
-/// A piece of work in flight, counted while it lasts.
+/// Counted while it lasts.
 struct Entered<'a>(&'a InFlight);
 
 impl InFlight {
@@ -365,7 +287,6 @@ impl InFlight {
         Entered(self)
     }
 
-    /// Wait until none is in flight, until `until` at most.
     fn wait_none(&self, until: Instant, stop: &AtomicBool) {
         let mut count = self.count.lock().unwrap();
         while *count > 0 && !stop.load(Ordering::SeqCst) {
@@ -376,9 +297,7 @@ impl InFlight {
         }
     }
 
-    /// Wait until none is in flight and `also` no longer holds. `also` is
-    /// asked with the count locked, and doesn't signal `none`: it's asked
-    /// again every `poll`.
+    /// `also` is asked with the count locked and doesn't signal `none`: it's polled every `poll`.
     fn wait_none_while(&self, also: impl Fn() -> bool, poll: Duration, stop: &AtomicBool) {
         let mut count = self.count.lock().unwrap();
         while (*count > 0 || also()) && !stop.load(Ordering::SeqCst) {
@@ -397,7 +316,7 @@ impl Drop for Entered<'_> {
     }
 }
 
-/// A task taken from the queue, under way while it lasts.
+/// Under way while it lasts.
 struct Working<'a>(&'a Shared);
 
 impl Drop for Working<'_> {
@@ -417,10 +336,7 @@ impl Shared {
         self.jobs.lock().unwrap().get(key).cloned()
     }
 
-    /// Whether a newer analysis of `job`'s variant has been asked for since
-    /// it was ([`Effect::Analyse`]): a change made while it ran. It reads
-    /// and reports no more; the newer one does it all. Or the previews are
-    /// stopping, and nothing will take what it finds.
+    /// A newer analysis of its variant was asked for (it does it all), or the previews stop.
     fn superseded(&self, job: &AnalyseJob) -> bool {
         self.stop.load(Ordering::SeqCst)
             || self
@@ -431,8 +347,6 @@ impl Shared {
                 .is_some_and(|&latest| latest > job.rev)
     }
 
-    /// Let what a view is waiting to have worked out go first, for up to
-    /// `at_most`: a worker's next task waits.
     fn yield_to_views(&self, at_most: Duration) {
         self.computing
             .wait_none(Instant::now() + at_most, &self.stop);
@@ -450,21 +364,10 @@ impl Shared {
 }
 
 impl Previews {
-    /// Start `workers` threads on the cache in `cache_dir`. Results go to
-    /// `report`, from the worker threads.
+    /// `report` is called from the worker threads.
     pub fn start(
         cache_dir: PathBuf,
         workers: usize,
-        report: impl Fn(Fact) + Send + Sync + 'static,
-    ) -> Self {
-        Self::start_with(cache_dir, workers, Tuning::default(), report)
-    }
-
-    /// [`Previews::start`], analysing as `tuning` says.
-    pub fn start_with(
-        cache_dir: PathBuf,
-        workers: usize,
-        tuning: Tuning,
         report: impl Fn(Fact) + Send + Sync + 'static,
     ) -> Self {
         let shared = Arc::new(Shared {
@@ -502,7 +405,6 @@ impl Previews {
                 .expect("can build the regions' threads"),
             rested: Condvar::new(),
             activity: Arc::default(),
-            tuning,
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });
@@ -535,9 +437,7 @@ impl Previews {
         self.shared.frames.cache.keep_thumbs_of(&keep);
     }
 
-    /// A scan removed from the library: its previews go, from memory and
-    /// from the cache. Its RAW files are `files` in `folder`, or,
-    /// when they aren't known, those the folder holds now.
+    /// Its RAW files are `files` in `folder`, or, when they aren't known, those it holds now.
     pub fn forget(&self, scan: &ScanId, folder: &Path, files: &[String]) {
         let s = &self.shared;
         let raws: Vec<PathBuf> = if files.is_empty() {
@@ -552,14 +452,11 @@ impl Previews {
         s.analyses.lock().unwrap().retain(|(sc, _), _| sc != scan);
     }
 
-    /// What the finished renders may keep in memory, in bytes:
-    /// [`renders::BUDGET`] unless a test sets it smaller.
+    /// `renders::BUDGET` unless a test sets it smaller.
     pub fn set_render_budget(&self, bytes: usize) {
         self.shared.done_budget.store(bytes, Ordering::Relaxed);
     }
 
-    /// Whether the engine has work under way: what the export runner
-    /// tells too.
     pub(crate) fn activity(&self) -> Arc<Activity> {
         self.shared.activity.clone()
     }
@@ -569,8 +466,7 @@ impl Previews {
         self.shared.frames.clone()
     }
 
-    /// Wait, at most `at_most`, until no render a view is waiting on is in
-    /// flight: an export lets them go first (FR-EXP-05).
+    /// An export lets the views go first (FR-EXP-05).
     pub(crate) fn wait_for_views(&self, at_most: Duration) {
         self.shared
             .views
@@ -582,8 +478,7 @@ impl Previews {
         self.shared.queue.lock().unwrap().idle()
     }
 
-    /// Wait, at most `at_most`, until [`Previews::idle`]; false if it never
-    /// was. What a task found is reported before it ends.
+    /// False if it never was; what a task found is reported before it ends.
     pub fn wait_idle(&self, at_most: Duration) -> bool {
         let s = &self.shared;
         let until = Instant::now() + at_most;
@@ -606,8 +501,7 @@ impl Previews {
         (rayon::current_num_threads() / 2).clamp(1, 4)
     }
 
-    /// Where a scan's frames' RAW files are (an `Effect::FrameFiles`), for
-    /// their embedded previews.
+    /// An `Effect::FrameFiles`: for their embedded previews.
     pub fn frame_files(&self, scan: &ScanId, folder: &Path, frames: &[ScanFrame]) {
         self.learn_files(
             scan,
@@ -659,11 +553,7 @@ impl Previews {
         s.wake.notify_all();
     }
 
-    /// Analyse a variant (an `Effect::Analyse`) at revision `rev`. It goes
-    /// ahead of renders: they need its base and levels. One asked for again
-    /// within [`SETTLE`] of the last waits until its variant has gone that
-    /// long without another: the frames it changed render meanwhile, at the
-    /// base and levels the variant has.
+    /// An `Effect::Analyse`, ahead of the renders; one asked again soon waits to settle (§9.4).
     pub fn analyse(
         &self,
         scan: ScanId,
@@ -706,32 +596,18 @@ impl Previews {
         Some(self.shared.jobs.lock().unwrap().get(key)?.frame.rev)
     }
 
-    /// Check flat-field files (FR-LENS-03), off this thread: are they there,
-    /// and how are they exposed? Reports [`Fact::FlatsChecked`]: whether
-    /// each is there first, from a look at it, as soon as that's known, as
-    /// the renders of a scan whose file it is wait for it; the looks are
-    /// taken side by side, so a file on a share that doesn't answer holds up
-    /// no other. Then how those there are exposed: kept in the cache for a
-    /// file unchanged since it was read, else read, one at a time. Under
-    /// way as a task is until it has, so [`Previews::wait_idle`] waits for
-    /// it.
+    /// FR-LENS-03, off this thread: whether each is there first, side by side, then its exposure.
     pub fn check_flats(&self, flats: Vec<PathBuf>) {
         let s = self.shared.clone();
-        let mut queue = s.queue.lock().unwrap();
-        queue.working += 1;
-        queue.settle(&s.activity);
-        drop(queue);
-        std::thread::spawn(move || {
-            let _working = Working(&s);
+        self.aside(move |report| {
             let there: Vec<PathBuf> = std::thread::scope(|scope| {
                 let looks: Vec<_> = flats
                     .into_iter()
                     .map(|flat| {
-                        let s = &s;
                         scope.spawn(move || {
                             let state = flat_found(&flat);
                             let there = state == FlatState::Found;
-                            (s.report)(Fact::FlatsChecked {
+                            report(Fact::FlatsChecked {
                                 flats: vec![FlatCheck {
                                     flat: flat.clone(),
                                     state,
@@ -754,8 +630,21 @@ impl Previews {
                         flat,
                     })
                     .collect();
-                (s.report)(Fact::FlatsChecked { flats });
+                report(Fact::FlatsChecked { flats });
             }
+        });
+    }
+
+    /// `work` on a thread of its own, counted as a task so [`Previews::wait_idle`] waits for it.
+    pub(crate) fn aside(&self, work: impl FnOnce(&Report) + Send + 'static) {
+        let s = self.shared.clone();
+        let mut queue = s.queue.lock().unwrap();
+        queue.working += 1;
+        queue.settle(&s.activity);
+        drop(queue);
+        std::thread::spawn(move || {
+            let _working = Working(&s);
+            work(&s.report);
         });
     }
 
@@ -805,9 +694,7 @@ mod tests {
             .collect()
     }
 
-    /// A geometry change re-analyses the roll, and a new base or levels
-    /// render every frame again: a held key or a drag, a step every few
-    /// milliseconds, did that at every step (#202).
+    /// A held key or a drag re-analysed and re-rendered the roll at every step (#202).
     #[test]
     fn a_variant_asked_for_again_while_it_changes_is_analysed_once_it_stops() {
         let mut queue = Queue::default();
@@ -833,8 +720,7 @@ mod tests {
         queue.ask(job(5), ms(500));
         assert_eq!(queued(&queue), [5]);
         queue.tasks.clear();
-        // Changes that never stop for 150 ms, each one due taken at once, as
-        // a worker would: one a second.
+        // Changes that never stop for 150 ms, each taken once due: one a second.
         let mut taken = Vec::new();
         for (rev, at) in (6..).zip((600..2_000).step_by(100)) {
             queue.ask(job(rev), ms(at));

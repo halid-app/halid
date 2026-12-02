@@ -1,5 +1,4 @@
-// The scan-setup library by keyboard and its buttons (FR-LENS-02, -03), on
-// the rendered app and the mock backend (the real core, as WebAssembly).
+// The scan-setup library by keyboard and its buttons (FR-LENS-02, -03), on the rendered app and the mock.
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

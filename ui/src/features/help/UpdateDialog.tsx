@@ -6,10 +6,7 @@ import { useAppInfo } from '../../hooks/useAppInfo';
 import { ChangelogMarkdown, ChangelogText } from './ChangelogText';
 import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
 
-/**
- * A newer release's notes: the releases after the running one, when they're a
- * changelog's (the manifest carries the latest few, NFR-DIST-02); else as written.
- */
+/** The releases after the running one when the notes are a changelog's (NFR-DIST-02); else as written. */
 function UpdateNotes({ notes, version, running }: { notes: string; version: string; running: string | undefined }) {
   const versions = parseChangelog(notes);
   const newer = running ? since(versions, running, version) : [];

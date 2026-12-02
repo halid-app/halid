@@ -1,13 +1,11 @@
-//! 16-bit TIFF and 8-bit JPEG output with an embedded ICC profile, EXIF and
-//! XMP (FR-EXP-01, -02, -07; [`crate::metadata`]), in RGB or, for B&W
-//! frames, greyscale; plus a TIFF reader for golden comparisons.
+//! 16-bit TIFF and 8-bit JPEG output with ICC, EXIF and XMP (FR-EXP-01, -02, -07); a TIFF reader.
 
 use std::io::{self, Seek, Write};
 use std::path::Path;
 
 pub use halid_core::Channels;
 
-use tiff::encoder::TiffEncoder;
+use tiff::encoder::{DirectoryEncoder, TiffEncoder, TiffKindStandard, TiffValue};
 use tiff::tags::{
     CompressionMethod, PhotometricInterpretation, PlanarConfiguration, Predictor, Tag, Type,
 };
@@ -15,7 +13,6 @@ use tiff::TiffResult;
 
 use crate::metadata::{self, Embedded};
 
-/// A TIFF's compression: the export settings' own (FR-EXP-01).
 pub use halid_core::model::TiffCompression;
 
 pub(crate) fn to_io(e: tiff::TiffError) -> io::Error {
@@ -25,7 +22,52 @@ pub(crate) fn to_io(e: tiff::TiffError) -> io::Error {
     }
 }
 
-/// A picture's size, and the samples each pixel has.
+/// A TIFF directory whose values and IFD start on a word boundary, as TIFF 6.0 says.
+// shortcut: tiff 0.11 pads only where a directory's data starts; drop this once it pads them all.
+pub(crate) struct Ifd<'a, W: Write + Seek>(DirectoryEncoder<'a, W, TiffKindStandard>);
+
+impl<'a, W: Write + Seek> Ifd<'a, W> {
+    pub(crate) fn image(enc: &'a mut TiffEncoder<W>) -> TiffResult<Self> {
+        Ok(Self(enc.image_directory()?))
+    }
+
+    pub(crate) fn extra(enc: &'a mut TiffEncoder<W>) -> TiffResult<Self> {
+        Ok(Self(enc.extra_directory()?))
+    }
+
+    /// Pixels, which need no alignment; returns where they went.
+    pub(crate) fn write_data<T: TiffValue>(&mut self, data: T) -> TiffResult<u32> {
+        let at = self.0.write_data(data)?;
+        Ok(u32::try_from(at).map_err(|_| io::Error::other("TIFF larger than 4 GiB"))?)
+    }
+
+    pub(crate) fn write_tag<T: TiffValue>(&mut self, tag: Tag, value: T) -> TiffResult<()> {
+        self.align()?;
+        self.0.write_tag(tag, value)
+    }
+
+    pub(crate) fn write_bytes(&mut self, tag: Tag, ty: Type, data: &[u8]) -> TiffResult<()> {
+        self.align()?;
+        let entry = self.0.write_entry_bytes(ty, data)?;
+        self.0.extend_from(&[(tag, entry)].into_iter().collect());
+        Ok(())
+    }
+
+    /// Where the IFD went.
+    pub(crate) fn finish(mut self) -> TiffResult<u32> {
+        self.align()?;
+        Ok(self.0.finish_with_offsets()?.offset)
+    }
+
+    fn align(&mut self) -> TiffResult<()> {
+        // Writing nothing is how the crate tells where it is.
+        if self.0.write_data::<&[u8]>(&[])? % 2 == 1 {
+            self.0.write_data(&[0u8][..])?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
     pub width: u32,
@@ -51,11 +93,9 @@ impl Layout {
     }
 }
 
-/// Target uncompressed strip size. Strips are compressed independently and
-/// in parallel, so this also sets the parallelism (≈ 140 strips for 24 MP).
+/// Strips compress in parallel, so this sets the parallelism too (≈ 140 strips for 24 MP).
 const STRIP_BYTES: usize = 1 << 20;
 
-/// Encode interleaved 16-bit samples as TIFF into `w`.
 pub fn encode_tiff16<W: Write + Seek>(
     w: W,
     layout: Layout,
@@ -71,21 +111,10 @@ pub fn encode_tiff16<W: Write + Seek>(
     })
 }
 
-/// The TIFFs' Deflate level. Film scans are grainy, so their 16-bit
-/// samples hardly compress at any level: on a real roll, level 1 writes the
-/// same size as level 6 in 60% of the time (docs/performance.md).
+/// Grain hardly compresses: level 1 is level 6's size in 60% of the time (docs/performance.md).
 const DEFLATE_LEVEL: u32 = 1;
 
-/// Encode a 16-bit TIFF, RGB or greyscale, whose pixels are produced strip
-/// by strip: `fill(row0, out)` writes interleaved samples for rows `row0..`
-/// into `out` (a whole number of rows). No full-frame 16-bit buffer is ever
-/// held. An error from `fill` (a cancelled export, say) stops the encoding.
-///
-/// Strips are filled and Deflate-compressed in parallel (with the horizontal
-/// differencing predictor), then laid out by the `tiff` crate's directory
-/// writer. The `tiff` crate's own image encoder compresses strip by strip on
-/// one thread, which took ≈ 2–4 s for a 24 MP frame and alone would miss
-/// NFR-PERF-05 (< 2 s per export).
+/// Strip by strip, in parallel: no full-frame buffer, and the tiff crate's one thread took 2–4 s.
 pub fn encode_tiff16_with<W: Write + Seek>(
     w: W,
     layout: Layout,
@@ -111,9 +140,7 @@ pub fn encode_tiff16_with<W: Write + Seek>(
     write_directory(w, layout, embedded, compression, rows_per_strip, &strips).map_err(to_io)
 }
 
-/// A strip's interleaved samples as the file holds them, `n` per pixel:
-/// little-endian, as the encoder writes an "II" file, and for Deflate
-/// through the predictor first.
+/// Little-endian, as an "II" file, and through the predictor first for Deflate.
 fn encode_strip(
     chunk: &[u16],
     row_samples: usize,
@@ -130,8 +157,7 @@ fn encode_strip(
         }
         TiffCompression::Deflate => {
             for row in chunk.chunks_exact(row_samples) {
-                // Predictor 2: each sample minus the same channel of the
-                // previous pixel, modulo 2^16.
+                // Predictor 2: minus the same channel of the previous pixel, modulo 2^16.
                 for (i, v) in row.iter().enumerate() {
                     let d = if i >= n {
                         v.wrapping_sub(row[i - n])
@@ -151,8 +177,6 @@ fn encode_strip(
     }
 }
 
-/// The tags that say how a TIFF's strips are compressed: the method, and
-/// the predictor its samples went through, if any.
 fn compression_tags(compression: TiffCompression) -> (CompressionMethod, Option<Predictor>) {
     match compression {
         TiffCompression::None => (CompressionMethod::None, None),
@@ -160,8 +184,6 @@ fn compression_tags(compression: TiffCompression) -> (CompressionMethod, Option<
     }
 }
 
-/// The file around its encoded `strips`: the EXIF IFD, the strips, and the
-/// image's IFD with what [`Embedded`] has.
 fn write_directory<W: Write + Seek>(
     w: W,
     layout: Layout,
@@ -182,13 +204,11 @@ fn write_directory<W: Write + Seek>(
         .exif
         .map(|exif| metadata::write_exif_ifd(&mut enc, exif))
         .transpose()?;
-    let mut dir = enc.image_directory()?;
+    let mut dir = Ifd::image(&mut enc)?;
     let mut offsets = Vec::with_capacity(strips.len());
     let mut counts = Vec::with_capacity(strips.len());
     for strip in strips {
-        let offset = dir.write_data(&strip[..])?;
-        offsets
-            .push(u32::try_from(offset).map_err(|_| io::Error::other("TIFF larger than 4 GiB"))?);
+        offsets.push(dir.write_data(&strip[..])?);
         counts.push(strip.len() as u32);
     }
     let (method, predictor) = compression_tags(compression);
@@ -209,8 +229,7 @@ fn write_directory<W: Write + Seek>(
         Tag::PlanarConfiguration,
         PlanarConfiguration::Chunky.to_u16(),
     )?;
-    // Required for baseline RGB by TIFF 6.0. Scans have no meaningful print
-    // size; 300 dpi is the usual placeholder.
+    // TIFF 6.0 requires it for baseline RGB; scans have no print size, so the usual 300 dpi.
     dir.write_tag(Tag::XResolution, tiff::encoder::Rational { n: 300, d: 1 })?;
     dir.write_tag(Tag::YResolution, tiff::encoder::Rational { n: 300, d: 1 })?;
     dir.write_tag(
@@ -223,8 +242,7 @@ fn write_directory<W: Write + Seek>(
     dir.write_tag(Tag::Software, metadata::SOFTWARE)?;
     if let Some(icc) = embedded.icc {
         // ICC profiles are type UNDEFINED (TIFF/EP, ICC.1 Annex B).
-        let entry = dir.write_entry_bytes(Type::UNDEFINED, icc)?;
-        dir.extend_from(&[(Tag::IccProfile, entry)].into_iter().collect());
+        dir.write_bytes(Tag::IccProfile, Type::UNDEFINED, icc)?;
     }
     if let Some(exif) = embedded.exif {
         metadata::write_camera(&mut dir, exif)?;
@@ -235,117 +253,64 @@ fn write_directory<W: Write + Seek>(
     if let Some(xmp) = embedded.xmp {
         metadata::write_xmp(&mut dir, xmp)?;
     }
-    dir.finish()
+    dir.finish()?;
+    Ok(())
 }
 
-/// Encode a mask as a PNG in memory: white, `alpha` its coverage, one byte
-/// per pixel (the clipping warnings' masks, §9.4).
+/// White, `alpha` its coverage: the clipping warnings' masks (§9.4).
 pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<u8>> {
-    use std::io::Write;
     assert_eq!(
         alpha.len(),
         width as usize * height as usize,
         "one byte per pixel"
     );
-    // Grey and alpha, 8 bits each: every row a filter byte (none), then its pixels.
-    let mut raw = Vec::with_capacity(alpha.len() * 2 + height as usize);
-    for row in alpha.chunks(width.max(1) as usize) {
-        raw.push(0);
-        for &a in row {
-            raw.extend_from_slice(&[255, a]);
-        }
-    }
-    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
-    z.write_all(&raw)?;
-    Ok(png(width, height, PNG_GREY_ALPHA, &z.finish()?))
+    let grey_alpha: Vec<u8> = alpha.iter().flat_map(|&a| [255, a]).collect();
+    encode_png(
+        width,
+        height,
+        png::ColorType::GrayscaleAlpha,
+        png::DeflateCompression::Level(1),
+        &grey_alpha,
+    )
 }
 
-/// Encode 8-bit RGB, interleaved, as a PNG in memory, stored rather than
-/// compressed: a preview goes to this machine's webview, every sample as
-/// rendered, in about the time a copy takes (§9.4).
+/// Stored, not compressed: the webview is on this machine, and a copy is fastest (§9.4).
 pub fn encode_png_rgb(width: u32, height: u32, rgb: &[u8]) -> io::Result<Vec<u8>> {
     assert_eq!(
         rgb.len(),
         width as usize * height as usize * 3,
         "three bytes per pixel"
     );
-    let mut raw = Vec::with_capacity(rgb.len() + height as usize);
-    for row in rgb.chunks(width.max(1) as usize * 3) {
-        raw.push(0);
-        raw.extend_from_slice(row);
-    }
-    Ok(png(width, height, PNG_RGB, &stored(&raw)))
+    encode_png(
+        width,
+        height,
+        png::ColorType::Rgb,
+        png::DeflateCompression::NoCompression,
+        rgb,
+    )
 }
 
-/// `raw` as a zlib stream that stores it (RFC 1950, and RFC 1951's stored
-/// blocks): copied in blocks of up to 64 KB, then its Adler-32. `flate2`'s
-/// level 0 makes the same stream five times slower.
-fn stored(raw: &[u8]) -> Vec<u8> {
-    const BLOCK: usize = 65535;
-    let mut out = Vec::with_capacity(raw.len() + raw.len() / BLOCK * 5 + 11);
-    // Deflate with a 32 KB window, the fastest level: a multiple of 31.
-    out.extend_from_slice(&[0x78, 0x01]);
-    let blocks = raw.chunks(BLOCK).count().max(1);
-    for (i, block) in raw
-        .chunks(BLOCK)
-        .chain(raw.is_empty().then_some(&[][..]))
-        .enumerate()
-    {
-        let len = block.len() as u16;
-        out.push(u8::from(i + 1 == blocks));
-        out.extend_from_slice(&len.to_le_bytes());
-        out.extend_from_slice(&(!len).to_le_bytes());
-        out.extend_from_slice(block);
-    }
-    out.extend_from_slice(&adler32(raw).to_be_bytes());
-    out
+/// Rows unfiltered; not `StreamWriter`, whose stored stream is flate2's level 0, five times slower.
+fn encode_png(
+    width: u32,
+    height: u32,
+    colour: png::ColorType,
+    compression: png::DeflateCompression,
+    pixels: &[u8],
+) -> io::Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(pixels.len() + height as usize + 1024);
+    let mut enc = png::Encoder::new(&mut out, width, height);
+    enc.set_color(colour);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_deflate_compression(compression);
+    enc.set_filter(png::Filter::NoFilter);
+    let mut writer = enc.write_header()?;
+    writer.write_image_data(pixels)?;
+    writer.finish()?;
+    Ok(out)
 }
 
-/// RFC 1950's checksum. 5552 bytes is the most `b` can sum before it must
-/// be reduced to stay within 32 bits.
-fn adler32(data: &[u8]) -> u32 {
-    const MOD: u32 = 65521;
-    let (mut a, mut b) = (1u32, 0u32);
-    for chunk in data.chunks(5552) {
-        for &x in chunk {
-            a += u32::from(x);
-            b += a;
-        }
-        (a, b) = (a % MOD, b % MOD);
-    }
-    (b << 16) | a
-}
-
-/// PNG colour types.
-const PNG_RGB: u8 = 2;
-const PNG_GREY_ALPHA: u8 = 4;
-
-/// A PNG of 8-bit samples of `colour` type: `idat` is its rows, each after
-/// its filter byte, as a zlib stream.
-fn png(width: u32, height: u32, colour: u8, idat: &[u8]) -> Vec<u8> {
-    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        out.extend_from_slice(kind);
-        out.extend_from_slice(data);
-        let mut crc = flate2::Crc::new();
-        crc.update(kind);
-        crc.update(data);
-        out.extend_from_slice(&crc.sum().to_be_bytes());
-    }
-    let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&width.to_be_bytes());
-    ihdr.extend_from_slice(&height.to_be_bytes());
-    ihdr.extend_from_slice(&[8, colour, 0, 0, 0]);
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-    chunk(&mut out, b"IHDR", &ihdr);
-    chunk(&mut out, b"IDAT", idat);
-    chunk(&mut out, b"IEND", &[]);
-    out
-}
-
-/// Encode 8-bit samples, RGB or greyscale, as a JPEG in memory: the EXIF
-/// first, then the ICC profile and the XMP, each in its APP segment. An XMP
-/// packet too long for one segment (about 64 KB) is left out and logged.
+/// EXIF, ICC, then XMP; an XMP packet over one segment (about 64 KB) is left out, and logged.
 pub fn encode_jpeg(
     layout: Layout,
     samples: &[u8],
@@ -389,17 +354,16 @@ pub fn encode_jpeg(
     Ok(out)
 }
 
-/// A decoded 16-bit TIFF, RGB or greyscale.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tiff16 {
     pub layout: Layout,
-    /// Interleaved samples, `layout.channels` per pixel.
+    /// `layout.channels` per pixel.
     pub samples: Vec<u16>,
     pub icc: Option<Vec<u8>>,
 }
 
 impl Tiff16 {
-    /// Its pixels as RGB: a greyscale file's as equal R, G and B.
+    /// A greyscale file's as equal R, G and B.
     pub fn rgb(&self) -> Vec<u16> {
         match self.layout.channels {
             Channels::Rgb => self.samples.clone(),
@@ -408,8 +372,7 @@ impl Tiff16 {
     }
 }
 
-/// Read a 16-bit TIFF, RGB or greyscale (golden references and round-trip
-/// tests).
+/// For golden references and round-trip tests.
 pub fn read_tiff16(path: &Path) -> io::Result<Tiff16> {
     let file = io::BufReader::new(std::fs::File::open(path)?);
     let mut dec = tiff::decoder::Decoder::new(file).map_err(to_io)?;
@@ -457,7 +420,6 @@ mod tests {
     use halid_core::OutputSpace;
     use lcms2::{CIExyY, GlobalContext, Intent, PixelFormat, Profile, Transform};
 
-    /// A 16-bit TIFF written atomically, as the export writes it.
     fn write_tiff16(
         path: &Path,
         layout: Layout,
@@ -480,7 +442,6 @@ mod tests {
         })
     }
 
-    /// An 8-bit JPEG written atomically.
     fn write_jpeg(
         path: &Path,
         layout: Layout,
@@ -501,76 +462,35 @@ mod tests {
         write_atomic(path, overwrite, |w| w.write_all(&out))
     }
 
-    #[test]
-    fn a_png_mask_is_white_with_its_alpha() {
-        let png = encode_png_mask(2, 1, &[0, 255]).unwrap();
-        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
-        // IHDR: 2 × 1, 8-bit grey and alpha, and its CRC.
-        assert_eq!(
-            &png[8..33],
-            &[
-                0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 2, 0, 0, 0, 1, 8, 4, 0, 0, 0, 0x5e,
-                0x2b, 0xb7, 0x01
-            ]
-        );
-        let idat_len = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
-        assert_eq!(&png[37..41], b"IDAT");
-        let mut raw = Vec::new();
-        use std::io::Read;
-        flate2::read::ZlibDecoder::new(&png[41..41 + idat_len])
-            .read_to_end(&mut raw)
-            .unwrap();
-        assert_eq!(
-            raw,
-            [0, 255, 0, 255, 255],
-            "no filter, then grey and alpha per pixel"
-        );
-        assert_eq!(
-            &png[png.len() - 12..],
-            &[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]
-        );
+    fn decoded(png: &[u8]) -> (png::OutputInfo, Vec<u8>) {
+        let mut reader = png::Decoder::new(io::Cursor::new(png)).read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        (info, pixels)
     }
 
     #[test]
-    fn a_stored_stream_is_its_bytes_in_blocks_and_their_checksum() {
-        use std::io::Read;
-        assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398, "RFC 1950's example");
-        // More than one block, and none.
-        for raw in [
-            (0..200_000u32)
-                .map(|i| (i * 31 % 256) as u8)
-                .collect::<Vec<_>>(),
-            Vec::new(),
-        ] {
-            let mut back = Vec::new();
-            flate2::read::ZlibDecoder::new(&stored(&raw)[..])
-                .read_to_end(&mut back)
-                .unwrap();
-            assert_eq!(back, raw);
-        }
+    fn a_png_mask_is_white_with_its_alpha() {
+        let (info, pixels) = decoded(&encode_png_mask(2, 1, &[0, 255]).unwrap());
+        assert_eq!(
+            (info.width, info.height, info.color_type, info.bit_depth),
+            (2, 1, png::ColorType::GrayscaleAlpha, png::BitDepth::Eight)
+        );
+        assert_eq!(pixels, [255, 0, 255, 255]);
     }
 
     #[test]
     fn an_rgb_png_has_every_sample_as_it_was() {
-        let rgb: Vec<u8> = (0..3 * 2 * 3).map(|i| i as u8 * 11).collect();
-        let png = encode_png_rgb(3, 2, &rgb).unwrap();
-        // IHDR: 3 × 2, 8-bit RGB.
-        assert_eq!(&png[16..29], &[0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
-        let idat_len = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
-        let mut raw = Vec::new();
-        use std::io::Read;
-        flate2::read::ZlibDecoder::new(&png[41..41 + idat_len])
-            .read_to_end(&mut raw)
-            .unwrap();
-        let rows: Vec<&[u8]> = raw.chunks(1 + 9).collect();
-        assert!(rows.iter().all(|r| r[0] == 0), "no filter");
-        assert_eq!(
-            rows.iter()
-                .flat_map(|r| &r[1..])
-                .copied()
-                .collect::<Vec<_>>(),
-            rgb
-        );
+        // One stored block, and more than one.
+        for (w, h) in [(3, 2), (200, 150)] {
+            let rgb: Vec<u8> = (0..w * h * 3).map(|i| (i * 11) as u8).collect();
+            let (info, pixels) = decoded(&encode_png_rgb(w, h, &rgb).unwrap());
+            assert_eq!(
+                (info.width, info.height, info.color_type, info.bit_depth),
+                (w, h, png::ColorType::Rgb, png::BitDepth::Eight)
+            );
+            assert_eq!(pixels, rgb);
+        }
     }
 
     #[test]
@@ -668,7 +588,7 @@ mod tests {
         }
     }
 
-    /// The APP segments of a JPEG, in order, up to its first scan.
+    /// In order, up to its first scan.
     fn app_segments(jpeg: &[u8]) -> Vec<(u8, &[u8])> {
         let mut out = Vec::new();
         let mut i = 2;
@@ -682,8 +602,7 @@ mod tests {
         out
     }
 
-    /// FR-EXP-07: the camera's EXIF and the roll's XMP are in the file, and
-    /// it still reads as the same picture.
+    /// FR-EXP-07: the EXIF and the XMP are in the file, and it reads as the same picture.
     #[test]
     fn a_tiff_carries_the_exif_and_the_xmp() {
         use crate::metadata::tests::{check_exif, first_ifd, ifd, roll, scan_exif};
@@ -722,6 +641,34 @@ mod tests {
             ifd0.keys().copied().collect::<Vec<_>>().is_sorted(),
             "tags ascend"
         );
+    }
+
+    #[test]
+    fn an_exports_ifds_and_values_start_on_a_word_boundary() {
+        use crate::metadata::tests::{assert_word_aligned, scan_exif};
+        let exif = scan_exif();
+        for channels in [Channels::Rgb, Channels::Grey] {
+            let layout = Layout {
+                width: 3,
+                height: 2,
+                channels,
+            };
+            let samples: Vec<u16> = (0..layout.samples() as u16).collect();
+            let icc = crate::icc::icc_bytes(OutputSpace::AdobeRgb, channels).unwrap();
+            // XMP packets of both lengths' parity.
+            for xmp in ["<x/>", "<xx/>"] {
+                for compression in [TiffCompression::None, TiffCompression::Deflate] {
+                    let embedded = Embedded {
+                        icc: Some(&icc),
+                        exif: Some(&exif),
+                        xmp: Some(xmp),
+                    };
+                    let mut out = io::Cursor::new(Vec::new());
+                    encode_tiff16(&mut out, layout, &samples, &embedded, compression).unwrap();
+                    assert_word_aligned(out.get_ref());
+                }
+            }
+        }
     }
 
     #[test]
@@ -833,8 +780,7 @@ mod tests {
         out
     }
 
-    /// A 16-bit file, read back and decoded through the profile it embeds,
-    /// is the working-space render it was written from (FR-EXP-02).
+    /// Decoded through its profile, it is the render it was written from (FR-EXP-02).
     #[test]
     fn a_16_bit_tiff_means_what_its_profile_says() {
         let dir = tempfile::tempdir().unwrap();
@@ -913,8 +859,7 @@ mod tests {
         }
     }
 
-    /// An 8-bit JPEG at quality 100, decoded through its profile: flat
-    /// patches keep their colour (FR-EXP-02).
+    /// At quality 100, decoded through its profile, flat patches keep their colour (FR-EXP-02).
     #[test]
     fn a_jpeg_means_what_its_profile_says() {
         const PATCH: u32 = 16;

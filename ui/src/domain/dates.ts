@@ -1,5 +1,4 @@
-// Dates are stored as ISO dates (`2026-08-12`) and shown and typed as
-// "12 Aug 2026".
+// Dates are stored as ISO dates (`2026-08-12`) and shown and typed as "12 Aug 2026".
 import { addDays, addMonths, format, isSameDay, startOfMonth, startOfWeek } from 'date-fns';
 import type { IsoDate, IsoDateTime, ShotDates } from '../backend/contract.gen';
 
@@ -42,6 +41,7 @@ export const showTime = (t: IsoDateTime): [string, string] => [showDay(t.slice(0
 
 /** A moment in seconds since 1970, as a file's time: "10 Nov 2026 · 20:50", in local time. */
 export const showMoment = (secs: number) => format(new Date(secs * 1000), 'd MMM yyyy · HH:mm');
+export const showSavedDay = (secs: number) => formatDay(new Date(secs * 1000));
 
 /** "12–19 Aug 2026", "3 Jul 2026", "28 Aug 2026 – 2 Sep 2026" or "no shot date". */
 export function shotText(shot: ShotDates): string {

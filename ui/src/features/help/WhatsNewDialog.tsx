@@ -7,11 +7,7 @@ import { IDS } from '../../store/dom';
 import { ChangelogText } from './ChangelogText';
 import { SheetDialog } from '../app/SheetDialog';
 
-/**
- * What's new (NFR-DIST-02): the changelog the app is bundled with. From Help,
- * every release; once after an update, the releases since the version that
- * ran before.
- */
+/** What's new (NFR-DIST-02): the changelog the app is bundled with. */
 export function WhatsNewDialog() {
   const open = useApp((s) => s.overlay === 'whatsNew');
   const changelog = useApp((s) => s.changelog);

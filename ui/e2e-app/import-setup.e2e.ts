@@ -1,6 +1,4 @@
-// The import's scan setup step on the real app (FR-IMP-06): the flat-field
-// found in the folder shows as its picture, which the engine makes as it
-// checks the flat and serves over fc://flat (SPEC §9.4).
+// The import's setup step on the real app (FR-IMP-06): the folder's flat-field as its picture.
 import { browser, expect } from '@wdio/globals';
 import fs from 'node:fs';
 import path from 'node:path';

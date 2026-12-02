@@ -73,9 +73,7 @@ frame paid off more than more threads would have.
    fastest level took 44 ms for a detail proxy and saved 18%: the samples
    carry the sensor's noise. A roll's cache grows from about 400 to 470 MB.
 2. **The film base is sampled on the detail proxy's size** (a quarter of the
-   pixels), as a cropped frame's already was. The CLI samples the same
-   image, so the app and the CLI still give identical bases
-   (`tests/app_parity.rs`).
+   pixels), as a cropped frame's already was.
 3. **Embedded previews come first.** An analysis makes the embedded
    previews of the frames it reads for the first time, all of them, before
    any proxy takes the cores; the protocol waits for one being made
@@ -560,6 +558,8 @@ M3 left this open: on 8 threads, in the app, keys during an export gave p95s fro
 | A key → its detail on screen (NFR-PERF-02: 100 ms) | p95 39 ms | p95 20–22 ms |
 
 The keys are quicker on 8 threads, likely because the export then leaves the machine's other seven cores free. In the engine (`examples/export.rs --keys`, 8 threads, two runs), a key's tile JPEG came at p95 9.3–9.4 ms and its detail at p95 24.9–25.8 ms (M3: 8.1 and 21.4 ms).
+
+Since #317 the frame at fit on the CPU is one picture at its own size, and the tile and the detail under it keep their revision, so this test waited for a detail that never came and gave no numbers (#539). It now times what `edit.perf.ts` times: a key → the frame on top at the key's revision. On 2026-11-26, 15 cores, with other builds running (load average 17), two runs: the export took 8.70 s and 12.76 s, and a key → the frame on screen came at p95 54 ms and 111 ms (p50 30 and 45 ms, 56 and 86 keys).
 
 ## Behind another window (#201)
 

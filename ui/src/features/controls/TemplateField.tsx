@@ -10,7 +10,6 @@ import { LabelTip } from '../app/LabelTip';
 
 const app = () => useApp.getState();
 
-/** The tag, what's wrong, the template with the bad part underlined, and where. */
 function ErrorNote({ error, text }: { error: TemplateError; text: string }) {
   const chars = [...text];
   const [a, b] = [error.start, Math.max(error.end, error.start + 1)];
@@ -37,12 +36,7 @@ function ErrorNote({ error, text }: { error: TemplateError; text: string }) {
   );
 }
 
-/**
- * The file name template (FR-EXP-04): typed, its tokens inserted at the
- * caret by a chip or by the list that `{` opens (↑ ↓ choose, ↵ or Tab
- * insert, Esc closes), with the name it gives the frame on show, or what's
- * wrong.
- */
+/** The file name template (FR-EXP-04): tokens go in at the caret, from a chip or the list `{` opens. */
 export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: 'template' }>; labelWidth: number }) {
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);

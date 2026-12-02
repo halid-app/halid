@@ -1,7 +1,4 @@
-// "Start over" on the rendered app and the mock: the CineStill scan's
-// settings are damaged with no good copy. Its roll page says why and where,
-// shows them in the folder, and starts the scan over when asked; nothing
-// else opens it.
+// "Start over" on the rendered app and the mock: the CineStill scan's settings are damaged with no good copy.
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

@@ -7,7 +7,6 @@ import { Badge } from '../../ui';
 
 const TEXT = 'text-control leading-[1.6] text-pretty text-fg-secondary';
 
-/** A section of a release (Features, Fixes): a label and a rule, as the library's groups have. */
 function SectionLabel({ children }: { children?: ReactNode }) {
   return (
     <h4 className="flex items-center gap-3 pt-1 font-mono text-label font-semibold tracking-[.16em] text-fg-muted uppercase">
@@ -73,11 +72,7 @@ const COMPONENTS: Components = {
   },
 };
 
-/**
- * Changelog Markdown (NFR-DIST-02), in the app's type. No images and no HTML:
- * notes come over the network, and an image would be a request nobody asked
- * for (NFR-PRIV-01). A link opens in the browser when it's to Halid's GitHub.
- */
+/** No images and no HTML: notes come over the network, and an image would be a request nobody asked for (NFR-PRIV-01). */
 export function ChangelogMarkdown({ children }: { children: string }) {
   return (
     <div className="flex flex-col gap-2.5">
@@ -88,11 +83,7 @@ export function ChangelogMarkdown({ children }: { children: string }) {
   );
 }
 
-/**
- * Versions of the changelog, in its order: each its heading, then its
- * changes. `current` marks the version that runs. `headings` false leaves
- * them out, for one version a title already names.
- */
+/** `current` marks the version that runs; `headings` false leaves them out, for one version a title already names. */
 export function ChangelogText({
   versions,
   current,

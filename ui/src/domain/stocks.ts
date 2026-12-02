@@ -1,5 +1,4 @@
-// Film stocks as the UI shows them (FR-LIB-03). The catalog itself is the
-// backend's (crates/halid-core/data/stocks.json).
+// Film stocks as the UI shows them (FR-LIB-03); the catalog is the backend's.
 import type { CatalogStock, Process, Stock } from '../backend/contract.gen';
 import { matchesWords } from '../lib/search';
 import { useData } from '../store/data';

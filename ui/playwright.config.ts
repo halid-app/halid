@@ -9,7 +9,6 @@ export default defineConfig({
   fullyParallel: true,
   // A stray `test.only` must not pass CI by skipping the rest.
   forbidOnly: ci,
-  // In CI: failures annotated on the pull request, plus an HTML report the job uploads.
   reporter: ci ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: url,
@@ -25,8 +24,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev',
     url,
-    // A server already on the port is reused only when HALID_UI_PORT names it. On the default
-    // port it may be another checkout's, and the tests would pass or fail on that one's code.
+    // Reused only when HALID_UI_PORT names it: on the default port it may be another checkout's.
     reuseExistingServer: !!process.env.HALID_UI_PORT,
   },
 });

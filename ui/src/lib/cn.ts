@@ -2,10 +2,7 @@ import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 import tokens from '../styles/design-tokens.json';
 
-// Teach tailwind-merge the design-token scales (src/styles/tokens.css), so
-// e.g. `text-label` (a size) and `text-fg` (a colour) are not treated as the
-// same utility and silently dropped. The names are the generator's
-// (scripts/gen-tokens.mjs), from the same tokens.
+// The token scales taught to tailwind-merge, or `text-label` (a size) and `text-fg` (a colour) merge into one.
 const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 /** The sizes, a group's members named after it: `sidebar-min`. */
 const sizes = Object.entries(tokens.size).flatMap(([k, v]) =>

@@ -1,29 +1,9 @@
-//! Film base sampling (FR-CONV-02/03). The base is sampled on the stage-2
-//! (flat-fielded) image in **uncropped** coordinates, because the rebate lies
-//! outside the crop (§8, stage 3 note). Each frame's automatic sample comes
-//! with its detection ([`crate::detect`]), from its rebate; here are the
-//! eyedropper, the roll's base and each frame's scan exposure.
-//!
-//! A scanning camera left to choose its exposure (aperture priority,
-//! program) lets more or less light through to each frame, and the base it
-//! sees moves with it. So each frame's base is the roll's at that frame's
-//! scan exposure, from its EXIF rather than its own rebate: on two real
-//! rolls scanned that way, the EXIF follows the rebate to within about
-//! 0.03 density (the camera's settings are nominal), where a rebate sample
-//! alone was off by 0.28 on a frame detection was sure of. A roll scanned
-//! at one exposure has none of it, to the bit.
-//!
-//! Note on sensitivity: with auto levels, a per-channel error in the base is
-//! a constant density offset that `Lo`/`Hi` absorb exactly, so `N` does not
-//! depend on the base at all (see the `levels_absorb_base_error` test in
-//! `pipeline`). The base matters for manual level overrides, the ε floor,
-//! the B&W collapse, and for showing meaningful densities.
+//! Film base (FR-CONV-02, -03): each frame's follows its EXIF exposure, not its rebate (§14.1).
 
 use crate::image::{median_rgb, Mask, PixelRect, RgbImage};
 use crate::model::Exposure;
 
-/// Per-channel median of the unclipped pixels in `rect` (the eyedropper,
-/// FR-CONV-03: a region, never a single pixel).
+/// The eyedropper (FR-CONV-03): a region, never a single pixel.
 pub fn sample_region(img: &RgbImage, excluded: Option<&Mask>, rect: PixelRect) -> Option<[f32; 3]> {
     let r = rect.clamp_to(img.width, img.height);
     let mut samples = Vec::with_capacity(r.area());
@@ -39,18 +19,12 @@ pub fn sample_region(img: &RgbImage, excluded: Option<&Mask>, rect: PixelRect) -
     median_rgb(&samples)
 }
 
-/// Roll base: per-channel median of the frames' samples (FR-CONV-02),
-/// each brought to the roll's exposure first ([`at_stops`]). Skipped frames
-/// must not be passed in.
+/// Samples brought to the roll's exposure first ([`at_stops`]), skipped frames left out.
 pub fn roll_base(samples: &[[f32; 3]]) -> Option<[f32; 3]> {
     median_rgb(samples)
 }
 
-/// Each frame's scan exposure, in stops from the roll's (FR-CONV-02): its
-/// exposure time, f-number and ISO speed, each from the frames' median,
-/// summed. A setting a frame doesn't record (a manual lens's f-number), or
-/// a frame with no exposure at all, counts as the roll's. A roll scanned at
-/// one exposure is 0 for every frame, exactly.
+/// Stops from the roll's, setting by setting from the frames' median (FR-CONV-02).
 pub fn exposure_stops(exposures: &[Option<Exposure>]) -> Vec<f32> {
     let stops: Vec<[Option<f32>; 3]> = exposures
         .iter()
@@ -73,8 +47,7 @@ pub fn exposure_stops(exposures: &[Option<Exposure>]) -> Vec<f32> {
         .collect()
 }
 
-/// A base at `stops` more scan exposure: brighter by 2^stops. At 0 it is
-/// `base` as it was, to the bit.
+/// At 0 it is `base` as it was, to the bit.
 pub fn at_stops(base: [f32; 3], stops: f32) -> [f32; 3] {
     if stops == 0.0 {
         return base;
@@ -89,8 +62,7 @@ mod tests {
 
     const BASE: [f32; 3] = [0.84, 0.46, 0.27];
 
-    /// A frame with a clear rebate strip on top, clipped sprocket holes in the
-    /// rebate, and denser image below.
+    /// A clear rebate strip on top, clipped sprocket holes in it, denser image below.
     fn frame() -> (RgbImage, Mask) {
         let (w, h) = (300, 200);
         let mut img = RgbImage::new_filled(w, h, [BASE[0] * 0.3, BASE[1] * 0.2, BASE[2] * 0.25]);

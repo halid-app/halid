@@ -1,6 +1,4 @@
-//! The pictures of the flat-field files checked for an import (FR-IMP-06):
-//! made from the decode their check reads, kept for the last few files
-//! checked, and served to the import's setup step.
+//! The flat-field pictures the import's setup step shows (FR-IMP-06).
 
 use std::path::{Path, PathBuf};
 
@@ -14,9 +12,7 @@ use super::{Previews, Working};
 use crate::analysis::FrameMeta;
 
 impl Previews {
-    /// A flat-field file's picture, as a JPEG, made by its check: the
-    /// import's setup step shows it (FR-IMP-06). It takes the place of the
-    /// one its last check made, and the last few files checked are kept.
+    /// As a JPEG; it replaces the file's last, and the last few files checked are kept.
     pub fn keep_flat(&self, flat: PathBuf, picture: Vec<u8>) {
         self.shared
             .flat_pictures
@@ -25,10 +21,7 @@ impl Previews {
             .insert(flat, picture);
     }
 
-    /// Check the import's flat-field against its folder (FR-LENS-03), off
-    /// the engine's thread, and keep its picture before the core hears, so
-    /// it's there once the setup step does. Under way as a task is until
-    /// it reports, so [`Previews::wait_idle`] waits for it.
+    /// Off the engine's thread; the picture is kept before the core hears, so the step has it.
     pub fn check_import_flat(&self, flat: PathBuf, folder: PathBuf, rev: u64) {
         let s = self.shared.clone();
         let mut queue = s.queue.lock().unwrap();
@@ -64,13 +57,10 @@ impl Previews {
     }
 }
 
-/// Long edge of a flat-field's picture: sharp at the import's setup step's
-/// size on a 2× screen.
+/// Sharp at the setup step's size on a 2× screen.
 const FLAT_PICTURE_LONG_EDGE: usize = 512;
 
-/// A flat-field frame's picture, from the decode its check reads
-/// ([`crate::analysis::read_flat`]), for the import's setup step to show
-/// (FR-IMP-06), as a JPEG: [`flat_positive`].
+/// From the decode its check reads ([`crate::analysis::read_flat`]), as a JPEG.
 pub(crate) fn flat_picture(decoded: &LinearFrame, meta: &FrameMeta) -> Option<Vec<u8>> {
     let rgb = flat_positive(decoded, meta);
     RgbFrame {
@@ -82,11 +72,7 @@ pub(crate) fn flat_picture(decoded: &LinearFrame, meta: &FrameMeta) -> Option<Ve
     .ok()
 }
 
-/// The light a flat-field frame recorded, as a positive: its decode
-/// balanced on its brightest light, through the camera matrix to sRGB,
-/// nothing inverted, as the capture view shows a negative (§9.4). Its
-/// falloff and dust, or a picture where there should be none, show as
-/// they are. Encoded sRGB in [0, 1].
+/// Balanced on its brightest light, nothing inverted (§9.4 `flat`); encoded sRGB in [0, 1].
 fn flat_positive(decoded: &LinearFrame, meta: &FrameMeta) -> RgbImage {
     let small = decoded.downsample(FLAT_PICTURE_LONG_EDGE);
     negative_preview(&small.image, &small.clipped, &meta.cam_to_2020)

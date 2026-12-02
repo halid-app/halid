@@ -1,13 +1,10 @@
-//! Where previews render (FR-VIEW-05, §9.4): the GPU's status, from what the
-//! UI reports, and the rule that picks the GPU or the CPU from it and the
-//! *Preview rendering* preference.
+//! Where previews render (FR-VIEW-05, §9.4): the GPU or the CPU.
 
 use halid_core::gpu::{self, Fixture, Parity};
 use halid_core::model::{FilmType, PreviewRendering};
 
 use crate::contract::{GpuPatch, GpuReport, GpuStatus, PreviewMode};
 
-/// The self-test's patches, C-41 and B&W, as the renderer takes them.
 pub fn fixtures() -> [GpuPatch; 2] {
     [FilmType::C41, FilmType::Bw].map(|film| {
         let f = Fixture::new(film);
@@ -18,9 +15,7 @@ pub fn fixtures() -> [GpuPatch; 2] {
     })
 }
 
-/// What a report says of the GPU. A self-test is judged here, by the
-/// parity tests' comparison (§12): each patch against the CPU's render of
-/// it, the worse of the two counting.
+/// A self-test is judged by the parity tests' comparison (§12): the worse patch counts.
 pub fn status(report: GpuReport) -> GpuStatus {
     match report {
         GpuReport::Unavailable { reason } => GpuStatus::Unavailable { reason },
@@ -54,9 +49,6 @@ pub fn status(report: GpuReport) -> GpuStatus {
     }
 }
 
-/// Auto uses the GPU once its self-test has passed; GPU uses it whenever it
-/// works, passed or not; CPU never does. Previews that end up on the CPU
-/// though the setting isn't CPU have fallen back, once the GPU is known.
 pub fn mode(setting: PreviewRendering, status: &GpuStatus) -> PreviewMode {
     let works = match status {
         GpuStatus::Tested { passed, .. } => *passed || setting == PreviewRendering::Gpu,
@@ -99,8 +91,7 @@ mod tests {
 
     #[test]
     fn a_self_test_is_judged_against_the_cpu() {
-        // A renderer that matches exactly still rounds to 8 bits: up to about
-        // 0.8 ΔE2000 (halid-core's gpu tests).
+        // Exact still rounds to 8 bits: up to about 0.8 ΔE2000 (halid-core's gpu tests).
         let GpuStatus::Tested { passed, max, .. } = status(self_test(0)) else {
             panic!()
         };

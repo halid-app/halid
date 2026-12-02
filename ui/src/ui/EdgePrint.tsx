@@ -2,16 +2,11 @@ import { memo, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 
 interface EdgeLabelProps {
-  /** The frame number. */
   n: number;
   width: number;
   /** Right-hand text: "12A" on film, or a state on the roll page. */
   right?: string;
-  /**
-   * Printed centred between the numbers: the Overview's non-zero corrections
-   * ("D−2 C+2 Y−2 K+1"), cut off with "…" on narrow frames. When set, even
-   * to "", the middle slot is kept so the numbers stay at the edges.
-   */
+  /** The Overview's corrections ("D−2 C+2"); even "" keeps the numbers at the edges. */
   middle?: string;
   active?: boolean;
   /** One of several frames selected (FR-ROLL-03): underlined too, not in the accent. */
@@ -19,7 +14,6 @@ interface EdgeLabelProps {
   review?: boolean;
 }
 
-/** One frame's print along the film edge. */
 export const EdgeLabel = memo(function EdgeLabel({
   n,
   width,
@@ -57,21 +51,15 @@ export const EdgeLabel = memo(function EdgeLabel({
 
 interface EdgePrintProps {
   gap: number;
-  /**
-   * `thumb`: library and roll-page strips. `review`: larger print, with the
-   * active frame marked ▲ + number in the accent and a 2px accent underline.
-   */
   variant?: 'thumb' | 'review';
-  /** Horizontal padding, matching a strip whose frames row is padded. */
+  /** Horizontal, matching a strip whose frames row is padded. */
   pad?: number;
-  /** In place of the variant's own: where a layout sets it. */
   height?: number;
   className?: string;
   /** One `EdgeLabel` per frame. */
   children: ReactNode;
 }
 
-/** The numbers printed along the film's edge, below each frame. */
 export function EdgePrint({ gap, variant = 'thumb', pad = 0, height, className, children }: EdgePrintProps) {
   return (
     <div

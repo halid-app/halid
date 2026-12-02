@@ -1,5 +1,4 @@
-// Starting the app: connect to a backend, take the whole state from it, and
-// keep applying its batches.
+// Starting the app: take the whole state from a backend, then keep applying its batches.
 import { startBackend, type Backend } from '../backend';
 import type { Batch, DocRef, Suggestion } from '../backend/contract.gen';
 import { applyBatch, emptyData, useData } from './data';
@@ -33,11 +32,7 @@ const SUGGESTIONS = {
     `Two frames flipped. Is the whole roll mirrored? ${keyLabel('edit.flipScan')} flips every frame of the scan.`,
 } satisfies Record<Suggestion['type'], () => string>;
 
-/**
- * A save that failed is the user's to know about (FR-DATA-03), and so is a
- * variant that couldn't be deleted, a damaged file that came back from its
- * last good copy (NFR-REL-02), and what the core offers.
- */
+/** Failed saves (FR-DATA-03), variants that couldn't be deleted, restores (NFR-REL-02) and the core's offers. */
 function tell(batch: Batch) {
   for (const e of batch.events) {
     if (e.type === 'saveFailed')
@@ -56,7 +51,6 @@ const taughtText = (frame: number, frames: number) =>
     ? `${frames} frame${frames === 1 ? '' : 's'} to check placed again by frame ${frame}’s corners`
     : `Frame ${frame}’s corners placed no frame to check again`;
 
-/** What a restore tells the user. */
 export function restoredText(files: string[]): string {
   const names = files.map(baseName).join(', ');
   return `${names} ${files.length === 1 ? 'was' : 'were'} damaged and came back from the last good copy — the latest change may be missing`;
@@ -70,28 +64,8 @@ export async function startSession(make?: () => Promise<Backend>) {
   const stopData = b.subscribe(applyBatch);
   const stopWarnings = b.subscribe(tell);
   const stopDrops = b.platform.onDropFolder((path) => void useApp.getState().dropFolder(path));
-  // Back in the window: drives may have come and gone (FR-LIB-11). One check at a time, as on a network share
-  // it takes a while, and one more after it if the window got focus again meanwhile.
-  let checking = false;
-  let again = false;
-  const checkScans = (): void => {
-    if (checking) {
-      again = true;
-      return;
-    }
-    checking = true;
-    void b
-      .call({ type: 'checkScans' })
-      .catch(() => {})
-      .finally(() => {
-        checking = false;
-        if (again) {
-          again = false;
-          checkScans();
-        }
-      });
-  };
-  const stopFocus = b.platform.onFocus(checkScans);
+  // Back in the window: drives may have come and gone (FR-LIB-11).
+  const stopFocus = b.platform.onFocus(() => void b.call({ type: 'checkScans' }).catch(() => {}));
   // Quitting would stop an export: ask first (§10.6).
   const stopQuit = b.platform.onQuitRequested(() => useApp.getState().askQuit());
   // The theme and the UI's scale, from the preferences (NFR-ACC-01).
@@ -124,8 +98,7 @@ export async function startSession(make?: () => Promise<Backend>) {
       },
     });
   resetUi();
-  // A first start: the welcome, once (FR-HELP-01). After an update: what's
-  // new in it, once (NFR-DIST-02).
+  // The welcome on a first start (FR-HELP-01); what's new after an update (NFR-DIST-02).
   const version = await b.platform.appInfo().then(
     (info) => info.version,
     () => '',

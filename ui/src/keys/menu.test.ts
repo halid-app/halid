@@ -1,7 +1,4 @@
-// The desktop app's native menu (app/menu.json, macOS only) must not take a key
-// the key map uses outside text fields, so a key never means one thing to the
-// menu and another to the app (#9). The menu's Cut, Copy, Paste and Select All
-// are there for text fields, where the key map leaves those keys to the field.
+// The native menu (macOS) must not take a key the key map uses outside text fields, where its Cut and Paste are.
 import { describe, expect, it } from 'vitest';
 import menuJson from '../../../app/menu.json';
 import { parseKeys, sameChord } from './chord';
@@ -21,7 +18,6 @@ const NATIVE = ['about', 'separator', 'hide', 'hideOthers', 'showAll', 'quit'];
 
 const MENU: MenuSpec = menuJson;
 
-/** Bindings outside text fields that use any of `menu`'s shortcuts for something else, as readable lines. */
 function clashes(menu: Pick<MenuSpec, 'keys'>, keymap: readonly Binding[]): string[] {
   return Object.entries(menu.keys).flatMap(([item, keys]) => {
     const [chord] = parseKeys(keys);

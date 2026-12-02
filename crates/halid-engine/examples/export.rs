@@ -1,27 +1,4 @@
-//! M3's export targets (§11), measured on the engine: a roll of
-//! copies of one RAW file, or of a folder's RAW files, exported whole at
-//! full resolution as the app does (16-bit TIFF, Deflate, Adobe RGB).
-//!
-//! ```text
-//! cargo run --release -p halid-engine --example export -- <RAW file | folder> [frames] [options]
-//!
-//!   --keys            correction keypresses on frame 7 while it exports
-//!   --jpeg            JPEG instead of TIFF
-//!   --workers N       frames written at once      (default: a frame per four cores)
-//!   --threads N       threads they share          (default: all but two cores)
-//!   --budget-mb N     memory they may take        (default: 1536)
-//!   --import          stop after the import: the run's peak memory is its
-//!   --dir PATH        keep the roll and the preview cache there: a second run's
-//!                     import reads its proxies from the cache, so its peak is the export's
-//! ```
-//!
-//! It times NFR-PERF-05 (under 2 s per 24 MP frame): each frame from the
-//! moment its worker starts it to its file, and the whole export's
-//! throughput. With `--keys` it times NFR-PERF-01 and -02 while the
-//! export runs: a keypress to the new tile's JPEG, and to the detail's.
-//! `RAYON_NUM_THREADS=8` stands in for an M1's eight cores, for exports
-//! as for previews. Peak memory (NFR-MEM-01): run the built example under
-//! `/usr/bin/time -l` (macOS) or `/usr/bin/time -v` (Linux).
+//! NFR-PERF-05 on the engine: a roll exported whole, as the app does (docs/performance.md).
 
 mod common;
 
@@ -324,8 +301,7 @@ fn finished(events: &Seen, job: JobId) -> bool {
     last_view(events, job).is_some_and(|j| matches!(j.state, JobState::Done | JobState::Cancelled))
 }
 
-/// Each frame's start and end, in ms from the first event: from when the
-/// queue shows it being written to when it no longer does.
+/// Each frame's start and end in ms: while the queue shows it being written.
 fn frame_times(events: &Seen, job: JobId) -> Vec<(f64, f64)> {
     let Some(t0) = events.first().map(|(t, _)| *t) else {
         return Vec::new();

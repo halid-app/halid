@@ -1,52 +1,37 @@
-//! What an exported file carries besides its pixels: its ICC profile
-//! (FR-EXP-02), the scanning camera's EXIF and the roll's details as XMP
-//! (FR-EXP-07). All of it is inside the file, in a TIFF's own tags or a
-//! JPEG's APP segments; there's no sidecar.
-//!
-//! - **EXIF** describes the scanning camera, copied from the frame's RAW
-//!   file: its make, model and lens, the scan's exposure, and when it was
-//!   scanned (`DateTimeOriginal`, and `DateTimeDigitized`). Photo apps file
-//!   a picture by that date. The film camera is never written there.
-//! - **XMP** holds the roll's details: the stock, also as a keyword
-//!   (`dc:subject`) so other apps can search by it, and the rest in Halid's
-//!   namespace, [`XMP_NAMESPACE`].
+//! An export's ICC, EXIF and XMP, inside the file (FR-EXP-02, -07).
 
 use std::io::{self, Cursor, Seek, Write};
 
 use halid_core::model::{Format, Fraction, Process, RollMeta, ScanExif};
-use tiff::encoder::{DirectoryEncoder, Rational, TiffEncoder, TiffKindStandard};
+use tiff::encoder::{Rational, TiffEncoder};
 use tiff::tags::{Tag, Type};
 use tiff::TiffResult;
 
-use crate::image_io::to_io;
+use crate::image_io::{to_io, Ifd};
 
 /// The `Software` tag, and XMP's `CreatorTool`.
 pub(crate) const SOFTWARE: &str = concat!("Halid ", env!("CARGO_PKG_VERSION"));
 
-/// Halid's XMP namespace, for the roll's details no standard property has.
 /// Fixed once files carry it.
 pub const XMP_NAMESPACE: &str = "https://github.com/halid-app/halid/xmp/1.0/";
 
-/// What a file embeds besides its pixels.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Embedded<'a> {
-    /// Its ICC profile (FR-EXP-02).
     pub icc: Option<&'a [u8]>,
-    /// The scanning camera's EXIF, from the frame's RAW file.
+    /// From the frame's RAW file.
     pub exif: Option<&'a ScanExif>,
-    /// The roll's details, as [`xmp`] writes them.
+    /// As [`xmp`] writes it.
     pub xmp: Option<&'a str>,
 }
 
 impl<'a> Embedded<'a> {
-    /// Nothing: previews and thumbnails.
+    /// Previews and thumbnails.
     pub const NONE: Self = Self {
         icc: None,
         exif: None,
         xmp: None,
     };
 
-    /// Only a profile.
     pub fn icc(icc: &'a [u8]) -> Self {
         Self {
             icc: Some(icc),
@@ -56,7 +41,7 @@ impl<'a> Embedded<'a> {
 }
 
 /// The EXIF tags Halid writes that the `tiff` crate has no name for.
-mod tags {
+pub(crate) mod tags {
     pub const EXPOSURE_TIME: u16 = 0x829a;
     pub const F_NUMBER: u16 = 0x829d;
     /// `PhotographicSensitivity`, ISO speed.
@@ -72,20 +57,14 @@ mod tags {
     pub const XMP: u16 = 700;
 }
 
-/// EXIF 2.32.
 const EXIF_VERSION: &[u8; 4] = b"0232";
 
-fn tag(n: u16) -> Tag {
+pub(crate) fn tag(n: u16) -> Tag {
     Tag::from_u16_exhaustive(n)
 }
 
-/// An ASCII tag. Left out when empty, or when it isn't ASCII, which EXIF's
-/// ASCII type can't hold.
-fn ascii<W: Write + Seek>(
-    dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
-    tag: Tag,
-    text: &str,
-) -> TiffResult<()> {
+/// Left out when empty, or not ASCII, which EXIF's ASCII type can't hold.
+fn ascii<W: Write + Seek>(dir: &mut Ifd<'_, W>, tag: Tag, text: &str) -> TiffResult<()> {
     let text = text.trim();
     if text.is_empty() || !text.is_ascii() || text.contains('\0') {
         return Ok(());
@@ -97,24 +76,21 @@ fn rational(f: Fraction) -> Rational {
     Rational { n: f.num, d: f.den }
 }
 
-/// The main IFD's tags for the scanning camera: its make and model.
 pub(crate) fn write_camera<W: Write + Seek>(
-    dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
+    dir: &mut Ifd<'_, W>,
     exif: &ScanExif,
 ) -> TiffResult<()> {
     ascii(dir, Tag::Make, &exif.make)?;
     ascii(dir, Tag::Model, &exif.model)
 }
 
-/// The EXIF IFD, written apart from the main IFD; the main IFD points to
-/// it with the returned offset (`ExifDirectory`).
+/// Apart from the main IFD, which points to it at the returned offset.
 pub(crate) fn write_exif_ifd<W: Write + Seek>(
     enc: &mut TiffEncoder<W>,
     exif: &ScanExif,
 ) -> TiffResult<u32> {
-    let mut dir = enc.extra_directory()?;
-    let version = dir.write_entry_bytes(Type::UNDEFINED, EXIF_VERSION)?;
-    dir.extend_from(&[(Tag::ExifVersion, version)].into_iter().collect());
+    let mut dir = Ifd::extra(enc)?;
+    dir.write_bytes(Tag::ExifVersion, Type::UNDEFINED, EXIF_VERSION)?;
     for (n, value) in [
         (tags::EXPOSURE_TIME, exif.exposure_time),
         (tags::F_NUMBER, exif.f_number),
@@ -147,26 +123,19 @@ pub(crate) fn write_exif_ifd<W: Write + Seek>(
         tag(tags::LENS_MODEL),
         exif.lens_model.as_deref().unwrap_or_default(),
     )?;
-    Ok(dir.finish_with_offsets()?.offset)
+    dir.finish()
 }
 
-/// The main IFD's tag holding an XMP packet.
-pub(crate) fn write_xmp<W: Write + Seek>(
-    dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
-    xmp: &str,
-) -> TiffResult<()> {
-    let entry = dir.write_entry_bytes(Type::BYTE, xmp.as_bytes())?;
-    dir.extend_from(&[(tag(tags::XMP), entry)].into_iter().collect());
-    Ok(())
+pub(crate) fn write_xmp<W: Write + Seek>(dir: &mut Ifd<'_, W>, xmp: &str) -> TiffResult<()> {
+    dir.write_bytes(tag(tags::XMP), Type::BYTE, xmp.as_bytes())
 }
 
-/// The EXIF a JPEG's APP1 segment carries: a TIFF structure whose first IFD
-/// is the camera's, pointing to the EXIF IFD. Offsets count from its start.
+/// A TIFF structure: the camera's IFD pointing to the EXIF IFD, offsets from its start.
 pub(crate) fn exif_block(exif: &ScanExif) -> io::Result<Vec<u8>> {
     let mut out = Cursor::new(Vec::new());
     let mut enc = TiffEncoder::new(&mut out).map_err(to_io)?;
     let pointer = write_exif_ifd(&mut enc, exif).map_err(to_io)?;
-    let mut ifd0 = enc.image_directory().map_err(to_io)?;
+    let mut ifd0 = Ifd::image(&mut enc).map_err(to_io)?;
     write_camera(&mut ifd0, exif).map_err(to_io)?;
     ifd0.write_tag(Tag::Software, SOFTWARE).map_err(to_io)?;
     ifd0.write_tag(Tag::ExifDirectory, pointer).map_err(to_io)?;
@@ -177,8 +146,7 @@ pub(crate) fn exif_block(exif: &ScanExif) -> io::Result<Vec<u8>> {
 /// The namespace a JPEG's XMP APP1 segment starts with.
 pub(crate) const XMP_JPEG_HEADER: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
-/// The roll's details as an XMP packet (FR-EXP-07), for its frame `frame`.
-/// The stock is also a keyword. Details the roll doesn't have are left out.
+/// The stock is a keyword too; details the roll doesn't have are left out.
 pub fn xmp(roll: &RollMeta, frame: u32) -> String {
     let mut props = String::new();
     let mut prop = |name: &str, value: &str| {
@@ -252,8 +220,7 @@ fn format(f: Format) -> &'static str {
     }
 }
 
-/// Text as XML element content: its markup escaped, and the control
-/// characters XML can't hold left out.
+/// As XML content: markup escaped, the control characters XML can't hold left out.
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -305,6 +272,9 @@ pub(crate) mod tests {
     /// A tag's type, count and value bytes.
     pub(crate) type Field = (u16, u32, Vec<u8>);
 
+    /// By type, BYTE (1) to DOUBLE (12).
+    const TYPE_BYTES: [usize; 13] = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
+
     /// The fields of the little-endian IFD at `at` in a TIFF structure.
     pub(crate) fn ifd(tiff: &[u8], at: usize) -> BTreeMap<u16, Field> {
         let u16_at = |i: usize| u16::from_le_bytes([tiff[i], tiff[i + 1]]);
@@ -313,7 +283,7 @@ pub(crate) mod tests {
             .map(|k| {
                 let e = at + 2 + k * 12;
                 let (ty, count) = (u16_at(e + 2), u32_at(e + 4));
-                let size = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8][ty as usize] * count as usize;
+                let size = TYPE_BYTES[ty as usize] * count as usize;
                 let data = if size <= 4 {
                     tiff[e + 8..e + 8 + size].to_vec()
                 } else {
@@ -324,10 +294,34 @@ pub(crate) mod tests {
             .collect()
     }
 
-    /// The first IFD's offset.
     pub(crate) fn first_ifd(tiff: &[u8]) -> usize {
         assert_eq!(&tiff[..4], b"II*\0");
         u32::from_le_bytes(tiff[4..8].try_into().unwrap()) as usize
+    }
+
+    /// TIFF 6.0: every IFD, and every value outside its entry, starts on a word boundary.
+    pub(crate) fn assert_word_aligned(tiff: &[u8]) {
+        let u16_at = |i: usize| u16::from_le_bytes([tiff[i], tiff[i + 1]]);
+        let u32_at = |i: usize| u32::from_le_bytes(tiff[i..i + 4].try_into().unwrap()) as usize;
+        let mut ifds = vec![first_ifd(tiff)];
+        while let Some(at) = ifds.pop() {
+            assert_eq!(at % 2, 0, "the IFD at {at}");
+            let n = u16_at(at) as usize;
+            for e in (0..n).map(|k| at + 2 + k * 12) {
+                let (tag, count) = (u16_at(e), u32_at(e + 4));
+                let size = TYPE_BYTES[u16_at(e + 2) as usize] * count;
+                let values = if size <= 4 { e + 8 } else { u32_at(e + 8) };
+                assert!(
+                    size <= 4 || values % 2 == 0,
+                    "tag {tag}'s value at {values}"
+                );
+                // SubIFDs, ExifDirectory.
+                if matches!(tag, 330 | 0x8769) {
+                    ifds.extend((0..count).map(|i| u32_at(values + 4 * i)));
+                }
+            }
+            ifds.extend(Some(u32_at(at + 2 + n * 12)).filter(|&next| next != 0));
+        }
     }
 
     pub(crate) fn ascii_of(f: &Field) -> &str {
@@ -380,6 +374,18 @@ pub(crate) mod tests {
         let ifd0 = ifd(&block, first_ifd(&block));
         check_exif(&block, &ifd0);
         assert_eq!(ascii_of(&ifd0[&305]), SOFTWARE);
+    }
+
+    #[test]
+    fn a_jpeg_exif_blocks_ifds_and_values_start_on_a_word_boundary() {
+        // Makes of both lengths' parity.
+        for make in ["Panasonic", "Sony"] {
+            let exif = ScanExif {
+                make: make.into(),
+                ..scan_exif()
+            };
+            assert_word_aligned(&exif_block(&exif).unwrap());
+        }
     }
 
     #[test]

@@ -1,6 +1,4 @@
-// Export presets (FR-EXP-08), a slice of the app store: choosing one, and
-// saving the settings in use into the chosen one or a new one. The list is
-// a named library (store/named.ts); the rules are the backend's.
+// Export presets (FR-EXP-08): the list is a named library (store/named.ts); the rules are the backend's.
 import { editName, type NamedKind } from './named';
 import type { SliceHost } from './slice';
 
@@ -15,7 +13,6 @@ export interface PresetActions {
 
 export interface PresetHost extends Pick<SliceHost<unknown>, 'send' | 'toast'> {
   openNamed(kind: NamedKind, select?: number | string): void;
-  /** The preset the preferences name as chosen. */
   chosen(): string | null;
 }
 

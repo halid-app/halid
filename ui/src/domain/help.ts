@@ -1,13 +1,7 @@
-// Help (§6.13): what it lists, and Report a problem's page. Nothing is sent
-// on its own: the report opens in the browser for the user to read and send
-// (NFR-PRIV-01).
+// Help (§6.13); nothing is sent on its own: a report opens in the browser to read and send (NFR-PRIV-01).
 import type { CommandId } from '../commands';
 
-/**
- * Halid's GitHub: the one site the app may open, and only when asked
- * (app/capabilities): Report a problem's page, and the pages the changelog
- * links to.
- */
+/** The one site the app may open, and only when asked (app/capabilities). */
 export const REPO = 'https://github.com/halid-app/halid';
 
 export const ISSUES_NEW = `${REPO}/issues/new`;

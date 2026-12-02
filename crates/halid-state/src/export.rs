@@ -1,6 +1,4 @@
-//! Exporting (§6.9, §9.3): what an export of a variant includes, and what
-//! stops it. The export guard (FR-LAB-12) is a rule of the core: the
-//! export dialog shows its plan ([`ExportPlan`]) and counts nothing itself.
+//! What an export of a variant includes, and what stops it: the export guard (FR-LAB-12).
 
 use std::path::PathBuf;
 
@@ -12,8 +10,6 @@ use ts_rs::TS;
 
 use crate::template::{NamePreview, TemplateError};
 
-/// What an export covers (FR-EXP-03): the whole roll, one frame, or
-/// several (the selection, FR-ROLL-03).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -26,14 +22,12 @@ pub enum ExportScope {
     Frame {
         frame: FrameId,
     },
-    /// These frames, whatever their state: the selection, or `halid convert`'s,
-    /// every frame that isn't skipped (it can't accept frames).
+    /// The selection (FR-ROLL-03), whatever the frames' states.
     Frames {
         frames: Vec<FrameId>,
     },
 }
 
-/// One of the export's choices (FR-LAB-12).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -47,12 +41,15 @@ pub enum ExportOffer {
     /// Every frame, skipped ones included.
     All,
     /// This frame, even a skipped one.
-    Frame { frame: FrameId },
+    Frame {
+        frame: FrameId,
+    },
     /// These frames, in frame order.
-    Frames { frames: Vec<FrameId> },
+    Frames {
+        frames: Vec<FrameId>,
+    },
 }
 
-/// An offer and how many frames it writes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -61,7 +58,6 @@ pub struct Offer {
     pub count: u32,
 }
 
-/// What the dialog says beside its offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -70,7 +66,6 @@ pub enum ExportNote {
     NoneAccepted,
 }
 
-/// What stops an export, and the way on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(
@@ -79,65 +74,48 @@ pub enum ExportNote {
     rename_all_fields = "camelCase"
 )]
 pub enum ExportBlock {
-    /// The scan's folder is missing (FR-LIB-11).
     Offline,
-    /// The variant has no film base or levels yet.
     NotAnalysed,
-    /// The file name template has an error (FR-EXP-04).
-    Template { error: TemplateError },
-    /// "A folder…" is the destination, and none is chosen (FR-EXP-10).
+    Template {
+        error: TemplateError,
+    },
     NoFolder,
-    /// The destination can't be written to: a read-only drive (FR-EXP-10).
-    NotWritable { folder: PathBuf },
+    NotWritable {
+        folder: PathBuf,
+    },
 }
 
-/// What exporting a variant, or one of its frames, would do (`plan_export`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ExportPlan {
     pub roll: RollId,
     pub scan: ScanId,
-    /// The scan's number in its roll.
     pub scan_number: u32,
     pub variant: VariantId,
     pub variant_name: String,
-    /// Whether it is the roll's pick (FR-VER-03).
     pub pick: bool,
     pub scope: ExportScope,
-    /// The frames by state, as frame numbers, in order.
+    /// The frames by state, as frame numbers.
     pub accepted: Vec<u32>,
     pub corrected: Vec<u32>,
     pub auto: Vec<u32>,
     pub skipped: Vec<u32>,
-    /// The offers in order: the first is the main one. None when there's
-    /// nothing to export.
+    /// The main one first; empty when there's nothing to export.
     pub offers: Vec<Offer>,
     pub note: Option<ExportNote>,
-    /// The settings it uses, and whether its files are greyscale (B&W).
     pub settings: ExportSettings,
     pub greyscale: bool,
-    /// Where the files go, once known: none while no folder is chosen.
+    /// None while no folder is chosen.
     pub destination: Option<PathBuf>,
-    /// The main offer's file names, in order (folders and extension
-    /// included), when the template works.
+    /// The main offer's file names, folders and extension included; empty when the template fails.
     pub names: Vec<String>,
-    /// The first of them, as the file name field shows it: each token's
-    /// value, and the name or what's wrong with the template. None for a
-    /// scan without frames.
+    /// The first name, as the file name field shows it; none for a scan without frames.
     pub preview: Option<NamePreview>,
     pub blocked: Option<ExportBlock>,
 }
 
-/// The guard (FR-LAB-12, FR-EXP-03): the offers for frames in these
-/// states, the main one first, and what the dialog notes.
-///
-/// - Some accepted: those, and every frame when some aren't accepted.
-/// - None accepted: every frame, noted.
-/// - One frame: always it, skipped or not.
-/// - Chosen frames: those of them the roll has.
-///
-/// Skipped frames are exported only by "all" or by themselves.
+/// The guard (FR-LAB-12): skipped frames go only with "all" or by themselves.
 pub fn offers(
     states: &[(FrameId, FrameState)],
     scope: &ExportScope,
@@ -184,7 +162,6 @@ pub fn offers(
     }
 }
 
-/// The frames an offer exports, in frame order.
 pub fn frames_of(offer: &ExportOffer, states: &[(FrameId, FrameState)]) -> Vec<FrameId> {
     let take = |want: fn(FrameState) -> bool| {
         states

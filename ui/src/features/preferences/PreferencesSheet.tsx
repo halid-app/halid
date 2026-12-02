@@ -16,11 +16,7 @@ const HINTS: HintSpec[] = [
   show('dialog.close', 'close'),
 ];
 
-/**
- * Preferences (`Ctrl ,`; FR-DATA-06). The same controls and keys as Edit's
- * sidebar: Tab moves, ↑ ↓ change, ⇧ for coarse, ⌫ for the default, Esc
- * closes.
- */
+/** Preferences (FR-DATA-06): the same controls and keys as Edit's sidebar. */
 export function PreferencesSheet() {
   const rows = usePreferenceRows();
   return (

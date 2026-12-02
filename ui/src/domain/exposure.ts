@@ -1,6 +1,4 @@
-// The exposure verdict, shared by the Review bar, the frame captions and the
-// Edit deck, and the histogram drawn from a render's statistics (SPEC §9.4:
-// computed in Rust, faked by the mock).
+// The exposure verdict and the histogram, from a render's statistics (§9.4).
 import type { RenderStats } from '../backend/contract.gen';
 
 export interface HistogramChannel {
@@ -43,7 +41,6 @@ export function channelPaths(histogram: readonly (readonly number[])[]): Histogr
   }));
 }
 
-/** A render's histogram as SVG paths. */
 export function histogramData(stats: RenderStats): HistogramData {
   return {
     channels: channelPaths(stats.histogram),

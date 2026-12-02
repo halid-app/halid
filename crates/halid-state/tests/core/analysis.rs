@@ -1,5 +1,4 @@
-//! Analysis and rendering: renders, the roll's analysis, frame detection
-//! (FR-GEO-01), and where previews render.
+//! Analysis and rendering: renders, the roll's analysis, detection and where previews render.
 
 use super::*;
 
@@ -65,8 +64,7 @@ fn an_undo_never_brings_back_an_older_detection() {
 fn a_late_detection_leaves_an_accepted_frame_alone_until_it_changes_again() {
     let (mut core, rev) = opening(2);
     ok(act(&mut core, 1, Action::Accept));
-    // Detection comes in after frame 1 was accepted: its crop stays as it
-    // was accepted (§5.3); frame 2, not accepted, takes its detection.
+    // Detection after frame 1 was accepted: its crop stays (§5.3); frame 2 takes the detection.
     let out = detected(&mut core, rev, 1, corners(20.0, CornerOrigin::Detected));
     assert!(
         out.effects.is_empty() && out.batch.events.is_empty(),
@@ -105,8 +103,7 @@ fn placed_corners_stay_until_the_frame_is_detected_again() {
     });
     detected(&mut core, rev, 1, corners(20.0, CornerOrigin::Detected));
     assert_eq!(frames(&mut core)[0].geometry.corners, Some(placed));
-    // "Detect frame again": back on the detection, which changes the frame's
-    // base and levels; one change, undone like any other.
+    // "Detect frame again": back on detection, changing base and levels; one change, undone.
     let out = ok(command(
         &mut core,
         Command::DetectAgain {
@@ -248,8 +245,7 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
         })
     };
     let out = ok(core.handle(rendered(rev)));
-    // The first render says how big the capture is: the frame comes again,
-    // with where its overlays sit (a 6000 × 4000 capture, 35mm: 3:2).
+    // The first render tells the capture's size (6000 × 4000, 35mm: 3:2): the frame comes again.
     let [Event::FramesChanged { frames }, last] = out.batch.events.as_slice() else {
         panic!("{:?}", out.batch.events)
     };
@@ -356,8 +352,7 @@ fn an_analysis_sets_the_base_and_levels_and_renders_every_frame_again() {
     assert!(out.effects.is_empty() && out.batch.events.is_empty());
 }
 
-/// FR-CONV-02, -03: each frame's scan exposure, read by the analysis, is
-/// kept with the base, a manual one too, and every frame renders with it.
+/// FR-CONV-02, -03: each frame's scan exposure is kept with the base, a manual one too.
 #[test]
 fn an_analysis_keeps_each_frames_scan_exposure_and_renders_with_it() {
     let (mut core, rev) = opening(3);
@@ -706,10 +701,7 @@ fn analysed_at(rev: u64, base: [f32; 3], hi: f32) -> Input {
     })
 }
 
-/// #246: a change made while an analysis runs asks for another, and the
-/// first is superseded: what it found is of settings the variant no longer
-/// has. It is dropped whichever finishes first, as an older revision's
-/// render is, so the newer one's base and levels stay.
+/// #246: an analysis superseded by a change is dropped whichever finishes first.
 #[test]
 fn an_analysis_a_change_superseded_is_dropped_whichever_finishes_first() {
     // The colour analysis opening the scan asked for, then a B&W one.
@@ -757,9 +749,7 @@ fn an_analysis_a_change_superseded_is_dropped_whichever_finishes_first() {
     bws(&mut core);
 }
 
-/// Everything a superseded analysis reports is dropped: the frames it found
-/// blank, its failure and where it found the frames, which the newer one
-/// reports again.
+/// Everything a superseded analysis reports is dropped; the newer one reports it again.
 #[test]
 fn nothing_a_superseded_analysis_found_is_kept() {
     let (mut core, old) = opening(2);
@@ -816,9 +806,7 @@ fn nothing_a_superseded_analysis_found_is_kept() {
     );
 }
 
-/// #246: each of two edits asks for an analysis (skips here; `halid
-/// convert --straighten` met it), and the first edit's, finishing last,
-/// leaves the roll levels of both edits.
+/// #246: the first of two edits' analyses, finishing last, leaves both edits' levels.
 #[test]
 fn the_last_edits_analysis_sets_the_roll_levels() {
     let (mut core, _) = opening(2);

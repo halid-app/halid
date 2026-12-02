@@ -1,25 +1,20 @@
-//! The export settings (FR-EXP-01…06, -10): the user's, not a roll's. One
-//! set, kept with the preferences, that every export uses (§6.9); and the
-//! presets, named sets of them to choose from (FR-EXP-08).
+//! The export settings are the user's, not a roll's: one set every export uses (§6.9).
 
 use serde::{Deserialize, Serialize};
 
 use crate::color::OutputSpace;
 
-/// The file format (FR-EXP-01).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum ExportFormat {
-    /// 16-bit TIFF.
     #[default]
     Tiff16,
-    /// 8-bit JPEG.
+    /// 8-bit.
     Jpeg,
 }
 
 impl ExportFormat {
-    /// Its files' extension, without the dot.
     pub fn extension(self) -> &'static str {
         match self {
             ExportFormat::Tiff16 => "tif",
@@ -28,7 +23,6 @@ impl ExportFormat {
     }
 }
 
-/// A TIFF's compression (FR-EXP-01).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -39,19 +33,16 @@ pub enum TiffCompression {
     None,
 }
 
-/// The output size (FR-EXP-06).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ExportSize {
-    /// Full resolution.
     #[default]
     Full,
     /// The long edge at [`ExportSettings::long_edge`] pixels.
     LongEdge,
 }
 
-/// Where the files go (FR-EXP-10).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -63,8 +54,7 @@ pub enum Destination {
     Folder,
 }
 
-/// What happens to a file that's already there (FR-EXP-04): never
-/// overwritten silently.
+/// A file already there is never overwritten silently (FR-EXP-04).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -72,17 +62,12 @@ pub enum IfExists {
     /// The new file takes the next free `_2`, `_3`.
     #[default]
     KeepBoth,
-    /// The file there stays, and the frame isn't written.
     Skip,
-    /// The new file replaces it.
     Replace,
 }
 
-/// The default file name template (FR-EXP-04): the RAW file's name.
 pub const DEFAULT_TEMPLATE: &str = "{original}";
 
-/// The export settings. A field `preferences.json` leaves out keeps its
-/// default.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
@@ -96,14 +81,12 @@ pub struct ExportSettings {
     pub size: ExportSize,
     /// In pixels, with [`ExportSize::LongEdge`].
     pub long_edge: u32,
-    /// Whether the files carry the roll's details and the scanning
-    /// camera's (FR-EXP-07).
+    /// The roll's details and the scanning camera's (FR-EXP-07).
     pub metadata: bool,
     pub destination: Destination,
     /// With [`Destination::Folder`]; none until one is chosen.
     pub folder: Option<String>,
-    /// The file name template. It keeps what is typed; its errors are
-    /// reported where it's used.
+    /// Kept as typed; its errors are reported where it's used.
     pub template: String,
     pub if_exists: IfExists,
 }
@@ -126,8 +109,7 @@ impl Default for ExportSettings {
     }
 }
 
-/// A named set of every export setting (FR-EXP-08). Choosing one sets
-/// them all; a setting changed afterwards leaves the preset as it was.
+/// Choosing one sets every setting; changing one afterwards leaves the preset as it was.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -137,8 +119,7 @@ pub struct ExportPreset {
     pub settings: ExportSettings,
 }
 
-/// What an export writes (FR-EXP-01, -02, -06): the part of the settings
-/// the files depend on. A job keeps the one it was started with.
+/// The part of the settings the files depend on: a job keeps the one it started with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -147,7 +128,7 @@ pub struct OutputSpec {
     pub compression: TiffCompression,
     pub quality: u8,
     pub space: OutputSpace,
-    /// The long edge in pixels; none for full size. Never enlarged.
+    /// None for full size; never enlarged.
     pub long_edge: Option<u32>,
 }
 

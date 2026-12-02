@@ -44,7 +44,6 @@ Everything below is new: this is Halid's first release.
 - Full size or a long edge, file names from a template, beside the RAWs or in a folder you choose, and nothing
   overwritten unless you say so.
 - Export presets, an export guard for frames not accepted yet, and a background queue.
-- The `halid` command line tool converts a roll as the app does.
 
 **The app**
 

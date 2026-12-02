@@ -2,8 +2,7 @@
 
 use super::*;
 
-/// The Export tab's preview (FR-EXP-04): the template, as the user set
-/// it, names the frame on show; a broken one says what's wrong.
+/// The Export tab's preview (FR-EXP-04): the frame on show named; a broken template says why.
 #[test]
 fn a_frame_is_named_by_the_template() {
     let mut core = opened(12);
@@ -293,8 +292,7 @@ fn none_accepted_offers_all_skipped_frames_included() {
     assert_eq!(p.preview.unwrap().name.as_deref(), Some("dsc_0001.tif"));
 }
 
-/// The library's `Ctrl+E` plans a roll's pick that isn't open: its scan is
-/// read first.
+/// The library's `Ctrl+E` plans a roll's pick that isn't open: its scan is read first.
 #[test]
 fn an_unloaded_scan_is_read_before_its_plan() {
     use halid_state::export::ExportScope;
@@ -351,6 +349,7 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             holds: None,
             files: None,

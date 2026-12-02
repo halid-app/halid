@@ -1,9 +1,4 @@
-// NFR-PERF-08 on the real app: a library of 500 rolls, made by
-// `halid golden library`, opened and scrolled in both views. Report-only:
-// the numbers go in docs/performance.md.
-//
-//   npm run app:build:e2e     the app with its embedded WebDriver server
-//   npm run e2e:app:library   this
+// NFR-PERF-08 on the real app, report-only (docs/performance.md).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

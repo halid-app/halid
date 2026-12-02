@@ -16,10 +16,7 @@ interface SleevePageProps {
   still?: boolean;
 }
 
-/**
- * One binder page in the sleeves view. Every page has a fixed 1.2 aspect
- * ratio with the film centred, so rows line up across formats.
- */
+/** Every page has the same aspect, the film centred, so rows line up across formats. */
 export const SleevePage = memo(function SleevePage({ row, idx, selected, still = true }: SleevePageProps) {
   const openSleeve = useApp.getState().openSleeve;
   const { roll, frames, offline, info, format: F } = row;

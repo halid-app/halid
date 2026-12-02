@@ -1,17 +1,16 @@
-// A thumbnail in its place on a strip: the library's and roll page's strips
-// and the sleeves have no frame layout, so its picture tells its shape.
+// The library's and roll page's strips and the sleeves have no frame layout: the picture tells its shape.
 import { Profiler } from 'react';
 import { fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StripFrame } from './StripFrame';
 
-/** The picture's box in its place, in CSS pixels as set: left, top, width, height. */
+/** In CSS pixels as set: left, top, width, height. */
 const set = (el: HTMLElement) => {
   const { left, top, width, height } = el.querySelector<HTMLElement>('[data-component="Frame"]')!.style;
   return [left, top, width, height];
 };
 
-/** The picture's box in its place, in percent: left, top, width, height. */
+/** In percent: left, top, width, height. */
 const box = (el: HTMLElement) => {
   const [w, h] = [parseFloat(el.style.width), parseFloat(el.style.height)];
   return set(el).map((v, i) => (v.endsWith('px') ? (parseFloat(v) / (i % 2 ? h : w)) * 100 : parseFloat(v)));
@@ -21,7 +20,6 @@ afterEach(() => {
   window.devicePixelRatio = 1;
 });
 
-/** The thumbnail loads at `w` × `h` pixels. */
 const load = (el: HTMLElement, w: number, h: number) => {
   const img = el.querySelector<HTMLImageElement>('img')!;
   Object.defineProperties(img, { naturalWidth: { value: w }, naturalHeight: { value: h } });
@@ -48,8 +46,7 @@ describe('a thumbnail in its place', () => {
     expect([place.style.width, place.style.height]).toEqual(['120px', '80px']);
   });
 
-  // A screen of strips holds hundreds of frames: a render for each thumbnail that lands made a steady scroll cost
-  // far more than drawing its rows (#400).
+  // A render for each thumbnail that lands made a scroll cost far more than drawing its rows (#400).
   it('renders again only for a picture of another shape than its place’s', () => {
     let renders = 0;
     const strip = (

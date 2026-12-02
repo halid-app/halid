@@ -1,6 +1,4 @@
-// The roll page by keyboard (FR-LIB-13, FR-VER-01 to -04): its Conversion
-// section, the variant actions and removing a scan, on the rendered app and
-// the mock backend (the real core, as WebAssembly).
+// The roll page by keyboard (FR-LIB-13, FR-VER-01 to -04), on the mock backend.
 import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';

@@ -60,7 +60,6 @@ function StepButton({
   );
 }
 
-/** One step: its name, + and − buttons with their keys, and its value between them. */
 function StepColumn({
   k,
   film,
@@ -120,11 +119,7 @@ interface StepReadoutLargeProps extends StepsProps {
   onResetColour: () => void;
 }
 
-/**
- * Edit's Lab tab: the six steps in two panels, TONE (D, K, S) and COLOUR
- * (C, M, Y), as the keys sit. COLOUR's header holds Pick neutral… and
- * Reset colour. On B&W, C, M, Y and S are greyed out.
- */
+/** Edit's Lab tab: TONE (D, K, S) and COLOUR (C, M, Y) in two panels, as the keys sit. */
 export function StepReadoutLarge({ onPickNeutral, onResetColour, ...props }: StepReadoutLargeProps) {
   const bw = props.film === 'bw';
   const column = (k: LabControl) => <StepColumn key={k} k={k} value={props.steps[k]} {...props} />;

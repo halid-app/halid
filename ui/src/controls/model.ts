@@ -1,9 +1,4 @@
-// One control as Edit's sidebar and the Preferences sheet show it: what it
-// is, its value, and how to change it. A setting's control is built from
-// the registry (the catalog's spec and the value the backend read) and the
-// label table (domain/controls.ts); changing it sends the backend an `Op`,
-// so the rules stay the backend's. A few controls are the view's own (Show
-// on frame, Fine-tune): toggles, changed here.
+// One control as Edit's sidebar and Preferences show it: a setting's change is an `Op`, so the rules stay the backend's.
 import type { Control, ControlKind, ControlSpec, ControlValue, Op } from '../backend/contract.gen';
 import { CONTROLS, isDefault, optionsOf, tipOf, valueText, type ControlOption } from '../domain/controls';
 
@@ -22,7 +17,6 @@ export interface ControlModel {
   value: ControlValue;
   /** The value in words: "+0.03 D", "Locked". */
   text: string;
-  /** A choice's or toggle's options, in order. */
   options: ControlOption[];
   /** Not at its default: shown in the accent. */
   changed: boolean;
@@ -34,7 +28,6 @@ export interface ControlModel {
 /** What a panel's row may say about its control, over the label table. */
 export type Overrides = Partial<Pick<ControlModel, 'label' | 'short' | 'keys' | 'disabled' | 'all'>>;
 
-/** A setting's control, from its spec and the value the backend read. */
 export function settingControl(
   spec: ControlSpec,
   value: ControlValue | undefined,
@@ -61,18 +54,13 @@ export function settingControl(
   };
 }
 
-/**
- * Whether a setting applies, as the registry declares it: while another of
- * its scope has one of the values it names (a TIFF's compression, the B&W
- * source on B&W). One that doesn't is left out of its panel.
- */
+/** One that doesn't apply is left out of its panel (a TIFF's compression, the B&W source on B&W). */
 export function applies(spec: ControlSpec, values: Partial<Record<Control, ControlValue>>, specs: Specs): boolean {
   const when = spec.applies;
   if (!when) return true;
   return when.is.includes(String(values[when.control] ?? specs[when.control]?.kind.default));
 }
 
-/** The value an op gives a toggle: set, flipped, or back off. */
 function toggled(on: boolean, op: Op): boolean {
   switch (op.type) {
     case 'set':
@@ -93,7 +81,6 @@ interface ViewToggleText {
 
 const OFF_ON = { type: 'toggle', default: false } as const satisfies ControlKind;
 
-/** One of the view's own controls: Off or On, off by default. */
 export function viewToggle(id: string, words: ViewToggleText, on: boolean, set: (on: boolean) => void): ControlModel {
   return {
     id,
@@ -112,7 +99,7 @@ export function viewToggle(id: string, words: ViewToggleText, on: boolean, set: 
   };
 }
 
-/** A choice's value after an op: set, nudged round the options (as the backend nudges a choice), or the first. */
+/** Nudged round the options, as the backend nudges a choice. */
 function chosen(values: readonly string[], value: string, op: Op): string {
   switch (op.type) {
     case 'set':
@@ -127,11 +114,7 @@ function chosen(values: readonly string[], value: string, op: Op): string {
   }
 }
 
-/**
- * One of the view's own choices, among options it lists itself (the
- * library's recipes or presets): the first, `''`, is none. `set` gets the
- * option chosen, the one already chosen too.
- */
+/** The first option, `''`, is none; `set` gets the one already chosen too. */
 export function viewChoice(
   id: string,
   words: ViewToggleText,

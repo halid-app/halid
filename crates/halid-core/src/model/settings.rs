@@ -1,5 +1,3 @@
-//! The fully resolved settings one frame renders with.
-
 use super::FilmType;
 use crate::color::{Mat3, OutputSpace};
 use crate::density::BwSource;
@@ -10,8 +8,6 @@ use crate::lut::{self, Lut, LutParams};
 use crate::print::PrintCurve;
 use crate::render::OutputTransform;
 
-/// Everything the pipeline needs for one frame, from its variant and the
-/// user's Lab preferences ([`super::Variant::conversion_settings`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConversionSettings {
     pub film: FilmType,
@@ -21,13 +17,11 @@ pub struct ConversionSettings {
     pub lab_config: LabConfig,
     pub print: PrintCurve,
     pub geometry: Geometry,
-    /// The scan's lens and format, for stage 3.
     pub optics: ScanOptics,
     pub bw_source: BwSource,
 }
 
 impl ConversionSettings {
-    /// Bake stages 6–8.
     pub fn lut(&self) -> Lut {
         lut::bake(&LutParams {
             levels: &self.levels,
@@ -38,7 +32,6 @@ impl ConversionSettings {
         })
     }
 
-    /// Resolve stages 9–10. B&W skips stage 9.
     pub fn output_transform(&self, cam_to_2020: &Mat3, space: OutputSpace) -> OutputTransform {
         OutputTransform::for_film(
             self.film,

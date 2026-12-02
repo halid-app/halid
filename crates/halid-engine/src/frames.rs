@@ -1,7 +1,4 @@
-//! What previews and exports share (§9.4, §9.5): each frame's proxies,
-//! made once and cached on disk; its statistics, by what they depend on;
-//! the flat-fields; and what a frame renders with. An export's levels come
-//! from here as the screen's do, so a file is what Edit showed.
+//! What previews and exports share (§9.4, §9.5), so a file is what Edit showed.
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -9,7 +6,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use halid_core::geometry::{ScanOptics, Stage3};
 use halid_core::levels::frame_levels;
-use halid_core::levels::OutlierRejection;
 use halid_core::model::{BeforeShows, VariantLook};
 use halid_core::{
     BwSource, ConversionSettings, FilmType, FrameStats, LabConfig, LabCorrection, Levels,
@@ -24,11 +20,9 @@ use crate::previews::Proxy;
 pub(crate) struct Frames {
     pub(crate) cache: Cache,
     linear: Mutex<Lru<(String, Proxy), Arc<LinearFrame>>>,
-    /// Frame statistics, by proxy and by what they depend on: each geometry
-    /// a frame has had makes one, so only the latest are kept.
+    /// By proxy and what they depend on: each geometry a frame has had makes one.
     stats: Mutex<Lru<(String, String), FrameStats>>,
-    /// The flat-fields in use, a few scan setups' at most: each loaded once
-    /// ([`flat`]).
+    /// A few scan setups' at most, each loaded once ([`flat`]).
     flats: Mutex<Lru<PathBuf, FlatSlot>>,
 }
 
@@ -63,7 +57,6 @@ pub(crate) struct Job {
 }
 
 impl Job {
-    /// A frame of `source` to render with `look`.
     pub(crate) fn new(
         source: &Source,
         look: VariantLook,
@@ -80,7 +73,6 @@ impl Job {
         }
     }
 
-    /// A frame to sample, as one to render.
     pub(crate) fn of(job: &SampleJob) -> Self {
         Self::new(&job.source, job.look.clone(), job.lab, job.frame.clone())
     }
@@ -111,9 +103,7 @@ impl RenderError {
     }
 }
 
-/// A flat-field, loaded once: a thread that asks while another loads it
-/// waits for that load, rather than reading the file too (the analysis asks
-/// on a thread per core, and a flat-field is a whole RAW file).
+/// Loaded once: other threads wait for it, as a flat-field is a whole RAW file.
 pub(crate) fn flat(
     s: &Frames,
     path: Option<&Path>,
@@ -138,10 +128,7 @@ fn loaded_flat(s: &Frames, path: &Path) -> Result<Arc<Flat>, analysis::AnalysisE
     Ok(f)
 }
 
-/// Proxies and flat-fields are read on plain threads, never a rayon pool's
-/// (budget.rs): a flat-field's load may wait on another thread's, and a
-/// pool's thread waiting could be one that load needs, or take another
-/// frame's work that asks for it and wait on itself.
+/// A pool thread waiting on a flat's load could be the one that load needs (budget.rs).
 fn plain_thread() {
     debug_assert!(
         rayon::current_thread_index().is_none(),
@@ -149,8 +136,7 @@ fn plain_thread() {
     );
 }
 
-/// A frame's proxies, made if need be, with its meta remembered. A RAW
-/// that's gone (its scan offline) renders from the proxies it last had.
+/// A RAW that's gone (its scan offline) renders from the proxies it last had.
 pub(crate) fn proxies(
     s: &Frames,
     raw: &Path,
@@ -235,12 +221,9 @@ pub(crate) fn stats_params(look: &VariantLook, base: [f32; 3], has_flat: bool) -
         bw_source: look.bw_source,
         has_flat,
         clip: look.levels.clip(),
-        rejection: Some(OutlierRejection::default()),
     }
 }
 
-/// A frame's render inputs, worked out: its proxies' key and meta, its
-/// settings, and the levels in use ([`conversion`]).
 pub(crate) struct Resolved {
     pub(crate) key: String,
     pub(crate) meta: FrameMeta,
@@ -248,9 +231,7 @@ pub(crate) struct Resolved {
     pub(crate) in_use: Levels,
 }
 
-/// A frame's proxies, made if need be, and what it renders with; a
-/// before's when asked for one. A before is the auto result, or the plain
-/// inversion: the base and fixed levels (FR-VIEW-01).
+/// With a before's when asked: the auto result, or the plain inversion (FR-VIEW-01).
 pub(crate) fn resolve(
     s: &Frames,
     job: &Job,
@@ -270,8 +251,7 @@ pub(crate) fn resolve(
     })
 }
 
-/// The job as a before shows it (FR-VIEW-01): every correction off, the
-/// geometry kept.
+/// Every correction off, the geometry kept (FR-VIEW-01).
 fn before_job(job: &Job, before: Option<BeforeShows>) -> Cow<'_, Job> {
     if before.is_none() {
         return Cow::Borrowed(job);
@@ -282,8 +262,7 @@ fn before_job(job: &Job, before: Option<BeforeShows>) -> Cow<'_, Job> {
     Cow::Owned(job)
 }
 
-/// Stages 3–5's parameters: through `stage3`, with the base, film and B&W
-/// source `settings` have.
+/// Through `stage3`, with the base, film and B&W source `settings` have.
 pub(crate) fn prepare_params<'a>(
     stage3: Stage3<'a>,
     settings: &ConversionSettings,
@@ -298,9 +277,7 @@ pub(crate) fn prepare_params<'a>(
     }
 }
 
-/// What a frame renders with, and the levels in use without the fine-tune
-/// on top (what locking takes): its own locked levels, its auto levels in
-/// frame mode (from its statistics inside its crop), or the roll's.
+/// With the levels in use before the fine-tune (what locking takes): locked, frame or roll's.
 pub(crate) fn conversion(
     s: &Frames,
     job: &Job,

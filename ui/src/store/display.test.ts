@@ -1,6 +1,4 @@
-// The display preferences applied (NFR-ACC-01): the theme on the page's
-// root, Auto following the system's contrast setting as it changes, and the
-// UI's scale through the platform, once per change.
+// NFR-ACC-01: Auto follows the system's contrast setting as it changes; the scale goes to the platform once per change.
 import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { recorded } from '../backend/mock';

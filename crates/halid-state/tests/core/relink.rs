@@ -9,6 +9,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     let gone = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: false,
             holds: None,
             files: None,
@@ -21,6 +22,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     let back = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             holds: None,
             files: None,
@@ -46,6 +48,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     let again = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             holds: None,
             files: None,
@@ -61,10 +64,103 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     );
 }
 
-/// A folder holding another scan's state isn't this scan's folder any more
-/// (folders reorganised, or another drive of the same name): nothing of it
-/// is taken, and nothing written over it. The scan is offline, for
-/// "Locate…" to find (FR-LIB-11).
+/// One look at a time on focus, and once more after it however often (FR-LIB-11).
+#[test]
+fn the_folders_are_looked_for_one_look_at_a_time_and_once_more_after() {
+    let mut core = unloaded();
+    let looks = |out: &Output| {
+        out.effects
+            .iter()
+            .filter(|e| matches!(e, Effect::CheckFolders { .. }))
+            .count()
+    };
+    let checked = || {
+        Input::Fact(Fact::FoldersChecked {
+            folders: vec![FolderCheck {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+                there: true,
+                holds: None,
+                files: None,
+            }],
+        })
+    };
+    let out = core.handle(Input::Command(Command::CheckScans));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Done), "no wait");
+    assert_eq!(looks(&out), 1);
+    for _ in 0..3 {
+        let out = core.handle(Input::Command(Command::CheckScans));
+        assert_eq!(out.response.outcome, Outcome::Ok(Reply::Done));
+        assert_eq!(looks(&out), 0, "one look at a time");
+    }
+    assert_eq!(looks(&ok(core.handle(checked()))), 1, "once more after it");
+    assert_eq!(looks(&ok(core.handle(checked()))), 0, "and only once");
+    assert_eq!(looks(&core.handle(Input::Command(Command::CheckScans))), 1);
+}
+
+/// A scan relinked or removed while its old folder was looked at isn't put offline by it.
+#[test]
+fn an_answer_about_a_folder_a_scan_has_left_is_dropped() {
+    let mut core = opened(2);
+    ok(core.handle(Input::Command(Command::CheckScans)));
+    // Relinked meanwhile, as "Locate…" finds it.
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    let file = scan_file(2);
+    ok(core.handle(Input::Fact(Fact::Relink {
+        scan: SCAN.into(),
+        chosen: Box::new(FoundFolder {
+            path: "/Volumes/B/portra".into(),
+            files: present(&file),
+            state: saved(Some(ExistingScan {
+                variants: vec![variant("default", &file)],
+                file,
+            })),
+        }),
+        others: Vec::new(),
+    })));
+    let out = ok(core.handle(Input::Fact(Fact::FoldersChecked {
+        folders: vec![
+            FolderCheck {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+                there: false,
+                holds: None,
+                files: None,
+            },
+            FolderCheck {
+                scan: "s-000000000eee".into(),
+                folder: "/scans/removed".into(),
+                there: false,
+                holds: None,
+                files: None,
+            },
+        ],
+    })));
+    assert!(
+        !out.batch
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::ScanStatus { .. })),
+        "{:?}",
+        out.batch.events
+    );
+    // Its own folder's answer counts.
+    let out = ok(core.handle(Input::Fact(Fact::FoldersChecked {
+        folders: vec![FolderCheck {
+            scan: SCAN.into(),
+            folder: "/Volumes/B/portra".into(),
+            there: false,
+            holds: None,
+            files: None,
+        }],
+    })));
+    assert!(out.batch.events.contains(&Event::ScanStatus {
+        scan: SCAN.into(),
+        offline: true
+    }));
+}
+
+/// A folder holding another scan's state isn't this scan's: nothing taken or written (FR-LIB-11).
 #[test]
 fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
     let mut core = unloaded();
@@ -86,6 +182,7 @@ fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
     let back = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             holds: None,
             files: None,
@@ -101,16 +198,14 @@ fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
     );
 }
 
-/// A loaded scan's folder that holds another scan's state when it's looked
-/// for (another drive of the same name, folders swapped) is gone, for this
-/// scan: it goes offline, or stays so, nothing of the folder is taken and
-/// nothing is written there (#480).
+/// #480: a loaded scan's folder holding another scan's state is gone for this scan.
 #[test]
 fn a_loaded_scans_folder_holding_another_scans_state_is_gone_for_it() {
     let check = |files| {
         Input::Fact(Fact::FoldersChecked {
             folders: vec![FolderCheck {
                 scan: SCAN.into(),
+                folder: "/scans/portra".into(),
                 there: true,
                 holds: Some("s-000000000eee".into()),
                 files,
@@ -131,6 +226,7 @@ fn a_loaded_scans_folder_holding_another_scans_state_is_gone_for_it() {
     let back = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             holds: Some(SCAN.into()),
             files: None,
@@ -141,6 +237,91 @@ fn a_loaded_scans_folder_holding_another_scans_state_is_gone_for_it() {
         offline: false
     }));
     assert!(writes(&back).contains(&DocRef::Scan { scan: SCAN.into() }));
+}
+
+/// RAW files named `names`, captured at `hour`, a second apart.
+fn shot(names: [&str; 2], hour: u8) -> Vec<RawFile> {
+    let mut files = raws(names);
+    for (i, f) in files.iter_mut().enumerate() {
+        f.identity.captured = format!("2026-09-20T{hour:02}:00:{:02}", i + 1).parse().ok();
+    }
+    files
+}
+
+/// A core with the scan loaded from `files`: its frames know when they were captured.
+fn loaded_from(files: Vec<RawFile>) -> Core {
+    let mut core = unloaded();
+    let file = scan_file(2);
+    ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
+        scan: SCAN.into(),
+        files,
+        variants: vec![variant("default", &file)],
+        file: Box::new(file),
+    })));
+    core
+}
+
+/// #526: with no state, a loaded scan's folder is its folder only when its RAW files are the scan's.
+#[test]
+fn a_loaded_scans_folder_with_no_state_is_its_only_with_its_raw_files() {
+    let check = |files| {
+        Input::Fact(Fact::FoldersChecked {
+            folders: vec![FolderCheck {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+                there: true,
+                holds: None,
+                files: Some(files),
+            }],
+        })
+    };
+    let mine = shot(["DSC_0001.NEF", "DSC_0002.NEF"], 10);
+    let mut core = loaded_from(mine.clone());
+    // Folders reorganised: a roll never imported where its folder was.
+    let swapped = ok(core.handle(check(shot(["IMG_0001.CR3", "IMG_0002.CR3"], 11))));
+    assert!(swapped.batch.events.contains(&Event::ScanStatus {
+        scan: SCAN.into(),
+        offline: true
+    }));
+    assert_eq!(writes(&swapped), []);
+    // Another drive of the same name: the same camera's names, captured at other times.
+    let same_names = ok(core.handle(check(shot(["DSC_0001.NEF", "DSC_0002.NEF"], 11))));
+    assert!(same_names.batch.events.is_empty(), "not online");
+    assert_eq!(
+        writes(&same_names),
+        [],
+        "nothing written there, the other files' identities not taken"
+    );
+    // Its own RAW files, its state gone from beside them: online, written back.
+    let back = ok(core.handle(check(mine)));
+    assert!(back.batch.events.contains(&Event::ScanStatus {
+        scan: SCAN.into(),
+        offline: false
+    }));
+    assert!(writes(&back).contains(&DocRef::Scan { scan: SCAN.into() }));
+}
+
+/// #526: "Locate…" asks the same of a folder with no state.
+#[test]
+fn a_relink_to_the_same_names_captured_at_other_times_is_refused() {
+    let mut core = loaded_from(shot(["DSC_0001.NEF", "DSC_0002.NEF"], 10));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    let out = core.handle(Input::Fact(Fact::Relink {
+        scan: SCAN.into(),
+        chosen: Box::new(FoundFolder {
+            path: "/other-card/portra".into(),
+            files: shot(["DSC_0001.NEF", "DSC_0002.NEF"], 11),
+            state: FolderState::Fresh,
+        }),
+        others: Vec::new(),
+    }));
+    assert!(
+        matches!(err(&out), CommandError::NotThisScan { found, .. } if found.files == 2),
+        "{:?}",
+        out.response.outcome
+    );
+    assert!(writes(&out).is_empty());
 }
 
 /// A second scan of the roll at `path`, loaded.
@@ -173,8 +354,7 @@ fn the_other_offline_scans_are_looked_for_where_they_would_have_moved() {
     for s in [SCAN, "s-000000000ccc", "s-000000000ddd"] {
         ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: s.into() })));
     }
-    // "Locate…" has the folders read where they would be, as the shell
-    // finds them: none read here.
+    // "Locate…" has the folders read where they'd be, as the shell finds them: none here.
     let looked = |core: &mut Core, path: &str| -> Vec<(ScanId, std::path::PathBuf)> {
         let out = core.handle(Input::Command(Command::RelinkScan {
             scan: SCAN.into(),
@@ -226,6 +406,7 @@ fn a_scan_back_online_keeps_the_files_the_core_has_and_writes_them_back() {
     let out = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
+            folder: "/scans/portra".into(),
             there: true,
             holds: None,
             files: None,

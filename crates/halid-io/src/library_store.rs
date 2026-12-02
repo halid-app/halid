@@ -1,10 +1,4 @@
-//! `library.json` in the app data directory (FR-LIB-02, §9.6), and the
-//! config directory's custom stocks, scan setups, recipes, export presets,
-//! preferences and key map changes (FR-LIB-03, FR-LENS-02, FR-ADJ-06,
-//! FR-EXP-08, FR-DATA-06, FR-KEY-06). Each file is
-//! versioned and written atomically; a missing file reads as empty, or as
-//! the defaults, and a damaged one comes back from its `.bak`, which
-//! [`Loaded::restored`] tells.
+//! `library.json` and the config files (§9.6): a damaged one comes back from its `.bak`.
 
 use std::path::Path;
 
@@ -15,27 +9,20 @@ use halid_core::model::{
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::atomic::{write_atomic, Overwrite};
+use crate::migrate;
 use crate::versioned::{self, Loaded, Migration, StoreError};
 
-/// One of the app's own files: [`load`] and [`save`] read and write it in
-/// its directory.
 pub trait AppFile: Serialize + DeserializeOwned + Default + Clone {
-    /// Its name in its directory.
     const NAME: &'static str;
-    /// The schema version this build reads and writes.
     const VERSION: u32;
-    /// Its migrations, `(from_version, migration)`.
+    /// `(from_version, migration)`.
     const MIGRATIONS: &'static [(u64, Migration<'static>)];
-    /// Its `schemaVersion`.
     fn version_mut(&mut self) -> &mut u32;
 }
 
-/// Each file's name, schema version and migrations. Version 1 is the
-/// first; add `(1, migrate_v1_to_v2)` to a file's migrations when its
-/// schema changes.
+/// A file's schema change is a step and a row in `migrate`.
 macro_rules! app_files {
     ($($file:ty => $name:literal, $version:expr, $migrations:expr;)*) => {$(
         impl AppFile for $file {
@@ -50,37 +37,17 @@ macro_rules! app_files {
 }
 
 app_files! {
-    LibraryFile => "library.json", LIBRARY_SCHEMA_VERSION, &[];
-    StocksFile => "stocks.json", CONFIG_SCHEMA_VERSION, CONFIG_MIGRATIONS;
-    SetupsFile => "setups.json", CONFIG_SCHEMA_VERSION, CONFIG_MIGRATIONS;
-    RecipesFile => "recipes.json", CONFIG_SCHEMA_VERSION, CONFIG_MIGRATIONS;
-    ExportPresetsFile => "export-presets.json", CONFIG_SCHEMA_VERSION, CONFIG_MIGRATIONS;
-    PreferencesFile => "preferences.json", PREFERENCES_SCHEMA_VERSION, &[(1, &preferences_v1_to_v2)];
+    LibraryFile => "library.json", LIBRARY_SCHEMA_VERSION, migrate::LIBRARY;
+    StocksFile => "stocks.json", CONFIG_SCHEMA_VERSION, migrate::CONFIG;
+    SetupsFile => "setups.json", CONFIG_SCHEMA_VERSION, migrate::CONFIG;
+    RecipesFile => "recipes.json", CONFIG_SCHEMA_VERSION, migrate::CONFIG;
+    ExportPresetsFile => "export-presets.json", CONFIG_SCHEMA_VERSION, migrate::CONFIG;
+    PreferencesFile => "preferences.json", PREFERENCES_SCHEMA_VERSION, migrate::PREFERENCES;
     // A key map exported or imported too.
-    KeyMapFile => "keymap.json", KEYMAP_SCHEMA_VERSION, &[];
+    KeyMapFile => "keymap.json", KEYMAP_SCHEMA_VERSION, migrate::KEYMAP;
 }
 
-/// Migrations of the config files that share [`CONFIG_SCHEMA_VERSION`]:
-/// `stocks.json`, `setups.json`, `recipes.json` and `export-presets.json`.
-const CONFIG_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
-
-/// Version 1's D and C/M/Y step sizes were negative density, which the
-/// print saw through each roll's levels; version 2's are print density at
-/// mid-grey (§5.2). There's no roll to convert them through, so they go,
-/// and take the new defaults.
-fn preferences_v1_to_v2(mut file: Value) -> Result<Value, String> {
-    if let Some(lab) = file
-        .get_mut("preferences")
-        .and_then(|p| p.get_mut("lab"))
-        .and_then(Value::as_object_mut)
-    {
-        lab.remove("stepDensity");
-        lab.remove("stepColor");
-    }
-    Ok(file)
-}
-
-/// The file `F` in `dir`; its defaults, empty, when there's none yet.
+/// Its defaults, empty, when there's none yet.
 pub fn load<F: AppFile>(dir: &Path) -> Result<Loaded<F>, StoreError> {
     let file = read(&dir.join(F::NAME))?;
     Ok(file.unwrap_or_else(|| Loaded {
@@ -89,29 +56,27 @@ pub fn load<F: AppFile>(dir: &Path) -> Result<Loaded<F>, StoreError> {
     }))
 }
 
-/// Write `file` into `dir` atomically, at this build's schema version.
+/// Atomically, at this build's schema version.
 pub fn save<F: AppFile>(dir: &Path, file: &F) -> Result<(), StoreError> {
     versioned::write(&dir.join(F::NAME), &stamped(file.clone()))
 }
 
-/// `F` at `path`, migrated to this build's schema version; `Ok(None)` when
-/// it isn't there.
+/// `Ok(None)` when it isn't there.
 fn read<F: AppFile>(path: &Path) -> Result<Option<Loaded<F>>, StoreError> {
     versioned::read(path, F::MIGRATIONS, F::VERSION)
 }
 
-/// `file` at this build's schema version.
 fn stamped<F: AppFile>(mut file: F) -> F {
     *file.version_mut() = F::VERSION;
     file
 }
 
-/// A key map anywhere: the config directory's, or one to import. `Ok(None)` when it isn't there.
+/// The config directory's, or one to import; `Ok(None)` when it isn't there.
 pub fn read_keymap(path: &Path) -> Result<Option<Loaded<Vec<KeyOverride>>>, StoreError> {
     Ok(read::<KeyMapFile>(path)?.map(|f| f.map(|f| f.overrides)))
 }
 
-/// A key map exported, to `path` the user chose: replaced atomically, with no `.bak` left beside it.
+/// To where the user chose: replaced atomically, no `.bak` left beside it.
 pub fn export_keymap(path: &Path, overrides: &[KeyOverride]) -> Result<(), StoreError> {
     let bytes = versioned::to_json(&KeyMapFile {
         schema_version: KeyMapFile::VERSION,
@@ -382,26 +347,6 @@ mod tests {
                 p.steps.coarse_multiplier
             ),
             (0.04, 0.02, 4)
-        );
-    }
-
-    #[test]
-    fn version_1_step_sizes_take_the_new_defaults_and_the_rest_stays() {
-        let dir = tempfile::tempdir().unwrap();
-        let v1 = r#"{ "schemaVersion": 1, "preferences": { "lab": { "stepDensity": 0.04, "stepColor": 0.005, "stepContrast": 1.1 }, "keys": "numpad" } }"#;
-        std::fs::write(dir.path().join(PreferencesFile::NAME), v1).unwrap();
-        let p = load::<PreferencesFile>(dir.path())
-            .unwrap()
-            .value
-            .preferences;
-        assert_eq!(
-            (p.lab.step_density, p.lab.step_color),
-            (0.05, 0.02),
-            "negative density meant something else"
-        );
-        assert_eq!(
-            (p.lab.step_contrast, p.keys),
-            (1.1, halid_core::model::KeyPreset::Numpad)
         );
     }
 }

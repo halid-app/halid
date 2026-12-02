@@ -1,14 +1,8 @@
-// NFR-PERF-08 in the browser build: a library of 500 rolls draws only what's
-// near the screen, in both views, however far it's scrolled, and keys bring
-// the selection into view.
+// NFR-PERF-08 in the browser build: a library of 500 rolls draws only what's near the screen.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
-/**
- * Frames in the DOM at any moment: a screen's worth and one either side,
- * whatever the library's size (17,048 frames here). Three rows of sleeve
- * pages of 72-frame half-frame rolls come close.
- */
+/** A screen's worth and one either side; three rows of half-frame sleeve pages come close. */
 const LIMIT = 1500;
 
 const scroller = (page: Page) => page.locator('[data-scroller="lib"]');
@@ -21,25 +15,12 @@ test.use({
   start: {
     url: '/?rolls=500',
     shows: '[data-component="TopBar"]:has-text("500 rolls")',
-    // The stock photos never arrive. A picture that arrives redraws its frame,
-    // which isn't what's measured, and on a slow runner costs a scroll far more
-    // than drawing the rows does: one that's too slow to count as a fling loads them all.
+    // A picture that arrives redraws its frame, which isn't what's measured.
     photos: 'never',
   },
 });
 
-/**
- * Scrolls `el` to its end in stops at most `step` pixels apart, and gives
- * the most frames in the DOM at any stop. Each stop waits until the list has
- * redrawn its bands there: a wait of a few frames let a slow runner's walk
- * run ahead of the drawing and count the stop before. In the page, the walk
- * is one round trip, not three a stop (#303).
- *
- * The next stop starts as soon as the list has redrawn, as fast as it can
- * draw. Rows that left state to set after each redraw tripped React's limit
- * on updates in a row at that pace, about halfway down the strips: in
- * WebKit, the window showed its error page in place of the library (#399).
- */
+/** Each stop waits for the redraw, not a few frames, and the next goes at once (#399). */
 const walk = async (el: Element, step: number) => {
   const bands = el.firstElementChild!;
   const end = el.scrollHeight - el.clientHeight;
@@ -72,7 +53,6 @@ for (const view of ['strips', 'sleeves'] as const) {
     expect(end).toBeGreaterThan(50_000);
     expect(most).toBeGreaterThan(0);
     expect(most).toBeLessThan(LIMIT);
-    // At the end, the last roll is there.
     await expect(roll(page, 499)).toBeInViewport();
   });
 }

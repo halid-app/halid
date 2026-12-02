@@ -1,6 +1,4 @@
-// Opt-in updates (NFR-DIST-02) on the rendered app and the mock: no check
-// unless Preferences' Check for updates is on, or Help asks now; a release
-// found is offered, and installed only when asked, never during an export.
+// Opt-in updates (NFR-DIST-02) on the rendered app and the mock.
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { backend } from '../../backend';

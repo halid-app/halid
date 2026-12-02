@@ -1,7 +1,4 @@
-// The export queue's words (§10.6; ExportQueue, ExportIndicator,
-// ExportToast and QuitWhileExporting): what the core's job views say. The
-// queue's rules (its order, the places, the counts) are the core's; nothing
-// is decided here.
+// The export queue's words (§10.6); its rules are the core's.
 import type { ExportFailure, ExportSettings, JobView } from '../backend/contract.gen';
 import { choiceLabel } from './controls';
 import { fileProblemText } from './problems';

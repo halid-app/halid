@@ -20,7 +20,6 @@ import { slow } from './slow';
 
 const fixture = () => process.env.FC_E2E_FIXTURE!;
 
-/** Send one command to the engine, as the UI does (SPEC §9.3). */
 export async function dispatch(command: Command): Promise<Reply> {
   const response = await browser.execute((c) => window.__TAURI_INTERNALS__.invoke('dispatch', { command: c }), command);
   const r = response as { outcome: { status: string; value: Reply } };
@@ -28,12 +27,7 @@ export async function dispatch(command: Command): Promise<Reply> {
   return r.outcome.value;
 }
 
-/**
- * A copy of the fixture's 36-frame roll, imported as a new roll with its
- * flat-field, and selected in the library: shot on `shot`, so it sorts first
- * when it's the latest. WebDriver can't drive the native folder picker, so
- * this is the one step that goes straight to the engine.
- */
+/** Straight to the engine, as WebDriver can't drive the folder picker; `shot` sets where it sorts. */
 export async function importRoll(name: string, shot: string) {
   const imported = await importCopy(name, {
     type: 'newRoll',
@@ -49,12 +43,7 @@ export async function importScan(roll: RollId, name: string) {
   return (await importCopy(name, { type: 'existingRoll', roll })).folder;
 }
 
-/**
- * A copy of the fixture's roll in `scans/<name>`, imported with its
- * flat-field, once its analysis is in: on a slow runner it runs on well past
- * the import's reply (FR-IMP-04), and a test that acts before it ends races
- * it (pick neutral is refused, detections land on frames under test).
- */
+/** Once its analysis is in: on a slow runner it runs past the reply, and a test would race it. */
 async function importCopy(name: string, target: ImportTarget) {
   const folder = path.join(fixture(), '..', 'scans', name);
   fs.cpSync(path.join(fixture(), 'c41-bayer', 'roll'), folder, { recursive: true });
@@ -73,11 +62,7 @@ async function importCopy(name: string, target: ImportTarget) {
   return { folder, roll: reply.roll, scan: reply.scan };
 }
 
-/**
- * Wait until a scan's analysis is saved: the roll's film base and levels. The
- * analysis reports them last, after every frame's detection (§9.4), so by
- * then the frames' corners are in too.
- */
+/** Base and levels come last, after every frame's detection (§9.4), so the corners are in too. */
 async function waitForAnalysis(folder: string) {
   await waitForDisk(
     () => {
@@ -89,12 +74,7 @@ async function waitForAnalysis(folder: string) {
   );
 }
 
-/**
- * Wait until a scan's roll can be exported: analysed, with its film base and
- * roll levels; until then its plan says so, and nothing exports. A roll the
- * analysis found blank in every frame (FR-LAB-19) has no levels and never
- * will: that fails at once instead of waiting.
- */
+/** A roll found blank in every frame (FR-LAB-19) never gets levels: that fails at once. */
 export async function waitForExportable(scan: ScanId, timeout = slow(60_000)) {
   let plan: ExportPlan | undefined;
   await browser.waitUntil(
@@ -114,11 +94,7 @@ export async function waitForExportable(scan: ScanId, timeout = slow(60_000)) {
     );
 }
 
-/**
- * A folder dropped on the window, as the webview reports a drop: how a test
- * brings a folder to the import's steps, as WebDriver can't drive the native
- * folder picker (FR-IMP-01).
- */
+/** As the webview reports a drop: WebDriver can't drive the native folder picker (FR-IMP-01). */
 export async function dropFolder(folder: string) {
   await browser.execute(
     (p) =>
@@ -139,16 +115,7 @@ export async function toLibrary() {
 
 const NAMED: Record<string, string> = { Equal: '=', Space: ' ' };
 
-/**
- * Press keys by physical code, e.g. "KeyQ", "Shift+Enter", "Ctrl+Shift+KeyZ".
- *
- * WebDriver's own key actions differ by driver: the embedded one sends them
- * from JavaScript too, but gives punctuation the key as its `code` ("=" for
- * Equal), and the app matches codes (FR-KEY-01). So the tests send the same
- * events everywhere, with the right code, and do what a browser does with a
- * real key that no binding took: a focused button's Enter (and Space, on its
- * way up) clicks it.
- */
+/** By physical code ("KeyQ", "Shift+Enter"): drivers' own key actions get punctuation's code wrong. */
 export async function press(...combos: string[]) {
   for (const combo of combos) {
     const parts = combo.split('+');
@@ -188,18 +155,91 @@ export async function shownInEdit(): Promise<string[]> {
   });
 }
 
+/** Until Edit's frame shows a newer revision on top: at `full` detail, or at all (`first`, a tile); NaN after 10 s. */
+export const timedInEdit = (steps: readonly string[], mode: 'gpu' | 'cpu', until: 'first' | 'full' = 'full') =>
+  browser.executeAsync(
+    (steps: string[], mode: string, until: string, done: (ms: number) => void) => {
+      // Newer than any on show: closing a mode redraws the frame before first.
+      const table = document.querySelector('[data-component="LightTable"]')!;
+      const revOf = (src: string) => Number(/[?&]rev=(\d+)/.exec(src)?.[1] ?? -1);
+      const imgs = (selector: string) => [...table.querySelectorAll<HTMLImageElement>(selector)];
+      const all = () => imgs('img').filter((im) => /\/(preview|region)\//.test(im.src));
+      const before = Math.max(-1, ...all().map((im) => revOf(im.src)));
+      const fresh = (im: HTMLImageElement) => revOf(im.src) > before && im.complete && im.naturalWidth > 0;
+      // On top: full-resolution tiles, else the frame at its own size, else the detail over its tile.
+      const shown = () => {
+        const tiles = imgs('[data-role="full-res"] img');
+        const top = tiles.length ? tiles : imgs('[data-role="own-size"] img');
+        if (top.length) return top.every(fresh);
+        const frame = all().filter((im) => im.src.includes('/preview/') && !im.src.includes('view='));
+        return frame.some((im) => fresh(im) && (until === 'first' || im.src.includes('size=detail')));
+      };
+      // Crop mode isn't the GPU's: the canvas is back on the page by the draw.
+      const drawnRev = window.halidGpu.drawnRev();
+      const drawn =
+        mode === 'gpu'
+          ? new Promise<void>((resolve) => {
+              const on = (e: Event) => {
+                if ((e as CustomEvent<{ rev: number }>).detail.rev <= drawnRev) return;
+                document.removeEventListener('fc-drawn', on);
+                resolve();
+              };
+              document.addEventListener('fc-drawn', on);
+            })
+          : null;
+      const t = performance.now();
+      for (const step of steps) {
+        const target = document.activeElement ?? document.body;
+        if (step === 'paste') {
+          target.dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
+          continue;
+        }
+        const parts = step.split('+');
+        const code = parts.pop()!;
+        const letter = /^Key([A-Z])$/.exec(code)?.[1];
+        const init = {
+          key: letter ? letter.toLowerCase() : code === 'Space' ? ' ' : code,
+          code,
+          shiftKey: parts.includes('Shift'),
+          altKey: parts.includes('Alt'),
+          ctrlKey: parts.includes('Ctrl'),
+          bubbles: true,
+          cancelable: true,
+        };
+        for (const type of ['keydown', 'keyup']) target.dispatchEvent(new KeyboardEvent(type, init));
+      }
+      // A key that changed nothing fails the run, not hangs it.
+      const timer = setTimeout(() => done(NaN), 10_000);
+      const end = () => {
+        clearTimeout(timer);
+        done(performance.now() - t);
+      };
+      if (drawn) void drawn.then(end);
+      else {
+        // Events, not a timer: a window that isn't in front gets its timers slowed.
+        const check = () => {
+          if (!shown()) return;
+          observer.disconnect();
+          table.removeEventListener('load', check, true);
+          end();
+        };
+        const observer = new MutationObserver(check);
+        observer.observe(table, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+        table.addEventListener('load', check, true);
+        check();
+      }
+    },
+    [...steps],
+    mode,
+    until,
+  );
+
 /** Kill the app at once, as a crash would, with no chance to save (an `e2e` build's command). */
 export async function crash() {
   await browser.execute(() => window.__TAURI_INTERNALS__.invoke('e2e_crash')).catch(() => undefined);
 }
 
-/**
- * Start the app again after a crash, on the same library, and move the
- * session over to it. The embedded driver is the app's, so the test starts
- * the app itself, on the same port (the service started the first one; this
- * one lives until the test's worker exits); tauri-driver starts one for each
- * session. Resolves to when it was started, in `Date.now()` time.
- */
+/** The test starts it, as the embedded driver is the app's; resolves to when, in `Date.now()` time. */
 export async function relaunch() {
   const started = Date.now();
   if (DRIVER === 'embedded') {
@@ -224,11 +264,7 @@ export async function relaunch() {
   return started;
 }
 
-/**
- * Move a folder, as a user would. Windows won't while a file in it is open,
- * and the app reads a scan's RAW files for a moment after a change (its
- * previews), so try again until it can.
- */
+/** Retried: Windows won't move a folder with a file open, and the app reads RAWs after a change. */
 export async function moveFolder(from: string, to: string) {
   const start = Date.now();
   for (;;) {
@@ -344,7 +380,6 @@ export async function waitForSave(folder: string, ok: (v: VariantFile) => boolea
 /** A frame's state and Lab steps, for comparing with what's expected. */
 export const brief = (f: FrameEdit) => ({ state: f.state, ...f.lab });
 
-/** The p-th percentile of some timings. */
 export function percentile(values: number[], p: number) {
   const v = [...values].sort((a, b) => a - b);
   return v[Math.round((p / 100) * (v.length - 1))];

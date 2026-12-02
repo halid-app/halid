@@ -1,6 +1,4 @@
-// While a failure takes the window (NFR-REL-03), nothing acts on the page
-// under it: only its own commands run, Quit, Copy diagnostics and Report a
-// problem, from its buttons, keys and menus alike.
+// While a failure takes the window (NFR-REL-03), only its own commands run.
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';

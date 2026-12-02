@@ -1,6 +1,4 @@
-// The export dialog's words for the core's plan (§6.9, FR-LAB-12): what
-// the backend decided, said. The rule (which frames each offer exports,
-// what stops an export) is the core's; nothing is counted here.
+// The export dialog's words for the core's plan (§6.9, FR-LAB-12); nothing is counted here.
 import type {
   ExportBlock,
   ExportNote,
@@ -15,7 +13,6 @@ import { middleCut, problemText } from './template';
 /** A frame's number, from its id ("f0016" → 16). */
 export const frameNumber = (frame: FrameId) => Number(frame.replace(/\D/g, ''));
 
-/** A frame's state in the plan, by its number. */
 export function stateIn(plan: ExportPlan, n: number): FrameState {
   if (plan.accepted.includes(n)) return 'accepted';
   if (plan.corrected.includes(n)) return 'corrected';
@@ -32,7 +29,7 @@ export function offerLabel(offer: Offer, plan: ExportPlan): string {
       return `Export all ${offer.count}`;
     case 'frame':
       return `Export frame ${frameNumber(offer.offer.frame)}`;
-    // The selection's (FR-ROLL-03), and `halid convert`'s.
+    // The selection's (FR-ROLL-03).
     case 'frames':
       return `Export ${offer.count} frames`;
   }

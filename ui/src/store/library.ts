@@ -1,7 +1,4 @@
-// The library (§6.11), a slice of the app store: its view (strips or
-// sleeves), the selection and the sleeve open, and the query as typed —
-// sort, search and filters — whose result is the backend's
-// (`useData().view`). The roll page's undo of a deleted variant is here too.
+// The library (§6.11): the query as typed is the UI's, its result the backend's (`useData().view`).
 import type { Filters, LibraryQuery, Pick as VariantRef, RollId, Sort } from '../backend/contract.gen';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
 import type { LibView, Screen } from '../domain/types';
@@ -17,7 +14,6 @@ export interface LibraryState {
   /** The library list's inner width: how many sleeve pages fit across. */
   libWidth: number;
   sleeveOpen: RollId | null;
-  /** The library query as typed; the backend's result is `useData().view`. */
   query: LibraryQuery;
 }
 

@@ -1,8 +1,4 @@
-// Importing a folder that already has Halid settings (FR-IMP-09), on the
-// rendered app and the mock: CineStill's folder, its roll removed from the
-// library first. The folder step says whose settings they are, and Continue
-// asks what to do with them before anything changes: keep them, the roll
-// coming back as it was, or start over, the folder imported as new.
+// Importing a folder that already has Halid settings (FR-IMP-09), on the rendered app and the mock: CineStill's.
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
@@ -31,7 +27,6 @@ async function folderStep({ removed = true, damaged = false } = {}) {
 const page = () => document.body.textContent ?? '';
 const dialog = () => document.querySelector('[data-component="FolderSettingsDialog"]')?.textContent ?? '';
 
-/** Through the remaining steps, without a flat-field, to the end of the import. */
 async function importAsNew() {
   await act(async () => {
     s().impSet({ step: 'setup' });

@@ -1,13 +1,9 @@
-// NFR-PLAT-02 in the browser build: an app, not a web page. Nothing is
-// selected by a drag, a double- or triple-click or Select All, images don't
-// drag, and a right-click opens no menu; text fields, and text worth
-// copying, still select and keep the menu.
+// NFR-PLAT-02: an app, not a web page; text fields and text worth copying still select.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 const selection = (page: Page) => page.evaluate(() => document.getSelection()?.toString() ?? '');
 
-/** A press at (x, y), dragged by (dx, dy). */
 async function drag(page: Page, [x, y]: [number, number], [dx, dy]: [number, number]) {
   await page.mouse.move(x, y);
   await page.mouse.down();

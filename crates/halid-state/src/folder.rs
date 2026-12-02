@@ -1,7 +1,4 @@
-//! A folder about to be imported, summed up from what the shell read of its
-//! RAW files (FR-IMP-01, -02, -06, -10): the files in frame order, the
-//! camera, the capture window, a flat-field candidate and whether the frames
-//! were exposed differently; and the folders beside it, to step through.
+//! A folder about to be imported, summed up from the shell's glance at its RAW files.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -13,16 +10,10 @@ use crate::{
     CaptureWindow, ExposureRange, FolderListing, FoundSettings, Neighbour, RawGlance, Span,
 };
 
-/// How far apart two captures' settings can be, in stops, and still be the
-/// same: half a camera's smallest step, ⅓ stop. Every step counts, and EXIF's
-/// rounding never does: it writes 1/320 s for 2^(-25/3) s, 1/323, and f/7.1
-/// for 2^(17/6), 7.13, each about 0.01 stops off.
+/// Half a camera's smallest step (FR-IMP-10).
 const SAME_EXPOSURE_STOPS: f32 = 1.0 / 6.0;
 
-/// A folder to import, from each of its RAW files at a glance, the
-/// settings it already has, as what importing it asks (FR-IMP-09), and its
-/// parent's folders. One without RAW files was refused before it was read
-/// ([`crate::Fact::FolderFound`]).
+/// A folder without RAW files was refused before it was read ([`crate::Fact::FolderFound`]).
 pub fn listing(
     path: PathBuf,
     mut files: Vec<RawGlance>,
@@ -30,7 +21,7 @@ pub fn listing(
     beside: Vec<Neighbour>,
 ) -> FolderListing {
     by_name(&mut files, |f| &f.name);
-    // The camera most of the files name; on a tie, the one named first.
+    // On a tie, the camera named first.
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for c in files.iter().filter_map(|f| f.camera.as_deref()) {
         *counts.entry(c).or_default() += 1;
@@ -48,8 +39,7 @@ pub fn listing(
         .min()
         .zip(times.iter().max())
         .map(|(&first, &last)| CaptureWindow { first, last });
-    // The most even file, if it is even enough: a frame of film, with its
-    // picture, rebate and holder edges, is far from it.
+    // A frame of film, with its picture, rebate and holder edges, is far from even.
     let flat_field = files
         .iter()
         .filter_map(|f| {
@@ -87,12 +77,7 @@ pub fn listing(
     }
 }
 
-/// How the frames were exposed, when the scanning camera exposed them
-/// differently (FR-IMP-10), as it does when it chooses the exposure. The
-/// flat-field is left out: it's shot at an exposure of its own on purpose.
-/// Each of a frame's settings is compared with the roll's, the frames'
-/// median, and they differ when more than one frame is off it. One alone is
-/// a test shot, or a flat-field not taken for one.
+/// When the scanning camera exposed the frames differently (FR-IMP-10).
 fn varied_exposure<'a>(frames: impl Iterator<Item = &'a Exposure>) -> Option<ExposureRange> {
     let frames: Vec<&Exposure> = frames.collect();
     let stops: Vec<[Option<f32>; 3]> = frames.iter().map(|e| e.stops()).collect();
@@ -114,13 +99,11 @@ fn varied_exposure<'a>(frames: impl Iterator<Item = &'a Exposure>) -> Option<Exp
     })
 }
 
-/// The middle value, or the upper of the middle two; none of none.
 fn median(mut values: Vec<f32>) -> Option<f32> {
     values.sort_by(f32::total_cmp);
     values.get(values.len() / 2).copied()
 }
 
-/// The least and the most of `values`; none of none.
 fn span(values: impl Iterator<Item = f32>) -> Option<Span> {
     values.fold(None, |s: Option<Span>, v| {
         Some(s.map_or(Span { least: v, most: v }, |s| Span {
@@ -130,8 +113,7 @@ fn span(values: impl Iterator<Item = f32>) -> Option<Span> {
     })
 }
 
-/// The folders to step through from one to import: those that hold RAW
-/// files, as rolls do, by name, whatever its case. A hidden one isn't a roll.
+/// Those holding RAW files, by name whatever its case; a hidden one isn't a roll.
 fn neighbours(mut folders: Vec<Neighbour>) -> Vec<Neighbour> {
     let name = |f: &Neighbour| {
         f.path
@@ -144,10 +126,7 @@ fn neighbours(mut folders: Vec<Neighbour>) -> Vec<Neighbour> {
     folders
 }
 
-/// Files in frame order (FR-IMP-01): by name, unless the camera's file
-/// counter wrapped during the roll (`DSC_9999`, then `DSC_0001`). Then the
-/// capture times give the name order turned round to start at a later
-/// name, and they win. Names a user chose are never reordered otherwise.
+/// By name, unless the camera's file counter wrapped (`DSC_9999`, then `DSC_0001`).
 pub fn in_frame_order<T>(
     files: &mut [T],
     name: impl Fn(&T) -> &str,
@@ -157,13 +136,11 @@ pub fn in_frame_order<T>(
     turn_if_wrapped(files, captured);
 }
 
-/// By name, whatever its case.
 fn by_name<T>(files: &mut [T], name: impl Fn(&T) -> &str) {
     files.sort_by_cached_key(|f| name_order(name(f)));
 }
 
-/// Files in name order, turned round to start where the capture times say
-/// when the counter wrapped. Without every capture time, as they are.
+/// Without every capture time, left as they are.
 fn turn_if_wrapped<T>(files: &mut [T], captured: impl Fn(&T) -> Option<DateTime>) {
     let Some(times) = files
         .iter()
@@ -209,8 +186,7 @@ mod tests {
         }
     }
 
-    /// A frame scanned at 1/`per` s and f/`f`, at ISO 200; the flat-field
-    /// if `flat`.
+    /// A frame at 1/`per` s, f/`f` and ISO 200.
     fn exposed(name: &str, per: f32, f: f32, flat: bool) -> RawGlance {
         let exposure = Exposure {
             time: 1.0 / per,
@@ -227,7 +203,6 @@ mod tests {
         listing("/scans/roll".into(), files, None, vec![]).varied_exposure
     }
 
-    /// Files named in order, shot at these minutes.
     fn order(files: &[(&str, Option<DateTime>)]) -> Vec<String> {
         let mut files = files.to_vec();
         in_frame_order(&mut files, |f| f.0, |f| f.1);
@@ -330,8 +305,7 @@ mod tests {
 
     #[test]
     fn frames_exposed_differently_are_told_the_flat_field_left_out() {
-        // The Fomapan roll of #292, scanned in aperture priority: its flat
-        // at 1/800 s and f/9, its frames from 1/500 to 1/200 s at f/5 to 7.1.
+        // The Fomapan roll of #292, aperture priority: flat at 1/800 s f/9, frames 1/500–1/200 s.
         let mut roll = vec![exposed("_1122422.RW2", 800.0, 9.0, true)];
         roll.extend(
             [
@@ -381,8 +355,7 @@ mod tests {
             iso: Some(200),
         });
         assert_eq!(varied(fixed.clone()), None);
-        // A third of a stop is a step. One frame alone at another exposure
-        // is a test shot; two, and the roll was exposed differently.
+        // One frame off alone is a test shot; two, and the roll was exposed differently.
         fixed[2].exposure = Some(Exposure {
             time: 1.0 / 400.0,
             ..fixed[2].exposure.unwrap()

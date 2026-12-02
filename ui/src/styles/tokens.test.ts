@@ -17,8 +17,7 @@ describe('design tokens', () => {
   });
 
   it('no utility name is both a colour and a type size', () => {
-    // `text-X` would be ambiguous: Tailwind picks one meaning, tailwind-merge
-    // the other, and a class silently disappears (this happened with `keycap`).
+    // `text-X` would be ambiguous: Tailwind picks one meaning, tailwind-merge the other, and the class is lost.
     const colours = names('color');
     const sizes = [...names('text')].filter((n) => !n.includes('--'));
     expect(sizes.filter((n) => colours.has(n))).toEqual([]);

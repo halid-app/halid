@@ -1,10 +1,6 @@
-// The webview's own context menu (Reload, Back, Inspect Element) is the web
-// showing through (NFR-PLAT-02). Right-click, the Menu key and Shift F10
-// open nothing, except where the menu's Cut, Copy and Paste are wanted:
-// text fields, and text worth copying (CopyableText).
+// The webview's context menu is the web showing through (NFR-PLAT-02): only text keeps its Cut, Copy and Paste.
 import { TEXT_FIELDS } from './scopes';
 
-/** What keeps the webview's menu. */
 const KEEPS_MENU = `${TEXT_FIELDS}, [data-component="CopyableText"]`;
 
 function onContextMenu(e: MouseEvent) {

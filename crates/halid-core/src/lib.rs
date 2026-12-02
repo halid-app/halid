@@ -1,24 +1,4 @@
-//! `halid-core`: the Halid conversion pipeline (SPEC §8) and data
-//! model (§9.6).
-//!
-//! Pure computation: no file I/O and no UI. RAW decoding (stage 1) lives in
-//! `halid-raw`; writers, ICC profiles and the persistence of the §9.6 files in
-//! `halid-io`.
-//!
-//! | Stage | Module |
-//! |---|---|
-//! | 2 flat-field | [`flatfield`] |
-//! | 3 geometry | [`geometry`] |
-//! | frame detection | [`detect`], [`edges`] |
-//! | film base | [`base`] |
-//! | 4–5 base normalisation, density | [`density`] |
-//! | 6 Lab steps | [`lab`] |
-//! | 7 levels | [`levels`], [`neutral`] |
-//! | 8 print curve | [`print`](mod@print) |
-//! | 6–8 baked | [`lut`] |
-//! | 9–10 colour, output transform | [`render`], [`color`] |
-//! | 6–10 on the GPU: what it's sent, how it's judged | [`gpu`] |
-//! | orchestration | [`pipeline`] |
+//! The Halid conversion pipeline (§8) and data model (§9.6): pure computation, no I/O.
 
 pub mod base;
 pub mod blank;

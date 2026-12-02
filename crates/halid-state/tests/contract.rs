@@ -1,10 +1,4 @@
-//! The UI's TypeScript contract, `ui/src/backend/contract.gen.ts`, is
-//! generated from the Rust types (SPEC §9.3). This test fails when the file
-//! is out of date; to regenerate it:
-//!
-//! ```sh
-//! FC_UPDATE_CONTRACT=1 cargo test -p halid-state --features ts --test contract
-//! ```
+//! `contract.gen.ts` is up to date; `just contract-update` regenerates it.
 #![cfg(feature = "ts")]
 
 use std::path::{Path, PathBuf};
@@ -22,7 +16,6 @@ fn generate() -> String {
     let cfg = Config::new()
         .with_out_dir(dir.path())
         .with_large_int("number");
-    // What the UI sends: the core's commands.
     halid_state::Command::export_all(&cfg).unwrap();
     halid_state::Input::export_all(&cfg).unwrap();
     halid_state::Output::export_all(&cfg).unwrap();
@@ -42,8 +35,7 @@ fn generate() -> String {
         }
     }
     files.sort_by_key(|p| p.file_name().unwrap().to_owned());
-    // One module: each type's declaration, without the per-file header and
-    // imports.
+    // One module: each type's declaration, without the per-file header and imports.
     let decls: Vec<String> = files
         .iter()
         .map(|p| {
@@ -58,9 +50,7 @@ fn generate() -> String {
                 .to_owned()
         })
         .collect();
-    // The files' schema versions, so the mock writes what Rust does; and
-    // what a library scan's start over sets its settings aside as, which
-    // the UI says (an import's listing names its own).
+    // The schema versions, so the mock writes what Rust does, and start over's aside names.
     let versions = format!(
         "/** The schema version of a scan's `scan.json` and variant files (§9.6). */\nexport const SCHEMA_VERSION = {};\n\n/** `library.json`'s schema version. */\nexport const LIBRARY_SCHEMA_VERSION = {};\n\n/** What start over sets damaged settings aside as, `<.halid>.damaged`. */\nexport const ASIDE_DAMAGED = {:?};",
         halid_core::model::SCHEMA_VERSION,

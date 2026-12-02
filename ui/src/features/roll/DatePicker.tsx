@@ -17,11 +17,7 @@ const today = () => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 };
 
-/**
- * A 268px Monday-first calendar under the date field. Focus stays in the
- * text field (typing a date still works), so every control acts on
- * mousedown and prevents the blur.
- */
+/** Focus stays in the text field, so typing still works: every control acts on mousedown and prevents the blur. */
 export function DatePicker({ dp, from, to, single }: DatePickerProps) {
   const { dpMove, dpPick, dpSet } = useApp.getState();
   const keys = dateKeys();

@@ -24,8 +24,7 @@ You may, without asking:
 
 ## Official builds
 
-Official releases come only from [halid-app/halid's releases](https://github.com/halid-app/halid/releases) and its
-Homebrew tap, `halid-app/tap`.
+Official releases come only from [halid-app/halid's releases](https://github.com/halid-app/halid/releases).
 
 Custom builds for labs may use the name only by agreement with the project.
 

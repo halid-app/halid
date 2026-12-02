@@ -1,5 +1,4 @@
-// Remapping (FR-KEY-06): a key rebound changes everything made from it; a key
-// taken in the same context, the menu's and the clipboard's are refused.
+// Remapping (FR-KEY-06): a key rebound changes everything made from it; a key already taken is refused.
 import { describe, expect, it } from 'vitest';
 import type { KeyOverride } from '../backend/contract.gen';
 import { parseKeys, sameChord } from './chord';

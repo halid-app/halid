@@ -1,12 +1,4 @@
-// The real-app tests (SPEC §12): the desktop app itself, driven by key
-// events through WebdriverIO, with its saved state read back from disk.
-//
-//   npm run app:build:e2e     the app's e2e build (its WebDriver server, but on Windows)
-//   npm run e2e:app           these tests (they make their fixture with halid-cli;
-//                             on Windows, the service installs tauri-driver with cargo)
-//
-// The app runs once for the whole run, on a scratch library
-// (HALID_DIR); the persistence test kills it and starts it again.
+// The real-app tests (§12): the app itself, on a scratch library, its saved state read from disk.
 import type { TauriCapabilities } from '@wdio/tauri-service';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -41,8 +33,7 @@ if (!process.env.HALID_DIR) {
   ]);
 }
 
-// A returning user: the first-run welcome (FR-HELP-01) would cover the pages the
-// tests drive. (Schema version 2: a later app migrates it.)
+// A returning user, as the welcome (FR-HELP-01) would cover the pages; a later app migrates schema 2.
 const preferences = path.join(process.env.HALID_DIR, 'config', 'preferences.json');
 if (!fs.existsSync(preferences)) {
   fs.mkdirSync(path.dirname(preferences), { recursive: true });

@@ -1,17 +1,4 @@
-//! File name templates (FR-EXP-04): text with tokens in braces, each
-//! replaced by a frame's own value when it's exported.
-//!
-//! Every token is declared once ([`Token`]): its name, its kind (only a
-//! number takes a width, `{frame:02}`), and what it reads from a frame's
-//! [`Naming`]. The parser, its errors, the catalog's token list and the
-//! UI's token labels all follow that one declaration.
-//!
-//! **The name rule** (the user's decision, SPEC §14.1): every name is
-//! lowercase, with underscores. In each folder and file name, any character
-//! outside `a–z`, `0–9` and `_` becomes `_`, runs of `_` become one, and
-//! none are left at either end. A token's value is made safe before it
-//! joins the name, so a `/` in a roll's name never makes a folder: only a
-//! `/` typed in the template does.
+//! File name templates (FR-EXP-04); the name rule is the user's decision (§14.1).
 
 use std::collections::BTreeSet;
 
@@ -21,20 +8,16 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
-/// A token of the template (FR-EXP-04), named as the template writes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Token {
     /// The RAW file's name, without its extension.
     Original,
-    /// The roll's name.
     Roll,
-    /// The film stock's name.
     Stock,
     /// The scan's number in its roll.
     Scan,
-    /// The variant's name.
     Variant,
     /// The frame's number on the roll (file order, as the edge print).
     Frame,
@@ -45,7 +28,7 @@ pub enum Token {
     ScanDate,
 }
 
-/// What a token's value is: text, or a number, which takes a width.
+/// Only a number takes a width: `{frame:02}`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -54,7 +37,6 @@ pub enum TokenKind {
     Number,
 }
 
-/// A token as the catalog carries it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -65,7 +47,6 @@ pub struct TokenSpec {
     pub kind: TokenKind,
 }
 
-/// What a frame's name is made from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Naming {
     pub roll: String,
@@ -83,7 +64,6 @@ pub struct Naming {
     pub file: String,
 }
 
-/// A token's value for a frame.
 enum Value {
     Text(String),
     Number(u32),
@@ -102,7 +82,7 @@ impl Token {
         Token::ScanDate,
     ];
 
-    /// Its name in a template: its name in the contract.
+    /// Its name in the contract, so the two can't drift.
     pub fn name(self) -> String {
         crate::contract::contract_name(self)
     }
@@ -147,7 +127,6 @@ impl Token {
         }
     }
 
-    /// Its value for a frame, as it goes into a name.
     pub fn value(self, n: &Naming) -> String {
         Part::Token {
             token: self,
@@ -189,50 +168,24 @@ pub enum TemplateProblem {
     /// A `}` with no `{`.
     StrayClose,
     /// A width on a token that isn't a number: `{roll:02}`.
-    WidthOnText { token: Token },
+    WidthOnText {
+        token: Token,
+    },
     /// A width that isn't 1 to 9 digits' worth: `{frame:x}`.
-    BadWidth { token: Token },
+    BadWidth {
+        token: Token,
+    },
     /// The name comes out empty.
     Empty,
-}
-
-/// How the CLI and logs say it. The UI has its own words for it.
-impl std::fmt::Display for TemplateError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.problem {
-            TemplateProblem::UnknownToken {
-                name,
-                suggestion: Some(t),
-            } => write!(
-                f,
-                "unknown token {{{name}}}: did you mean {{{}}}?",
-                t.name()
-            )?,
-            TemplateProblem::UnknownToken {
-                name,
-                suggestion: None,
-            } => write!(f, "unknown token {{{name}}}")?,
-            TemplateProblem::Unclosed => write!(f, "a {{ is never closed")?,
-            TemplateProblem::StrayClose => write!(f, "a }} has no {{")?,
-            TemplateProblem::WidthOnText { token } => {
-                write!(f, "{{{}}} is text and takes no width", token.name())?
-            }
-            TemplateProblem::BadWidth { token } => write!(
-                f,
-                "{{{}}} takes a width from 1 to 9, as {{{}:02}}",
-                token.name(),
-                token.name()
-            )?,
-            TemplateProblem::Empty => return write!(f, "the name comes out empty"),
-        }
-        write!(f, " (characters {}–{})", self.start + 1, self.end)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Part {
     Text(String),
-    Token { token: Token, width: Option<u8> },
+    Token {
+        token: Token,
+        width: Option<u8>,
+    },
 }
 
 impl Part {
@@ -247,7 +200,6 @@ impl Part {
     }
 }
 
-/// A parsed template.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Template {
     parts: Vec<Part>,
@@ -262,9 +214,7 @@ const RESERVED: [&str; 22] = [
     "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
 ];
 
-/// The name rule for one folder or file name: lowercase; anything outside
-/// `a–z`, `0–9` and `_` becomes `_`; runs of `_` become one; none at
-/// either end.
+/// The name rule (§14.1): lowercase `a–z`, `0–9` and single `_`s, none at either end.
 pub fn safe(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
@@ -283,7 +233,6 @@ pub fn safe(text: &str) -> String {
     out
 }
 
-/// The edit distance between two names, for "did you mean".
 fn distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
@@ -400,8 +349,7 @@ impl Template {
         Ok(template)
     }
 
-    /// The text before the name rule: each token's value made safe, the
-    /// template's own text as typed (its `/` making folders).
+    /// Each token's value made safe, so only a `/` typed in the template makes a folder.
     fn raw(&self, naming: Option<&Naming>) -> String {
         self.parts
             .iter()
@@ -420,9 +368,6 @@ impl Template {
             .collect()
     }
 
-    /// The folders and file name a raw name makes, each by the name rule;
-    /// empty ones left out, reserved ones made safe, each at most
-    /// [`MAX_SEGMENT`].
     fn segments_of(&self, raw: &str) -> Vec<String> {
         raw.split('/')
             .map(safe)
@@ -439,8 +384,7 @@ impl Template {
             .collect()
     }
 
-    /// A frame's name without its extension: folders, then the file name,
-    /// joined by `/`.
+    /// Without its extension: folders, then the file name, joined by `/`.
     pub fn render(&self, naming: &Naming) -> Result<String, TemplateError> {
         let segments = self.segments_of(&self.raw(Some(naming)));
         if segments.is_empty() {
@@ -450,8 +394,7 @@ impl Template {
     }
 }
 
-/// Names that clash within one export get `_2`, `_3`, in order: the first
-/// keeps its name, and no new name takes one already there.
+/// The first keeps its name; later ones get `_2`, `_3`, never a name already there.
 pub fn without_clashes(names: Vec<String>) -> Vec<String> {
     let mut taken: BTreeSet<String> = BTreeSet::new();
     let all: BTreeSet<String> = names.iter().cloned().collect();
@@ -470,20 +413,17 @@ pub fn without_clashes(names: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// What the Export tab shows for a frame: each token's value, and the
-/// name the template gives it, or what's wrong (`name_preview`, §9.3); and
-/// where its scan's files would go.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct NamePreview {
     pub tokens: Vec<TokenValue>,
-    /// The file name, extension included, when the template works.
+    /// Extension included; none when the template fails.
     pub name: Option<String>,
     pub error: Option<TemplateError>,
     /// The destination (FR-EXP-10); none while "A folder…" has none.
     pub destination: Option<std::path::PathBuf>,
-    /// Whether it can be written to, once the shell has checked.
+    /// None until the shell has checked.
     pub writable: Option<bool>,
 }
 
@@ -495,7 +435,6 @@ pub struct TokenValue {
     pub value: String,
 }
 
-/// A frame's preview for a template and an extension (`tif`, `jpg`).
 pub fn preview(template: &str, naming: &Naming, extension: &str) -> NamePreview {
     let tokens = Token::ALL
         .into_iter()
@@ -702,10 +641,6 @@ mod tests {
         }
         // Positions count characters, not bytes.
         assert_eq!(Template::parse("·{x}").unwrap_err().start, 1);
-        assert_eq!(
-            Template::parse("{rol}_{frame:02}").unwrap_err().to_string(),
-            "unknown token {rol}: did you mean {roll}? (characters 1–5)"
-        );
     }
 
     #[test]
@@ -749,8 +684,7 @@ mod tests {
         );
     }
 
-    /// Every name a template gives is lowercase with underscores, in
-    /// folders made only by the template's own `/`.
+    /// Lowercase with underscores, in folders made only by the template's own `/`.
     #[test]
     fn every_rendered_name_follows_the_rule() {
         let pattern = |s: &str| {

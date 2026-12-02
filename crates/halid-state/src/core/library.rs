@@ -1,8 +1,4 @@
-//! The library (§9.6): its rolls and their metadata, the custom stocks,
-//! the user's preferences and key map, and removing rolls and scans, which never
-//! deletes files. A loaded scan keeps a copy of its roll's metadata, which
-//! the library's wins over; the library keeps a summary of each scan, which
-//! the library and the roll page show.
+//! The library (§9.6): its roll metadata wins over a scan's copy; removing never deletes files.
 
 use halid_core::model::{
     KeyOverride, Pick, Preferences, Process, RollId, RollMeta, ScanId, ScanSummary, SkipBy, Stock,
@@ -110,10 +106,7 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// New preferences (FR-DATA-06). New step sizes change every render
-    /// (FR-LAB-04): the loaded scans' frames are rendered again, and their
-    /// thumbnails named by their new looks. A new convention or key preset
-    /// changes no render.
+    /// New step sizes change every render (FR-LAB-04); a new convention or key preset changes none.
     pub(super) fn set_preferences(&mut self, preferences: Preferences, tx: &mut Tx) {
         let mut preferences = controls::clamp_preferences(preferences);
         // A preset chosen is one there is (FR-EXP-08).
@@ -165,7 +158,6 @@ impl Core {
         }
     }
 
-    /// Every loaded scan, with its variants.
     fn loaded_variants(&self) -> Vec<(ScanId, Vec<VariantId>)> {
         self.docs
             .iter()
@@ -178,9 +170,7 @@ impl Core {
             .collect()
     }
 
-    /// Blank frames start skipped, or no longer (FR-LAB-19): turned off,
-    /// the frames the app skipped open again. Every loaded variant is
-    /// analysed again, its base and levels with or without them.
+    /// Turned off, the frames the app skipped open again (FR-LAB-19).
     fn skip_blanks_changed(&mut self, tx: &mut Tx) {
         for (scan, variants) in self.loaded_variants() {
             for variant in variants {
@@ -207,8 +197,7 @@ impl Core {
         }
     }
 
-    /// The user's key map changes (FR-KEY-06), kept as they're sent: what
-    /// they mean is the UI's.
+    /// Kept as they're sent: what they mean is the UI's (FR-KEY-06).
     pub(super) fn set_keymap(&mut self, overrides: Vec<KeyOverride>, tx: &mut Tx) {
         if overrides == self.keymap {
             return;
@@ -220,16 +209,14 @@ impl Core {
         self.keymap = overrides;
     }
 
-    /// Custom stocks are saved for reuse (FR-LIB-03): one a roll uses that
-    /// isn't saved yet (a folder from another library brings its own).
+    /// A roll's custom stock not saved yet: a folder from another library brings its own.
     pub(super) fn remember_stock(&mut self, stock: &Stock, tx: &mut Tx) {
         if stock.is_custom() && !self.custom_stocks.iter().any(|s| s.id == stock.id) {
             self.save_custom_stock(stock, tx);
         }
     }
 
-    /// A custom stock as entered: new, or a saved one of that name with a
-    /// new process or ISO. Rolls already on it keep their own copy.
+    /// New, or a saved one changed; rolls already on it keep their own copy.
     fn save_custom_stock(&mut self, stock: &Stock, tx: &mut Tx) {
         match self.custom_stocks.iter().position(|s| s.id == stock.id) {
             Some(i) if &self.custom_stocks[i] == stock => return,
@@ -242,7 +229,6 @@ impl Core {
         });
     }
 
-    /// A custom stock entered by hand (FR-LIB-03), saved for reuse.
     pub(super) fn add_custom_stock(
         &mut self,
         name: &str,
@@ -258,7 +244,6 @@ impl Core {
         Ok(Reply::Stock { stock })
     }
 
-    /// The roll's pick (FR-VER-03): a variant of one of its scans.
     pub(super) fn set_pick(&mut self, roll: &RollId, pick: Pick, tx: &mut Tx) -> Result<Reply> {
         let i = self.roll_index(roll)?;
         let exists = self.rolls[i].scans.iter().any(|s| s.id == pick.scan)
@@ -277,11 +262,7 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// Bring a loaded scan's copy of its roll's metadata up to the library's,
-    /// which wins (§9.6). A new stock moves variants that still had the old
-    /// stock's film type to the new one's (FR-IMP-05). A new format gives
-    /// every frame a crop at its aspect (FR-GEO-02): every variant is
-    /// analysed and rendered again.
+    /// Brings a scan's copy of its roll's metadata up to the library's, which wins (§9.6).
     pub(super) fn sync_roll_copy(&mut self, scan: &ScanId, tx: &mut Tx) {
         let Some((roll, _)) = self.scan_entry(scan) else {
             return;
@@ -329,7 +310,6 @@ impl Core {
         self.refresh_summary(scan, tx);
     }
 
-    /// Rebuild a scan's cached summary in the library (§9.6).
     pub(super) fn refresh_summary(&mut self, scan: &ScanId, tx: &mut Tx) {
         let Some(docs) = self.docs.get(scan) else {
             return;
@@ -369,8 +349,7 @@ impl Core {
             }
             RemoveTarget::Scan { scan } => (self.roll_of(scan)?, vec![scan.clone()]),
         };
-        // The pick, when it's theirs, moves to the first variant of the
-        // roll's first other scan that has one (FR-VER-03).
+        // The pick moves to the first variant of the roll's first other scan (FR-VER-03).
         let entry = &self.rolls[self.roll_index(&roll)?];
         let held = entry.pick.as_ref().is_some_and(|p| scans.contains(&p.scan));
         let moved = held

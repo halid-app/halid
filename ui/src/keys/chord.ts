@@ -1,6 +1,4 @@
-// Key chords: parsing the keymap's notation, matching KeyboardEvents, and
-// formatting for display. Chords match the physical key (`KeyboardEvent.code`,
-// SPEC FR-KEY-01), so the same keys work on QWERTY, AZERTY and QWERTZ.
+// Chords match the physical key (FR-KEY-01), so the same keys work on QWERTY, AZERTY and QWERTZ.
 import { isMac } from './platform';
 
 export interface Chord {
@@ -24,11 +22,7 @@ const MODIFIER_CAPS: Record<Modifier, string> = { Ctrl: 'Ctrl', Alt: 'Alt', Shif
 /** macOS's: a Ctrl binding is pressed with ⌘. */
 const MAC_CAPS: Record<Modifier, string> = { Ctrl: '⌘', Alt: '⌥', Shift: '⇧' };
 
-/**
- * Every key the notation names but the letters: its name, its code, and
- * its key cap when that isn't its name. A code's first name is the one it
- * is written back as ("Esc", not "Escape").
- */
+/** All but the letters; a code's first name is the one it's written back as ("Esc", not "Escape"). */
 const KEYS: readonly { name: string; code: string; cap?: string }[] = [
   { name: 'Enter', code: 'Enter', cap: '↵' },
   { name: 'Space', code: 'Space' },
@@ -96,16 +90,12 @@ function parseChord(text: string): Chord {
   return { code, ctrl: mods.has('Ctrl'), shift, alt: mods.has('Alt') };
 }
 
-/**
- * Parse keymap notation: "Q", "Shift+Enter", "Ctrl+[", "?", or a sequence
- * "g g". A letter matches either case; how it is written is how it prints.
- */
+/** "Q", "Shift+Enter", "Ctrl+[", "?", or a sequence "g g"; a letter matches either case and prints as written. */
 export const parseKeys = (text: string): KeySequence => text.trim().split(/\s+/).map(parseChord);
 
-/** A code's name in the notation, the first that names it ("Esc", not "Escape"). */
 const NAME_OF = byCode((k) => k.name);
 
-/** A chord in keymap notation, as `parseKeys` reads it: "Ctrl+Shift+E", "Alt+Left", "Num7". Null for a key it has no name for. */
+/** Null for a key the notation has no name for. */
 export function chordNotation(c: Chord): string | null {
   const key = /^Key([A-Z])$/.exec(c.code)?.[1] ?? NAME_OF.get(c.code);
   if (!key) return null;
@@ -114,7 +104,7 @@ export function chordNotation(c: Chord): string | null {
 
 const MODIFIER_CODES = /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/;
 
-/** The chord a keydown or keyup event represents; null for a bare modifier. */
+/** Null for a bare modifier. */
 export function chordFromEvent(e: KeyboardEvent): Chord | null {
   if (!e.code || MODIFIER_CODES.test(e.code)) return null;
   return { code: e.code, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey };
@@ -129,8 +119,6 @@ export const withModifier = (c: Chord, m: Modifier): Chord => ({ ...c, [FLAG[m]]
 
 export const holds = (c: Chord, m: Modifier) => c[FLAG[m]];
 
-// ---- display ----------------------------------------------------------------
-
 /** A code's key cap: its first key's ("Esc", "Num +", "−" for Minus). */
 const CAP_OF = byCode((k) => k.cap ?? k.name);
 /** A shifted symbol's code, with Shift, prints as the symbol: ":", not "⇧;". */
@@ -141,7 +129,6 @@ export const modifierCap = (m: Modifier) => (isMac() ? MAC_CAPS : MODIFIER_CAPS)
 
 export const isKeypad = (c: Chord) => c.code.startsWith('Numpad');
 
-/** Is this chord a plain letter (a vi-style key), rather than a named key? */
 export const isLetter = (c: Chord) => c.code.startsWith('Key') && !c.ctrl && !c.alt;
 
 /** Key caps for one chord, e.g. ["Ctrl", "⇧", "↵"], ["?"], ["G"]. */
@@ -152,9 +139,7 @@ export function chordCaps(c: Chord): string[] {
   let shift = c.shift;
   if (letter) {
     key = c.lower && isLetter(c) && !shift ? letter.toLowerCase() : letter;
-    // A vi-style letter's capital shows Shift ("G", written Shift+g). A
-    // letter written as a capital is plain, so with Shift it says so ("⇧C"),
-    // as it does with Ctrl ("Ctrl ⇧Z").
+    // A vi-style letter's capital shows Shift ("G"); a letter written as a capital says it ("⇧C").
     if (isLetter(c) && c.lower) shift = false;
   } else if (shift && symbol) {
     key = symbol;
@@ -183,5 +168,4 @@ function formatChord(c: Chord): string {
 export const formatKeys = (seq: KeySequence) =>
   seq.every((c) => isLetter(c)) ? seq.map(formatChord).join('') : seq.map(formatChord).join(' ');
 
-/** Key caps for a whole sequence ("g g" → ["g", "g"]). */
 export const keyCaps = (seq: KeySequence) => seq.flatMap(chordCaps);

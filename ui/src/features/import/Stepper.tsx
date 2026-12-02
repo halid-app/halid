@@ -9,7 +9,6 @@ interface StepperProps {
   canRevisit: boolean;
 }
 
-/** The 240px step rail on the left of import. */
 export function Stepper({ steps, current, onStep, canRevisit }: StepperProps) {
   return (
     <div data-component="Stepper" className="flex w-60 flex-none flex-col gap-0.5 border-r border-line-subtle py-6">

@@ -17,13 +17,7 @@ interface LibraryRollRowProps {
   still?: boolean;
 }
 
-/**
- * Whether a strip runs on past the view, before it and after it, and the ref
- * that watches the strip. It measures in the commit that draws the strip, so
- * a new row is whole before it's painted. Measured in an effect after it, a
- * row would leave an update for later at each redraw, and a fast scroll
- * keeps redrawing: React stops after 50 commits in a row that leave one.
- */
+/** Measured in the commit that draws the strip: in an effect, a fast scroll would hit React's limit of 50 nested updates. */
 function useOutOfView() {
   const [out, setOut] = useState({ before: false, after: false });
   const watch = useCallback((strip: HTMLElement | null) => {
@@ -45,7 +39,6 @@ function useOutOfView() {
   return [out, watch] as const;
 }
 
-/** One roll in the strips view: its header line and a sideways-scrolling strip. */
 export const LibraryRollRow = memo(function LibraryRollRow({
   row,
   idx,
@@ -59,7 +52,6 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   const scan = row.scan?.id;
   const variant = row.variant?.id;
   const thumb = stripThumb(F);
-  // The heights the library's layout gives it (domain/libraryLayout).
   const parts = stripRowParts({ format: F, tight: info.tight, headed });
   const note = roll.notes.split('\n')[0];
   const [out, watchStrip] = useOutOfView();

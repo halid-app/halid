@@ -1,6 +1,4 @@
-//! Debounced saving (FR-DATA-03): a document is written 500 ms after its
-//! last change, so holding a key writes it once. Only which documents
-//! changed is kept: their content is the core's when they're written.
+//! Debounced saving (FR-DATA-03): only which documents changed is kept, not their content.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
@@ -18,15 +16,13 @@ pub struct Autosave {
 }
 
 impl Autosave {
-    /// Save `doc` [`DELAY`] after `now`, in place of an earlier pending or
-    /// failed save of it.
+    /// In place of an earlier pending or failed save of it.
     pub fn schedule(&mut self, doc: DocRef, now: Instant) {
         self.failed.remove(&doc);
         self.pending.insert(doc, now + DELAY);
     }
 
-    /// Keep a document whose save failed, to try again with the next save
-    /// of everything (or its next change).
+    /// Tried again with the next save of everything, or its next change.
     pub fn failed(&mut self, doc: DocRef) {
         self.failed.insert(doc);
     }
@@ -50,8 +46,7 @@ impl Autosave {
         self.pending.values().min().copied()
     }
 
-    /// The documents due by `now`, in document order: the library before
-    /// the scans, a scan before its variants.
+    /// In document order: the library before the scans, a scan before its variants.
     pub fn take_due(&mut self, now: Instant) -> Vec<DocRef> {
         let due: Vec<DocRef> = self
             .pending
@@ -63,19 +58,6 @@ impl Autosave {
             self.pending.remove(k);
         }
         due
-    }
-
-    /// The pending and failed documents `which` picks, in document order: a
-    /// scan's, saved when asked.
-    pub fn take_where(&mut self, which: impl Fn(&DocRef) -> bool) -> Vec<DocRef> {
-        let mut picked: BTreeSet<DocRef> =
-            self.failed.iter().filter(|d| which(d)).cloned().collect();
-        picked.extend(self.pending.keys().filter(|d| which(d)).cloned());
-        for doc in &picked {
-            self.failed.remove(doc);
-            self.pending.remove(doc);
-        }
-        picked.into_iter().collect()
     }
 
     /// Everything pending, and every failed save: when a scan closes and on quit.
@@ -116,20 +98,6 @@ mod tests {
         a.cancel(&DocRef::CustomStocks);
         assert_eq!(a.take_all(), vec![LIBRARY]);
         assert!(a.take_all().is_empty());
-    }
-
-    #[test]
-    fn take_where_picks_pending_and_failed_and_leaves_the_rest() {
-        let t0 = Instant::now();
-        let mut a = Autosave::default();
-        a.schedule(LIBRARY, t0);
-        a.schedule(DocRef::Setups, t0);
-        a.failed(DocRef::CustomStocks);
-        assert_eq!(
-            a.take_where(|d| *d != LIBRARY),
-            vec![DocRef::CustomStocks, DocRef::Setups]
-        );
-        assert_eq!(a.take_all(), vec![LIBRARY]);
     }
 
     #[test]

@@ -1,6 +1,4 @@
-//! Import on real files: a folder summed up, its flat-field found and
-//! checked, a new roll with its metadata, scan date and scan setup, a new
-//! scan of that roll, the import's progress, and what survives quitting.
+//! Import on real files.
 
 mod common;
 
@@ -37,8 +35,7 @@ fn write_dng(path: &Path, img: &RgbImage, model: &str, captured: &str) {
     .unwrap();
 }
 
-/// A negative of a chart: blocks of tones that vary with `seed`, lit with
-/// some falloff.
+/// Blocks of tones that vary with `seed`, lit with some falloff.
 fn negative(seed: usize) -> RgbImage {
     let scene: Vec<[f32; 3]> = (0..W * H)
         .map(|i| [((i % W / 24 + i / W / 32 + seed) % 5) as f32 / 4.0; 3])
@@ -51,8 +48,7 @@ fn flat(level: f32) -> RgbImage {
     SyntheticFilm::flat(W, H, [level, level * 0.95, level * 0.9], 0.3)
 }
 
-/// Four frames shot 14:01 to 14:04, and the flat-field after them if
-/// `with_flat`.
+/// Four frames shot 14:01 to 14:04, then the flat-field if `with_flat`.
 fn roll(dir: &Path, with_flat: bool) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
     for i in 1..=4 {
@@ -134,8 +130,7 @@ fn check(app: &App, flat: &Path, folder: &Path) -> Result<Vec<FlatWarning>, Comm
     })
 }
 
-/// Its parent's folders that hold RAW files, by name, to step through
-/// (FR-IMP-01): not one without.
+/// Its parent's folders that hold RAW files, by name (FR-IMP-01).
 #[test]
 fn a_folder_lists_the_folders_beside_it() {
     let tmp = tempfile::tempdir().unwrap();
@@ -160,9 +155,7 @@ fn a_folder_lists_the_folders_beside_it() {
     );
 }
 
-/// #339: a folder is read in the background, off the engine's thread: it
-/// answers at once, says how far the read has got, and lists the folder
-/// chosen last. Letting it go forgets it.
+/// #339: off the engine's thread, it answers at once and says how far it has got.
 #[test]
 fn a_folder_is_read_in_the_background_saying_how_far_it_has_got() {
     let tmp = tempfile::tempdir().unwrap();
@@ -219,9 +212,7 @@ fn a_folder_is_read_in_the_background_saying_how_far_it_has_got() {
     assert_eq!(app.last(listed), Some(None));
 }
 
-/// A folder read for import serves its RAW files' own thumbnails, for the
-/// folder step to show (FR-IMP-01): each file's, by name, and nothing for a
-/// file that isn't a RAW.
+/// Each file's, by name, for the folder step (FR-IMP-01); nothing for a file that isn't a RAW.
 #[test]
 fn a_folder_read_for_import_serves_its_files_thumbnails() {
     let tmp = tempfile::tempdir().unwrap();
@@ -238,10 +229,7 @@ fn a_folder_read_for_import_serves_its_files_thumbnails() {
     assert_eq!(previews.listed(&ektar, "notes.txt"), None);
 }
 
-/// FR-IMP-10 on synthetic captures: a roll the scanning camera exposed
-/// frame by frame, as it does when it chooses the exposure, is told, each
-/// capture as bright as its exposure made it; one scanned at a fixed
-/// exposure isn't, its flat-field shot at an exposure of its own.
+/// FR-IMP-10: frames the camera exposed one by one are told; a fixed exposure isn't.
 #[test]
 fn a_roll_scanned_at_different_exposures_is_told_and_one_at_a_fixed_exposure_isnt() {
     use halid_core::model::Exposure;
@@ -267,8 +255,7 @@ fn a_roll_scanned_at_different_exposures_is_told_and_one_at_a_fixed_exposure_isn
         )
         .unwrap();
     };
-    // Frames, each capture's light from its exposure (the spec's own at
-    // 1/320 s and f/5.6), and the flat-field at 1/640 s.
+    // Each capture's light from its exposure (the spec's at 1/320 s, f/5.6); the flat at 1/640 s.
     let roll = |name: &str, exposures: &[Exposure]| {
         let dir = tmp.path().join("scans").join(name);
         std::fs::create_dir_all(&dir).unwrap();
@@ -448,8 +435,7 @@ fn a_flat_field_checked_keeps_its_picture_for_the_setup_step() {
     assert_eq!(picture("notes.txt"), None);
 }
 
-/// #344: the import's flat-field, as the core has it chosen, is checked
-/// by the shell off its thread, its picture kept before the core hears.
+/// #344: checked by the shell off its thread, its picture kept before the core hears.
 #[test]
 fn the_imports_flat_field_is_checked_as_the_core_asks() {
     let tmp = tempfile::tempdir().unwrap();
@@ -528,8 +514,7 @@ fn a_new_roll_and_a_new_scan_of_it_come_back_after_quitting() {
     // Another roll shot the same day.
     let third = roll(&tmp.path().join("scans/lomo-3"), false);
     let (other, _) = app.import(&third, ImportTarget::NewRoll { meta: meta.clone() }, None);
-    // The rolls and their scans, without the summaries' looks: an analysis
-    // still running may change those before the app quits.
+    // Without the summaries' looks: an analysis still running may change them before quitting.
     let shape = |rolls: &[RollEntry]| {
         rolls
             .iter()
@@ -580,8 +565,7 @@ fn a_new_roll_and_a_new_scan_of_it_come_back_after_quitting() {
         assert_eq!(summary.frames.len(), 4);
         assert_eq!(summary.scan_date, Some("2026-09-22".parse().unwrap()));
     }
-    // Every scan is on the one setup, which keeps its flat; the roll
-    // imported without one has a copy without it.
+    // One setup for all, which keeps its flat; the roll imported without one has a copy without it.
     assert_eq!(scans[0].1.scan_setup_id, scans[1].1.scan_setup_id);
     assert_eq!(
         setups
@@ -669,8 +653,7 @@ fn a_scan_whose_flat_went_missing_renders_without_it_and_with_it_once_located() 
     });
 }
 
-/// A RAW renamed outside the app keeps its frame's settings, and one
-/// deleted keeps its frame, shown as missing (FR-DATA-07).
+/// FR-DATA-07.
 #[test]
 fn a_renamed_raw_keeps_its_settings_and_a_deleted_one_shows_as_missing() {
     let tmp = tempfile::tempdir().unwrap();
@@ -740,8 +723,7 @@ fn a_renamed_raw_keeps_its_settings_and_a_deleted_one_shows_as_missing() {
     );
 }
 
-/// The same while the app has the scan open (#226): found when the window
-/// gets focus, and the renamed one renders from its new name.
+/// While the scan is open (#226): found at focus, the renamed one rendering from its new name.
 #[test]
 fn a_raw_renamed_or_deleted_while_the_scan_is_open_is_found_at_focus() {
     let tmp = tempfile::tempdir().unwrap();
@@ -776,7 +758,7 @@ fn a_raw_renamed_or_deleted_while_the_scan_is_open_is_found_at_focus() {
     std::fs::rename(folder.join("DSC_0002.dng"), folder.join("trip_02.dng")).unwrap();
     std::fs::remove_file(folder.join("DSC_0003.dng")).unwrap();
     app.batches.lock().unwrap().clear();
-    app.ok(Command::CheckScans);
+    app.check_scans();
     let frames = app.wait_for(|e| {
         if let Event::FramesChanged { frames } = e {
             frames.iter().any(|f| f.missing).then(|| frames.clone())

@@ -47,10 +47,7 @@ function RangeControl({ c }: { c: ControlModel }) {
   );
 }
 
-/**
- * A number in pixels, typed or stepped: no slider over a range that wide.
- * ↑ ↓ step it (⇧ coarse), ↵ types a value, ⌫ resets.
- */
+/** A number in pixels, typed or stepped: no slider over a range that wide. */
 function NumberControl({ c }: { c: ControlModel }) {
   if (c.kind.type !== 'range') return null;
   const keys = controlKeys();
@@ -108,10 +105,6 @@ function ChoiceControl({ c }: { c: ControlModel }) {
   );
 }
 
-/**
- * One control's row: its label, with its tip, keys and ALL tag, then the
- * control. Rows wrap when the panel is narrow.
- */
 export function DeckControl({ control: c, labelWidth }: { control: ControlModel; labelWidth: number }) {
   return (
     <div

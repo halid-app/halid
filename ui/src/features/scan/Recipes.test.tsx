@@ -1,7 +1,4 @@
-// Recipes (FR-ADJ-06) on the rendered app and the mock (the real core, as
-// WebAssembly): a frame's steps saved as one, chosen on the roll page and
-// at import, shown in the header, and kept as a copy by the variant when
-// the library's changes or goes.
+// Recipes (FR-ADJ-06) on the rendered app and the mock.
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

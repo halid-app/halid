@@ -1,10 +1,4 @@
-// The updater end to end (NFR-DIST-02), on macOS: an older build finds the
-// newer one on a local server, refuses its update signed with another key or
-// tampered with, and installs it signed, starting again as it. Throwaway keys,
-// never the release's (scripts/build-update-e2e.mjs).
-//
-//   npm run app:build:update   the two builds and their updates
-//   npm run e2e:app:update     this
+// The updater end to end (NFR-DIST-02), on macOS, with throwaway keys (scripts/build-update-e2e.mjs).
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,9 +6,7 @@ import path from 'node:path';
 
 const built = path.resolve(import.meta.dirname, '../../target/update-e2e');
 
-// Made once, by the launcher; its worker inherits them. A copy of the old app,
-// as the update replaces it: on a path with no symlink in it (macOS's temporary
-// folder is under one), or the updater won't replace it.
+// A copy of the old app, on a path with no symlink in it, or the updater won't replace it.
 if (!process.env.HALID_DIR) {
   const work = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'fc-update-'));
   process.env.FC_E2E_WORK = work;

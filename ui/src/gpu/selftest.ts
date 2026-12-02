@@ -1,14 +1,11 @@
-// The GPU self-test (FR-VIEW-05, §9.4): the renderer draws the core's two
-// patches, C-41 and B&W, and reads them back; the core judges them against
-// its own render. It also times a detail-size draw, for Preferences.
+// The GPU self-test (FR-VIEW-05, §9.4): the core judges the renderer's draws of its two patches against its own.
 import type { GpuPatch, GpuReport } from '../backend/contract.gen';
 import { bufferOf, decodeDensity, decodeLook, type Density } from './format';
 import { Renderer } from './renderer';
 
-/** A detail preview's size, about: what the timing draws. */
+/** About a detail preview's size. */
 const DETAIL = { width: 1600, height: 1067 };
 
-/** The C-41 patch tiled to a detail preview's size. */
 function detailSized(patch: Density): Density {
   const { width, height } = DETAIL;
   const data = new Float32Array(width * height * patch.channels);
@@ -20,7 +17,7 @@ function detailSized(patch: Density): Density {
   return { width, height, channels: patch.channels, data };
 }
 
-/** The median time of a few detail-size draws, in ms, once warmed up. */
+/** In ms, the median of a few, once warmed up. */
 function timeDraws(r: Renderer, patch: Density): number {
   r.setDensity(detailSized(patch));
   r.render();

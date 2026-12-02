@@ -1,6 +1,4 @@
-// What went wrong, in words (NFR-REL-03): the backend says what kind of
-// problem it was, as a type, and what the system said goes in its log
-// (FR-HELP-04). The words are the UI's.
+// What went wrong, in words (NFR-REL-03); what the system said goes in the log (FR-HELP-04).
 import type { AnalysisProblem, FileProblem, FrameProblem, SaveProblem } from '../backend/contract.gen';
 import type { NotStarted } from '../backend/client';
 import { baseName } from '../lib/paths';

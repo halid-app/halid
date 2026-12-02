@@ -1,9 +1,4 @@
-//! The app's log file (FR-HELP-04): what happened, kept on this machine
-//! (NFR-PRIV-01). Records go through the `log` facade, the app's own and
-//! its libraries' warnings, to `halid.log` in the log directory
-//! ([`crate::dirs::log_dir`]) and to stderr. Past 4 MiB the file is kept as
-//! `halid.1.log` and a new one begun, so two files at most are kept.
-//! Panics are logged too, with their backtrace.
+//! The log file (FR-HELP-04), kept on this machine (NFR-PRIV-01), panics too; two files at most.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -11,17 +6,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use halid_core::model::Date;
 use log::{Level, LevelFilter, Log, Metadata, Record};
+use time::macros::format_description;
+use time::OffsetDateTime;
 
 const FILE: &str = "halid.log";
 const OLD: &str = "halid.1.log";
-/// The size a file may grow to before it is kept and a new one begun.
+/// Past it the file is kept as `halid.1.log` and a new one begun.
 const LIMIT: u64 = 4 << 20;
 
-/// Log to `dir` from now on, panics too; returns the log file's path. Only
-/// the first logger set takes records: a later call, or one after another
-/// logger was set, is an error.
+/// Returns the log file's path; only the first logger set takes records.
 pub fn start(dir: &Path) -> io::Result<PathBuf> {
     let logger = FileLog::open(dir, LIMIT)?;
     let path = logger.dir.join(FILE);
@@ -120,22 +114,19 @@ impl Log for FileLog {
     }
 }
 
-/// A moment as UTC to the millisecond: `2026-10-20T21:04:05.123Z`. A
-/// clock past the year 9999 has no date.
 fn timestamp(at: SystemTime) -> String {
     let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let secs = since.as_secs();
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    let date = Date::from_unix_days(days as i64)
-        .map(|d| d.to_string())
-        .unwrap_or_default();
-    format!(
-        "{date}T{:02}:{:02}:{:02}.{:03}Z",
-        rest / 3600,
-        rest / 60 % 60,
-        rest % 60,
-        since.subsec_millis()
-    )
+    // Not `OffsetDateTime::from(SystemTime)`: it panics on a clock past the year 9999.
+    i128::try_from(since.as_nanos())
+        .ok()
+        .and_then(|n| OffsetDateTime::from_unix_timestamp_nanos(n).ok())
+        .and_then(|t| {
+            t.format(format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .ok()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

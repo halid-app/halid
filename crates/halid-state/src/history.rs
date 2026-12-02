@@ -1,17 +1,4 @@
-//! Undo and redo (FR-LAB-11, §9.6): one history per frame and one for the
-//! variant's own settings, kept in memory for the session.
-//!
-//! Every change records the settings before and after. A change made to
-//! several frames at once (accept strip, apply to remaining) is one batch:
-//! undoing it on any of those frames undoes it on every frame where it is
-//! still the latest change, and redo works the same way.
-//!
-//! A variant's change touches every frame: undo on a frame undoes the
-//! newest change that touched it, its own or its variant's, and redo
-//! redoes the one undone last.
-//!
-//! A run of changes ([`RunId`]) is one change: its later steps amend the
-//! one it began while that is still the latest, and never another.
+//! Undo and redo (FR-LAB-11): one history per frame and one for the variant's own settings.
 
 use std::collections::HashMap;
 
@@ -22,7 +9,6 @@ use crate::contract::RunId;
 #[derive(Clone, Debug, PartialEq)]
 struct Entry<T> {
     batch: u64,
-    /// The run that made it, if a run did.
     run: Option<RunId>,
     before: T,
     after: T,
@@ -60,7 +46,6 @@ impl<T> Stacks<T> {
         }
     }
 
-    /// The top entry undone (`undo`) or redone: moved to the other stack.
     fn shift(&mut self, undo: bool) -> &Entry<T> {
         let (from, to) = if undo {
             (&mut self.undo, &mut self.redo)
@@ -73,8 +58,7 @@ impl<T> Stacks<T> {
 }
 
 impl<T: PartialEq> Stacks<T> {
-    /// A run's later step: the latest change ends at `after` now, and is
-    /// gone if that's where it started.
+    /// A run's later step; the change is gone if it ends where it started.
     fn amend_top(&mut self, after: T) {
         let entry = self.undo.last_mut().expect("a change to amend");
         entry.after = after;
@@ -85,7 +69,6 @@ impl<T: PartialEq> Stacks<T> {
 }
 
 impl<T> Entry<T> {
-    /// The settings an undo restores, or a redo.
     fn restores(&self, undo: bool) -> &T {
         if undo {
             &self.before
@@ -95,10 +78,8 @@ impl<T> Entry<T> {
     }
 }
 
-/// Most entries kept per frame, and for the variant; the oldest go first.
 const DEPTH: usize = 500;
 
-/// What an undo or redo restores.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Frames(Vec<(FrameId, FrameEdit)>),
@@ -113,13 +94,7 @@ pub struct History {
 }
 
 impl History {
-    /// Record one change: each frame's settings before and after. A new
-    /// change clears what could be redone on those frames.
-    ///
-    /// `from` is the frame the change was made from, with its settings. A
-    /// change to other frames (apply to remaining) leaves it alone, but the
-    /// change is recorded on it too, so undoing from the frame the user was
-    /// on undoes it.
+    /// `from` gets the change recorded too, so undoing from the frame the user was on undoes it.
     pub fn record(
         &mut self,
         from: Option<(&FrameId, &FrameEdit)>,
@@ -151,9 +126,7 @@ impl History {
         }
     }
 
-    /// Record a step of `run`: it amends the change the run made when that
-    /// is the latest change, made to these frames alone, so a run is one
-    /// step to undo; otherwise it is a change of its own, the run's.
+    /// Amends the run's change while that is the latest, on these frames alone: a run is one step.
     pub fn record_run(
         &mut self,
         from: Option<(&FrameId, &FrameEdit)>,
@@ -180,10 +153,7 @@ impl History {
         }
     }
 
-    /// The settings of the frames `which` picks, before and after each
-    /// change, put in other terms that change no frame's look: when a
-    /// scan's captures are mirrored the other way, so is each frame's flip
-    /// (FR-GEO-03).
+    /// Recorded settings in other terms that change no look: a mirrored scan's flips (FR-GEO-03).
     pub fn rebase(&mut self, which: impl Fn(&FrameId) -> bool, f: impl Fn(&mut FrameEdit)) {
         let stacks = self
             .frames
@@ -210,7 +180,6 @@ impl History {
         });
     }
 
-    /// A step of `run` on the variant's settings, as [`Self::record_run`].
     pub fn record_variant_run(&mut self, before: VariantLook, after: VariantLook, run: RunId) {
         let top = self.variant.top(true);
         if top.is_some_and(|e| e.batch == self.next_batch && e.run == Some(run)) {
@@ -228,9 +197,7 @@ impl History {
         self.next(frame, false).is_some()
     }
 
-    /// The batch an undo (or redo) on `frame` would step, the run that made
-    /// it, and whether it is the variant's: the newest change touching it,
-    /// or the one undone last.
+    /// The batch to step, its run, and whether it's the variant's.
     fn next(&self, frame: &FrameId, undo: bool) -> Option<(u64, Option<RunId>, bool)> {
         let own = self
             .frames
@@ -251,16 +218,12 @@ impl History {
         }
     }
 
-    /// Undo the latest change touching `frame`: the frames' settings to
-    /// restore, for every frame of its batch where it is still the latest
-    /// change; or the variant's. With `run`, only when the run made it.
+    /// On every frame of its batch where it's still the latest; with `run`, only the run's change.
     pub fn undo(&mut self, frame: &FrameId, run: Option<RunId>) -> Option<Step> {
         self.step(frame, true, run)
     }
 
-    /// Redo the change last undone on `frame`, on every frame of its batch
-    /// where it was undone and nothing has changed since; or the variant's.
-    /// With `run`, only when the run made it.
+    /// On every frame of its batch where nothing has changed since; with `run`, only the run's.
     pub fn redo(&mut self, frame: &FrameId, run: Option<RunId>) -> Option<Step> {
         self.step(frame, false, run)
     }
@@ -318,7 +281,6 @@ mod tests {
         FrameId::for_index(n)
     }
 
-    /// The frames an undo or redo restores.
     fn frames(step: Option<Step>) -> Vec<(FrameId, FrameEdit)> {
         match step {
             Some(Step::Frames(f)) => f,
@@ -364,9 +326,7 @@ mod tests {
         assert!(!h.can_undo(&id(3)));
     }
 
-    /// #358: a run whose first step changed nothing (a key at the end of its
-    /// range, then the other way) made no change to amend: its next step is
-    /// one of its own, and the change before it stays as it was.
+    /// #358: a run whose first step changed nothing has no change to amend.
     #[test]
     fn a_run_amends_only_the_change_it_made() {
         let mut h = History::default();
@@ -381,8 +341,7 @@ mod tests {
         assert_eq!(frames(h.undo(&id(2), None)), [(id(2), steps(1))]);
     }
 
-    /// #358: Edit's modes undo their own steps by their runs, never a
-    /// change made outside them since (a sidebar's).
+    /// #358: Edit's modes undo their own runs' steps, never a change made outside them since.
     #[test]
     fn an_undo_by_run_takes_only_that_runs_change() {
         let mut h = History::default();
@@ -454,8 +413,7 @@ mod tests {
         );
     }
 
-    /// Apply to remaining, run from frame 1: frame 1 itself doesn't change,
-    /// but undoing from it undoes the change on the others.
+    /// Apply to remaining from frame 1: undoing from frame 1 undoes it on the others.
     #[test]
     fn a_change_undoes_from_the_frame_it_was_made_from() {
         let mut h = History::default();

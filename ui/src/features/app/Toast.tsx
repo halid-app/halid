@@ -1,6 +1,6 @@
 import { useApp } from '../../store/app';
 
-/** Bottom centre, 2.4s (the store clears it). */
+/** The store clears it. */
 export function Toast() {
   const toast = useApp((s) => s.toastMsg);
   if (!toast) return null;

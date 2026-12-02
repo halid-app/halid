@@ -11,8 +11,8 @@ just golden
 
 These generate negatives with a known orange mask, known densities, known
 vignetting and a matching flat-field frame, write them as 14-bit Bayer or
-X-Trans DNGs, convert them with the normal `convert` code path, and compare
-each output against its expected positive. The expected positive is computed
+X-Trans DNGs, convert them through the app's engine as the app exports them,
+and compare each output against its expected positive. The expected positive is computed
 in `f64` from the §8 formulas (`crates/halid-cli/src/synthroll.rs`); no
 reference images are stored. Cases: C-41 Bayer (12 frames, including
 `f012:d=2,m=-1`), C-41 X-Trans (4) and B&W (4), with D, C, M, Y and K steps.
@@ -28,8 +28,9 @@ repository yet, so `manifest.toml` has no cases. To add one:
 2. Put the roll under `tests/golden/fixtures/<name>/` (RAW frames) and the
    flat next to it.
 3. Add a `[[case]]` to `manifest.toml` (see the commented example).
-4. Convert and **review the output by eye** (and, for the ColorChecker,
-   check the neutrals), then write the references:
+4. Convert it, `just golden --manifest tests/golden/manifest.toml --case <name>
+   --work <dir>`, and **review the output by eye** in `<dir>/manifest/<name>/out`
+   (and, for the ColorChecker, check the neutrals), then write the references:
    `just cli golden bless --manifest tests/golden/manifest.toml --case <name>`.
    References land in `tests/golden/reference/<name>/<frame>.tif`.
 5. From then on, `just golden --manifest tests/golden/manifest.toml`

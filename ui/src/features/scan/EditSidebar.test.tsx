@@ -1,7 +1,4 @@
-// Edit's sidebar, its samplers and the Preferences sheet by keyboard alone
-// (NFR-KEY-01; FR-KEY-05, -07): the real app on the mock backend (the real
-// core, as WebAssembly), keys pressed on whatever has focus, as a browser
-// sends them.
+// Edit's sidebar, its samplers and the Preferences sheet by keyboard alone (NFR-KEY-01; FR-KEY-05, -07).
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { recorded } from '../../backend/mock';

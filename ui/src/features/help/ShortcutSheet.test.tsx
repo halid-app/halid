@@ -1,6 +1,4 @@
-// The shortcut sheet (`?`, FR-KEY-03) on the rendered app and the mock
-// backend: where it's opened, that place's keys come first; it goes back to
-// the dialog it covered; and it can be searched.
+// The shortcut sheet (FR-KEY-03) on the rendered app and the mock backend.
 import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';

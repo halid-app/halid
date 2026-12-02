@@ -1,5 +1,4 @@
-// The export presets' commands (FR-EXP-08): open them, and save the
-// settings in use into the chosen one or a new one.
+// The export presets' commands (FR-EXP-08).
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { defineCommands } from './define';

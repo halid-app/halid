@@ -1,7 +1,4 @@
-// SPEC §12's keyboard test on the real app: a 36-frame roll corrected,
-// carried over, skipped, accepted, undone and redone with keys only, then
-// its saved variant checked on disk. And the roll page's scans and variants
-// by keys (FR-LIB-13, FR-VER-01 to -04).
+// §12's keyboard test on the real app, its saved variant checked on disk; the roll page by keys.
 import { browser, expect } from '@wdio/globals';
 import fs from 'node:fs';
 import path from 'node:path';

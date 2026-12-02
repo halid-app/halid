@@ -1,7 +1,4 @@
-// Copy and paste of a frame's settings (FR-ROLL-01, -02), a slice of the app
-// store: the paste dialog and its choice of groups. What was copied is the
-// backend's (`useData().clipboard`); a paste goes onto every selected frame
-// (FR-ROLL-03).
+// Copy and paste of a frame's settings (FR-ROLL-01, -02): what was copied is the backend's (`useData().clipboard`).
 import type { FrameId, PasteGroup } from '../backend/contract.gen';
 import { copiedText, PASTE_ALL, pastedText } from '../domain/paste';
 import { clipboardLabel } from '../keys/clipboardKeys';
@@ -13,7 +10,6 @@ import { selectedFrames, selectedRange, type SelectionState } from './selection'
 import type { SliceHost } from './slice';
 
 export interface ClipboardState {
-  /** The paste dialog's choice of groups (FR-ROLL-02). */
   pasteChoice: PasteGroup[] | null;
 }
 
@@ -33,7 +29,6 @@ export interface ClipboardHost
   extends
     SliceHost<ClipboardState & SelectionState & { active: number }, Partial<ClipboardState>>,
     OverlayHost<'paste', Partial<ClipboardState>> {
-  /** The active frame's ID. */
   frame(): FrameId | undefined;
 }
 

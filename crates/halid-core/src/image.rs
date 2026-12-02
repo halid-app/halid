@@ -1,11 +1,5 @@
-//! Minimal in-memory image containers used by every pipeline stage.
-//!
-//! Pixels are stored row-major, interleaved. Coordinates follow the usual
-//! image convention: `x` grows to the right, `y` grows down, and pixel
-//! `(i, j)` covers the continuous square `[i, i+1) × [j, j+1)`, so its centre
-//! is at `(i + 0.5, j + 0.5)`.
+//! Row-major; pixel `(i, j)` covers `[i, i+1) × [j, j+1)`, its centre at `(i + 0.5, j + 0.5)`.
 
-/// A dense 2-D image of `T`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Image<T> {
     pub width: usize,
@@ -13,16 +7,11 @@ pub struct Image<T> {
     pub data: Vec<T>,
 }
 
-/// Linear or density RGB, one `[f32; 3]` per pixel.
 pub type RgbImage = Image<[f32; 3]>;
-/// One `f32` per pixel (B&W density, or any single channel).
 pub type GrayImage = Image<f32>;
-/// Per-pixel flag. By convention `true` means *excluded* (clipped, outside
-/// the source, masked out of statistics).
+/// `true` means excluded: clipped, outside the source, or out of statistics.
 pub type Mask = Image<bool>;
 
-/// The samples a written pixel has: one for a B&W frame, which is exported
-/// as greyscale (FR-EXP-01), three for colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Channels {
     Grey,
@@ -30,7 +19,6 @@ pub enum Channels {
 }
 
 impl Channels {
-    /// Samples per pixel.
     pub const fn count(self) -> usize {
         match self {
             Channels::Grey => 1,
@@ -118,12 +106,10 @@ impl Mask {
             return self.clone();
         }
         let (w, h) = (self.width, self.height);
-        // Horizontal then vertical pass.
         let mut tmp = Mask::none(w, h);
         for y in 0..h {
             let row = &self.data[y * w..(y + 1) * w];
             let mut last: Option<usize> = None;
-            // Distance to the nearest set pixel on the left and on the right.
             let mut left = vec![usize::MAX; w];
             for x in 0..w {
                 if row[x] {
@@ -167,7 +153,7 @@ impl Mask {
     }
 }
 
-/// An axis-aligned pixel rectangle `[x, x+w) × [y, y+h)`.
+/// `[x, x+w) × [y, y+h)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PixelRect {
     pub x: usize,
@@ -198,7 +184,6 @@ impl PixelRect {
     }
 }
 
-/// Per-channel median of a set of RGB samples. Returns `None` when empty.
 pub fn median_rgb(samples: &[[f32; 3]]) -> Option<[f32; 3]> {
     if samples.is_empty() {
         return None;
@@ -213,8 +198,7 @@ pub fn median_rgb(samples: &[[f32; 3]]) -> Option<[f32; 3]> {
     Some(out)
 }
 
-/// Median of a slice, reordering it. Even-length slices average the two
-/// middle values. Returns `None` when empty.
+/// Reorders `values`; an even count averages the two middle ones.
 pub fn median_in_place(values: &mut [f32]) -> Option<f32> {
     let n = values.len();
     if n == 0 {

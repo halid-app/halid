@@ -1,7 +1,4 @@
-// The shortcut sheet (`?`), a slice of the app store: where it was opened,
-// and what's typed in its search. It opens over whatever overlay is open,
-// which stays as it was, to come back to (store/overlays.ts). What it shows
-// is keys/sheet.ts's.
+// The shortcut sheet (`?`): it opens over whatever overlay is open, which stays as it was; what it shows is keys/sheet.ts's.
 import type { Scope } from '../keys/scopes';
 import type { OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
@@ -14,7 +11,6 @@ export interface SheetState {
 export const initialSheet = (): SheetState => ({ sheet: null });
 
 export interface SheetActions {
-  /** Open the sheet for `context`, over whatever overlay is open. */
   openSheet(context: Scope[]): void;
   setSheetQuery(q: string): void;
 }

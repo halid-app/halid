@@ -1,5 +1,4 @@
-// What "Locate…" says (FR-LIB-11): the scan it expected, what the chosen
-// folder holds, and the outcome. The decisions are the core's.
+// What "Locate…" says (FR-LIB-11); the decisions are the core's.
 import type { RollEntry, ScanBrief, ScanId, SetupView } from '../backend/contract.gen';
 import { showDay } from './dates';
 import { findScan, scansOf, type ScanInfo } from './rolls';

@@ -7,3 +7,6 @@ d9e0d7851d450cf712d2adc72b8a096d16dc8900
 
 # style: format the Rust with rustfmt, and check it (#417)
 b1c1bd34067dce13e75a54d1b8972af9b4933d3d
+
+# style: lay out every struct variant a field per line (#548)
+9768d9e236015dea5aac38f35ca90044f4db2eb9

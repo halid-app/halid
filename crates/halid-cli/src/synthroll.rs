@@ -1,17 +1,4 @@
-//! Synthetic negative rolls with a known expected positive, for the golden
-//! harness and the exit-criterion demo.
-//!
-//! Each frame is a chart of patches given in normalised print exposure `N`
-//! (0 = deepest shadow, 1 = brightest highlight), photographed through a
-//! synthetic film ([`SyntheticFilm`]: orange mask plus known densities),
-//! with known vignetting, mosaiced onto a Bayer or X-Trans CFA and written
-//! as a 14-bit DNG. A matching flat-field frame is written too.
-//!
-//! Every chart contains large neutral N = 0 and N = 1 patches and nothing
-//! outside that range, so the roll's 0.1% level percentiles land exactly on
-//! them. The expected positive of every patch is then known in closed form
-//! (see [`expected_encoded`]); it is computed here in `f64` straight from
-//! the SPEC §8 formulas, independently of `halid-core`'s LUT and render code.
+//! Synthetic rolls whose charts span exactly N = 0..1, so levels land there: a known positive.
 
 use std::path::{Path, PathBuf};
 
@@ -42,8 +29,6 @@ pub struct Chart {
 }
 
 impl Chart {
-    /// A chart: an 11-step grey scale, a row of colour patches that varies
-    /// with `seed`, and large N = 0 / N = 1 neutral blocks.
     pub fn new(width: usize, height: usize, seed: u64) -> Chart {
         let mut rng = SplitMix64(seed);
         let mut patches = Vec::new();
@@ -65,7 +50,6 @@ impl Chart {
             y1: py(0.46),
             n: [1.0; 3],
         });
-        // Grey scale.
         for i in 0..11 {
             let x0 = 0.04 + i as f32 * (0.92 / 11.0);
             patches.push(Patch {
@@ -76,7 +60,6 @@ impl Chart {
                 n: [i as f32 / 10.0; 3],
             });
         }
-        // Colour patches.
         for i in 0..8 {
             let x0 = 0.04 + i as f32 * (0.92 / 8.0);
             let n = [
@@ -92,7 +75,6 @@ impl Chart {
                 n,
             });
         }
-        // Mid-tone colour in the centre block.
         patches.push(Patch {
             x0: px(0.33),
             y0: py(0.10),
@@ -117,8 +99,7 @@ impl Chart {
             .unwrap_or(self.background)
     }
 
-    /// Patch interiors (shrunk by `margin` px) for comparisons away from
-    /// demosaic edge effects, with their scene values.
+    /// Patch interiors, away from demosaic edge effects.
     pub fn interiors(&self, margin: usize) -> Vec<Patch> {
         let mut out: Vec<Patch> = self
             .patches
@@ -132,7 +113,6 @@ impl Chart {
                 n: p.n,
             })
             .collect();
-        // A strip of background at the top.
         out.push(Patch {
             x0: margin,
             y0: margin.min(self.height / 50),
@@ -144,7 +124,6 @@ impl Chart {
     }
 }
 
-/// A synthetic roll on disk.
 #[derive(Clone, Debug)]
 pub struct SynthRoll {
     pub roll_dir: PathBuf,
@@ -182,8 +161,7 @@ impl SynthSpec {
     }
 }
 
-/// Mosaic a linear stage-1 image onto `cfa` and write it as a 14-bit DNG
-/// whose camera primaries are Rec.2020.
+/// A 14-bit DNG whose camera primaries are Rec.2020.
 pub fn write_dng(path: &Path, img: &halid_core::RgbImage, cfa: Cfa, model: &str) -> Result<()> {
     dng::write_linear(
         path,
@@ -199,8 +177,6 @@ pub fn write_dng(path: &Path, img: &halid_core::RgbImage, cfa: Cfa, model: &str)
     Ok(())
 }
 
-/// Write a synthetic roll (frames `DSC_0001.dng` …) and `flat.dng` into
-/// `dir`.
 pub fn write_roll(dir: &Path, spec: &SynthSpec) -> Result<SynthRoll> {
     let roll_dir = dir.join("roll");
     std::fs::create_dir_all(&roll_dir)?;
@@ -214,8 +190,7 @@ pub fn write_roll(dir: &Path, spec: &SynthSpec) -> Result<SynthRoll> {
         (FilmType::Bw, Cfa::Bayer) => "synthetic B&W Bayer",
         (FilmType::Bw, Cfa::XTrans) => "synthetic B&W X-Trans",
     };
-    // Whole CFA periods (6 covers Bayer and X-Trans), so decoding never has
-    // to trim the frame and outputs line up with the charts.
+    // Whole CFA periods (6 fits Bayer and X-Trans), so decoding never trims the frame.
     let (w, h) = (spec.width / 6 * 6, spec.height / 6 * 6);
     let mut charts = Vec::new();
     let mut files = Vec::new();
@@ -247,8 +222,6 @@ pub fn write_roll(dir: &Path, spec: &SynthSpec) -> Result<SynthRoll> {
     })
 }
 
-/// A roll of synthetic captures (FR-GEO-01 fixtures), with what detection
-/// should find on each.
 #[derive(Clone, Debug)]
 pub struct CaptureRoll {
     pub roll_dir: PathBuf,
@@ -256,8 +229,7 @@ pub struct CaptureRoll {
     pub frames: Vec<CaptureTruth>,
 }
 
-/// A capture's frame: its corners (TL, TR, BR, BL, full-resolution pixels),
-/// the corners detection crops it to, and its film base's signal.
+/// Corners TL, TR, BR, BL in full-resolution pixels: the frame's, and the crop detection finds.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct CaptureTruth {
     pub file: String,
@@ -266,9 +238,6 @@ pub struct CaptureTruth {
     pub base: [f32; 3],
 }
 
-/// Write a roll of `frames` captures laid out as `spec`, each shifted and
-/// turned a little (by up to `spec.angle`, which stays within 2°): the
-/// DNGs, the roll's format in `.halid/scan.json`, and `truth.json`.
 pub fn write_capture_roll(
     dir: &Path,
     format: Format,
@@ -325,15 +294,6 @@ pub fn write_capture_roll(
     })
 }
 
-/// The capture fixtures: 35mm in a holder that shows a little rebate and
-/// the neighbouring frames; a 35mm strip down the capture with its holes in
-/// view; 35mm in a holder that hides the frame's bottom edge, its lip in
-/// view; 35mm shot
-/// tight, the capture cutting the frame's sides; 35mm keystoned, a frame's
-/// top and bottom 0.03 from parallel; 35mm with a strip of rebate inside
-/// its holder's window all round; 6×6; 6×7, keystoned; and 6×7 a little
-/// squarer than the format, in a holder turned on it that hides its bottom
-/// edge further in than the format's aspect puts it.
 pub fn write_capture_set(
     dir: &Path,
     width: usize,
@@ -440,8 +400,7 @@ pub fn write_capture_set(
         .collect()
 }
 
-/// SPEC §8 stage 8 in `f64`, written out independently of `halid-core`: K's
-/// `contrast` scales `N` about the curve's mid-grey before the curve.
+/// SPEC §8 stage 8, written out apart from `halid-core`.
 fn print_positive(n: f64, print: &PrintCurve, contrast: f64) -> f64 {
     let n_m = mid_grey_n(print);
     print_k0(n_m + contrast * (n - n_m), print)
@@ -455,9 +414,7 @@ fn print_k0(n: f64, print: &PrintCurve) -> f64 {
     10f64.powf(-(print.dp_range as f64) * (1.0 - s))
 }
 
-/// Expected encoded output for scene value `n` (stages 6–10 with auto
-/// levels landing exactly on N = 0 and N = 1, identity camera matrix and
-/// neutral adjustments).
+/// Stages 6–10, with levels on N = 0 and 1, an identity camera matrix and neutral adjustments.
 pub fn expected_encoded(
     n: [f32; 3],
     film_type: FilmType,
@@ -466,10 +423,7 @@ pub fn expected_encoded(
     space: OutputSpace,
 ) -> [f32; 3] {
     let print = PrintCurve::default();
-    // Stages 6–7 written out from §8 rather than taken from halid-core, so a
-    // sign error there can't cancel out here: Δ_c = s_D·d + s_col·k_c with
-    // k_R = c, k_G = m, k_B = y (B&W uses d only), in print density at
-    // mid-grey, so N' = N − Δ/g with g the curve's slope there.
+    // Stages 6–7 from §8, not from halid-core, so a sign error there can't cancel out here.
     let sd = cfg.step_density as f64 * lab.d as f64;
     let sc = cfg.step_color as f64;
     let delta: [f64; 3] = match film_type {
@@ -497,8 +451,7 @@ pub fn expected_encoded(
     }
 }
 
-/// The print curve's slope at mid-grey, `−dD_p/dN` where `P = 0.18`: found
-/// numerically, apart from halid-core's closed form.
+/// The curve's slope at mid-grey, found numerically apart from halid-core's closed form.
 fn mid_grey_gain(print: &PrintCurve) -> f64 {
     let density = |n: f64| -print_k0(n, print).log10();
     let (n, h) = (mid_grey_n(print), 1e-6);
@@ -519,8 +472,6 @@ fn mid_grey_n(print: &PrintCurve) -> f64 {
     0.5 * (lo + hi)
 }
 
-/// The synthetic fixture set, by name: a C-41 Bayer roll of `c41_frames`
-/// frames, a 4-frame C-41 X-Trans roll and a 4-frame B&W roll.
 pub fn fixture_specs(
     width: usize,
     height: usize,
@@ -547,9 +498,6 @@ pub fn fixture_specs(
     ]
 }
 
-/// Write the whole synthetic fixture set used by `golden synth` and the
-/// exit-criterion demo ([`fixture_specs`], the C-41 Bayer roll of `frames`
-/// frames), each roll with its flat.
 pub fn write_fixture_set(
     dir: &Path,
     width: usize,

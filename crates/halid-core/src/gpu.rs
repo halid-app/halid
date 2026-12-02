@@ -1,22 +1,4 @@
-//! GPU preview mode (FR-VIEW-05, §9.4): what the webview's WebGL2 renderer
-//! is sent, and how its pixels are judged.
-//!
-//! The renderer runs stages 6–10 on a frame's stage 5 density, with the
-//! lookup tables and the output transform baked here by the CPU path's own
-//! code ([`Lut`], [`OutputTransform`]), so Rust stays the source of truth.
-//! Both go over as little-endian binary:
-//!
-//! ```text
-//! density  "FCDN" u32 version, width, height, channels; f32 × w·h·channels, rows top first
-//!          (colour as 4 channels, the fourth unused: Metal uploads RGBA floats
-//!          five times faster than RGB, which it has no texture for)
-//! look     "FCLK" u32 version, channels, size, space, mono; f32 × 9 matrix (rows);
-//!          channels × (f32 d0, f32 inv_step); channels × size f32 tables
-//! ```
-//!
-//! The startup self-test and the parity tests (§12) share one judge:
-//! [`parity`], the ΔE2000 between the renderer's read-back pixels and the
-//! CPU's render of the same state.
+//! What the WebGL2 renderer of GPU previews is sent, and how its pixels are judged (§9.4).
 
 use crate::color::{self, OutputSpace};
 use crate::density::DensityImage;
@@ -28,8 +10,7 @@ use crate::model::FilmType;
 use crate::print::PrintCurve;
 use crate::render::{render_encoded, OutputTransform};
 
-/// The formats' version: the renderer refuses any other. 2: colour
-/// densities carry four channels.
+/// The renderer refuses any other.
 pub const VERSION: u32 = 2;
 const DENSITY_MAGIC: &[u8; 4] = b"FCDN";
 const LOOK_MAGIC: &[u8; 4] = b"FCLK";
@@ -44,7 +25,6 @@ fn put_f32s(out: &mut Vec<u8>, vs: impl IntoIterator<Item = f32>) {
     }
 }
 
-/// A frame's stage 5 density for the renderer.
 pub fn encode_density(density: &DensityImage) -> Vec<u8> {
     let (w, h) = density.dims();
     let channels = match density {
@@ -66,7 +46,7 @@ pub fn encode_density(density: &DensityImage) -> Vec<u8> {
     out
 }
 
-/// The look of a frame for the renderer: stages 6–8 baked, and stages 9–10.
+/// Stages 6–8 baked into tables, and stages 9–10.
 pub fn encode_look(lut: &Lut, xf: &OutputTransform) -> Vec<u8> {
     let channels = lut.channels.len();
     let size = lut.channels.first().map_or(0, |c| c.table.len());
@@ -105,7 +85,6 @@ fn f32s(b: &[u8], from: usize, n: usize) -> Option<Vec<f32>> {
     )
 }
 
-/// A density back from its format: the reference reading of it.
 pub fn decode_density(b: &[u8]) -> Option<DensityImage> {
     if b.get(..4)? != DENSITY_MAGIC || u32_at(b, 4)? != VERSION {
         return None;
@@ -131,7 +110,6 @@ pub fn decode_density(b: &[u8]) -> Option<DensityImage> {
     }
 }
 
-/// A look back from its format: the reference reading of it.
 pub fn decode_look(b: &[u8]) -> Option<(Lut, OutputTransform)> {
     if b.get(..4)? != LOOK_MAGIC || u32_at(b, 4)? != VERSION {
         return None;
@@ -162,24 +140,19 @@ pub fn decode_look(b: &[u8]) -> Option<(Lut, OutputTransform)> {
     ))
 }
 
-/// What the self-test renders: a small patch of density and a look that
-/// reach every part of the renderer (both ends of the tables and past them,
-/// colour, saturation, the matrix), for C-41 or B&W.
+/// What the self-test renders: a patch and a look that reach every part of the renderer.
 pub struct Fixture {
     pub density: DensityImage,
     pub lut: Lut,
     pub xf: OutputTransform,
 }
 
-/// The self-test's patches: 64 × 48.
 const FIXTURE: (usize, usize) = (64, 48);
 
 impl Fixture {
     pub fn new(film: FilmType) -> Self {
         let (w, h) = FIXTURE;
-        // Across, a negative's densities, 0 to 2.4 D, with the two columns
-        // at each end past the tables' range (they reach about −3.4 to
-        // 4.3 D); down, six bands each a different colour of negative.
+        // The two columns at each end lie past the tables' range (about −3.4 to 4.3 D).
         let at = |x: usize, y: usize| {
             let t = match x {
                 0 => -4.5,
@@ -242,7 +215,6 @@ impl Fixture {
         Self { density, lut, xf }
     }
 
-    /// The CPU's render of it: what the renderer's pixels are judged by.
     pub fn render(&self) -> RgbImage {
         render_encoded(&self.density, &self.lut, &self.xf)
     }
@@ -256,7 +228,7 @@ pub struct Parity {
 }
 
 impl Parity {
-    /// §12's limits: mean ≤ 0.5, max ≤ 2.0.
+    /// §12's limits.
     pub const LIMITS: Parity = Parity {
         mean: 0.5,
         max: 2.0,
@@ -267,9 +239,7 @@ impl Parity {
     }
 }
 
-/// The ΔE2000 between 8-bit RGBA pixels (rows top first, as the renderer
-/// reads them back) and the CPU's encoded render of the same state, both
-/// sRGB. None when the sizes differ.
+/// 8-bit RGBA as the renderer reads it back, rows top first, against the CPU's sRGB render.
 pub fn parity(rgba: &[u8], cpu: &RgbImage) -> Option<Parity> {
     if rgba.len() != cpu.data.len() * 4 || cpu.data.is_empty() {
         return None;
@@ -415,11 +385,9 @@ mod tests {
     fn a_render_that_matches_passes_and_one_that_differs_does_not() {
         let f = Fixture::new(FilmType::C41);
         let cpu = f.render();
-        // Rounding to 8 bits alone costs up to about 0.8 ΔE2000, in the
-        // fixture's dark browns: under half of the 2.0 allowed.
+        // Rounding to 8 bits alone costs up to about 0.8 ΔE2000.
         let same = parity(&rgba(&cpu), &cpu).unwrap();
         assert!(same.passes() && same.max < 1.0, "{same:?}");
-        // One channel off by 6 levels everywhere: well past the limits.
         let mut off = rgba(&cpu);
         off.as_chunks_mut::<4>()
             .0

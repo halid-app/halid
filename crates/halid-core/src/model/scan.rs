@@ -1,5 +1,4 @@
-//! A scan: one scanning session of a roll, one folder of RAW files, one
-//! frame per file (FR-VER-01, §9.6).
+//! A scan: one folder of RAW files, one frame per file (FR-VER-01, §9.6).
 
 use serde::{Deserialize, Serialize};
 
@@ -9,18 +8,15 @@ use super::ids::{FrameId, ScanId};
 use super::setup::ScanSetup;
 use crate::geometry::ScanOptics;
 
-/// A frame of a scan: one RAW file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ScanFrame {
     pub id: FrameId,
-    /// The RAW file's name inside the scan folder.
+    /// The RAW file's name, inside the scan folder.
     pub file: String,
     /// Frame number in file order, from 1.
     pub index: u32,
-    /// What the file was when it was last seen: how it is found again
-    /// after it's renamed (FR-DATA-07). Scans saved before M4 have none
-    /// until they are next read.
+    /// How the file is found again after it's renamed (FR-DATA-07).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub identity: Option<RawIdentity>,
@@ -37,8 +33,7 @@ impl ScanFrame {
     }
 }
 
-/// What tells a RAW file apart from the others, whatever it's called: its
-/// size and its EXIF capture time (FR-DATA-07).
+/// Tells a RAW file apart from the others, whatever it's called (FR-DATA-07).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RawIdentity {
@@ -47,7 +42,6 @@ pub struct RawIdentity {
     pub captured: Option<DateTime>,
 }
 
-/// A RAW file in a scan's folder, as the shell found it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RawFile {
@@ -55,15 +49,12 @@ pub struct RawFile {
     pub identity: RawIdentity,
 }
 
-/// What [`Scan::reconcile`] found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reconciled {
-    /// Frames whose file was renamed, found by its identity: the frame,
-    /// and its file's old name.
+    /// The frame, and its file's old name.
     pub renamed: Vec<(FrameId, String)>,
-    /// Frames whose file is gone: kept, settings and all.
     pub missing: Vec<FrameId>,
-    /// Whether a frame's file name or identity changed: the scan is saved.
+    /// A frame's file name or identity changed, so the scan needs saving.
     pub changed: bool,
 }
 
@@ -78,23 +69,18 @@ pub struct Scan {
     /// The library's scan setup it was shot with (FR-IMP-06).
     #[serde(default)]
     pub scan_setup_id: Option<String>,
-    /// A copy of that setup as it was when the scan was made or last given
-    /// a setup (FR-LENS-02): its flat-field, lens, k1 and mirror
-    /// are the ones the scan renders with. Editing the library's setup never changes
-    /// it, and the folder still describes itself in another library
-    /// (FR-LIB-12).
+    /// What the scan renders with: editing the library's setup never changes it (FR-LENS-02).
     #[serde(default)]
     pub setup: Option<ScanSetup>,
     /// In file order.
     pub frames: Vec<ScanFrame>,
 }
 
-/// For each frame after [`Scan::reindex`], the ID the same file had before,
-/// if it was in the scan already.
+/// Each frame after [`Scan::reindex`], and the ID the same file had before, if any.
 pub type FrameRemap = Vec<(FrameId, Option<FrameId>)>;
 
 impl Scan {
-    /// A scan of `files`, already in frame order (FR-IMP-01).
+    /// `files` already in frame order (FR-IMP-01).
     pub fn new(id: ScanId, files: &[String]) -> Self {
         Self {
             id,
@@ -105,8 +91,6 @@ impl Scan {
         }
     }
 
-    /// What stage 3 takes from the scan for a roll of `format`: its copy of
-    /// its setup's k1 and mirror, and the format's aspect.
     pub fn optics(&self, format: Format) -> ScanOptics {
         let setup = self.setup.as_ref();
         ScanOptics {
@@ -116,7 +100,6 @@ impl Scan {
         }
     }
 
-    /// Find a frame by ID (`f012`), number (`12`) or file name.
     pub fn find_frame(&self, key: &str) -> Option<usize> {
         let key = key.trim();
         if let Some(i) = self
@@ -138,7 +121,6 @@ impl Scan {
         self.frames.iter().find(|f| &f.id == id)
     }
 
-    /// Whether the frame list matches these files, in this order.
     pub fn has_files(&self, files: &[String]) -> bool {
         self.frames.len() == files.len()
             && self
@@ -148,17 +130,7 @@ impl Scan {
                 .all(|(f, name)| &f.file == name)
     }
 
-    /// Match the frames to the RAW files now in the folder (FR-DATA-07).
-    ///
-    /// * A frame whose file is there by name keeps it, and records what it
-    ///   is now.
-    /// * One whose file is gone takes the folder's file that no frame names
-    ///   and has its identity, size and capture time alike, when exactly one
-    ///   does and no other frame could take it: the file was renamed.
-    /// * Any other is missing: it keeps its place and settings, and shows as
-    ///   missing.
-    ///
-    /// Files no frame takes aren't made frames.
+    /// FR-DATA-07: a renamed file is taken only when exactly one fits and no other frame could.
     pub fn reconcile(&mut self, files: &[RawFile]) -> Reconciled {
         let mut out = Reconciled::default();
         let named: std::collections::HashSet<&str> =
@@ -201,9 +173,21 @@ impl Scan {
         out
     }
 
-    /// Renumber the frames for the files now in the folder, in frame order.
-    /// A file that was already in the scan keeps its place in the mapping,
-    /// so its variants' edits can follow it ([`super::Variant::remap`]).
+    /// Whether a folder's RAW files are this scan's: every frame's found (FR-DATA-07), none by its name captured at another time.
+    pub fn found_in(&self, files: &[RawFile]) -> bool {
+        let captured = |id: Option<RawIdentity>| id.and_then(|id| id.captured);
+        let another = files.iter().any(|r| {
+            self.frames.iter().any(|f| {
+                f.file == r.name
+                    && captured(f.identity)
+                        .zip(r.identity.captured)
+                        .is_some_and(|(was, is)| was != is)
+            })
+        });
+        !another && self.clone().reconcile(files).missing.is_empty()
+    }
+
+    /// A file already in the scan keeps its old ID in the mapping, so its edits follow it.
     pub fn reindex(&mut self, files: &[String]) -> FrameRemap {
         let old = std::mem::replace(&mut self.frames, numbered(files));
         self.frames
@@ -287,6 +271,35 @@ mod tests {
             old.reconcile(&[raw("A2.NEF", 10, 1)]).missing,
             [FrameId::for_index(1)]
         );
+    }
+
+    #[test]
+    fn a_folder_is_a_scans_when_every_frame_is_found_there() {
+        let mut scan = Scan::new("s-1".into(), &files(&["A.NEF", "B.NEF"]));
+        scan.reconcile(&[raw("A.NEF", 10, 1), raw("B.NEF", 20, 2)]);
+        assert!(scan.found_in(&[raw("A.NEF", 10, 1), raw("B.NEF", 20, 2)]));
+        assert!(
+            scan.found_in(&[
+                raw("A.NEF", 11, 1),
+                raw("B2.NEF", 20, 2),
+                raw("C.NEF", 5, 3)
+            ]),
+            "edited in place, renamed, one more"
+        );
+        assert!(!scan.found_in(&[raw("A.NEF", 10, 1)]), "one gone");
+        assert!(
+            !scan.found_in(&[raw("IMG_1.CR3", 15, 5), raw("IMG_2.CR3", 25, 6)]),
+            "another roll's"
+        );
+        assert!(
+            !scan.found_in(&[raw("A.NEF", 12, 7), raw("B.NEF", 22, 8)]),
+            "the same names, captured at other times: another roll's"
+        );
+        // Saved before M4, no identity: by name.
+        let old = Scan::new("s-2".into(), &files(&["A.NEF"]));
+        assert!(old.found_in(&[raw("A.NEF", 12, 7)]));
+        assert!(!old.found_in(&[raw("A2.NEF", 12, 7)]));
+        assert!(Scan::new("s-3".into(), &[]).found_in(&[]));
     }
 
     #[test]

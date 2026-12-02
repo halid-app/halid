@@ -4,10 +4,7 @@ import { useCurRoll, useScans } from '../../store/hooks';
 import { CopyableText } from '../../ui';
 import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
 
-/**
- * "Bring back": a scan's earlier settings, set aside by start over, in place
- * of the ones it has (FR-DATA-08). Nothing is deleted.
- */
+/** A scan's earlier settings, set aside by start over, in place of its own (FR-DATA-08); nothing is deleted. */
 export function BringBackDialog() {
   const roll = useCurRoll();
   const scans = useScans(roll);

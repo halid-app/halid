@@ -1,8 +1,4 @@
-// Screenshot the 13 design-review states of a target at a fixed viewport, so
-// the React app can be compared against the Claude Design prototype.
-//   node scripts/shots.mjs proto   -> .shots/proto/*.png (prototype on :8765)
-//   node scripts/shots.mjs app     -> .shots/app/*.png   (vite dev on HALID_UI_PORT, or :5173)
-// Optional: --only 06,07
+// The 13 design-review states at a fixed viewport: shots.mjs proto|app [--only 06,07] into .shots/.
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileName, JUMPS, openJump, settle } from './jumps.mjs';

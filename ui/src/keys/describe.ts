@@ -1,16 +1,13 @@
-// Key labels for the UI, derived from the key map: hint lines, the shortcut
-// sheet, palette hints, key caps and button labels never spell out a key.
+// Key labels, derived from the key map: no hint, sheet, cap or button spells out a key.
 import type { CommandRef } from '../commands';
 import { ARROWS } from '../domain/region';
 import { chordCaps, formatKeys, isKeypad, isLetter, keyCaps, modifierCap, parseKeys, type Chord } from './chord';
 import { actionKey, activeKeymap, COARSE, type Binding } from './keymap';
 import type { Scope } from './scopes';
 
-/** Letters (vi-style keys), named keys, or Ctrl/Alt chords. */
 export type Family = 'letter' | 'named' | 'ctrl';
 
 export interface Selection {
-  /** Only bindings live in these scopes (e.g. the hints of one screen). */
   scopes?: readonly Scope[];
   family?: Family;
   /** Just the primary (first) binding. */
@@ -26,7 +23,6 @@ const familyOf = (b: Binding): Family => {
 const refers = (ref: CommandRef, b: Binding) =>
   typeof ref === 'string' ? ref === b.command : actionKey({ ...ref, scope: b.scope }) === actionKey(b);
 
-/** The advertised bindings of these commands, in key-map order. */
 export function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): Binding[] {
   const out = activeKeymap().filter(
     (b) =>
@@ -41,15 +37,10 @@ export function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): B
 export interface TextOptions extends Selection {
   /** "1–9": the first and last key of the set; "Num pad" when they're all on it. */
   range?: boolean;
-  /**
-   * "WER SDF": commands given in pairs, the first key of each pair on one row
-   * and the second on the next, as the correction block sits; "Num pad"
-   * when they're all on it.
-   */
+  /** "WER SDF": commands in pairs, the first keys on one row and the second on the next, as the block sits. */
   block?: boolean;
   /** Each command's primary key, in the order given: "↑ ↓" for previous and next, "⌘J / ⌘K". */
   each?: boolean;
-  /** Between keys; a space by default ("← → h l"). */
   separator?: string;
 }
 
@@ -61,7 +52,6 @@ const displayOrder = (bs: Binding[]) => [
 
 const ARROW_CODES = ARROWS.map(({ key }) => parseKeys(key)[0].code);
 
-/** Single chords, all with the same modifiers; null otherwise. */
 function sameModifiers(bs: readonly Binding[]): Chord[] | null {
   const chords: Chord[] = bs.flatMap((b) => (b.keys.length === 1 ? [b.keys[0]] : []));
   const [c] = chords;
@@ -69,11 +59,7 @@ function sameModifiers(bs: readonly Binding[]): Chord[] | null {
   return chords.every((x) => x.ctrl === c.ctrl && x.alt === c.alt && x.shift === c.shift) ? chords : null;
 }
 
-/**
- * Caps for sets of keys that read better together: the four arrows under
- * the same modifiers ("Alt ⇧ arrows"), and symbol keys under Ctrl or Alt,
- * the modifiers once ("Ctrl = −").
- */
+/** Keys that read better together: "Alt ⇧ arrows", and symbol keys under one modifier ("Ctrl = −"). */
 function collapsed(bs: readonly Binding[]): string[] | null {
   const chords = sameModifiers(bs);
   if (!chords || chords.length < 2) return null;
@@ -111,14 +97,10 @@ export function keysText(refs: readonly CommandRef[], opts: TextOptions = {}): s
     .join(opts.separator ?? ' ');
 }
 
-/** A command's primary key: "↵", "Ctrl E", "?". Empty when it isn't bound. */
+/** Empty when the command isn't bound. */
 export const keyLabel = (ref: CommandRef, scopes?: readonly Scope[]) => keysText([ref], { scopes, first: true });
 
-/**
- * Key caps, a list per key, each read as a whole: [["Q"], ["A"]],
- * [["Ctrl", "Z"], ["Ctrl", "⇧", "Z"]]. Keys that read better together are
- * one: [["Alt", "⇧", "arrows"]], [["Ctrl", "=", "−"]], a range [["1", "…", "9"]].
- */
+/** A list per key, each read as a whole; keys that read better together, or a range, are one. */
 export function capsFor(refs: readonly CommandRef[], opts: Omit<TextOptions, 'separator'> = {}): string[][] {
   const bs = bindingsFor(refs, opts);
   if (opts.range && bs.length > 1) return [[...keyCaps(bs[0].keys), '…', ...keyCaps(bs[bs.length - 1].keys)]];

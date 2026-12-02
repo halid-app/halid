@@ -1,5 +1,4 @@
-// The recipes' commands (FR-ADJ-06): open the library, save a frame's steps
-// as a recipe, and give the selected one a frame's steps.
+// The recipes' commands (FR-ADJ-06).
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { defineCommands } from './define';

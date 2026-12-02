@@ -1,7 +1,4 @@
-// GPU previews' mode in the app (FR-VIEW-05): the self-test's result, the
-// CPU PREVIEW badge, a forced CPU setting and a lost context. jsdom has no
-// WebGL2, so its self-test finds none; the renderer itself is tested in a
-// browser (e2e/gpu.spec.ts) and the real app (e2e-app/gpu.e2e.ts).
+// GPU previews' mode (FR-VIEW-05); jsdom has no WebGL2, so the renderer itself is tested in e2e and e2e-app.
 import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gpuFrame } from '../../gpu/frame';

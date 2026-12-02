@@ -21,11 +21,7 @@ const RANGE_OPTIONS = [
 
 const { setRoll, setFormat, setFormFocus, openOverlay, setShotMode, setDates, loadRollVariant } = useApp.getState();
 
-/**
- * The selected variant's conversion settings (FR-LIB-13): its process, the
- * B&W source and where its auto levels come from, read again whenever the
- * selection changes.
- */
+/** The selected variant's conversion settings (FR-LIB-13), read again whenever the selection changes. */
 function RollConversion() {
   const sel = useApp((s) => s.rowSel);
   const offline = useData((d) => !!sel && !!d.offline[sel.scan]);

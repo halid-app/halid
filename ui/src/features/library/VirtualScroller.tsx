@@ -1,8 +1,4 @@
-// A long list that draws only the bands near the screen (NFR-PERF-08): the
-// layout says where every band is, so the list keeps its full height and the
-// rest stay out of the DOM. Bands that come into view while it scrolls fast
-// draw without their pictures (`still` false) until it settles, so a fling
-// through hundreds of rolls loads none of the thumbnails it passes.
+// Only the bands near the screen are drawn (NFR-PERF-08), and a fling loads none of the thumbnails it passes.
 import { useEffect, useRef, useState, type ReactNode, type Ref, type UIEvent } from 'react';
 import { bandsNear, type LibraryLayout } from '../../domain/libraryLayout';
 import { cn } from '../../lib/cn';

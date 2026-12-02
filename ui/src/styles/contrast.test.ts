@@ -1,7 +1,4 @@
 // @vitest-environment node
-// The contrast of text, lines and the focus ring in both themes (NFR-ACC-01),
-// read from the tokens: the standard theme is the handoff's palette; high
-// contrast replaces some of its colours (high-contrast.json).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import high from './high-contrast.json';
@@ -55,7 +52,6 @@ export const ratio = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-/** What text and lines stand on: the page, panels, fields, rows, toasts and tooltips. */
 const GROUNDS = [
   'app',
   'panel',
@@ -72,7 +68,6 @@ const GROUNDS = [
   'well',
 ];
 
-/** Every pair of `fgs` on `grounds` below `min`, as readable lines. */
 function below(theme: Record<string, string>, fgs: string[], grounds: string[], min: number): string[] {
   return fgs.flatMap((fg) =>
     grounds

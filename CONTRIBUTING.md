@@ -114,7 +114,7 @@ several areas.
 | `io` | `crates/halid-io`: files, writers, colour profiles, migrations |
 | `state` | `crates/halid-state`: the app's rules and its contract |
 | `engine` | `crates/halid-engine`: the backend, previews, import, export |
-| `cli` | `crates/halid-cli` |
+| `cli` | `crates/halid-cli`: the developer tooling (golden images, detection checks, synthetic data) |
 | `wasm` | `crates/halid-wasm`: the UI's mock backend |
 | `app` | `app/`: the Tauri shell |
 | `ui` | `ui/`: the React UI |
@@ -176,14 +176,12 @@ on a copy, because import writes the scan's state next to its RAW files.
 
 ## Code style
 
-- Write code that reads like the code around it: its naming, its comment
-  density, its idioms.
+- Write code that reads like the code around it: its naming and its idioms.
 - The Rust is formatted with rustfmt, at its defaults (`rustfmt.toml`), and
   the UI with Prettier (`.prettierrc`, Tailwind's class order included): run
   `just format`, and `just check` fails on a file that isn't. Commits that
   only reformat go in `.git-blame-ignore-revs`.
-- Comments say why. Where the code implements the spec, name the
-  requirement (`FR-GEO-03`) or the section (`§8`).
+- Comment only the why the code cannot show, in one line.
 
 ## Licence
 

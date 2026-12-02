@@ -1,7 +1,4 @@
-// FR-LIB-11 on the real app: a scan's folder moved while the app runs goes
-// offline when the window gets focus, and "Locate…" brings it back with
-// every setting. WebDriver can't drive the native folder picker, so the
-// relink goes straight to the engine.
+// FR-LIB-11: a moved folder goes offline on focus; Locate… goes straight to the engine.
 import fs from 'node:fs';
 import { browser, expect } from '@wdio/globals';
 import {
@@ -18,8 +15,7 @@ import {
 import { slow } from './slow';
 
 describe('relinking (FR-LIB-11)', function () {
-  // An import, renders and a relaunch: past mocha's two minutes on a slow runner,
-  // which draws in software. (WebdriverIO's wrapper ignores a test's own this.timeout.)
+  // Past mocha's two minutes on a slow runner; set here, as WebdriverIO ignores a test's own.
   this.timeout(10 * 60_000);
 
   const NAME = 'Relink';

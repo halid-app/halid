@@ -1,10 +1,4 @@
-//! Output ICC profiles built with Little CMS (FR-EXP-02, §8 stage 10).
-//!
-//! Each RGB profile is a matrix/shaper profile made from the same
-//! primaries, white point and transfer function that `halid-core` encodes
-//! with, so the embedded profile describes the pixels exactly (see the
-//! `halid_core_matches_lcms` test). A greyscale export (a B&W frame) embeds a
-//! grey profile on the same space's white point and tone curve.
+//! Output ICC profiles (FR-EXP-02): matrix/shaper, from the primaries and curves we encode with.
 
 use halid_core::color::{Primaries, Xy};
 use halid_core::{Channels, OutputSpace};
@@ -24,8 +18,7 @@ fn xyy(p: Xy) -> CIExyY {
     }
 }
 
-/// Parametric transfer curve (encoded → linear) matching
-/// [`OutputSpace::decode`].
+/// Encoded → linear, matching [`OutputSpace::decode`].
 fn trc(space: OutputSpace) -> Result<ToneCurve, IccError> {
     Ok(match space {
         // Type 4: Y = (aX + b)^γ for X ≥ d, else cX.
@@ -67,12 +60,9 @@ fn build(
     Ok(profile)
 }
 
-/// SPEC: FR-EXP-02 does not say which ICC version to embed. We write v2.4,
-/// which every colour-managed application reads; v4 is still unsupported in
-/// some older viewers.
+/// SPEC: FR-EXP-02 names no version; v2.4 is read everywhere, v4 not by some older viewers.
 pub const ICC_VERSION: f64 = 2.4;
 
-/// Profile description embedded for each export space, in RGB or grey.
 pub fn description(space: OutputSpace, channels: Channels) -> String {
     match channels {
         Channels::Rgb => format!("{} (Halid)", space.label()),
@@ -89,24 +79,21 @@ pub fn profile(space: OutputSpace, channels: Channels) -> Result<Profile, IccErr
     )
 }
 
-/// Creation date written into every profile header (ICC.1 §7.2.1):
-/// 2026-09-29 00:00:00. Little CMS stamps the current time otherwise, which
-/// would make identical exports differ byte for byte.
+/// Fixed: Little CMS stamps the current time otherwise, and identical exports would differ.
 const HEADER_DATE: [u16; 6] = [2026, 9, 29, 0, 0, 0];
 
-/// Serialised ICC profile to embed in TIFF/JPEG output. Deterministic.
+/// Deterministic, byte for byte.
 pub fn icc_bytes(space: OutputSpace, channels: Channels) -> Result<Vec<u8>, IccError> {
     let mut bytes = profile(space, channels)?.icc()?;
     for (i, v) in HEADER_DATE.iter().enumerate() {
         bytes[24 + 2 * i..26 + 2 * i].copy_from_slice(&v.to_be_bytes());
     }
-    // The profile ID (bytes 84..100) is an MD5 that would cover the date; it
-    // is reserved in v2 and optional in v4, so leave it unset.
+    // The profile ID, an MD5 over the date too: reserved in v2, optional in v4.
     bytes[84..100].fill(0);
     Ok(bytes)
 }
 
-/// Linear Rec.2020 (the working space), for cross-checks.
+/// The working space, for cross-checks.
 pub fn linear_rec2020() -> Result<Profile, IccError> {
     build(
         &halid_core::color::REC2020,
@@ -116,7 +103,7 @@ pub fn linear_rec2020() -> Result<Profile, IccError> {
     )
 }
 
-/// Linear grey on a space's white point, for cross-checks.
+/// For cross-checks.
 pub fn linear_grey(space: OutputSpace) -> Result<Profile, IccError> {
     build(
         space.primaries(),
@@ -162,8 +149,7 @@ mod tests {
         }
     }
 
-    /// Stage 10 in `halid-core` (matrix + OETF) must agree with a Little CMS
-    /// transform from linear Rec.2020 into the embedded profile.
+    /// Stage 10 (matrix + OETF) agrees with Little CMS into the embedded profile.
     #[test]
     fn halid_core_matches_lcms() {
         let src = linear_rec2020().unwrap();
@@ -195,14 +181,12 @@ mod tests {
                     worst = worst.max((ours[c] - theirs[0][c]).abs());
                 }
             }
-            // Measured: ≤ 4.9e-4 (s15.16 colorants, v2 tabulated curves),
-            // i.e. about 0.1 of an 8-bit level.
+            // Measured ≤ 4.9e-4 (s15.16 colorants, v2 curves): about 0.1 of an 8-bit level.
             assert!(worst < 1e-3, "{space:?}: max encoded difference {worst}");
         }
     }
 
-    /// A B&W export's grey values, encoded by `halid-core`, agree with Little
-    /// CMS's transform from linear grey into the embedded grey profile.
+    /// The same in grey, for a B&W export.
     #[test]
     fn halid_core_matches_lcms_in_grey() {
         for space in OutputSpace::ALL {

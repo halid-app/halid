@@ -20,7 +20,7 @@ max_de_max = 3.0    # CIEDE2000, worst pixel
 # roll = "fixtures/portra400-d850"            # folder of RAW frames
 # flat = "fixtures/portra400-d850-flat.NEF"    # optional
 # film = "c41"                                 # c41 | bw
-# steps = ["f003:d=1,c=-1"]                    # same syntax as --steps
+# steps = ["f003:d=1,c=-1"]                    # FRAME:k=v,...; FRAME is f003, 3, a file or *
 # levels = "roll"                              # roll | frame
 # space = "srgb"                               # srgb | adobergb | prophoto
 # reference = "reference/portra400-d850"       # <frame stem>.tif per frame

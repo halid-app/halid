@@ -1,5 +1,4 @@
-//! The workers: renders and analyses as they're queued, a frame's render
-//! stored for the views, and the cache kept to its budget.
+//! The workers: queued renders and analyses, and the cache kept to its budget.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
@@ -47,9 +46,7 @@ pub(super) fn work(s: &Shared) {
             }
         };
         let _working = Working(s);
-        // A panic fails its task, not the worker (NFR-REL-03). One reading
-        // a frame fails only that frame (`analyse`); one after leaves the
-        // roll's analysis unfinished.
+        // A panic fails its task, not the worker (NFR-REL-03).
         match task {
             Task::Analyse(job) => {
                 if let Ok(Some(fact)) = catch_unwind(AssertUnwindSafe(|| analyse(s, &job))) {
@@ -75,8 +72,6 @@ pub(super) fn work(s: &Shared) {
     }
 }
 
-/// A frame's tile rendered, stored for the views and reported, and its
-/// thumbnail kept.
 fn render_tile(s: &Shared, key: &FrameKey, job: &Job) {
     match render(s, job, Proxy::Tile, View::Final, None) {
         Ok(r) => {
@@ -97,8 +92,7 @@ fn render_tile(s: &Shared, key: &FrameKey, job: &Job) {
                 capture: r.capture,
             };
             (s.report)(fact);
-            // After the tile, which a view may be waiting on; a request for
-            // the thumbnail waits for it.
+            // After the tile, which a view may be waiting on.
             if !s
                 .frames
                 .cache
@@ -124,8 +118,7 @@ fn render_tile(s: &Shared, key: &FrameKey, job: &Job) {
     }
 }
 
-/// A frame's tile couldn't be rendered at `rev`: a request for it needn't
-/// wait, and the core is told.
+/// A request for it needn't wait, and the core is told.
 fn render_failed(s: &Shared, key: &FrameKey, rev: u64, problem: FileProblem) {
     s.failed.lock().unwrap().insert(key.clone(), rev);
     s.finished.notify_all();
@@ -156,8 +149,7 @@ pub(super) fn flat_found(path: &Path) -> FlatState {
     }
 }
 
-/// A flat-field file's exposure, as the cache kept it while the file is
-/// the same, else read: missing when it's gone or can't be read.
+/// The cache's while the file is unchanged, else read; missing when gone or unreadable.
 pub(super) fn flat_state(s: &Shared, path: &Path) -> FlatState {
     let read = || Some(flat(&s.frames, Some(path)).ok()??.field.stats);
     match s.frames.cache.flat_stats(path, read) {
@@ -169,7 +161,6 @@ pub(super) fn flat_state(s: &Shared, path: &Path) -> FlatState {
     }
 }
 
-/// The cache to its budget on disk.
 pub(super) fn trim(s: &Shared) {
     let freed = s.frames.cache.trim(DISK_BUDGET);
     if freed > 0 {

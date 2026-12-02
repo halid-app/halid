@@ -1,20 +1,11 @@
-// The frame corners' loupe (§10.2) never covers a corner's handle, or the
-// SIDEBAR button: a handle dragged into its spot, a frame that fills the
-// capture, all four at its corners, each corner selected; at the usual window
-// and the smallest, with the sidebar shown and hidden.
+// The frame corners' loupe (§10.2) never covers a corner's handle or the SIDEBAR button.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 const loupe = (page: Page) => page.locator('[data-component="Loupe"]');
 const handle = (page: Page, i: number) => page.locator('[data-component="CornerHandle"]').nth(i);
 
-/**
- * What the loupe comes over, of the four handles and the SIDEBAR button,
- * once React has drawn what the last move changed: it is round, so its
- * circle against each one's box. Measured in the page, one round trip a
- * step rather than one a box: on a slow runner those round trips were about
- * half the test's time, and ran it out of time (#395).
- */
+/** Measured in the page, one round trip a step: one a box ran a slow runner out of time (#395). */
 const covered = (page: Page) =>
   page.evaluate(async () => {
     await new Promise(requestAnimationFrame);
@@ -73,9 +64,7 @@ for (const [name, size] of [
       const l = (await loupe(page).boundingBox())!;
       await dragThrough(page, 1, [l.x + l.width / 2, l.y + l.height / 2], 'onto the loupe');
 
-      // A frame that fills the capture, as a real scan's does, then one out to its very corners:
-      // each corner of the light table has a handle near it. Each corner dragged there, then
-      // each selected in turn.
+      // A frame filling the capture, then out to its very corners: each dragged there, then selected.
       const view = (await page.locator('[data-component="CornersOverlay"]').boundingBox())!;
       for (const inset of [0.06, 0]) {
         const corners = [
