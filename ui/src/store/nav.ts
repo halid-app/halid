@@ -144,14 +144,16 @@ export function navActions(host: NavHost): NavActions {
     if (!staying && reply.type === 'opened' && reply.newerSetup) host.offerNewerSetup(ref.scan, reply.newerSetup);
   };
 
-  /** Said as the import is left, so a habitual Esc loses nothing. */
+  /** Said as the import is left, so a habitual Esc loses nothing: once the page has changed, as a message is the page's it's said on. */
   const leaving = () => {
-    if (host.state().screen === 'import' && importKept(host.state().imp, data()))
-      host.toast(`Import kept: ${keyLabel('import.open')} goes back to it`);
+    const kept = host.state().screen === 'import' && importKept(host.state().imp, data());
+    return () => {
+      if (kept) host.toast(`Import kept: ${keyLabel('import.open')} goes back to it`);
+    };
   };
 
   const back = () => {
-    leaving();
+    const said = leaving();
     const s = host.state();
     if (s.screen === 'detail') host.set({ screen: 'scan' });
     else if (s.screen === 'scan') {
@@ -159,6 +161,7 @@ export function navActions(host: NavHost): NavActions {
     } else if (s.screen === 'import') {
       host.set({ screen: s.from === 'roll' ? 'roll' : 'library' });
     } else host.close({ screen: 'library' });
+    said();
   };
 
   const newImport = (mode?: ImportState['mode'], target?: RollId) => {
@@ -197,15 +200,19 @@ export function navActions(host: NavHost): NavActions {
         }
         return false;
       }
-      leaving();
+      const said = leaving();
       const scanPage = prev.screen === 'scan' || prev.screen === 'detail';
       if (scanPage && prev.view && prev.rollId && !sameVariant(prev.view, openRef())) {
         // Back to a variant that's no longer open: open it again.
-        void openVariant(prev.rollId, prev.view).then(() => host.set({ screen: prev.screen }));
+        void openVariant(prev.rollId, prev.view).then(() => {
+          host.set({ screen: prev.screen });
+          said();
+        });
         return true;
       }
       popping = true;
       host.close({ screen: prev.screen, rollId: prev.rollId, view: prev.view, sleeveOpen: null });
+      said();
       return true;
     },
     goLibrary() {
