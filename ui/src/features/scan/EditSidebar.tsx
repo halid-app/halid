@@ -76,36 +76,29 @@ function SidebarHistogram({ tab }: { tab: DetailTab }) {
   );
 }
 
-/** The tabs as a row of keys, each with its digit: the open one lit, a dot on each with changes. */
 function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
   return (
-    <div className="grid min-w-0 grid-cols-5 gap-1" role="tablist">
-      {tabs.map((t) => {
-        const on = t.tab === tab;
-        return (
-          <button
-            key={t.tab}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            onClick={() => runCommand('edit.tab', { tab: t.tab })}
-            className={cn(
-              'relative flex h-tab min-w-0 items-center justify-center gap-1 rounded-control border border-b-2 px-1 font-mono text-micro font-semibold tracking-[.06em] uppercase',
-              on
-                ? 'border-highlight bg-highlight text-app'
-                : 'border-line-strong bg-raised text-fg-secondary hover:border-fg-faint hover:bg-hover hover:text-fg',
-            )}
-          >
-            <span className={on ? 'text-app' : 'text-fg-tertiary'}>
-              {keyLabel(invocation('edit.tab', { tab: t.tab }))}
-            </span>
-            <span className="truncate">{t.tab}</span>
-            {t.changed && (
-              <span data-part="changed" className="absolute top-0.5 right-0.5 size-1 rounded-full bg-accent" />
-            )}
-          </button>
-        );
-      })}
+    <div className="flex min-w-0 flex-wrap justify-between gap-x-2.5 gap-y-0.5" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.tab}
+          type="button"
+          role="tab"
+          aria-selected={t.tab === tab}
+          onClick={() => runCommand('edit.tab', { tab: t.tab })}
+          className={cn(
+            'flex h-tab min-w-max flex-none items-center justify-center gap-1 border-0 border-b-2 bg-transparent px-1.5 text-small hover:text-fg',
+            // Neutral: orange is for focus, primary actions and changed values (DESIGN.md), as the dot is.
+            t.tab === tab ? 'border-fg text-fg' : 'border-transparent text-fg-tertiary',
+          )}
+        >
+          <span className="font-mono text-micro text-fg-tertiary">
+            {keyLabel(invocation('edit.tab', { tab: t.tab }))}
+          </span>
+          {t.tab}
+          <span className={cn('size-1 rounded-full', t.changed ? 'bg-accent' : 'bg-transparent')} />
+        </button>
+      ))}
     </div>
   );
 }
@@ -175,8 +168,8 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
   useNamePreview(tab === 'Export');
   return (
     <div data-component="SidebarControls" className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-line-subtle">
-      {/* The keys stay in sight: only the tab's controls scroll. */}
-      <div className="flex min-w-0 flex-none flex-col items-stretch gap-1.5 px-4.5 pt-2.5 pb-1.5">
+      {/* The tabs stay in sight: only the tab's controls scroll. */}
+      <div className="mx-4.5 flex min-w-0 flex-none flex-col items-stretch gap-1.5 border-b border-line-subtle pt-2.5 pb-1.5">
         <Tabs tabs={tabs} tab={tab} />
         {tab !== 'Lab' && (
           <span
@@ -195,7 +188,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
         {tab === 'Lab' ? (
           <LabTab />
         ) : (
-          <DetailControls rows={view?.rows ?? []} bezels className="min-h-0 flex-1 pt-0.75 pr-1 pb-1 pl-0.75" />
+          <DetailControls rows={view?.rows ?? []} className="min-h-0 flex-1 pt-0.75 pr-1 pb-1 pl-0.75" />
         )}
       </div>
     </div>

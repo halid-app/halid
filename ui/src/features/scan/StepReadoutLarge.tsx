@@ -2,6 +2,7 @@ import type { FilmType, LabControl, LabCorrection } from '../../backend/contract
 import { isInactive, signed, STEP_EFFECTS, STEP_GROUPS, STEP_NAMES, turnedRound } from '../../domain/steps';
 import { cn } from '../../lib/cn';
 import { Button, ButtonKey, StepKey } from '../../ui';
+import { GroupHeading } from '../controls/DetailControls';
 
 interface StepsProps {
   film: FilmType;
@@ -61,10 +62,6 @@ function StepColumn({
   );
 }
 
-const panel = 'relative flex min-w-0 flex-col gap-1.25 rounded-control border border-line-card px-2 pt-3 pb-2';
-/** A panel's heading, set in its top edge. */
-const legend =
-  'absolute -top-1.5 left-1.5 bg-app px-1 font-mono text-badge leading-3 font-semibold tracking-[.12em] text-fg-muted';
 const columns = 'grid min-w-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-2';
 
 interface StepReadoutLargeProps extends StepsProps {
@@ -75,7 +72,7 @@ interface StepReadoutLargeProps extends StepsProps {
   resetColourKey: string;
 }
 
-/** Edit's Lab tab: TONE (D, K, S) and COLOUR (C, M, Y) in two panels, as the keys sit. */
+/** Edit's Lab tab: TONE (D, K, S) and COLOUR (C, M, Y), as the keys sit. */
 export function StepReadoutLarge({
   onPickNeutral,
   onResetColour,
@@ -92,17 +89,18 @@ export function StepReadoutLarge({
     </Button>
   );
   return (
-    <div data-component="StepReadoutLarge" className="flex min-w-0 flex-col gap-4">
-      <div className={panel}>
-        <span className={legend}>TONE</span>
+    <div data-component="StepReadoutLarge" className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-1.25">
+        <GroupHeading text="TONE" />
         <div className={columns}>{STEP_GROUPS.tone.map(column)}</div>
       </div>
-      <div className={panel}>
-        <span className={legend}>COLOUR</span>
-        {/* Set in the edge too, on the right: the panel's own actions. */}
-        <div className="absolute -top-2.5 right-1.5 flex gap-1 bg-app px-1">
-          {action('Pick neutral…', pickNeutralKey, 'Sets C M Y from a grey patch', onPickNeutral)}
-          {action('Reset colour', resetColourKey, 'C M Y back to 0', onResetColour)}
+      <div className="flex min-w-0 flex-col gap-1.25">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <GroupHeading text="COLOUR" className="flex-1" />
+          <div className="flex gap-1">
+            {action('Pick neutral…', pickNeutralKey, 'Sets C M Y from a grey patch', onPickNeutral)}
+            {action('Reset colour', resetColourKey, 'C M Y back to 0', onResetColour)}
+          </div>
         </div>
         <div className={columns}>{STEP_GROUPS.colour.map(column)}</div>
       </div>
