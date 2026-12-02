@@ -48,11 +48,12 @@ describe('the export dialog (v7)', () => {
     expect(document.querySelector('[data-component="TemplateField"]')).not.toBeNull();
   });
 
-  it('offers all 36 frames, the skipped one too (#137)', async () => {
+  it('offers the accepted frames, those not skipped, and all 36 with the skipped ones (#137)', async () => {
     await review();
     await press('Ctrl+KeyE');
-    expect(text('Dialog')).toContain('Export 14 accepted');
-    expect(text('Dialog')).toContain('Export all 36');
+    expect(text('Dialog')).toContain('Export 14 accepted↵');
+    expect(text('Dialog')).toContain('Export 35 not skippedN');
+    expect(text('Dialog')).toContain('Export all 36A');
     expect(text('Dialog')).toContain('Skipped: 3 · only “Export all” includes them');
   });
 
@@ -82,11 +83,17 @@ describe('the export dialog (v7)', () => {
     s().openRoll('hp2');
     render(<App />);
     await press('Ctrl+KeyE');
-    expect(text('ExportBlocked')).toContain('The scan’s folder can’t be written to');
-    expect(button('Choose a folder…')).toBeDefined();
+    expect(text('ExportBlocked')).toContain('later exports go there too, from any roll');
+    expect(button('Choose a folder…↵')).toBeDefined();
     expect((document.getElementById('dlg-export') as HTMLButtonElement).disabled).toBe(true);
+    // A and N export nothing while it can't start.
+    await press('KeyA');
+    expect(d().preferenceValues.exportDestination).toBe('beside');
     await press('Enter');
     expect(d().preferenceValues.exportDestination).toBe('folder');
+    expect(s().toastMsg).toBe(
+      'Every export goes to …/Pictures/film now, from any roll · to export beside the RAW files again, choose “Beside the RAW files” in the settings (S)',
+    );
     expect(s().exportPlan).toMatchObject({ blocked: null, destination: '/Users/eva/Pictures/film' });
     expect(text('ExportBlocked')).toBeNull();
   });
@@ -137,6 +144,26 @@ describe('the export queue (v7)', () => {
     expect(text('ExportToast')).toBeNull();
   });
 
+  it('finished behind another window, the toast waits until Halid is in front again', async () => {
+    vi.useFakeTimers();
+    await review();
+    await press('Ctrl+KeyE');
+    await press('Enter');
+    const inFront = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(EXPORT_MS * 16);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle();
+    expect(text('ExportToast')).not.toBeNull();
+    inFront.mockReturnValue(true);
+    act(() => window.dispatchEvent(new Event('focus')));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(text('ExportToast')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(text('ExportToast')).toBeNull();
+    inFront.mockRestore();
+  });
+
   it('Ctrl J opens it: j k choose, ⌫ cancels, C clears the finished', async () => {
     vi.useFakeTimers();
     await review();
@@ -158,9 +185,12 @@ describe('the export queue (v7)', () => {
     await press('KeyJ');
     await press('Backspace');
     expect(s().toastMsg).toBe('Removed CineStill 400D · Sep 2026 from the queue — nothing was written');
-    // The running one: stopped, what's written stays.
+    // The running one: a second press stops it, and what's written stays.
     await press('KeyK');
     await vi.advanceTimersByTimeAsync(EXPORT_MS * 3);
+    await press('Backspace');
+    expect(d().exports[0].state.type).toBe('running');
+    expect(panel()).toContain('Stop it? Press again');
     await press('Backspace');
     expect(s().toastMsg).toMatch(
       /^Export cancelled · the \d+ frames already written stay in …\/2026-09 cinestill\/export$/,
@@ -169,6 +199,15 @@ describe('the export queue (v7)', () => {
     expect(panel()).toContain('CANCELLED');
     expect(panel()).toMatch(/Cancelled at \d+\/36 · the \d+ frames already written stay/);
     expect(panel()).toContain('Cancelled before it started · nothing was written');
+    // What the cancelled one didn't write: the same names and settings, in a job of its own.
+    expect(panel()).toMatch(/Export the \d+ not written/);
+    const left = d().exports.find((j) => j.started)!.retry;
+    await press('KeyJ');
+    await press('KeyR');
+    expect(d().exports[0]).toMatchObject({ state: { type: 'running' }, total: left });
+    expect(d().exports.find((j) => j.started && j.state.type === 'cancelled')!.retry).toBe(0);
+    await press('Backspace');
+    await press('Backspace');
     await press('KeyC');
     expect(d().exports).toEqual([]);
     expect(panel()).toContain('No exports.');
@@ -193,7 +232,8 @@ describe('the export queue (v7)', () => {
     await settle();
     expect(text('ExportToast')).toContain('35 of 36 exported · 1 failed → …/2026-09 cinestill/export');
     expect(text('ExportToast')).toContain('frame 22: the disk is full');
-    expect(text('ExportIndicator')).toContain('1 finished · 1 failed');
+    expect(text('ExportIndicator')).toContain('1 finished · 1 frame failed');
+    expect(text('ExportToast')).toContain('Export the frame not written');
     await click('Show what failed');
     expect(s().overlay).toBe('queue');
     expect(text('ExportJob')).toContain('DONE · 1 FAILED');
@@ -201,6 +241,8 @@ describe('the export queue (v7)', () => {
     expect(text('FailedFrames')).toBe('FRAME 22dsc_0022.tif — the disk is full');
     await press('Enter');
     expect(recorded.revealed.at(-1)).toBe(CINESTILL);
+    await press('KeyR');
+    expect(d().exports[0]).toMatchObject({ total: 1, title: { destination: CINESTILL } });
   });
 
   it('quitting while it exports asks first: Esc keeps exporting, ↵ cancels and quits', async () => {

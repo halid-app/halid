@@ -163,6 +163,8 @@ pub struct JobView {
     pub skipped: u32,
     pub cancelled: u32,
     pub failed: Vec<FailedFrame>,
+    /// The frames a finished job didn't write, failed or cancelled, that [`Queue::retry`] would export; 0 once it has, and for one that never started.
+    pub retry: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -185,10 +187,13 @@ struct Job {
     id: JobId,
     title: JobTitle,
     frames: Vec<JobFrame>,
-    /// Its effect, until its turn comes.
-    pending: Option<ExportJob>,
+    effect: ExportJob,
+    /// Its effect is still to be handed out: its turn hasn't come.
+    pending: bool,
     started: bool,
     cancelled: bool,
+    /// Its frames not written went into a job of their own.
+    retried: bool,
 }
 
 impl Job {
@@ -196,6 +201,27 @@ impl Job {
         self.frames
             .iter()
             .all(|f| matches!(f.status, Status::Finished(_)))
+    }
+
+    fn unwritten(&self) -> impl Iterator<Item = &FrameId> {
+        self.frames
+            .iter()
+            .filter(|f| {
+                matches!(
+                    f.status,
+                    Status::Finished(FrameOutcome::Failed { .. } | FrameOutcome::Cancelled)
+                )
+            })
+            .map(|f| &f.id)
+    }
+
+    /// One removed while it waited wrote nothing: there's nothing to finish.
+    fn retry(&self) -> u32 {
+        if self.finished() && self.started && !self.retried {
+            self.unwritten().count() as u32
+        } else {
+            0
+        }
     }
 }
 
@@ -226,9 +252,11 @@ impl Queue {
     fn start_next(&mut self) -> Option<ExportJob> {
         let id = self.running()?;
         let job = self.job_mut(id)?;
-        let effect = job.pending.take()?;
+        if !std::mem::take(&mut job.pending) {
+            return None;
+        }
         job.started = true;
-        Some(effect)
+        Some(job.effect.clone())
     }
 
     pub fn add(&mut self, title: JobTitle, mut effect: ExportJob) -> (JobId, Next) {
@@ -249,9 +277,11 @@ impl Queue {
             id,
             title,
             frames,
-            pending: Some(effect),
+            effect,
+            pending: true,
             started: false,
             cancelled: false,
+            retried: false,
         });
         (
             id,
@@ -300,7 +330,7 @@ impl Queue {
             return Some(Next::default());
         }
         j.cancelled = true;
-        j.pending = None;
+        j.pending = false;
         for f in &mut j.frames {
             if f.status == Status::Queued {
                 f.status = Status::Finished(FrameOutcome::Cancelled);
@@ -329,6 +359,22 @@ impl Queue {
         }
         next.start = self.start_next();
         next
+    }
+
+    /// A finished job's frames not written, failed or cancelled, as a new job with its names and settings.
+    pub fn retry(&mut self, job: JobId) -> Option<(JobId, Next)> {
+        let j = self.jobs.iter_mut().find(|j| j.id == job)?;
+        if j.retry() == 0 {
+            return None;
+        }
+        j.retried = true;
+        let unwritten: Vec<FrameId> = j.unwritten().cloned().collect();
+        let mut effect = j.effect.clone();
+        effect
+            .frames
+            .retain(|f| unwritten.contains(&f.render.frame));
+        let title = j.title.clone();
+        Some(self.add(title, effect))
     }
 
     pub fn clear(&mut self) {
@@ -406,6 +452,7 @@ impl Queue {
                             _ => None,
                         })
                         .collect(),
+                    retry: j.retry(),
                 }
             })
             .collect()
@@ -621,6 +668,53 @@ mod tests {
         );
         q.clear();
         assert_eq!(q.views().len(), 1, "only the running job is left");
+    }
+
+    #[test]
+    fn a_finished_job_offers_its_frames_not_written_as_a_job_of_their_own() {
+        let mut q = Queue::default();
+        let (a, _) = q.add(title(), effect(4));
+        q.ended(a, &FrameId::for_index(1), written());
+        let failed = FrameOutcome::Failed {
+            reason: ExportFailure::NotWritten {
+                problem: FileProblem::DiskFull,
+            },
+        };
+        q.ended(a, &FrameId::for_index(2), failed);
+        q.ended(
+            a,
+            &FrameId::for_index(3),
+            FrameOutcome::Skipped {
+                path: "/out/c.tif".into(),
+            },
+        );
+        q.started(a, &FrameId::for_index(4));
+        assert_eq!(view(&q, a).retry, 0, "not while it runs");
+        assert_eq!(q.retry(a), None);
+        q.cancel(a);
+        q.ended(a, &FrameId::for_index(4), FrameOutcome::Cancelled);
+        assert_eq!(
+            view(&q, a).retry,
+            2,
+            "the failed and the cancelled one; a skipped one was left by choice"
+        );
+        let (b, next) = q.retry(a).unwrap();
+        let job = next.start.expect("it starts at once");
+        assert_eq!(job.job, b);
+        assert_eq!(
+            job.frames
+                .iter()
+                .map(|f| (f.render.index, f.name.as_str()))
+                .collect::<Vec<_>>(),
+            [(2, "dsc_0002.tif"), (4, "dsc_0004.tif")],
+            "its own names"
+        );
+        assert_eq!(view(&q, b).title, view(&q, a).title);
+        assert_eq!(view(&q, a).retry, 0, "offered once");
+        assert_eq!(q.retry(a), None);
+        let (c, _) = q.add(title(), effect(2));
+        q.cancel(c);
+        assert_eq!(view(&q, c).retry, 0, "removed while it waited");
     }
 
     #[test]

@@ -1,8 +1,8 @@
-import type { ExportPlan, FrameId } from '../../backend/contract.gen';
-import { runCommand } from '../../commands';
+import type { ExportPlan, FrameId, Offer } from '../../backend/contract.gen';
+import { runCommand, type CommandId } from '../../commands';
 import { useExportDialogRows } from '../../controls/live';
 import { settingsLine } from '../../domain/exportJobs';
-import { blockButton, blockText, frameNumber, NOTES, offerLabel, stateIn } from '../../domain/exportPlan';
+import { blockButton, blockText, existingText, frameNumber, NOTES, offerLabel, stateIn } from '../../domain/exportPlan';
 import { frameRanges } from '../../domain/ranges';
 import { STATE_LABELS } from '../../domain/states';
 import { middleCut } from '../../domain/template';
@@ -155,6 +155,8 @@ function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
 
 function ExportTarget({ plan }: { plan: ExportPlan }) {
   const dest = plan.destination ? `${plan.destination}/` : null;
+  // The main offer's: its names are the ones listed.
+  const existing = plan.offers[0] && !plan.blocked ? existingText(plan.offers[0], plan.settings.ifExists) : null;
   const names = plan.names;
   const first = names.length
     ? `${names.slice(0, 2).join(', ')}${names.length > 2 ? ', …' : ''}`
@@ -170,6 +172,11 @@ function ExportTarget({ plan }: { plan: ExportPlan }) {
       <span title={names.length ? all : undefined} className="truncate pl-4 text-fg-tertiary">
         {first}
       </span>
+      {existing && (
+        <span data-component="ExportExisting" className="pl-4 text-pretty text-fg">
+          {existing}
+        </span>
+      )}
     </div>
   );
 }
@@ -190,14 +197,33 @@ function ExportBlocked({ plan }: { plan: ExportPlan }) {
         <Button
           id={IDS.exportFix}
           size="28"
-          onClick={() => runCommand('export.accepted')}
+          onClick={() => runCommand('export.fix')}
           className="border-blocked focus:focus-ring"
         >
           {button}
-          <ButtonKey>{keyLabel('export.accepted')}</ButtonKey>
+          {/* It has the focus, and the export's own ↵ can't run: the button takes it. */}
+          <ButtonKey>{keyLabel('native.activate', ['button'])}</ButtonKey>
         </Button>
       )}
     </div>
+  );
+}
+
+/** The offers after the main one: the roll's wider choices. */
+const OFFER_COMMANDS: Record<Offer['offer']['type'], CommandId> = {
+  accepted: 'export.start',
+  notSkipped: 'export.notSkipped',
+  all: 'export.all',
+  frame: 'export.start',
+  frames: 'export.start',
+};
+
+function OfferButton({ offer, plan, command }: { offer: Offer; plan: ExportPlan; command: CommandId }) {
+  return (
+    <Button size="30" className="px-3" onClick={() => runCommand(command)}>
+      {offerLabel(offer, plan)}
+      <ButtonKey>{keyLabel(command)}</ButtonKey>
+    </Button>
   );
 }
 
@@ -208,7 +234,7 @@ export function ExportDialog() {
   // The library exports a roll's pick: it says so.
   const fromLibrary = useApp((s) => s.screen === 'library');
   if (!plan) return null;
-  const [main, other] = plan.offers;
+  const [main, ...others] = plan.offers;
   const blocked = !!plan.blocked || !main;
   const frame = plan.scope.type === 'frame' ? frameNumber(plan.scope.frame) : null;
   return (
@@ -245,20 +271,20 @@ export function ExportDialog() {
         <Button variant="ghost" size="30" className="px-3" onClick={closeDialog}>
           Cancel
         </Button>
-        {other && !plan.blocked && (
-          <Button size="30" className="px-3" onClick={() => runCommand('export.all')}>
-            {offerLabel(other, plan)}
-          </Button>
-        )}
+        {!plan.blocked &&
+          others.map((o) => (
+            <OfferButton key={o.offer.type} offer={o} plan={plan} command={OFFER_COMMANDS[o.offer.type]} />
+          ))}
         <Button
           id={IDS.dialogPrimary.export}
           variant="primary"
           size="30"
           className="focus:focus-ring"
           disabled={blocked}
-          onClick={() => runCommand('export.accepted')}
+          onClick={() => runCommand('export.start')}
         >
           {main ? offerLabel(main, plan) : 'Export'}
+          {!blocked && <ButtonKey>{keyLabel('export.start')}</ButtonKey>}
         </Button>
       </DialogActions>
     </DialogShell>

@@ -102,6 +102,10 @@ export class MockDisk {
     }
   }
 
+  isExported(path: string) {
+    return this.exported.has(path);
+  }
+
   writable(path: string) {
     return !this.readOnly.some((r) => path === r || path.startsWith(`${r}/`));
   }

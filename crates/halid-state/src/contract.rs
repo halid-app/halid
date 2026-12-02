@@ -370,6 +370,10 @@ pub enum Command {
         job: JobId,
     },
     CancelAll,
+    /// A finished job's frames not written, as a new job with its names and settings ([`Reply::ExportStarted`]).
+    RetryJob {
+        job: JobId,
+    },
     ClearJobs,
     GpuFixtures,
     ReportGpu {
@@ -815,10 +819,11 @@ pub enum Fact {
         rev: u64,
         check: FlatReport,
     },
-    /// The folder, or its nearest existing parent when it isn't there yet.
+    /// The folder, or its nearest existing parent when it isn't there yet; `existing`: the names asked for that are there.
     DestinationChecked {
         folder: PathBuf,
         writable: bool,
+        existing: Vec<String>,
     },
     /// The shell started writing a frame of an export.
     ExportFrameStarted {
@@ -2357,9 +2362,10 @@ pub enum Effect {
     LookFor {
         folders: Vec<ScanToLoad>,
     },
-    /// [`Fact::DestinationChecked`] at once, creating nothing (FR-EXP-10).
+    /// [`Fact::DestinationChecked`] at once, creating nothing (FR-EXP-10); `names` are relative to `folder`.
     CheckDestination {
         folder: PathBuf,
+        names: Vec<String>,
     },
     /// [`Fact::SavedAll`] after the batch that asked (FR-DATA-03).
     SaveAll,

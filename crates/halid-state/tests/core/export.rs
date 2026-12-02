@@ -138,7 +138,11 @@ fn the_plan_offers_what_the_guard_allows_and_names_the_files() {
         .collect();
     assert_eq!(
         offers,
-        [(ExportOffer::Accepted, 3), (ExportOffer::All, 6)],
+        [
+            (ExportOffer::Accepted, 3),
+            (ExportOffer::NotSkipped, 5),
+            (ExportOffer::All, 6)
+        ],
         "all: the skipped frame too"
     );
     assert_eq!(p.note, None);
@@ -243,11 +247,10 @@ fn the_plan_says_what_stops_an_export() {
         [Effect::LookFor { .. }] => Fact::LookedFor { gone: Vec::new() },
         other => panic!("{other:?}"),
     }));
-    assert_eq!(
-        out.effects,
-        [Effect::CheckDestination {
-            folder: "/Volumes/Prints".into()
-        }]
+    assert!(
+        matches!(&out.effects[..], [Effect::CheckDestination { folder, .. }] if folder == std::path::Path::new("/Volumes/Prints")),
+        "{:?}",
+        out.effects
     );
     let out = ok(answer_first(&mut core, out, false));
     let Outcome::Ok(Reply::ExportPlan { plan: read_only }) = out.response.outcome else {
@@ -272,15 +275,28 @@ fn the_plan_says_what_stops_an_export() {
 }
 
 #[test]
-fn none_accepted_offers_all_skipped_frames_included() {
+fn none_accepted_offers_the_frames_not_skipped_then_all() {
     use halid_state::export::{ExportNote, ExportOffer, ExportScope};
     let mut core = analysed(2);
     let p = plan(&mut core, ExportScope::Roll);
     assert_eq!(
         (p.offers[0].offer.clone(), p.offers[0].count, p.note),
-        (ExportOffer::All, 2, Some(ExportNote::NoneAccepted))
+        (ExportOffer::All, 2, Some(ExportNote::NoneAccepted)),
+        "none skipped: every frame"
     );
     ok(act(&mut core, 1, Action::ToggleSkip));
+    let p = plan(&mut core, ExportScope::Roll);
+    let offers: Vec<(ExportOffer, u32)> = p
+        .offers
+        .iter()
+        .map(|o| (o.offer.clone(), o.count))
+        .collect();
+    assert_eq!(
+        offers,
+        [(ExportOffer::NotSkipped, 1), (ExportOffer::All, 2)],
+        "the skipped frame only with all (FR-LAB-08)"
+    );
+    assert_eq!(p.names, ["dsc_0002.tif"]);
     ok(act(&mut core, 2, Action::ToggleSkip));
     let p = plan(&mut core, ExportScope::Roll);
     // Every frame skipped: "all" still exports them (#137).
@@ -323,25 +339,12 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     assert_eq!(out.response.outcome, Outcome::Ok(Reply::Pending));
     assert_eq!(
         out.effects,
-        [
-            Effect::ReadScan {
-                scan: SCAN.into(),
-                folder: "/scans/portra".into(),
-                unreadable: None,
-            },
-            Effect::CheckDestination {
-                folder: "/scans/portra/export".into()
-            }
-        ]
-    );
-    let out = core.handle(Input::Fact(Fact::DestinationChecked {
-        folder: "/scans/portra/export".into(),
-        writable: true,
-    }));
-    assert_eq!(
-        out.response.outcome,
-        Outcome::Ok(Reply::Pending),
-        "the read is still to come"
+        [Effect::ReadScan {
+            scan: SCAN.into(),
+            folder: "/scans/portra".into(),
+            unreadable: None,
+        }],
+        "the destination is checked once the names are known"
     );
     // Its folder gone: offline, not "not loaded".
     let out = core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() }));
@@ -366,6 +369,62 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     })));
     let p = plan(&mut core, ExportScope::Roll);
     assert_eq!(p.auto, [1, 2, 3, 4]);
+}
+
+/// What happens to files already in the folder shows before Export is pressed (FR-EXP-04).
+#[test]
+fn the_plan_counts_each_offers_files_already_there() {
+    use halid_state::export::{ExportOffer, ExportScope};
+    let mut core = analysed(4);
+    ok(act(&mut core, 1, Action::Accept));
+    ok(act(&mut core, 4, Action::ToggleSkip));
+    let mut out = core.handle(Input::Command(Command::PlanExport {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        scope: ExportScope::Roll,
+    }));
+    let mut asked = Vec::new();
+    while out.response.outcome == Outcome::Ok(Reply::Pending) {
+        let answer = match &out.effects[..] {
+            [Effect::LookFor { .. }] => Fact::LookedFor { gone: Vec::new() },
+            [Effect::CheckDestination { folder, names }] => {
+                asked = names.clone();
+                Fact::DestinationChecked {
+                    folder: folder.clone(),
+                    writable: true,
+                    existing: vec!["dsc_0001.tif".into(), "dsc_0004.tif".into()],
+                }
+            }
+            other => panic!("{other:?}"),
+        };
+        out = core.handle(Input::Fact(answer));
+    }
+    assert_eq!(
+        asked,
+        [
+            "dsc_0001.tif",
+            "dsc_0002.tif",
+            "dsc_0003.tif",
+            "dsc_0004.tif"
+        ],
+        "every offer's names"
+    );
+    let Outcome::Ok(Reply::ExportPlan { plan }) = ok(out).response.outcome else {
+        panic!()
+    };
+    let existing: Vec<(ExportOffer, u32, u32)> = plan
+        .offers
+        .iter()
+        .map(|o| (o.offer.clone(), o.count, o.existing))
+        .collect();
+    assert_eq!(
+        existing,
+        [
+            (ExportOffer::Accepted, 1, 1),
+            (ExportOffer::NotSkipped, 3, 1),
+            (ExportOffer::All, 4, 2)
+        ]
+    );
 }
 
 fn export_effects(out: &Output) -> Vec<halid_state::jobs::ExportJob> {
