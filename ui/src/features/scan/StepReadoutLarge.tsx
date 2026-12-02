@@ -1,7 +1,8 @@
 import type { FilmType, LabControl, LabCorrection } from '../../backend/contract.gen';
 import { isInactive, signed, STEP_EFFECTS, STEP_GROUPS, STEP_NAMES, turnedRound } from '../../domain/steps';
 import { cn } from '../../lib/cn';
-import { Button, StepKey } from '../../ui';
+import { Button, ButtonKey, StepKey } from '../../ui';
+import { GroupHeading } from '../controls/DetailControls';
 
 interface StepsProps {
   film: FilmType;
@@ -61,36 +62,44 @@ function StepColumn({
   );
 }
 
-const panel = 'flex min-w-0 flex-col gap-1.25 rounded-control border border-line-card px-2 pt-1.5 pb-2';
-const heading = 'font-mono text-badge font-semibold tracking-[.12em] text-fg-muted';
 const columns = 'grid min-w-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-2';
 
 interface StepReadoutLargeProps extends StepsProps {
   onPickNeutral: () => void;
   onResetColour: () => void;
+  /** Their keys, when they have one. */
+  pickNeutralKey: string;
+  resetColourKey: string;
 }
 
-/** Edit's Lab tab: TONE (D, K, S) and COLOUR (C, M, Y) in two panels, as the keys sit. */
-export function StepReadoutLarge({ onPickNeutral, onResetColour, ...props }: StepReadoutLargeProps) {
+/** Edit's Lab tab: TONE (D, K, S) and COLOUR (C, M, Y), as the keys sit. */
+export function StepReadoutLarge({
+  onPickNeutral,
+  onResetColour,
+  pickNeutralKey,
+  resetColourKey,
+  ...props
+}: StepReadoutLargeProps) {
   const bw = props.film === 'bw';
   const column = (k: LabControl) => <StepColumn key={k} k={k} value={props.steps[k]} {...props} />;
+  const action = (label: string, key: string, title: string, run: () => void) => (
+    <Button size="20" disabled={bw} title={title} onClick={run}>
+      {label}
+      {key && <ButtonKey>{key}</ButtonKey>}
+    </Button>
+  );
   return (
-    <div data-component="StepReadoutLarge" className="flex min-w-0 flex-col gap-2">
-      <div className={panel}>
-        <span className={heading}>TONE</span>
+    <div data-component="StepReadoutLarge" className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-1.25">
+        <GroupHeading text="TONE" />
         <div className={columns}>{STEP_GROUPS.tone.map(column)}</div>
       </div>
-      <div className={panel}>
-        <div className="flex min-w-0 items-center gap-2">
-          <span className={heading}>COLOUR</span>
-          <span className="flex-1" />
+      <div className="flex min-w-0 flex-col gap-1.25">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <GroupHeading text="COLOUR" className="flex-1" />
           <div className="flex gap-1">
-            <Button size="20" disabled={bw} title="Sets C M Y from a grey patch" onClick={onPickNeutral}>
-              Pick neutral…
-            </Button>
-            <Button size="20" disabled={bw} title="C M Y back to 0" onClick={onResetColour}>
-              Reset colour
-            </Button>
+            {action('Pick neutral…', pickNeutralKey, 'Sets C M Y from a grey patch', onPickNeutral)}
+            {action('Reset colour', resetColourKey, 'C M Y back to 0', onResetColour)}
           </div>
         </div>
         <div className={columns}>{STEP_GROUPS.colour.map(column)}</div>

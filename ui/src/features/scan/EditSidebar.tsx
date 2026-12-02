@@ -88,7 +88,8 @@ function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
           onClick={() => runCommand('edit.tab', { tab: t.tab })}
           className={cn(
             'flex h-tab min-w-max flex-none items-center justify-center gap-1 border-0 border-b-2 bg-transparent px-1.5 text-small hover:text-fg',
-            t.tab === tab ? 'border-accent text-fg' : 'border-transparent text-fg-tertiary',
+            // Neutral: orange is for focus, primary actions and changed values (DESIGN.md), as the dot is.
+            t.tab === tab ? 'border-fg text-fg' : 'border-transparent text-fg-tertiary',
           )}
         >
           <span className="font-mono text-micro text-fg-tertiary">
@@ -145,6 +146,8 @@ function LabTab() {
         invert={{ density: steps.invertDensity, color: steps.invertColor }}
         onPickNeutral={() => runCommand('edit.pickNeutral')}
         onResetColour={() => runCommand('edit.resetColour')}
+        pickNeutralKey={keyLabel('edit.pickNeutral', ['edit'])}
+        resetColourKey={keyLabel('edit.resetColour', ['edit'])}
       />
       <LabRecipe />
     </div>
@@ -164,11 +167,9 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
   const view = tabs.find((t) => t.tab === tab);
   useNamePreview(tab === 'Export');
   return (
-    <div
-      data-component="SidebarControls"
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-auto border-t border-line-subtle px-4.5 pt-2.5 pb-3"
-    >
-      <div className="flex min-w-0 flex-none flex-col items-stretch gap-1.5 border-b border-line-subtle pb-1.5">
+    <div data-component="SidebarControls" className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-line-subtle">
+      {/* The tabs stay in sight: only the tab's controls scroll. */}
+      <div className="mx-4.5 flex min-w-0 flex-none flex-col items-stretch gap-1.5 border-b border-line-subtle pt-2.5 pb-1.5">
         <Tabs tabs={tabs} tab={tab} />
         {tab !== 'Lab' && (
           <span
@@ -183,11 +184,13 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
           </span>
         )}
       </div>
-      {tab === 'Lab' ? (
-        <LabTab />
-      ) : (
-        <DetailControls rows={view?.rows ?? []} className="min-h-0 flex-1 pt-0.75 pr-1 pb-1 pl-0.75" />
-      )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-4.5 pt-2.5 pb-3">
+        {tab === 'Lab' ? (
+          <LabTab />
+        ) : (
+          <DetailControls rows={view?.rows ?? []} className="min-h-0 flex-1 pt-0.75 pr-1 pb-1 pl-0.75" />
+        )}
+      </div>
     </div>
   );
 }

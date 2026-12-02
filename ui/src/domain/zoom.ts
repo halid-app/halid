@@ -7,6 +7,8 @@ const ZOOMS = [0.25, 0.5, 1, 2, 4] as const;
 export type Zoom = 'fit' | number;
 
 const FIT_PAD: Size = { w: 48, h: 28 };
+/** Under the frame at fit: room for the zoom control, 12 px up and 28 px tall, and a gap (ZoomedFrame). */
+const UNDER_FIT = 44;
 
 export const roomOf = (table: Size): Size => ({
   w: Math.max(100, table.w - FIT_PAD.w),
@@ -67,7 +69,7 @@ export interface ZoomView {
 }
 
 export function zoomView(zoom: Zoom, centre: [number, number], output: Size, table: Size, dpr = 1): ZoomView {
-  const fit = fitScale(output, roomOf(table));
+  const fit = fitScale(output, { w: roomOf(table).w, h: Math.max(100, table.h - FIT_PAD.h / 2 - UNDER_FIT) });
   const scale = zoom === 'fit' ? fit : zoom / dpr;
   const [w, h] = [output.w * scale, output.h * scale];
   const along = (c: number, size: number, space: number) => {
@@ -83,7 +85,8 @@ export function zoomView(zoom: Zoom, centre: [number, number], output: Size, tab
     w,
     h,
     left: table.w / 2 - kept[0] * w,
-    top: table.h / 2 - kept[1] * h,
+    // In the middle unless that would put it under the zoom control; then as high as its margin lets it.
+    top: h > table.h ? table.h / 2 - kept[1] * h : Math.max(0, Math.min((table.h - h) / 2, table.h - UNDER_FIT - h)),
     centre: kept,
     overflows: w > table.w + 0.5 || h > table.h + 0.5,
     visible: { x: kept[0] - shown.w / 2, y: kept[1] - shown.h / 2, ...shown },

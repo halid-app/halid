@@ -17,6 +17,14 @@ describe('zoomView', () => {
     expect(zoomText('fit', v)).toBe('FIT · 17%');
   });
 
+  it('keeps a frame that fills the height clear of the zoom control under it', () => {
+    const tall = { w: 1600, h: 600 };
+    const v = zoomView('fit', [0.5, 0.5], output, tall);
+    expect(v.top).toBeCloseTo(14);
+    expect(tall.h - (v.top + v.h)).toBeCloseTo(44);
+    expect(v.overflows).toBe(false);
+  });
+
   it('shows the full resolution pixel for pixel at 100%, on any screen', () => {
     const v = zoomView(1, [0.5, 0.5], output, table, 2);
     expect(v.scale).toBe(0.5);
