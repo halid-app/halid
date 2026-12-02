@@ -4,6 +4,7 @@ import { writeKeysAsMac } from './platform';
 import { SCREEN_SCOPES, type Scope } from './scopes';
 import { sheetFor, shortcutSheet } from './sheet';
 
+const UNDO = 'Undo / redo  ·  in Review, an accept or skip';
 const titles = (gs: { title: string }[]) => gs.map((g) => g.title);
 const labels = (gs: { rows: { label: string }[] }[]) => gs.flatMap((g) => g.rows.map((r) => r.label));
 const group = (gs: { title: string; rows: { label: string }[] }[], title: string) =>
@@ -13,12 +14,12 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
   it('in Review: moving and accepting first; the changes, which are Edit’s, after (FR-LAB-20)', () => {
     const { here, others } = sheetFor(SCREEN_SCOPES.scan);
     expect(titles(here).slice(0, 2)).toEqual(['ACCEPT & MOVE', 'VIEW']);
-    // Review changes no frame: the steps, ⌫, =, carrying steps on and undo are all Edit's.
+    // Review changes no frame: the steps, ⌫, = and carrying steps on are Edit's; its undo takes back accepts and skips.
     expect(group(here, 'CORRECTIONS · EDIT')).toBeUndefined();
     expect(group(others, 'CORRECTIONS · EDIT')).toEqual(group(shortcutSheet(), 'CORRECTIONS · EDIT'));
     expect(group(here, 'ACCEPT & MOVE')).not.toContain('Apply steps to remaining frames');
     expect(group(others, 'ACCEPT & MOVE')).toEqual(['Apply steps to remaining frames']);
-    expect(labels(here)).not.toContain('Undo / redo');
+    expect(labels(here)).toContain(UNDO);
     expect(titles(here)).not.toContain('CROP MODE');
   });
 
@@ -72,7 +73,7 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
       shortcutSheet()
         .find((g) => g.title === title)!
         .rows.find((r) => r.label === label)!.caps;
-    expect(caps('GO', 'Undo / redo')).toEqual([
+    expect(caps('GO', UNDO)).toEqual([
       ['Ctrl', 'Z'],
       ['Ctrl', '⇧', 'Z'],
     ]);
@@ -86,7 +87,7 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
     expect(caps('EDIT · CONTROLS', 'Tabs: Lab Base Levels Frame Export')).toEqual([['1', '…', '5']]);
     writeKeysAsMac(true);
     try {
-      expect(caps('GO', 'Undo / redo')).toEqual([
+      expect(caps('GO', UNDO)).toEqual([
         ['⌘', 'Z'],
         ['⌘', '⇧', 'Z'],
       ]);
@@ -105,7 +106,7 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
       'Pan when zoomed (⇧ further)',
       'Zoom in / out',
     ]);
-    expect(find('ctrl e')).toContain('Export… (open variant · selected roll’s pick)');
+    expect(find('ctrl e')).toContain('Export… (the variant open or selected · in the library, the roll’s pick)');
     expect(find('ctrl e')).not.toContain('Crop mode');
     expect(find('nothing like this')).toEqual([]);
   });

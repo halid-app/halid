@@ -39,7 +39,7 @@ function ExportScope({ plan }: { plan: ExportPlan }) {
         optionClassName="hover:text-fg"
         aria-label="What to export"
       />
-      <span className="font-mono text-hint text-fg-faint">{keyLabel('export.switchScope')} switches</span>
+      <span className="font-mono text-hint text-fg-tertiary">{keyLabel('export.switchScope')} switches</span>
     </div>
   );
 }
@@ -86,7 +86,7 @@ function RollScope({ plan }: { plan: ExportPlan }) {
               ['AUTO', plan.auto],
             ] as const
           ).map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[96px_minmax(0,1fr)] gap-2.5 font-mono text-small">
+            <div key={k} className="grid grid-cols-[--spacing(24)_minmax(0,1fr)] gap-2.5 font-mono text-small">
               <span className="text-fg-tertiary">{k}</span>
               <span className="text-pretty text-fg">{frameRanges(v)}</span>
             </div>
@@ -101,7 +101,7 @@ function RollScope({ plan }: { plan: ExportPlan }) {
           </div>
         )
       )}
-      <div className="font-mono text-small text-fg-muted">
+      <div className="font-mono text-small text-fg-tertiary">
         {plan.skipped.length
           ? `Skipped: ${frameRanges(plan.skipped)} · only “Export all” includes them`
           : 'No skipped frames'}
@@ -169,7 +169,7 @@ function ExportTarget({ plan }: { plan: ExportPlan }) {
       <span title={dest ?? 'No folder chosen'} className="truncate text-fg-secondary">
         → {dest ? middleCut(dest, 64) : 'no folder chosen'}
       </span>
-      <span title={names.length ? all : undefined} className="truncate pl-4 text-fg-muted">
+      <span title={names.length ? all : undefined} className="truncate pl-4 text-fg-tertiary">
         {first}
       </span>
       {existing && (
@@ -277,9 +277,9 @@ export function ExportDialog() {
           ))}
         <Button
           id={IDS.dialogPrimary.export}
-          variant={blocked ? 'outline' : 'primary'}
+          variant="primary"
           size="30"
-          className="focus:focus-ring disabled:text-fg-faint"
+          className="focus:focus-ring"
           disabled={blocked}
           onClick={() => runCommand('export.start')}
         >

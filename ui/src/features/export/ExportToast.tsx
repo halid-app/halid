@@ -15,7 +15,7 @@ export function ExportToast() {
     <div
       data-component="ExportToast"
       role="status"
-      className="fixed right-4 bottom-queue-offset z-60 flex w-export-toast max-w-[calc(100%-32px)] flex-col gap-1.25 rounded-control border border-line-popover bg-toast px-3.5 pt-3 pb-2.5 shadow-toast"
+      className="fixed right-4 bottom-queue-offset z-60 flex w-export-toast max-w-[calc(100%-(--spacing(8)))] flex-col gap-1.25 rounded-control border border-line-popover bg-toast px-3.5 pt-3 pb-2.5 shadow-toast"
     >
       <span className="font-mono text-control wrap-anywhere text-fg tabular-nums">{title}</span>
       {extra.map((x) => (

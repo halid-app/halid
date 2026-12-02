@@ -1,0 +1,61 @@
+// The library's top bar, its empty result and the full-size sleeve page, on the rendered app and the mock backend.
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { App } from '../../App';
+import { press, s, settle } from '../../test/edit';
+
+const count = () => document.querySelector('[data-component="TopBar"] .tabular-nums')?.textContent;
+
+describe('the library', () => {
+  it('counts its rolls, and says when a search or filter leaves some out', async () => {
+    render(<App />);
+    await settle();
+    expect(count()).toBe('6 rolls · 168 frames');
+    await act(async () => s().setSearch('tri-x'));
+    await settle();
+    expect(count()).toBe('1 of 6 rolls · 36 frames');
+  });
+
+  it('with no roll matching, says what is filtering; Clear works for the search alone', async () => {
+    render(<App />);
+    await settle();
+    await press('KeyF');
+    const clear = () => screen.getByRole('button', { name: 'Clear' });
+    expect(clear()).toHaveProperty('disabled', true);
+    await act(async () => s().setSearch('zzz'));
+    await settle();
+    expect(screen.getByText('No rolls match')).toBeTruthy();
+    expect(screen.getByText('“zzz”')).toBeTruthy();
+    expect(clear()).toHaveProperty('disabled', false);
+    fireEvent.click(clear());
+    await settle();
+    expect(s().query.search).toBe('');
+  });
+
+  it('Esc in the search leaves it, keeping the search, as in every text field (FR-KEY-05)', async () => {
+    render(<App />);
+    await settle();
+    await press('Slash');
+    const field = document.getElementById('lib-search') as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: 'hp5' } });
+    await settle();
+    await press('Escape');
+    expect(document.activeElement).not.toBe(field);
+    expect(s().query.search).toBe('hp5');
+    const sel = s().libSel;
+    await press('KeyJ');
+    expect(s().libSel).toBe(sel + 1);
+  });
+
+  it('opens the sleeve page as a dialog: focus on the page, Esc closes it', async () => {
+    render(<App />);
+    await settle();
+    await press('Space');
+    expect(document.activeElement?.id).toBe('sleeve-page');
+    expect(document.querySelector('[data-component="SleeveOverlay"]')).toBeTruthy();
+    await press('Escape');
+    expect([s().sleeveOpen, s().screen]).toEqual([null, 'library']);
+    expect(document.querySelector('[data-component="SleeveOverlay"]')).toBeNull();
+  });
+});

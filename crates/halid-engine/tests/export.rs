@@ -133,6 +133,7 @@ fn an_export_writes_its_frames_named_and_placed_as_set() {
         app.ok(Command::ApplyAction {
             frame: FrameId::for_index(f),
             action: Action::Accept,
+            moves_to: None,
         });
     }
     let job = app.export(&scan, ExportOffer::Accepted);

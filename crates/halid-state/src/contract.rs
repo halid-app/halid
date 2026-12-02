@@ -9,11 +9,11 @@ use halid_core::edges::{CornersFit, CornersHold, Edges};
 use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
 use halid_core::levels::Levels;
 use halid_core::model::{
-    BaseSettings, CatalogStock, Date, DateTime, ExportPreset, ExportPresetsFile, FilmSize, Format,
-    FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences,
-    PreferencesFile, Process, Recipe, RecipesFile, RollEntry, RollId, RollMeta, Scan, ScanFile,
-    ScanFrame, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant,
-    VariantId, VariantLook, VariantMeta,
+    BaseSettings, CatalogStock, Date, DateTime, ExportPreset, ExportPresetsFile, FilmSize,
+    FilmType, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile,
+    Pick, Preferences, PreferencesFile, Process, Recipe, RecipesFile, RollEntry, RollId, RollMeta,
+    Scan, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile,
+    StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
 pub use halid_core::model::{Exposure, RawFile, RawIdentity};
 use halid_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
@@ -25,6 +25,7 @@ use crate::jobs::{ExportJob, FrameOutcome, JobId, JobView};
 use crate::query::{LibraryQuery, LibraryView};
 use crate::suggest::NameField;
 use crate::template::{NamePreview, TokenSpec};
+use crate::verdict::Verdict;
 
 #[cfg(feature = "ts")]
 use ts_rs::TS;
@@ -212,10 +213,14 @@ pub enum Command {
         from: VariantSource,
         name: Option<String>,
     },
-    /// A variant's own settings, open or not, for the roll page (FR-LIB-13).
+    /// A variant's own settings, open or not.
     GetVariant {
         scan: ScanId,
         variant: VariantId,
+    },
+    /// The roll page's variant (FR-LIB-13): it arrives as [`Event::RollVariant`], and again whenever it changes.
+    SetRollVariant {
+        variant: Option<Pick>,
     },
     VariantControl {
         scan: ScanId,
@@ -262,6 +267,11 @@ pub enum Command {
     ApplyAction {
         frame: FrameId,
         action: Action,
+        /// The frame the cursor moves on to with it, as Edit's accept and skip do: an undo there
+        /// takes it back, while nothing has changed since (FR-LAB-11).
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moves_to: Option<FrameId>,
     },
     /// Keep a frame's settings to paste (FR-ROLL-01), for the session.
     CopySettings {
@@ -273,6 +283,16 @@ pub enum Command {
         #[cfg_attr(feature = "ts", ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         groups: Option<Vec<PasteGroup>>,
+    },
+    /// Several frames as one change: the frames on show (FR-LAB-14) or the selection (FR-ROLL-03).
+    Decide {
+        frames: Vec<FrameId>,
+        decision: Decision,
+        /// The frame the cursor moves on to with it, as accept strip does: an undo there takes it
+        /// back, while nothing has changed since (FR-LAB-11).
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moves_to: Option<FrameId>,
     },
     /// As a paste takes them, from that frame; the clipboard stays as it is (FR-ROLL-03).
     Sync {
@@ -314,18 +334,17 @@ pub enum Command {
     FlipScan {
         frame: FrameId,
     },
-    /// With `run`, only the change that run made: how Edit's modes undo their own steps.
     Undo {
         frame: FrameId,
         #[cfg_attr(feature = "ts", ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        run: Option<RunId>,
+        only: Option<Only>,
     },
     Redo {
         frame: FrameId,
         #[cfg_attr(feature = "ts", ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        run: Option<RunId>,
+        only: Option<Only>,
     },
     /// The UI owns the cursor; this writes it through so reopening returns to it (FR-DATA-04).
     SetActiveFrame {
@@ -884,8 +903,6 @@ pub enum Action {
     CopyPrevious,
     /// Steps back to auto (FR-LAB-10).
     Reset,
-    /// Accept every frame of the frame's strip that isn't skipped (FR-LAB-14).
-    AcceptStrip,
     /// The frame's steps on every other frame not accepted or skipped (FR-LAB-09).
     ApplyToRemaining,
     /// A variant's setting changes every frame's; a preference is `set_preference`'s.
@@ -926,7 +943,6 @@ impl Action {
             | Action::ToggleSkip
             | Action::CopyPrevious
             | Action::Reset
-            | Action::AcceptStrip
             | Action::ApplyToRemaining
             | Action::ResetCorrections
             | Action::ResetColour
@@ -937,6 +953,54 @@ impl Action {
             | Action::TeachRoll => None,
         }
     }
+}
+
+/// What several frames take at once: a skipped one is accepted only once it's unskipped (§5.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Decision {
+    /// Those not skipped.
+    Accept,
+    /// Those not skipped open when they're all accepted, else they're accepted.
+    ToggleAccept,
+    /// All open when they're all skipped, else all skipped.
+    ToggleSkip,
+}
+
+/// What an undo or redo may take; without it, the newest change (FR-LAB-11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Only {
+    /// The change that run made: how Edit's modes undo their own steps.
+    Run(RunId),
+    /// An accept or a skip, or one taken back: Review's undo (FR-LAB-20).
+    Decision,
+}
+
+/// The change an undo or redo took back or brought back, for its message.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Change {
+    /// An accept, a skip, or one taken back (FR-LAB-06, -08).
+    Accept,
+    Skip,
+    Unaccept,
+    Unskip,
+    /// The Lab steps alone, by as much on every frame, as the user reads them (FR-LAB-05).
+    Steps {
+        by: LabCorrection,
+    },
+    /// Any other change to frames.
+    Frames,
+    /// The variant's own settings, which every frame has.
+    Variant,
 }
 
 /// A run of changes, as the UI numbers it: one step to undo (FR-LAB-11).
@@ -1272,6 +1336,14 @@ pub enum Outcome {
 )]
 pub enum Reply {
     Done,
+    /// What a roll's new details did to its frames (FR-LIB-13).
+    RollUpdated {
+        /// A new aspect: every frame renders with its crop at it.
+        reformatted: bool,
+        /// The variants that moved to `film_type`, the new stock's, from the old one's.
+        moved: u32,
+        film_type: FilmType,
+    },
     /// `newer_setup`: its setup was edited since, which the scan asks about (FR-LENS-02).
     Opened {
         newer_setup: Option<NewerSetup>,
@@ -1366,7 +1438,13 @@ pub enum Reply {
     },
     /// An undo or redo with nothing to undo or redo.
     Nothing,
-    /// How many frames an action, undo or redo changed.
+    /// An undo or redo, stepped from `frame`, where the cursor goes: the frames it changed, by number.
+    Stepped {
+        frame: FrameId,
+        frames: Vec<u32>,
+        change: Change,
+    },
+    /// How many frames an action changed.
     Changed {
         frames: u32,
     },
@@ -1987,11 +2065,16 @@ pub enum Event {
     VariantChanged {
         variant: VariantView,
     },
+    /// [`Command::SetRollVariant`]'s; none while it can't be read (offline, say) or there's none.
+    RollVariant {
+        variant: Option<VariantView>,
+    },
     FrameRendered {
         frame: FrameId,
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         rev: u64,
         stats: RenderStats,
+        verdict: Verdict,
     },
     /// The change stays in memory, and the shell tries again with the next change (FR-DATA-03).
     SaveFailed {
@@ -2115,6 +2198,8 @@ pub struct FrameView {
     pub can_undo: bool,
     pub can_redo: bool,
     pub stats: Option<RenderStats>,
+    /// What its latest render's tone says, and the steps to try in the user's convention.
+    pub verdict: Option<Verdict>,
     /// Where its overlays sit in the UI's views, once a render has said its capture's size.
     pub layout: Option<FrameLayout>,
     /// Its stage 5 density as a digest: GPU previews fetch it again when it changes (§9.4).
@@ -2541,6 +2626,7 @@ mod tests {
                 coarse: true,
                 run: None,
             },
+            moves_to: None,
         };
         let json = serde_json::to_string(&Input::Command(c.clone())).unwrap();
         assert_eq!(

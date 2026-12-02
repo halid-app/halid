@@ -1,11 +1,13 @@
+import { useShallow } from 'zustand/react/shallow';
 import { runCommand } from '../../commands';
-import { PASTE_GROUPS } from '../../domain/paste';
+import { framesText, PASTE_GROUPS } from '../../domain/paste';
 import { clipboardLabel } from '../../keys/clipboardKeys';
 import { keyLabel, keysText } from '../../keys/describe';
 import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
+import { selectedRange } from '../../store/selection';
 import { KeyCap } from '../../ui';
 import { cancel, ConfirmDialog, ConfirmNote } from '../app/ConfirmDialog';
 
@@ -14,7 +16,8 @@ const PASTE_SCOPES = overlayScopes('paste');
 /** Paste, choosing what (FR-ROLL-02): the groups, with what was copied in each. */
 export function PasteDialog() {
   const choice = useApp((s) => s.pasteChoice) ?? [];
-  const active = useApp((s) => s.active);
+  // A paste goes to every frame selected (FR-ROLL-03).
+  const [first, last] = useApp(useShallow(selectedRange));
   const copied = useData((d) => d.clipboard);
   const film = useData((d) => d.open?.variant.meta.filmType ?? 'c41');
   const from = useData((d) => d.open?.variant.levels.mode ?? 'roll');
@@ -22,13 +25,13 @@ export function PasteDialog() {
     <ConfirmDialog
       overlay="paste"
       title="Paste settings"
-      heading={<>Paste settings to frame {active + 1}</>}
+      heading={<>Paste settings to {framesText(first + 1, last + 1)}</>}
       sub={<span className="font-mono text-small text-fg-tertiary">Copied from frame {copied?.index ?? '—'}</span>}
       width="w-150"
       component="PasteDialog"
       actions={[cancel(), { label: 'Paste', command: 'paste.confirm', primary: true }]}
       footnote={
-        <span className="font-mono text-hint text-fg-muted">
+        <span className="font-mono text-hint text-fg-tertiary">
           {keysText(['paste.toggle'], { range: true, scopes: PASTE_SCOPES })} toggle · {clipboardLabel('paste')} reuses
           this selection
         </span>
@@ -45,7 +48,7 @@ export function PasteDialog() {
               key={group}
               type="button"
               onClick={() => runCommand('paste.toggle', { group })}
-              className="grid h-8.5 grid-cols-[24px_18px_168px_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
+              className="grid h-8.5 grid-cols-[--spacing(6)_--spacing(4.5)_--spacing(42)_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
             >
               {key ? <KeyCap>{key}</KeyCap> : <span />}
               <span

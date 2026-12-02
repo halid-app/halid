@@ -127,7 +127,7 @@ Detect frames ─► Film type (from the stock) ─► Sample film base ─► A
 4. **Film type.** C-41 or B&W, set from the stock's process and changeable.
 5. **Sample the film base.** This happens automatically from the unexposed rebate, once for the whole scan. You can override it with the eyedropper.
 6. **Auto-correct.** Roll-wide auto levels give every frame a consistent starting point, which is step 0.
-7. **Review and Edit** (§5.1). Go through the roll in **Review**: accept the frames that look right (`Enter`), skip blanks (`X`), and move with the arrow keys. Press `Z` to change a frame in **Edit**: correct it with the Lab step keys, carry steps over, undo; then accept it, and go on.
+7. **Review and Edit** (§5.1). Go through the roll in **Review**: accept the frames that look right (`Enter`), skip blanks (`X`), take either back (`Ctrl+Z`), and move with the arrow keys. Press `Z` to change a frame in **Edit**: correct it with the Lab step keys, carry steps over, undo; then accept it, and go on.
 8. **Export** the accepted frames (`Ctrl+E`).
 
 Edit is the **detail view** (§10.2). Besides the Lab steps it has the film base, the levels, the frame's crop and geometry, a histogram, zoom and the before/after view.
@@ -152,7 +152,7 @@ Lab mode is the core of the product. It is modeled on how operators work lab sca
 
 Lab mode has two views of the open scan, and `Z` switches between them:
 
-- **Review** (the scanning view, §10.1) is where you work through the roll. You accept and skip frames, select several, and move. **Review changes no frame's settings** (FR-LAB-20): there, the keys that would change them only say to press `Z`.
+- **Review** (the scanning view, §10.1) is where you work through the roll. You accept and skip frames, take those back, select several, and move. **Review changes no frame's settings** (FR-LAB-20): there, the keys that would change them only say to press `Z`.
 - **Edit** (the detail view, §10.2) shows the active frame as large as the window allows. **Every change to a frame is made here:** the Lab step keys (§5.2), resetting and carrying steps over (§5.3), pasting (FR-ROLL-01), and undo and redo (FR-LAB-11). The accept, skip and move keys work as in Review.
 
 Review shows the scan as **film strips**, cut the way the negatives would be for a binder sleeve. The strip length comes from the roll's format (FR-LIB-04):
@@ -166,28 +166,29 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
 | 120, 6×9 | 2 |
 | Other | 6, adjustable |
 
-- `V` cycles Review through three layouts:
+- `V` cycles Review through three layouts, and the header and the command palette choose one:
   - **Overview:** every strip of the scan, stacked. The active strip scrolls into view.
   - **Strip:** a few frames, as large as the window allows: 3 on 35mm, 2 on 120.
   - **Single:** one frame, as large as the window allows.
 - Every frame has the same place on the strip, at its format's shape. A frame whose output has that shape (within 2%) fills its place. A frame with another shape, such as one turned to portrait or cropped square, shows whole, as large as fits, with the film either side (or above and below). The thumbnails in the library, on the roll page and in the sleeves follow the same rule, taking their shape from the thumbnail itself once it has loaded.
-- `←` / `→` move by frame in both views. In Review, `↑` / `↓` move to the previous or next strip in Overview, and by a page of frames in Strip and Single.
-- The **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print. It is never marked with a colored border around the image (§10). Every key that acts on a frame acts on it.
+- `←` / `→` move by frame in both views. In Review, `↑` / `↓` move to the previous or next strip in Overview, and by a page of frames in Strip and Single. `N` goes to the next frame not yet accepted or skipped, round the end of the roll, and `Alt+N` to the next one marked CHECK CROP (FR-GEO-01).
+- In Review, the **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print, and a thin neutral line clear of the picture. It is never marked with a colored border around the image (§10). Edit shows it alone on the surround, with no film round it: the surround sits right next to the picture there, for judging colour, and the frame panel names the frame. Every key that acts on a frame acts on it.
 - Each frame shows:
   - The **frame number**, as edge print.
   - Its **non-zero corrections**, for example `D+2 M−1`: in the edge print in Overview, and in the caption in Strip and Single.
-  - Its **state** (*Auto*, *Corrected*, *Accepted* or *Skipped*) and its exposure in EV, in a caption under the frame.
-- A slim **header** shows the roll, stock, scan, variant, film type, levels mode, the variant's recipe when it has one (FR-ADJ-06), a *No flat-field* badge when there's no flat, and progress ("14/36 accepted").
+  - Its **state** (*Auto*, *Corrected*, *Accepted* or *Skipped*) and its exposure in EV, in a caption under the frame. Until its conversion arrives, the frame shows the camera's preview (FR-IMP-03) and its caption says CONVERTING where the EV goes. A caption too narrow for all of it leaves out the EV first, then the notes, whole.
+- A slim **header** shows the roll, stock, scan, variant, film type, levels mode (its tip says what Roll and Frame mean), the variant's recipe when it has one (FR-ADJ-06), a *No flat-field* badge when there's no flat, and progress: "14/35 accepted · 1 skipped", the accepted of the frames not skipped, and "35 accepted · 1 skipped" once every frame is accepted or skipped. With too little room, the scan's details shorten first, then its badges fold into one (*2 NOTES*) whose tip lists them, and only then does the roll's name shorten.
 - **Review's bottom bar** holds:
   - The active frame's number and state.
-  - **A small RGB histogram** of the active frame, with clipping indicators at both ends, and an **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try.
-  - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the current strip outlined.
+  - **A small RGB histogram** of the active frame, with clipping indicators at both ends, and an **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try: "Try lighter in Edit (Z)", since Review changes no frame.
+  - **The exposure verdict** is the core's, from a render's statistics: shadows clipping, highlights clipping, looks dark, looks bright, or balanced, checked in that order (the thresholds are in `halid-state`'s `verdict.rs`). Each but balanced comes with the steps to try, the likeliest first: lighter for shadows clipping or looking dark, darker for highlights clipping or looking bright, and less contrast too when an end clips. The core gives each step in the user's sign convention (FR-LAB-05). In Edit the hint names each step by its key in the key map in use ("Try S (lighter) or D (less contrast)").
+  - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the frames on show outlined (the strip in Overview, the page in Strip and Single), what accept strip takes. Under it, which strip or page that is, and a legend drawn with the ticks themselves.
   - The export button.
 - **Edit's sidebar** (§10.2), on the right of the frame, holds:
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
   - An RGB histogram.
-  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout, the roll navigator, and the accept, previous, skip and auto buttons.
-- Both views end in a **key-hint line**, and each hint can be clicked.
+  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout with its hint on a line of its own, the roll navigator, and the Accept, Prev steps (`=`), Skip and Reset (`Backspace`) buttons, each named in full in its tooltip by its command.
+- Both views end in a **key-hint line**, and each hint can be clicked; `\` (before) is held, so its hint isn't. Edit's names undo and leaves `Tab` out where it has no controls to go to: on the Lab tab, whose steps are keys, and with the sidebar hidden.
 
 ### 5.2 Step corrections
 
@@ -211,6 +212,8 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 ### 5.3 Accept, skip, carry over
 
 - `Enter` **accepts** the active frame, whatever its state. Accepting a skipped frame unskips it. `Space` toggles the frame between accepted and open.
+- **Accept strip** (`Shift+Enter`, in Review) accepts the frames on show, as one change, and moves on to the next ones: the strip in Overview, the page in Strip, the frame in Single. Its hint says which. It leaves skipped frames skipped, and says how many it accepted.
+- **With several frames selected** (FR-ROLL-03), `Enter`, `Space` and `X` act on all of them, as one change, and nothing moves. Accepting leaves skipped frames skipped, as accept strip does. `Space` opens them when every one not skipped is accepted, and accepts them otherwise; `X` unskips them when every one is skipped, and skips them otherwise.
 - **In Review**, accepting and skipping act on the active frame **in place**, with the strip in view. Moving has its own keys: `←`/`→` for frames and `↑`/`↓` for strips, so the frame on screen is the one you just decided on.
 - **In Edit**, where frames are corrected one at a time, accepting moves on to the next frame, and so does a skip. Unskipping a skipped frame stays, so it can be worked on, and so does `Space`. The last frame stays where it is.
 - Changing an accepted or skipped frame's steps, or any other setting of its own (its levels or geometry), opens it again: *Corrected*, or *Auto* when its steps and settings are all back at their defaults, until it is accepted again. A change to the whole variant (the film type, base, levels mode or clip points) renders every frame again but leaves their states alone. Accepted always means "an operator signed off on exactly this", so an action that changes nothing, such as `=` on a frame that already has the previous frame's steps, leaves the frame as it was. Frame detection runs on after an import (FR-IMP-04): a frame accepted before its detection came in keeps the geometry it was accepted with, and takes the detection when it is next changed.
@@ -226,7 +229,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its sidebar holds the six steps' readout, the histogram, and the frame panel with the roll navigator. In both, the active frame is marked on the film edge, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
+| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its sidebar holds the six steps' readout, the histogram, and the frame panel with the roll navigator. Review marks the active frame on the film edge; Edit shows it alone on the surround, which must sit next to the picture for judging colour, and names it in the frame panel. In both, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
 | FR-LAB-02 | Each frame shows its frame number (file order) as edge print, a step readout and its state (Auto / Corrected / Accepted / Skipped). | P0 |
 | FR-LAB-03 | D, C, M, Y, K and S step corrections apply to the active frame as integer offsets from the auto result. They are made in Edit; in Review the correction keys only say to press `Z`. Each step is undoable. | P0 |
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives coarse steps, ×4 by default (×2, ×8 or ×10 in Preferences), and step sizes are configurable in Preferences. | P0 |
@@ -236,16 +239,16 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
 | FR-LAB-09 | Carry-over, in Edit: apply the previous frame's steps (`=`), or apply the active frame's steps to all remaining frames that aren't accepted (`Ctrl+Shift+Enter`). | P0 |
 | FR-LAB-10 | In Edit, `Backspace` resets the active frame's steps to auto. | P0 |
-| FR-LAB-11 | Each frame has its own undo/redo history of every change, undone and redone in Edit. A change made to several frames at once (accept strip, apply to remaining) is undone on all of them, from any of them or from the frame it was made from. A run of one control's steps on a frame (its key held, or pressed again within a second, either way) is one change, as a slider's drag is; another change ends it. | P0 |
+| FR-LAB-11 | Each frame has its own undo/redo history of every change, undone and redone in Edit; an accept or a skip is undone in Review too (FR-LAB-20). A change made to several frames at once (accept strip, a selection's accept or skip, apply to remaining) is undone on all of them, from any of them or from the frame it was made from. A run of one control's steps on a frame (its key held, or pressed again within a second, either way) is one change, as a slider's drag is; another change ends it. **Undo takes back the last decision:** right after an accept or skip moved the cursor on (Edit's `Enter` and `X`, accept strip), `Ctrl+Z` on the frame it moved to takes it back on the frame it was made on, the whole of a strip's, and the cursor goes back there. That holds while nothing has changed since; from another frame, or after another change, `Ctrl+Z` is that frame's own. An undo or redo says what it did, and on which frames: *Undid accept on frame 14*, *Undid D+2 on frame 15*. | P0 |
 | FR-LAB-12 | An export guard lists frames that aren't accepted and offers to export the accepted ones, every frame that isn't skipped (first while none is accepted), all of them, skipped ones included, or cancel. | P0 |
 | FR-LAB-13 | On B&W rolls only D and K are active. The C, M, Y and S keys do nothing, and their readouts are greyed out. | P0 |
-| FR-LAB-14 | Accept strip (`Shift+Enter`) accepts every frame on the current strip and moves to the next strip. | P1 |
-| FR-LAB-15 | A reference frame can be pinned and shown next to the strip, for matching. | P1 |
+| FR-LAB-14 | Accept strip (`Shift+Enter`) accepts every frame on show that isn't skipped, as one change, and moves on to the next ones: the strip in Overview, the page in Strip, the frame in Single (§5.3). | P1 |
+| FR-LAB-15 | A reference frame can be pinned and shown next to the strip, for matching ([#596](https://github.com/halid-app/halid/issues/596)). | P1 |
 | FR-LAB-16 | The frame number is read from the film's edge print (DX/frame numbers). | P2 |
 | FR-LAB-17 | Hardware controllers (MIDI, Stream Deck and similar) map to the same action IDs as the keyboard. | P2 |
 | FR-LAB-18 | **Pick neutral:** sample a region of the frame that should be grey, and the app sets the C/M/Y steps that make it neutral, keeping the frame's density. It is off on B&W rolls. It replaces FR-ADJ-02's neutral picker. | P0 |
 | FR-LAB-19 | **Blank frames start skipped.** The analysis finds blank frames (almost no density spread, close to the base) and fogged leader (dense and flat, with no picture) from each frame's statistics where it lies on its capture (FR-LVL-05), before the roll's levels and base are pooled, and starts them as *Skipped*, marked as skipped by the app. `X` unskips one like any skip. Once the operator has changed a frame's skip, on a variant, the analysis never changes it again, after a re-analysis or a reopen. A preference turns it off (on by default). | P1 |
-| FR-LAB-20 | **Review changes no frame's settings.** It accepts, skips, selects and moves. Every other change to a frame (the Lab steps, resetting, carrying steps over, pasting, syncing a selection, its geometry) and undo and redo are made in Edit. In Review their keys change nothing and say to press `Z`, Paste does the same, and the command palette doesn't offer them. | P0 |
+| FR-LAB-20 | **Review changes no frame's settings.** It accepts, skips, selects and moves, and takes an accept or a skip back. Every other change to a frame (the Lab steps, resetting, carrying steps over, pasting, syncing a selection, its geometry) is made in Edit, and undone there. In Review their keys change nothing and say to press `Z`, Paste does the same, and the command palette doesn't offer them. Review's `Ctrl+Z` and `Ctrl+Shift+Z` undo and redo only an accept or a skip, the frame's newest change or one that just moved the cursor (FR-LAB-11); when the frame's newest change is another, they say it is undone in Edit. | P0 |
 
 ## 6. Functional requirements
 
@@ -287,7 +290,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-LENS-01 | **Flat-field correction.** The flat frame is decoded, low-pass blurred so dust and texture on the light source don't imprint, normalized per channel, and divided out in linear space. This one step removes both lens vignetting and uneven light. | P0 |
-| FR-LENS-02 | **Scan setups** can be reused across rolls: name, flat-field frame, lens, magnification, lens distortion (FR-LENS-05) and whether its captures are mirrored (FR-GEO-03). They are managed in a small library, opened from Preferences (*Scan setups…*, back to Preferences on `Esc`), the palette, the import's setup step, and a scan's *Change setup…* (`U` on the roll page). Each scan keeps a copy of the setup it was made with (§9.6), so editing or deleting a setup never changes a scan; "Change setup…" renders a scan again with another, or with its own as edited since (as a recipe chosen again is, FR-ADJ-06), and a frame flipped by hand keeps how it looks when the mirror changes. A scan whose setup was edited since it was made asks, when the user comes to it in Review or Edit (not on switching its variants), whether to use the setup as it is now or keep its own: it says what would render differently (the mirror, the flat-field, the distortion). Keeping isn't asked again until the setup's next edit; *Not now* asks next time. An edit is a change to the setup's flat-field, k1 or mirror in the library, a whole-scan flip (FR-GEO-03), or an import that says the film faced the camera the other way (FR-IMP-06); a new flat-field an import brings isn't, as each roll keeps the flat it was shot with. | P0 |
+| FR-LENS-02 | **Scan setups** can be reused across rolls: name, flat-field frame, lens, magnification, lens distortion (FR-LENS-05) and whether its captures are mirrored (FR-GEO-03). They are managed in a small library, opened from Preferences (*Scan setups…*, back to Preferences on `Esc`), the palette, the import's setup step, and a scan's *Change setup…* (`U` on the roll page); with none yet, it says what a setup is and how to make one. Each scan keeps a copy of the setup it was made with (§9.6), so editing or deleting a setup never changes a scan; "Change setup…" renders a scan again with another, or with its own as edited since (as a recipe chosen again is, FR-ADJ-06), and a frame flipped by hand keeps how it looks when the mirror changes. A scan whose setup was edited since it was made asks, when the user comes to it in Review or Edit (not on switching its variants), whether to use the setup as it is now or keep its own: it says what would render differently (the mirror, the flat-field, the distortion). Keeping isn't asked again until the setup's next edit; *Not now* asks next time. An edit is a change to the setup's flat-field, k1 or mirror in the library, a whole-scan flip (FR-GEO-03), or an import that says the film faced the camera the other way (FR-IMP-06); a new flat-field an import brings isn't, as each roll keeps the flat it was shot with. | P0 |
 | FR-LENS-03 | **Flat-field validation.** The app warns when the flat is clipped, underexposed (brightest channel below about 25% of full scale), or doesn't match the roll's camera, size or orientation. | P0 |
 | FR-LENS-04 | **Perspective / keystone correction** from the frame's four corners, detected or placed by hand with corner handles. Set per frame: Auto (rectify the frame from its corners) or Off. | P1 |
 | FR-LENS-05 | **Radial distortion** as a k1 value in the scan setup (FR-LENS-02); Edit has no slider for it. A dedicated macro lens needs almost none; zooms and extension-tube setups do. | P1 |
@@ -301,7 +304,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 |---|---|---|
 | FR-CONV-01 | C-41 and B&W conversion modes (§8). | P0 |
 | FR-CONV-02 | The film base is sampled automatically from the unexposed rebate of each frame. The roll base is the per-channel median of those samples.<br>• **Each frame's base is the roll's at its own scan exposure,** for a roll the scanning camera exposed frame by frame (FR-IMP-10). Each capture's exposure time, f-number and ISO speed are read from its EXIF, each in stops from the roll's (that setting's median over the frames). A frame scanned brighter has a brighter base by as much, and its sample is brought to the roll's exposure before the median. A setting a capture doesn't record counts as the roll's.<br>• **A roll scanned at one exposure** keeps one base for every frame, to the bit.<br>• **From EXIF, not from each frame's rebate** (§14.1). | P0 |
-| FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, the leader included. The film base shows only outside the crop, so sampling uncrops the view to the whole capture, shown as the negative, and a sample is used only from the rebate. | P0 |
+| FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, the leader included. The film base shows only outside the crop, so sampling uncrops the view to the whole capture, shown as the negative, and a sample is used only from the rebate: off it, the mode bar says to move it onto the rebate. | P0 |
 | FR-CONV-04 | A frame can override the roll base, for example for a frame from a different roll. | P1 |
 | FR-CONV-05 | B&W source channel: luminance (the default), R, G or B, set on the roll page. | P1 |
 
@@ -341,7 +344,7 @@ The app is a converter, not an editor (§2): the Lab steps are its only tone and
 |---|---|---|
 | FR-ROLL-01 | Copy and paste settings between frames (`Ctrl+C` / `Ctrl+V`): the Lab steps, the levels, and straighten, rotate and flip. The crop and the frame's corners are never pasted: each frame sits in its own place on the film. | P0 |
 | FR-ROLL-02 | Paste only chosen groups (`Ctrl+Shift+V`): the Lab steps, the levels, or straighten, rotate and flip. The choice is kept for the next `Ctrl+V`. | P1 |
-| FR-ROLL-03 | **Select several frames** in Review: `Shift+←`/`→` extends the selection from the active frame by a frame, `Shift+↑`/`↓` by a strip, and `Shift+Home`/`End` to the roll's first or last frame. A move without `Shift`, or `Esc`, leaves one frame selected. With several selected, a paste (FR-ROLL-01, -02) goes to every one of them, and *Sync selection* copies the active frame's settings, in the groups a paste takes, to the others; either is one change (FR-LAB-11). Both are made in Edit (FR-LAB-20): the selection stays when `Z` goes there, and Edit's frame panel says how many are selected. Export's selection is this one (FR-EXP-03). | P1 |
+| FR-ROLL-03 | **Select several frames** in Review: `Shift+←`/`→` extends the selection from the active frame by a frame, `Shift+↑`/`↓` by a strip, and `Shift+Home`/`End` to the roll's first or last frame. A move without `Shift`, or `Esc`, leaves one frame selected. With several selected, accept, toggle accept and skip act on all of them as one change (§5.3), a paste (FR-ROLL-01, -02) goes to every one of them, and *Sync selection* copies the active frame's settings, in the groups a paste takes, to the others; either is one change (FR-LAB-11). Both are made in Edit (FR-LAB-20): the selection stays when `Z` goes there, and Edit's frame panel says how many are selected. Export's selection is this one (FR-EXP-03). | P1 |
 
 ### 6.8 Viewing
 
@@ -390,7 +393,7 @@ The app opens to the library: every roll the user has imported, with its metadat
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LIB-01 | The app opens to the library. Each roll shows its pick (FR-VER-03) as thumbnails, with its name, stock (unless the name says it already, as a default name does), format, shot dates, number of scans and progress ("36/36 accepted"). Rolls not converted yet show the embedded previews. | P0 |
+| FR-LIB-01 | The app opens to the library. Each roll shows its pick (FR-VER-03) as thumbnails, with its name, stock (unless the name says it already, as a default name does), format, shot dates, camera (when another roll shot that day came from another camera, whatever its case or accents), number of scans and progress ("36 accepted"). Rolls not converted yet show the embedded previews. | P0 |
 | FR-LIB-02 | Rolls point to scan folders in place. The library index is `library.json` in the app's data directory, with `schemaVersion` and atomic writes. Removing a roll or a scan from the library never deletes files. | P0 |
 | FR-LIB-03 | **Film stock**, in either of two ways:<br>• Pick from a built-in catalog (manufacturer, name, ISO, process, formats), searchable as you type. The catalog ships as data with the app.<br>• Enter a custom stock, with its process and ISO, which is saved for reuse.<br>Choosing a stock sets the default film type from its process. E-6 stocks can be recorded but show "not supported yet" ([#2](https://github.com/halid-app/halid/issues/2)). ECN-2 stocks convert as C-41, with a notice ([#3](https://github.com/halid-app/halid/issues/3)). | P0 |
 | FR-LIB-04 | **Format:** 35mm, 35mm half-frame, 120 at 6×4.5, 6×6, 6×7 or 6×9, or other. It sets the frames per strip (§5.1), the sleeve layout (FR-LIB-08) and the crop's aspect ratio (FR-GEO-02). | P0 |
@@ -400,9 +403,9 @@ The app opens to the library: every roll the user has imported, with its metadat
 | FR-LIB-08 | **Sleeve view:** every roll as an archival sleeve page from a binder, with its strips laid out in rows (§5.1 lengths). Pages flow in a grid, each captioned with the roll's name, its shot dates and, when other rolls were shot the same day, its place among them ("2 of 2"). Opening a roll shows its page full size. `V` switches between strips and sleeves. | P0 |
 | FR-LIB-09 | Sort by shot date (the default), scan date, stock or name. | P0 |
 | FR-LIB-10 | Filter by stock, process and format (and status, camera and shot year), and search by name, stock, camera, lens and notes. A camera is one whatever its case, accents or spaces at the ends. The filters' row shows when asked for (`f`, or the Filter button, which counts the filters on) and while a filter is on. An empty library shows only Import: nothing to view, sort, search or filter yet. | P1 |
-| FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. "Locate…" relinks a moved folder. A scan back online, found again or relinked, is analysed again: frames that couldn't be read while it was gone are read then. | P0 |
+| FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. It says only what the app knows, that the folder isn't found: a drive unplugged and a folder moved look the same. "Locate…" relinks a moved folder; Review has it too, on a banner over the frames in each layout. A scan back online, found again or relinked, is analysed again: frames that couldn't be read while it was gone are read then. | P0 |
 | FR-LIB-12 | **Portability.** Every scan folder carries its roll's ID and a copy of the roll's metadata, so adding folders to a new or rebuilt library restores the rolls and groups their scans. A flat-field file kept in the scan's folder goes with it, to another place or another computer (§9.6). | P0 |
-| FR-LIB-13 | **Roll page:** the roll's metadata form, the selected variant's conversion settings (process, the B&W source channel, and auto levels from the whole roll or each frame), its scans and their variants, and the actions from §6.12. Two of the roll's details reach its frames too, as facts about the film rather than changes to a frame: a new format renders every frame with its crop at the new aspect (FR-LIB-04), each crop kept as it was set, so the old format gives them back; and a stock of another process moves the variants on the old one's film type to the new one's (FR-LIB-03, FR-IMP-05). A frame's undo doesn't reach either. | P0 |
+| FR-LIB-13 | **Roll page:** the selected variant first, its frames as a strip with its name, whether it's the pick and how far it is ("34 accepted · 2 skipped"), and under it its conversion settings (process, the B&W source channel, and auto levels from the whole roll or each frame), headed with its name; then its scans and their variants, each with how far it is and whether its scan is offline or can't be read, the roll's metadata form, and the actions from §6.12. Open and Export act on the selected variant. Two of the roll's details reach its frames too, as facts about the film rather than changes to a frame: a new format renders every frame with its crop at the new aspect (FR-LIB-04), each crop kept as it was set, so the old format gives them back; and a stock of another process moves the variants on the old one's film type to the new one's (FR-LIB-03, FR-IMP-05), and says how many moved. A frame's undo doesn't reach either. | P0 |
 | FR-LIB-14 | **Months.** Sorted by shot date or scan date, the rolls sit under a heading for each month ("AUG 2026 · 3 ROLLS"), newest first, in both views, with the rolls without that date last. Rolls shot on the same day sit closer together. `[` and `]` go to the month before and after, and the command palette has "Go to Aug 2026" for every month. A long library (more than ten rolls over two months or more) has a rail down its right edge: the years, a mark for each month and where the view is. Pointing at it names the month, and a click or a drag goes there. A month gone to starts at the top of the view. | P1 |
 
 ### 6.12 Scans and variants
@@ -411,9 +414,9 @@ A **roll** is the physical film. A **scan** is one scanning session of it: a fol
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-VER-01 | A roll has one or more scans. Each scan has its own folder, scan date, scan setup and variants. "New scan" (`Ctrl+I` on a roll page) imports another folder as a scan of the same roll. | P0 |
+| FR-VER-01 | A roll has one or more scans. Each scan has its own folder, scan date, scan setup and variants. "New scan" (`Ctrl+I` on a roll page) imports another folder as a scan of the same roll. Scans are numbered from the oldest by scan date, the undated last ("Scan 1"), the same on the roll page and in the export. | P0 |
 | FR-VER-02 | A scan has one or more variants. Each variant has its own film type, base, levels, Lab steps, accept and skip states, and geometry. A new variant is either a duplicate of the current one (`Ctrl+Shift+D`) or starts from auto (`N`). Variants can be renamed (`R` or `F2`) and deleted. | P0 |
-| FR-VER-03 | One scan and one of its variants is the roll's **pick** (`P` on a roll page). The library shows it, and it is the default for export. | P0 |
+| FR-VER-03 | One scan and one of its variants is the roll's **pick** (`P` on a roll page). The library shows it, and it is the default for export: the library exports it, and the roll page starts on it, then exports the variant selected. | P0 |
 | FR-VER-04 | Frames are matched across scans by frame number, so switching scans keeps you on the same frame. | P1 |
 | FR-VER-05 | Side-by-side comparison of the same frame in two scans or two variants. | P2 |
 
@@ -442,10 +445,10 @@ The app is keyboard-first (NFR-KEY-01). Each shortcut triggers an **action ID**,
 | FR-KEY-03 | `?` opens a shortcut overlay for the active key map and context: the keys of the page, dialog or mode in use come first, then the rest. It can be searched, by action or by key. Key caps read as the platform writes them (⌘ ⌥ ⇧ ⌃ on macOS), and each key's caps stay together on one line, with "/" between a row's keys. | P0 |
 | FR-KEY-04 | Holding a correction key repeats at the operating system's key-repeat rate. Actions apply immediately, but renders are coalesced so the preview always shows the latest state and never builds a backlog. | P0 |
 | FR-KEY-05 | Focus model: text fields capture keys while they are focused, and `Esc` leaves the field, sending focus back to the image or list so the correction keys work again (§7.4). While an input method is composing (Japanese or Chinese, say), its keys are its own: `Enter` confirms the word and `Esc` drops it, and neither leaves the field. | P0 |
-| FR-KEY-06 | **Remapping:** any action of a page, a mode, a dialog or everywhere can be rebound, in Preferences' Keys, by pressing the new key; a focused control's, a picker's, the palette's and the Keys dialog's own keys stay. The user's changes are kept apart from the preset they change, per preset (`keymap.json`, FR-DATA-06), so a preset's later changes still reach the rest. A correction key's change carries its coarse step, its focused-control silence and its reminder in Review with it. A key taken where it would be looked up with the action's is refused, naming the action that has it, and so are the native menu's keys on macOS, the clipboard's, and `Shift` on a correction key (its coarse step). One action, or all, goes back to the preset. Key maps can be exported and imported; an import keeps what this version can take and says how many it skipped. | P1 |
-| FR-KEY-07 | Every detail-view control can be reached with `Tab` / `Shift+Tab`. `↑` / `↓` adjust the focused control, and holding `Shift` gives coarse steps. On a choice, `Enter` or `Space` picks the next option and `Shift+Enter` the previous one. `Backspace` resets the control, and `Esc` sends focus back to the image. While a control has focus, the correction keys are ignored. | P0 |
+| FR-KEY-06 | **Remapping:** any action of a page, a mode, a dialog or everywhere can be rebound, in Preferences' Keys, by pressing the new key; a focused control's, a picker's, the palette's and the Keys dialog's own keys stay. The user's changes are kept apart from the preset they change, per preset (`keymap.json`, FR-DATA-06), so a preset's later changes still reach the rest. A correction key's change carries its coarse step, its focused-control silence and its reminder in Review with it. A key taken where it would be looked up with the action's is refused, naming the action that has it, and so are the native menu's keys on macOS, the clipboard's, and `Shift` on a correction key (its coarse step). One action goes back to the preset at once; all of them after a question that says how many changes go, and that the other preset's stay. Key maps can be exported and imported. An import replaces every key the user has changed, for both presets, with the file's: with changes to lose, it asks first, saying how many go and how many come in. It keeps what this version can take, and names what it leaves out. | P1 |
+| FR-KEY-07 | Every detail-view control can be reached with `Tab` / `Shift+Tab`. `↑` / `↓` adjust the focused control, and holding `Shift` gives coarse steps. They stop at its ends, as a slider's do: `↑` picks a choice's next option and `↓` the one before, never going round from the last to the first, so a stray `↓` never turns 100% into 200%; a toggle's options are its default, then the other. On a choice, `Enter` or `Space` picks the next option and `Shift+Enter` the previous one, and these go round. `Backspace` resets the control, and `Esc` sends focus back to the image. While a control has focus, the correction keys are ignored. | P0 |
 | FR-KEY-08 | Key hints use the viewer's real layout labels where the Keyboard Map API exists (WebView2 on Windows). Elsewhere a layout picker in settings chooses the labels. | P1 |
-| FR-KEY-09 | **The command palette** (`:` or `Ctrl+K`): every command that applies where you are and would run now (*Sync selection* only with several frames selected), found by typing part of its name, with its key from the key map. It also reaches what has no key (Locate…, the setups, a surround, a roll by name). | P0 |
+| FR-KEY-09 | **The command palette** (`:` or `Ctrl+K`): every command that applies where you are and would run now (*Sync selection* only with several frames selected), found by typing part of its name or another word for it (*keyboard*, *shortcut sheet*), with its key from the key map. A command has one name, its title, in the palette, the menus and the shortcut sheet; an entry that carries a value says it (*Sort by shot date*, *Remove Harbour from library…*). It also reaches what has no key (Locate…, the setups, a surround, a roll by name). With nothing typed it lists what the page offers, then Preferences and Help; when nothing matches, it says so. Its commands for a roll act on the roll on show: on the library, the selected one, as Export does. | P0 |
 
 ### 7.2 Correction block (Letters preset, the default)
 
@@ -457,7 +460,7 @@ The app is keyboard-first (NFR-KEY-01). Each shortcut triggers an **action ID**,
 | **−** | `S` | `D` | `F` | | `J` | `K` | `L` |
 
 - Hold `Shift` with any of these for coarse steps: ×4 by default (FR-LAB-04).
-- In Edit, `J`, `K` and `L` are colour keys, `H` flips the frame and `Shift+H` the whole scan. In Review, `h`, `j`, `k` and `l` move, like the arrow keys, and the correction keys only say to press `Z`.
+- In Edit, `J`, `K` and `L` are colour keys, `H` flips the frame and `Shift+H` the whole scan, and `G` (grey) picks neutral (FR-LAB-18). In Review, `h`, `j`, `k` and `l` move, like the arrow keys, and the correction keys only say to press `Z`.
 
 ### 7.3 Numpad preset
 
@@ -472,15 +475,16 @@ This lets one hand do everything, like a dedicated correction keypad.
 
 ### 7.4 The default map
 
-Every key is a binding in the key map, `ui/src/keys/keymap.ts`: in a context, a key runs a command. The shortcut overlay (`?`, FR-KEY-03) shows them all for the key map in use, and the command palette (FR-KEY-09) shows each command's. Copy and Paste aren't bindings: they are the clipboard's keys, which on macOS are the native menu's, as Quit is (`app/menu.json`). This section keeps the rules the map follows.
+Every key is a binding in the key map, `ui/src/keys/keymap.ts`: in a context, a key runs a command. The shortcut overlay (`?`, FR-KEY-03) shows them all for the key map in use, and the command palette (FR-KEY-09) shows each command's. Copy and Paste aren't bindings: they are the clipboard's keys, which on macOS are the native menu's (`app/menu.json`). Quit's `Ctrl+Q` and Preferences' `Ctrl+,` are the menu's on macOS too (*Quit*, *Preferences…*), and bindings as well, for Windows and Linux, which have no menu bar; the menu and the binding run the same command. This section keeps the rules the map follows.
 
 The contexts are **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**. Edit's modes (§10.2), the sleeve page, the dialogs, the pickers and a focused control have keys of their own.
 
 - **No key has two meanings within the same context.** In Edit's modes, `Enter` applies and `Esc` cancels; `Enter` never accepts the frame there, and the correction keys are off.
 - **Moving is the same everywhere.** A list that isn't typed into moves with `↑` / `↓` or `j` / `k`, and a strip or a set of pages with `←` / `→` or `h` / `l`. In Edit, `h`, `j`, `k` and `l` aren't moves: they are the correction block's and the flip's (§7.2).
-- **In Review, no key changes a frame** (FR-LAB-20). The correction keys, `Backspace`, `Ctrl+Backspace`, `=`, `Ctrl+Shift+Enter`, `Ctrl+Shift+V`, Paste, and undo and redo only show a reminder that changes are made in Edit (`Z`, §5.1). Copy works in Review and Edit.
+- In Review and Edit, `N` goes to the next frame still to decide (not accepted or skipped), and `Alt+N` to the next marked CHECK CROP, round the end of the roll, in both presets. When there is none, the status says so.
+- **In Review, no key changes a frame** (FR-LAB-20). The correction keys, `Backspace`, `Ctrl+Backspace`, `=`, `G`, `Ctrl+Shift+Enter`, `Ctrl+Shift+V` and Paste only show a reminder that changes are made in Edit (`Z`, §5.1). Undo and redo take back only an accept or a skip. Copy works in Review and Edit.
 - **A key belongs to its context.** Where a key is bound, it means that binding's command and nothing else: when the command can't run (there is nothing to undo, no rolls to move through), nothing happens, and the key doesn't reach the context around it.
-- In Edit, undo and redo (`Ctrl+Z` / `Ctrl+Shift+Z`) act on the active frame's own history (FR-LAB-11); in Edit's modes, on the mode's own steps (§10.2), and only while there is a step to undo or redo; Review has none. On the library, the sleeve page and the roll page they act on the library's: a deleted variant comes back (§9.3). The import and the dialogs have none.
+- In Edit, undo and redo (`Ctrl+Z` / `Ctrl+Shift+Z`) act on the active frame's own history, or, right after an accept or skip moved on, on that decision (FR-LAB-11); in Edit's modes, on the mode's own steps (§10.2), and only while there is a step to undo or redo; in Review, on an accept or a skip alone (FR-LAB-20). On the library, the sleeve page and the roll page they act on the library's: a deleted variant comes back (§9.3). The import and the dialogs have none.
 - **Deleting and removing ask first:** a variant, or a roll or a scan taken out of the library, in a dialog; a recipe or an export preset, with a second `Backspace`.
 - `Ctrl+D` / `Ctrl+U` scroll half a page down or up. In the library and Review's Overview the selection moves with it: it stays while it is still on screen, and when it scrolls off, it jumps to the top row (`Ctrl+D`) or the bottom row (`Ctrl+U`). In Review the frame keeps its place in the strip.
 - `Esc` works from the inside out. It first leaves a text field, closes a picker, a dialog, the sleeve page or the command palette, cancels a mode, or leaves one frame selected (FR-ROLL-03). Otherwise it goes back to the page you came from, because the app keeps a history of the pages you visit; with nowhere to go back to, it does nothing. The import isn't one of those pages: once it opens a roll, or is left, `Esc` goes back to where it was started, and never to the page already on show. `Ctrl+[` steps up one level (Edit → Review → roll page → library), and `Ctrl+L` goes to the library.
@@ -660,7 +664,8 @@ flowchart LR
   - `bring_back(scan_id, name)`: the earlier settings of that name come back (FR-DATA-08). The core has the shell read them whole, without changing anything, and says first whether they may: the scan online, settings that can be read, and not another library scan's. What the scan has still to save is saved, then the shell moves its settings aside as `previous` (numbered), and the earlier ones into their place, in every place they're kept; if one can't be moved, every move goes back. It reads the folder again, and the core puts the scan it holds in the library in place of the one that was, as an import that keeps a folder's settings does: in its own roll, which comes back if the library doesn't have it. A roll left with no scans goes. If the core can't take it, the two change places again. The reply names the scan, its roll, and where the scan's own settings went.
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`. Unnamed, a duplicate is named after its source ("warm copy", then "warm copy 2"), and one from auto by its place ("variant 3").
   - `rename_variant`, `delete_variant(scan_id, variant_id, apply)`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`). A deleted pick hands the pick to the variant before it, or the one after. An offline scan's variants aren't deleted, by a redo either (FR-LIB-11): the file would stay on the drive, and come back. A variant whose file can't be deleted (a read-only folder, a folder gone meanwhile) is put back where it was, no longer a delete to undo, and the user is told why.
-  - `get_variant(scan_id, variant_id)` and `variant_control(scan_id, variant_id, control, op)`: the roll page's Conversion section reads and changes the selected variant's own settings, open or not, through the settings registry below. A change is one step to undo, as Edit's are. An offline scan's are out of reach.
+  - `set_roll_variant(variant)` and `variant_control(scan_id, variant_id, control, op)`: the roll page says which variant it shows, and its Conversion section changes that variant's own settings, open or not, through the settings registry below. The core sends the variant's settings (`roll_variant` event) at once and again whenever anything changes them, a new stock's film type included, so the page keeps no copy. A change is one step to undo, as Edit's are. An offline scan's are out of reach. `get_variant(scan_id, variant_id)` reads any variant's.
+  - `update_roll_meta(roll_id, patch)`: the reply says whether the format's aspect changed and how many variants a new stock moved to its film type, reading the roll's scans first to count them.
   - `set_pick(roll_id, scan_id, variant_id)`
   - `remove_from_library(roll_id | scan_id, apply)`, which never deletes files. A removed scan that held the pick hands it to the first variant of the roll's first scan left; the UI removes a roll's only scan by removing the roll. This and `delete_variant` reply with where the pick moves, if it does; without `apply`, nothing changes, and the confirmation says it.
 - **The settings registry:** every setting besides the Lab steps is declared once, in `halid-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit), its choices and default, or, for text, its default and maximum length. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
@@ -670,13 +675,14 @@ flowchart LR
   - **Paste groups:** the Lab steps; the levels (with the fine-tune); and straighten, rotate and flip. The crop and the corners are never pasted.
 - **Scan commands:**
   - `open_scan(scan_id, variant_id)` and `close_scan()`. Opening renders the scan's frames and analyses it again, from the engine's cache: where detection found each frame, which corners placed by hand can go back to (FR-GEO-01). Its reply says whether the scan's setup was edited since the scan took it or kept its own, and how it would render differently (FR-LENS-02); the UI asks when the user comes to the scan.
-  - `apply_action(frame_id, action)`, where an action is:
-    - a Lab step, accept, skip, copy previous, reset, accept strip or apply to remaining (§5.3);
+  - `apply_action(frame_id, action, moves_to?)`, where `moves_to` is the frame the cursor moves on to with it, as Edit's accept and skip do: an undo there takes it back while nothing has changed since (FR-LAB-11). An action is:
+    - a Lab step, accept, skip, copy previous, reset or apply to remaining (§5.3);
     - `control(control, op)`: a setting set, nudged a step (or to the next choice), or reset to its default. A variant's setting changes the variant: every frame renders again and keeps its state, and the roll is analysed again. A frame's opens it again if it was accepted. A Lab step and a control's change say which run they belong to (`run`, numbered by the UI): a key held or pressed again quickly, or a drag. A run's later steps amend the change it made while that is still the last change to those frames, so a whole run is one step to undo; after another change, or when the run's first step changed nothing, its step is a change of its own;
     - `reset_corrections`: `Ctrl+⌫`, every correction off but the geometry (the Lab steps, the levels back to auto, the fine-tune gone);
     - `set_crop(crop)` in the frame view, kept at the format's aspect inside the picture; `reset_crop`; and `place_corners(corners)` in the capture view, which makes the frame's largest crop the crop again, and with the preference on makes the frame teach its run (FR-GEO-11);
     - `teach_roll`: the frame's corners, placed by hand, teach its run of the roll, or stop (FR-GEO-11). The frame that taught before stops in the same change; which frame teaches is a flag in its geometry, and no setting of the frame's: an accepted frame stays accepted.
-  - `undo(frame_id)` / `redo(frame_id)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). A change to several frames is undone on all of them. With a `run`, only the change that run made, and nothing when another change is the newest: how one of Edit's modes undoes its own straightening (§10.2).
+  - `decide(frame_ids, decision, moves_to?)`: several frames accepted, or their accept or skip toggled, as one change: the frames on show for accept strip (FR-LAB-14), or the selection (FR-ROLL-03). `moves_to` is as for `apply_action`, as accept strip moves on.
+  - `undo(frame_id, only?)` / `redo(frame_id, only?)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). On the frame the newest change moved the cursor on to, that change, from the frame it was made on. A change to several frames is undone on all of them. With `only` a `run`, only the change that run made, and nothing when another change is the newest: how one of Edit's modes undoes its own straightening (§10.2). With `only` a decision, only a change of frames' states alone (an accept, a skip, or one taken back): Review's undo (FR-LAB-20). The reply names the frame it stepped from, where the cursor goes, the frames it changed, and the change: a decision, the Lab steps alone by the same amount on each frame (as the user reads them, FR-LAB-05), another change to frames, or the variant's settings.
   - `set_active_frame(frame_id)`: the UI owns the cursor and writes it through, so reopening restores it (FR-DATA-04)
   - `detect_again(frame_ids)`: "Detect frame again" puts frames back on the corners detection found, in place of corners placed by hand; one change, undone like any other (FR-GEO-01)
   - `flip_scan(frame_id)`: "Flip the whole scan" (FR-GEO-03). The scan's copy of its setup is mirrored the other way, and the library's setup it was made with too. Every frame's flip, in every variant and in their undo histories, is first put in terms of the new mirror, which changes no frame's look; then each variant's frames not flipped by hand flip, as one change made from the frame, so an undo there takes it back. Every frame renders again.
@@ -703,7 +709,7 @@ flowchart LR
   - `setups`: the scan setups, the last used first, each with how many of the library's scans were made with it, its newest scan date, and that scan's folder (what a new flat is checked against)
   - `flats`: flat-field files checked again: OK, warned (clipped or underexposed), or missing
   - `library_updated`: rolls changed or removed
-  - `library_view`: the library query's result: the rolls in order; sorted by a date, the months they fall under (FR-LIB-14); and those whose name says their stock already, whose rows leave it out (FR-LIB-01)
+  - `library_view`: the library query's result: the rolls in order; sorted by a date, the months they fall under (FR-LIB-14); those whose name says their stock already, whose rows leave it out, and those whose rows name their camera (FR-LIB-01); and, of the whole library, the rolls with a scan offline (FR-LIB-11)
   - `scan_offline { scan_id }` / `scan_online { scan_id }`
   - `scan_opened`: the whole open scan; `scan_closed`
   - `frame_updated`: the changed frames, each whole, with its revision, its steps as the user reads them (FR-LAB-05), and, once a render has told the core its capture's size, where its overlays sit in the views of §9.4 (the crop box, the frame's corners, the picture's outline, and where the base eyedropper starts, just above the frame's top edge), in normalised coordinates: the UI does no geometry maths; and why it shows no picture, if it doesn't: its RAW file can't be read, or its render failed (NFR-REL-03)
@@ -715,7 +721,8 @@ flowchart LR
   - `folder_listed { listing }`: the folder to import, summed up (`scan_folder`), with the scan date it suggests and the answers its settings take, the main one first; none once a new import lets it go
   - `import { import }`: the import being set up (`change_import`): its scan setup as chosen, the setup's name, the flat-field suggested and the one it uses, the film's side, the files it makes frames of, and its flat-field's check once it's in
   - `import_progress { scan_id, total, read, detected, rendered, failed, check, done }`: an import's progress by stage (FR-IMP-04): of its frames, how many were read (their proxies made or found in the cache), found on their captures (`check` lists those detection was unsure of, FR-GEO-01) and rendered. The files that couldn't be read (`failed`) count in every stage. The import is done once every frame is read: the roll opens, and its frames are found and rendered as they're used (FR-IMP-04). It's reported until every frame is rendered.
-  - `frame_rendered`, `roll_stats_updated`
+  - `frame_rendered`: a frame's render statistics and the exposure verdict on them; a frame's latest comes with it in `frame_updated` too
+  - `roll_stats_updated`
   - `exports`: every export job, with its title, destination and settings, its state (running, waiting, done, done with failures, cancelled), the frame being written, and its counts: written, kept both, skipped, replaced, and failed, with the reasons (FR-EXP-05)
   - `save_failed { doc, problem }`: a document couldn't be saved (its file, a newer version's file there, or its folder gone); the change stays in memory, and the shell tries again when everything is saved
   - `restored { files }`: files that were damaged came back from their `.bak` (NFR-REL-02); the UI says so, and that the latest change may be missing
@@ -967,7 +974,7 @@ These wireframes show structure only. The design itself is being done in Claude 
 - **One accent: orange,** used sparingly: keyboard focus, the active-frame marker, primary actions, and values that differ from their default (non-zero steps, for example).
 - **No orange touching the photos.** No orange borders, glows or fills around or behind a frame.
   - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
-  - The active frame is marked on the film edge instead, or with a thin neutral line.
+  - The active frame is marked on the film edge instead, with a thin neutral line a few pixels clear of the picture (Review). Edit shows the frame alone on the surround (§5.1).
   - Anything drawn on a photo (a crop box, handles, corners, sample rectangles, clipping patterns) is neutral white with a dark outline.
   - The one exception to "photos and orange": small colour-hint dots on the Lab tab's step buttons, which show which way each key moves the colour (cyan or red, and so on). They sit in the sidebar only, never next to a photo, and are hidden on B&W rolls.
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
@@ -979,10 +986,17 @@ These wireframes show structure only. The design itself is being done in Claude 
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
 - **Display (NFR-ACC-01).**
   - The theme is Auto, Standard or High contrast. Auto is high contrast while the system asks for more contrast.
+  - In the standard theme, every text a reader needs (names, values, notes, key hints, readouts) is 4.5:1 or more, as WCAG AA asks. Small caps labels are 3:1 or more, and so are marks that are seen but not read: a separator, an outline, the roll navigator's ticks.
   - High contrast has a black ground, brighter lines, every text grey at 7:1 or more, and a 2 px focus ring. What touches a photo doesn't change: the surrounds, the marks drawn on it, and the negative's own colours.
   - The UI's scale is 100% to 200%, in steps of 25, and it is the webview's zoom. No key changes it.
   - Every page is made to fit 960×500 CSS pixels: a 1920×1080 screen at 200%, less the system's bars. The window's minimum is that size at the UI's scale.
   - Where a bar runs out of room, its key hints or its labels drop from the end, whole. Its actions stay.
+- **The key-hint line** runs along the bottom of every page: Help (`F1`, FR-HELP-03) first, then the page's keys, then the status line, then the exports' progress (§10.6).
+  - **The status line** holds the last message, like a lab scanner's status display: a refusal and why, an error, or a short confirmation. It stays until the next message replaces it, or the page changes, as a message is about the page it was said on.
+  - It keeps its place, at least a quarter of the line, and the page's hints give way to it. A message too long for it is cut off, and shows whole as a tip when it's hovered or reached with `Tab`.
+  - It shows over a dialog's dimmed backdrop, so what a dialog says is read there too.
+  - A message that tells the person to do something names its key from the key map.
+  - **Toasts** are only for events that carry an action, a finished export with *Show what failed* (§10.6).
 
 ### 10.1 Scanning view (Review)
 
@@ -1012,7 +1026,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 - `V` cycles to the Strip layout (3 frames on 35mm, 2 on 120) and the Single layout, each as large as the window allows, with the same header and bar.
 - On B&W rolls the corrections show only `D` and `K`.
-- No key changes a frame here (FR-LAB-20). The corrections, carrying steps over, pasting, undo, and the large readout of the six steps are in Edit (§10.2).
+- No key changes a frame's settings here (FR-LAB-20); `Ctrl+Z` takes back an accept or a skip. The corrections, carrying steps over, pasting, their undo, and the large readout of the six steps are in Edit (§10.2).
 - State badges are text. Abbreviations in the wireframe stand for AUTO, CORRECTED, ACCEPTED and SKIPPED.
 
 ### 10.2 Detail view (Edit, `Z`)
@@ -1037,10 +1051,10 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 +--------------------------------------------------------------------------------------------+
 ```
 
-- **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it.
+- **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it. Hidden, its readouts stay on a line under the light table, on the surround and never on the picture: the frame's number, state, steps, EV and verdict, in the neutral white of the marks drawn on a photo.
 - **Top to bottom:** the histogram (on the Levels tab, the density with the black and white points drawn on it); the tabs, with a dot on each that has changes and, under them, the open tab's changes in short ("LV Locked  BK +0.03"); the tab's controls; and the frame panel.
 - **Tabs,** on keys `1`–`5`:
-  - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
+  - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (`G`, FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
   - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
   - **Levels:** this frame's auto levels, Auto or Locked; the clip points for all frames; and the black and white points by hand (FR-LVL-03, -04, FR-ADJ-03).
   - **Frame:** the corners, detected or placed, and, placed, whether the frame is the frame reference for the frames to check (FR-GEO-11); perspective; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).
@@ -1060,8 +1074,12 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (`h` `l` on the selected roll, a sideways swipe or Shift and the wheel on any), and rolls stack vertically.
 
-- **The filter bar**, under the header, is one line that scrolls sideways when it doesn't fit. Clear comes first, after FILTER: greyed out with no filters, otherwise with their count in the accent ("Clear 2"); it clears the search too.
-- **Offline rolls** (FR-LIB-11) show their cached thumbnails, and "Locate…" (on the row, and on the roll page's banner) opens the system's folder picker at where the roll was last seen. Then: a toast when it's back; **RELINKED**, listing the other offline scans found where they moved with it; **NOT THIS SCAN**, with the scan expected and what the folder holds, "Import as a new scan instead" and "Choose another folder… ↵"; or a toast when its RAW files got its saved state.
+- **The top bar** counts the rolls and their frames ("1,200 rolls · 10,800 frames"), and while a search or a filter leaves some out, says so ("2 of 6 rolls · 48 frames"). As it narrows it drops, whole and in this order, the *Sort* label, the count and the search field's key.
+- **The filter bar**, under the header, is one line that scrolls sideways when it doesn't fit, fading out at the edge that runs on. Clear comes first, after FILTER: greyed out with no filters and no search, otherwise with the filters' count in the accent ("Clear 2"); it clears the search too.
+- **No rolls match** says what is filtering (the search, and each filter on), above *Clear filters and search*.
+- A long roll name is shortened, on its row and its sleeve page's caption, so its progress and *Locate…* stay in view.
+- **The selected roll** has keys of its own besides opening it: `Shift+L` is *Locate…* while it's offline, and `Shift+Backspace` removes it from the library, asking first in a dialog over the library (on the roll page, the same key removes a scan).
+- **Offline rolls** (FR-LIB-11) show their cached thumbnails, and "Locate…" (on the row, `Shift+L` on the selected roll, and on the roll page's banner) opens the system's folder picker at where the roll was last seen. Then: the status line says when it's back; **RELINKED**, listing the other offline scans found where they moved with it; **NOT THIS SCAN**, with the scan expected and what the folder holds, "Import as a new scan instead" and "Choose another folder… ↵"; or the status line says when its RAW files got its saved state.
 - **At scale** (NFR-PERF-08): both views draw only the rolls near the screen, placed by one layout of the whole list, so keys move to any roll and scroll it into view. Thumbnails come from the cache, by look; a frame's embedded preview is fetched only where there is no thumbnail yet; and rolls that come into view while the list is flung past draw plain frames until it settles.
 
 ```
@@ -1076,7 +1094,7 @@ The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (`h` `l` on 
 | HP5 · Jul 2026          Ilford HP5 Plus · 120 6x6 · 3 Jul 2026 · 1 scan · 12/12            |
 | [   1  ][   2  ][   3  ][   4  ][   5  ][   6  ][   7  ] ...  -->                          |
 |                                                                                            |
-| Tri-X · Jun 2026        Kodak Tri-X 400 · 35mm · OFFLINE (drive not connected)             |
+| Tri-X · Jun 2026        Kodak Tri-X 400 · 35mm · OFFLINE (folder not found)                |
 | [ 1 ][ 2 ][ 3 ][ 4 ][ 5 ][ 6 ][ 7 ][ 8 ] ...   (cached thumbnails)   [Locate...]           |
 +--------------------------------------------------------------------------------------------+
 ```
@@ -1099,46 +1117,47 @@ The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per r
 
 ### 10.4 Roll page (FR-LIB-13)
 
-The Conversion section applies to the selected variant: its process, its B&W source channel (on B&W rolls, with a line on what each does), and whether its auto levels come from the whole roll or each frame. E-6 is shown, not offered. An offline scan's settings are in its folder: the section says so.
+The page leads with pictures, as a lab scanner's order screen leads with the frames: the selected variant's strip comes first, above the fold at 960×500, with its name, a PICK badge when it's the pick, and how far it is. One variant is the page's subject: the strip, the Conversion section, *Open* and *Export…* all follow the selection, which starts on the pick (FR-VER-03).
 
+The Conversion section sits under the strip and names the variant it changes ("CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES"): its process, its B&W source channel (on B&W rolls, with a line on what each does), whether its auto levels come from the whole roll or each frame, and its recipe. E-6 is shown, not offered. An offline scan's settings are in its folder: the section says so. `C` goes into it, and `Esc` comes back out.
+
+- **The scans' cards** say what each scan is made with, its flat-field, and when its folder is offline or its settings can't be read; each variant row says how far it is ("12/34 accepted · 2 skipped", of the frames not skipped). The banner names every scan with a problem, not only the first.
 - **Variants:** `N` adds one from auto, `Ctrl+⇧+D` duplicates the selected one (in Review, the one on show, and goes on with the copy), and `R` or `F2` renames it in place (`↵` keeps the name, `Esc` doesn't). `⌫` deletes the selected one, after asking, and `Ctrl+Z` brings it back.
-- **Remove scan…** (`⇧⌫`) asks first: nothing is deleted, and if the scan holds the pick, the dialog names the variant that takes it.
+- **Remove scan…** (`⇧⌫`) asks first: nothing is deleted, and if the scan holds the pick, the dialog names the variant that takes it. On a roll with one scan the button says *Remove roll…*, as that is what it does.
+- **The key-hint line** follows focus: the page's keys, or the focused field's, list's or control's while one has them. *Format* is one Tab stop, changed with `↑` `↓`.
 - **Switching scans** keeps the frame number (FR-VER-04): opening another scan or variant of the roll opens it on the frame last shown, by way of the roll page too.
 
 ```
 +--------------------------------------------------------------------------------------------+
-| < Library    Portra 400 · Aug 2026                                                         |
-+----------------------------------------------+---------------------------------------------+
-| Film stock  [Kodak Portra 400 · C-41 · 400]  | Scans                                       |
-| Format      [35mm]                           |  Scan 2 · 2 Sep 2026 · macro100 panel       |
-| Shot        [12 Aug 2026] - [19 Aug 2026]    |    * neutral (pick)    36/36 accepted       |
-| Camera      [Nikon FM2]                      |      warm              12/36 accepted       |
-| Lens        [50mm f/1.8]                     |  Scan 1 · 14 Aug 2026 · first setup         |
-| Notes       [..........................]     |      default           36/36 accepted       |
-|                                              |  [New scan]  [New variant]  [Set as pick]   |
-| CONVERSION · ALL FRAMES (selected variant)   |  [Change setup]  [Remove scan]              |
-| Process     [C-41] B&W  E-6                  |                                             |
-| Auto levels [Whole roll] Each frame          |                                             |
-+----------------------------------------------+---------------------------------------------+
-| The pick, as a strip or a sleeve page                                                      |
+| < Library    Portra 400 · Aug 2026                     [Export...]  [Open Scan 2 · warm ↵] |
 +--------------------------------------------------------------------------------------------+
+| SCAN 2 · WARM                                 12/34 accepted · 2 skipped                   |
+| [ the selected variant's frames, as a strip ................................. ]            |
++----------------------------------------------+---------------------------------------------+
+| CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES   | SCANS                                       |
+| Process     [C-41] B&W  E-6                  |  Scan 2 · 2 Sep 2026 · LED panel  FLAT-FIELD|
+| Auto levels [Whole roll] Each frame          |    neutral  PICK   36 accepted              |
+| Recipe      [None]                           |  > warm            12/34 accepted · 2 skip. |
+|                                              |  Scan 1 · 21 Aug 2026 · light box  OFFLINE  |
+| ROLL                                         |      default       36 accepted              |
+| Name        [Portra 400 · Aug 2026]          |  [New scan...] [New from auto] [Duplicate]  |
+| Film stock  [Kodak Portra 400 · C-41 · 400]  |  [Rename] [Set as pick] [Delete variant...] |
+| Format      [35mm] Half 6x4.5 6x6 6x7 6x9    |                                             |
+| Shot, Roll on day, Camera, Lens, Notes       |                                             |
++----------------------------------------------+---------------------------------------------+
 ```
 
 ### 10.5 Preferences
 
-A compact sheet, opened with `Ctrl+,` or from the command palette, and worked with the same keys as Edit's controls:
+A compact sheet, opened with `Ctrl+,`, from the command palette, or on macOS from *Preferences…* in the app menu, which holds `⌘,`, and worked with the same keys as Edit's controls. Its groups follow what they're for. The first control takes the focus as it opens, so its keys work at once: the theme, whose change shows at once and goes back as easily, so a stray key never changes what the keys do.
 
-- The key preset: Letters or Numpad (FR-KEY-02).
-- The sign toggles for density and for colour, each saying what `+` does (FR-LAB-05).
-- The step sizes for D, colour, K and S, and Shift's multiplier (FR-LAB-04).
-- Preview rendering: Auto, GPU or CPU, with the GPU self-test's result (FR-VIEW-05).
-- What before/after (`\`) shows: the auto result or the uncorrected inversion (FR-VIEW-01).
-- Keys: the key map in use, each action with its keys, to rebind, reset, export or import (FR-KEY-06).
-- The theme (Auto, Standard or High contrast) and the UI scale, 100% to 200% (NFR-ACC-01).
-- The scan setups: how many there are, and *Scan setups…*, which opens their library over Preferences (FR-LENS-02).
-- Whether the analysis skips blank frames (FR-LAB-19).
-- Whether corners placed by hand make the frame the frame reference as they're applied (FR-GEO-11).
-- Update checks, off unless turned on (NFR-DIST-02).
+- DISPLAY & PREVIEW: the theme (Auto, Standard or High contrast) and the UI scale, 100% to 200% (NFR-ACC-01); what before/after (`\`) shows, the auto result or the uncorrected inversion (FR-VIEW-01); and preview rendering, Auto, GPU or CPU, with the GPU self-test's result (FR-VIEW-05).
+- KEYS, how the hands work: the key preset, Letters or Numpad (FR-KEY-02), with the correction keys it gives, the `+` key of each pair first; *Change keys…*, the key map in use, each action with its keys, to rebind, reset, export or import (FR-KEY-06); and the sign settings, named for what `+` does: *+D makes the picture* darker or lighter, *+C makes the picture* more or less cyan (FR-LAB-05). A line says the frames keep their look either way. The palette's commands for them use the same words. A change to the preset or a sign, here or from the palette, says what `+D` is now and where to change it back ("Numpad keys: Num 7 is +D · Letters again in Preferences"), since it changes every correction key at once.
+- STEP SIZES: D, colour, K and S, and Shift's multiplier (FR-LAB-04).
+- ROLLS: the scan setups, how many there are, and *Scan setups…*, which opens their library over Preferences (FR-LENS-02); whether the analysis skips blank frames (FR-LAB-19); and whether corners placed by hand make the frame the frame reference as they're applied (FR-GEO-11).
+- UPDATES: update checks, off unless turned on (NFR-DIST-02).
+
+A note that explains a setting reads below its label, in plain text; the keys and the self-test's result are readouts, in mono.
 
 The surround isn't here: `B` cycles it in Review and in Edit, each its own, for the session (FR-VIEW-06).
 
@@ -1157,7 +1176,7 @@ The approved design is v7 (`docs/design/handoff`).
   - the destination and the first file names;
   - the offers.
 
-  Each offer's button shows its key. When an export can't start, the dialog says why and offers the way on: fix the file name, choose a folder, or open a variant that hasn't been analysed. Its export keys do nothing then. From the library or the roll page it exports the roll's pick.
+  Each offer's button shows its key. When an export can't start, the dialog says why and offers the way on: fix the file name, choose a folder, or open a variant that hasn't been analysed. Its export keys do nothing then. From the library it exports the roll's pick, and from the roll page the variant selected (FR-VER-03).
 - **The queue.** While exports run, the right end of the key-hint line shows `EXPORTING 12/36` with a bar, on every page. `Ctrl+J` opens the queue: each job's roll, scan and variant, its destination, settings, progress and outcome, with Cancel and Show in Finder (Show in folder on Windows and Linux). A finished job shows a toast saying what happened, and a frame that failed is listed with its reason. A toast for an export that ends while Halid is behind another window stays until the window is in front again; nothing outside the window signals it.
 - **Review's bottom bar** shows `EXPORTING 12/36` while its roll is in the queue. Nothing is drawn on the frames.
 
@@ -1181,12 +1200,12 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | NFR-PLAT-01 | Runs on macOS 13+ as a universal binary, Windows 10+ (WebView2), and Linux as AppImage and .deb (WebKitGTK). | P0 |
 | NFR-PLAT-02 | **An app, not a web page,** in every webview: a drag, a double- or triple-click or Select All selects no text, the cursor stays an arrow over text, and images don't drag. Text fields keep their caret and selection. What a user may want to copy can be selected: a path shown in full (an offline or unreadable scan's folder, the folder being imported, removed or relinked) and the error on the failure page. With text selected, Copy copies it, in Review and Edit too, rather than the frame's settings (FR-ROLL-01). A right-click (or the Menu key) opens none of the webview's own menu (Reload, Back, Inspect Element), except in a text field and over that copyable text, where its Cut, Copy and Paste are wanted. | P1 |
 | NFR-DIST-01 | From the first public release (M4), the macOS app and dmg are signed with the project's own self-signed certificate, the same for every release (`ui/scripts/signing-identity.sh`), so macOS keeps what it allowed the app across updates. They aren't notarized: there's no Apple Developer account (decided 2026-10-27). A dmg downloaded in a browser makes macOS ask once (System Settings → Privacy & Security → Open Anyway); `install.sh` downloads with curl, checks the app's checksum and that it's signed with that certificate (its pinned designated requirement), and installs it without the question. The Windows installer isn't signed in the beta (decided 2026-10-28): SmartScreen warns, and *More info → Run anyway* opens it. It's signed through the SignPath Foundation once the project is approved ([#118](https://github.com/halid-app/halid/issues/118)), which the beta doesn't wait for. Builds before that are internal (§14.1, "Signing"). | P0 |
-| NFR-DIST-02 | Auto-update through the Tauri updater, opt-in: off, the app makes no requests (NFR-PRIV-01). The first start's welcome asks, with neither answer picked; no answer leaves it off, and yes looks once the welcome closes. On, it checks at launch at most once a day, shows the new version and its notes (the releases after the running one), and installs only when told to, never during an export. A release found once the person has begun (another page, or a dialog open) is told in a toast naming Help's *Check for updates…*, so no dialog takes a key meant for their work. Updates are signed with the updater's own key, and one with a bad signature is refused.<br>• Help's *Check for updates…* looks now, on or off.<br>• **What's new:** the app carries its changelog. The first start after an update shows the releases since the version that ran before, once, whether updates are on or not; Help's *What's new* shows every release. The version that ran last is kept in the preferences (`lastVersion`); a first start records it and shows the welcome instead. A link in the notes opens its page on Halid's GitHub when clicked; a link elsewhere shows as text, and images and HTML aren't shown, so the notes make no request.<br>• Installing installs the new version, then saves everything and starts the app again. An install that fails leaves the app working as it was, and an export started while the update downloads holds it back.<br>• The manifest is the latest release's `latest.json`, with each kind of install's own update: the AppImage's, and the .deb's, which installs with the system's admin prompt. The time of the last check is kept in the data directory (`updates.json`).<br>• A build without the updater's public key, as one from source, never looks. | P1 |
+| NFR-DIST-02 | Auto-update through the Tauri updater, opt-in: off, the app makes no requests (NFR-PRIV-01). The first start's welcome asks, with neither answer picked; no answer leaves it off, and yes looks once the welcome closes. On, it checks at launch at most once a day, shows the new version and its notes (the releases after the running one), and installs only when told to, never during an export. A release found once the person has begun (another page, or a dialog open) is told in the status line, naming Help's *Check for updates…*, so no dialog takes a key meant for their work. Updates are signed with the updater's own key, and one with a bad signature is refused.<br>• Help's *Check for updates…* looks now, on or off.<br>• **What's new:** the app carries its changelog. The first start after an update shows the releases since the version that ran before, once, whether updates are on or not; Help's *What's new* shows every release. The version that ran last is kept in the preferences (`lastVersion`); a first start records it and shows the welcome instead. A link in the notes opens its page on Halid's GitHub when clicked; a link elsewhere shows as text, and images and HTML aren't shown, so the notes make no request.<br>• Installing installs the new version, then saves everything and starts the app again. An install that fails leaves the app working as it was, and an export started while the update downloads holds it back.<br>• The manifest is the latest release's `latest.json`, with each kind of install's own update: the AppImage's, and the .deb's, which installs with the system's admin prompt. The time of the last check is kept in the data directory (`updates.json`).<br>• A build without the updater's public key, as one from source, never looks. | P1 |
 | NFR-DIST-03 | *Retired 2026-11-24.* A Homebrew tap with the command line tool as a formula. Halid ships no command line tool, and `install.sh` installs the app. | — |
 | NFR-PRIV-01 | Fully offline: no network access and no telemetry. Update checks are opt-in only. | P0 |
 | NFR-REL-01 | No data loss on a crash or power cut: autosave with atomic writes (FR-DATA-03). | P0 |
 | NFR-REL-02 | **No data loss from a file the app can't read.** Saved state written by a newer version of the app, or damaged, is never overwritten, on import, relink or load. A damaged file comes back from its `.bak` (FR-DATA-03), with a notice; with no usable `.bak`, the scan says why it can't open and is left as it is, until the user starts it over, which keeps the damaged files. | P0 |
-| NFR-REL-03 | **One failure doesn't take the app down.** A frame that can't be read, rendered or analysed shows why, and the rest go on. A panic in the engine or an export worker is caught: what was saved stays saved, and the export job fails that frame with its reason. Errors reach the UI as types, and the UI words them. When the app can't go on (the engine stopped or couldn't start, or the UI hit an error it can't draw past), a page takes the window: what happened, that saved work is safe, and what to do. Nothing acts on the page under it: of the keys and menus, only Quit, Copy diagnostics and Report a problem work there, and Quit doesn't ask first, stopping any export. | P0 |
+| NFR-REL-03 | **One failure doesn't take the app down.** A frame that can't be read, rendered or analysed shows why, and the rest go on. A panic in the engine or an export worker is caught: what was saved stays saved, and the export job fails that frame with its reason. Errors reach the UI as types, and the UI words them. When the app can't go on (the engine stopped or couldn't start, or the UI hit an error it can't draw past), a page takes the window: what happened, that saved work is safe, what to do, and where the log is. Its buttons show their keys: *Reload* (`Enter`), only after an error drawing a page, which draws the window again from the library; *Quit*; *Copy diagnostics* (`C`), which says on the page that it copied; and *Report a problem…* (`R`). Nothing acts on the page under it: of the keys and menus, only those four work there, and Quit doesn't ask first, stopping any export. | P0 |
 | NFR-ACC-01 | Visible keyboard focus, text-based states and readouts (never color alone), UI scaling from 100% to 200%, and a high-contrast theme (Auto follows the system's contrast setting). Every page fits a 1366×768 screen at 100%, and a 1920×1080 one at 200%; Edit's 100% stays one image pixel per screen pixel at every scale. | P0 |
 
 ## 12. Testing and validation
@@ -1325,7 +1344,7 @@ Nothing at the moment.
 | **Variant** | One set of corrections on a scan, like a virtual copy. A scan can have several. |
 | **Pick** | The scan and variant that represent a roll in the library, and the default for export. |
 | **Recipe** | A named, standing offset of the Lab steps, carried from roll to roll; a variant keeps a copy. Step 0 includes it (FR-ADJ-06). |
-| **Selection** | The frames a paste, a sync or an export acts on: the active frame, or several selected with `Shift` and the arrows (FR-ROLL-03). |
+| **Selection** | The frames an accept, a skip, a paste, a sync or an export acts on: the active frame, or several selected with `Shift` and the arrows (FR-ROLL-03). |
 | **Token** | A placeholder in a file name template, in braces, such as `{roll}` or `{frame:02}`. Each frame's own value replaces it when the frame is exported (FR-EXP-04). |
 | **Export job** | One export in the queue: its frames, their names and the settings, taken when Export is pressed (FR-EXP-05). |
 | **Strip** | A run of frames as the negatives are cut for a sleeve: 6 for 35mm, 3 for 6×6 (§5.1). |

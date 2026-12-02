@@ -1,6 +1,6 @@
 // Review and Edit view commands.
 import type { Direction } from '../backend/contract.gen';
-import type { DetailTab, Surround } from '../domain/types';
+import type { DetailTab, ReviewMode, Surround } from '../domain/types';
 import { keyLabel } from '../keys/describe';
 import { useApp } from '../store/app';
 import { halfPage } from '../store/scroll';
@@ -8,8 +8,9 @@ import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 
-const nudge = (control: 'rotate' | 'flip', direction: Direction) =>
-  void s().control(control, { type: 'nudge', direction, coarse: false });
+/** Round, as the keys turn and flip: 270° → 0°. */
+const cycle = (control: 'rotate' | 'flip', direction: Direction) =>
+  void s().control(control, { type: 'cycle', direction });
 
 /** How far Alt+arrows pan, in pixels: a step, and with Shift. */
 const PAN = { near: 120, far: 400 };
@@ -24,6 +25,7 @@ export const viewCommands = defineCommands({
   'view.halfPageUp': { title: 'Scroll half a page up', run: () => halfPage(-1) },
   'view.toggleEdit': { title: 'Review ↔ edit frame', run: () => s().toggleEdit() },
   'review.cycleLayout': { title: 'Review layout: overview → strip → single', run: () => s().cycleReviewMode() },
+  'review.setLayout': { title: 'Review layout', run: (a: { layout: ReviewMode }) => s().setReviewMode(a.layout) },
   'view.cycleSurround': { title: 'Cycle surround', run: () => s().cycleSurround() },
   'view.setSurround': {
     title: 'Surround',
@@ -62,9 +64,9 @@ export const viewCommands = defineCommands({
     },
   },
   'edit.resetColour': { title: 'Reset colour', run: () => s().resetColour() },
-  'edit.rotateLeft': { title: 'Rotate 90° left', run: () => nudge('rotate', 'decrease') },
-  'edit.rotateRight': { title: 'Rotate 90° right', run: () => nudge('rotate', 'increase') },
-  'edit.flip': { title: 'Flip horizontal', run: () => nudge('flip', 'increase') },
+  'edit.rotateLeft': { title: 'Rotate 90° left', run: () => cycle('rotate', 'decrease') },
+  'edit.rotateRight': { title: 'Rotate 90° right', run: () => cycle('rotate', 'increase') },
+  'edit.flip': { title: 'Flip horizontal', run: () => cycle('flip', 'increase') },
   // For a roll loaded the other way (FR-GEO-03): the frames flipped by hand keep how they look.
   'edit.flipScan': { title: 'Flip the whole scan', run: () => void s().flipScan() },
 });

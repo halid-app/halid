@@ -234,7 +234,7 @@ fn a_mirrored_setup_renders_the_open_scan_again_and_its_view_shows_the_flip() {
         "the view shows the frame flipped back"
     );
     // `]` and `.` turn it clockwise as shown, and Copy reads it as shown.
-    ok(act(&mut core, 1, control(Control::Rotate, nudge(true))));
+    ok(act(&mut core, 1, control(Control::Rotate, cycle(true))));
     let out = ok(act(&mut core, 1, control(Control::Straighten, nudge(true))));
     let view = &changed_frames(&out)[0];
     assert_eq!(
@@ -750,7 +750,7 @@ fn change_setup_keeps_the_frames_flipped_by_hand_as_they_look() {
     let mut core = opened(3);
     let f = FrameId::for_index;
     ok(act(&mut core, 1, step(LabControl::D, true)));
-    ok(act(&mut core, 2, control(Control::Flip, nudge(true))));
+    ok(act(&mut core, 2, control(Control::Flip, cycle(true))));
     let mirror = new_setup(&mut core, "Emulsion side");
     ok(command(
         &mut core,
@@ -781,14 +781,14 @@ fn change_setup_keeps_the_frames_flipped_by_hand_as_they_look() {
         &mut core,
         Command::Undo {
             frame: f(1),
-            run: None,
+            only: None,
         },
     ));
     ok(command(
         &mut core,
         Command::Undo {
             frame: f(2),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(shown_flipped(&mut core), [true, false, true]);

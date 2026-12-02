@@ -47,7 +47,7 @@ export function ConfirmSetupDialog() {
         { label: 'Render again', command: 'setup.apply', primary: true },
       ]}
     >
-      <span className="font-mono text-small text-fg-muted">
+      <span className="font-mono text-small text-fg-tertiary">
         {roll?.name} · {entry?.summary?.frames.length ?? 0} frames × {variants.length} variant
         {variants.length === 1 ? '' : 's'}
       </span>

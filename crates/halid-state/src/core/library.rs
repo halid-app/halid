@@ -1,8 +1,8 @@
 //! The library (§9.6): its roll metadata wins over a scan's copy; removing never deletes files.
 
 use halid_core::model::{
-    KeyOverride, Pick, Preferences, Process, RollId, RollMeta, ScanId, ScanSummary, SkipBy, Stock,
-    VariantId,
+    FilmType, KeyOverride, Pick, Preferences, Process, RollId, RollMeta, ScanId, ScanSummary,
+    SkipBy, Stock, VariantId,
 };
 
 use super::{not_found, Core, Result, Tx};
@@ -40,6 +40,8 @@ impl Core {
             mode: self.preview_mode(),
         });
         self.last_view = None;
+        self.roll_variant = None;
+        self.last_roll_variant = None;
         tx.view = true;
         if let Some(snapshot) = self.scan_snapshot() {
             tx.events.push(Event::ScanOpened {
@@ -91,8 +93,14 @@ impl Core {
                 *field = v;
             }
         }
+        let film_type = film_type_of(&meta);
+        let reformatted = meta.format.aspect() != self.rolls[i].meta.format.aspect();
         if meta == self.rolls[i].meta {
-            return Ok(Reply::Done);
+            return Ok(Reply::RollUpdated {
+                reformatted,
+                moved: 0,
+                film_type,
+            });
         }
         if let Some(stock) = &meta.stock {
             self.remember_stock(stock, tx);
@@ -100,10 +108,12 @@ impl Core {
         self.rolls[i].meta = meta;
         tx.roll(roll);
         let scans: Vec<ScanId> = self.rolls[i].scans.iter().map(|s| s.id.clone()).collect();
-        for scan in scans {
-            self.sync_roll_copy(&scan, tx);
-        }
-        Ok(Reply::Done)
+        let moved = scans.iter().map(|scan| self.sync_roll_copy(scan, tx)).sum();
+        Ok(Reply::RollUpdated {
+            reformatted,
+            moved,
+            film_type,
+        })
     }
 
     /// New step sizes change every render (FR-LAB-04); a new convention or key preset changes none.
@@ -262,25 +272,19 @@ impl Core {
         Ok(Reply::Done)
     }
 
-    /// Brings a scan's copy of its roll's metadata up to the library's, which wins (§9.6).
-    pub(super) fn sync_roll_copy(&mut self, scan: &ScanId, tx: &mut Tx) {
+    /// Brings a scan's copy of its roll's metadata up to the library's, which wins (§9.6); how many variants moved film type.
+    pub(super) fn sync_roll_copy(&mut self, scan: &ScanId, tx: &mut Tx) -> u32 {
         let Some((roll, _)) = self.scan_entry(scan) else {
-            return;
+            return 0;
         };
         let meta = roll.meta.clone();
         let Some(docs) = self.docs.get_mut(scan) else {
-            return;
+            return 0;
         };
         if docs.file.roll == meta {
-            return;
+            return 0;
         }
-        let film = |m: &RollMeta| {
-            m.stock
-                .as_ref()
-                .map(|s| s.process.film_type())
-                .unwrap_or_default()
-        };
-        let (old, new) = (film(&docs.file.roll), film(&meta));
+        let (old, new) = (film_type_of(&docs.file.roll), film_type_of(&meta));
         let reformatted = docs.file.roll.format.aspect() != meta.format.aspect();
         docs.file.roll = meta;
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
@@ -288,16 +292,17 @@ impl Core {
             self.render_scan_again(scan, tx);
         }
         let Some(docs) = self.docs.get_mut(scan) else {
-            return;
+            return 0;
         };
         if old == new {
-            return;
+            return 0;
         }
         let mut moved = Vec::new();
         for v in docs.variants.iter_mut().filter(|v| v.meta.film_type == old) {
             v.meta.film_type = new;
             moved.push(v.meta.id.clone());
         }
+        let count = moved.len() as u32;
         for variant in moved {
             tx.dirty.insert(DocRef::Variant {
                 scan: scan.clone(),
@@ -308,6 +313,7 @@ impl Core {
             self.render_all(scan, &variant, tx);
         }
         self.refresh_summary(scan, tx);
+        count
     }
 
     pub(super) fn refresh_summary(&mut self, scan: &ScanId, tx: &mut Tx) {
@@ -408,4 +414,11 @@ impl Core {
         }
         Ok(Reply::Removal { pick: moved })
     }
+}
+
+fn film_type_of(meta: &RollMeta) -> FilmType {
+    meta.stock
+        .as_ref()
+        .map(|s| s.process.film_type())
+        .unwrap_or_default()
 }

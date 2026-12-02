@@ -1,6 +1,7 @@
 // Preferences' Keys (FR-KEY-06): the rules are keys/remap.ts's; the core keeps the overrides (keymap.json), sent whole on every change.
 import { backend } from '../backend';
 import type { KeyOverride } from '../backend/contract.gen';
+import { PRESET_NAMES } from '../domain/controls';
 import { baseName } from '../lib/paths';
 import { clampIndex } from '../lib/lists';
 import { parseKeys } from '../keys/chord';
@@ -10,6 +11,7 @@ import {
   captured,
   importable,
   keyGroups,
+  overridesText,
   refusal,
   refusalText,
   shipped,
@@ -33,9 +35,19 @@ export interface RemapState {
     /** Why the last key pressed couldn't be taken. */
     note: string | null;
   } | null;
+  replacing: Replacing | null;
 }
 
-export const initialRemap = (): RemapState => ({ remap: null });
+/** A change to every key at once, asked first: the key map it leaves. */
+export interface Replacing {
+  next: KeyOverride[];
+  /** The key map imported; none: back to the preset. */
+  file: string | null;
+  /** What the file has that this version can't take. */
+  skipped: KeyOverride[];
+}
+
+export const initialRemap = (): RemapState => ({ remap: null, replacing: null });
 
 export interface RemapActions {
   /** Open the Keys dialog, over Preferences when it was opened there. */
@@ -47,13 +59,19 @@ export interface RemapActions {
   changeKey(): void;
   /** The chosen action's keys back to the preset's. */
   resetKey(): void;
-  resetAllKeys(): Promise<void>;
+  /** Asks first: the preset's keys, every one. */
+  resetAllKeys(): void;
   exportKeys(): Promise<void>;
-  /** Take a key map from a file: it replaces the user's changes. */
+  /** Take a key map from a file: it replaces the user's changes, so it asks first when there are any. */
   importKeys(): Promise<void>;
+  /** What was asked: the key map replaced. */
+  replaceKeys(): Promise<void>;
 }
 
-export interface RemapHost extends SliceHost<RemapState>, OverlayHost<'keymap', Partial<RemapState>> {}
+export interface RemapHost extends SliceHost<RemapState>, OverlayHost<'keymap' | 'replaceKeys', Partial<RemapState>> {
+  /** The overlay on show closes: back to the one under it. */
+  back(): void;
+}
 
 const overrides = () => useData.getState().keymap;
 
@@ -87,6 +105,16 @@ export function remapActions(host: RemapHost): RemapActions {
     return remap ? remapRows(remap.q)[remap.hi] : undefined;
   };
   const send = (next: KeyOverride[]) => host.send({ type: 'setKeyMap', overrides: next });
+  const replace = async ({ next, file, skipped }: Replacing) => {
+    if (!(await send(next))) return;
+    if (!file) return host.toast(`Every key back to the ${PRESET_NAMES[preferences().keys]} preset’s`);
+    const changes = `${next.length} change${next.length === 1 ? '' : 's'}`;
+    host.toast(
+      skipped.length
+        ? `Key map imported: ${changes} · left out, as this version lacks the action or its key is taken: ${overridesText(skipped)}`
+        : `Key map imported: ${changes}`,
+    );
+  };
   return {
     openRemap() {
       host.open('keymap', { remap: { hi: 0, q: '', capturing: false, note: null } });
@@ -127,9 +155,9 @@ export function remapActions(host: RemapHost): RemapActions {
       const row = chosen();
       if (row?.changed) void send(withPresetKeys(overrides(), preferences().keys, row.action));
     },
-    async resetAllKeys() {
-      if (await send(withPresetKeys(overrides(), preferences().keys, null)))
-        host.toast('Every key back to the preset’s');
+    resetAllKeys() {
+      const next = withPresetKeys(overrides(), preferences().keys, null);
+      if (next.length < overrides().length) host.open('replaceKeys', { replacing: { next, file: null, skipped: [] } });
     },
     async exportKeys() {
       const path = await backend().platform.chooseKeyMapToSave();
@@ -142,13 +170,16 @@ export function remapActions(host: RemapHost): RemapActions {
       const reply = await host.send({ type: 'readKeyMap', path });
       if (reply?.type !== 'keyMap') return;
       const { kept, skipped } = importable(reply.overrides);
-      if (!(await send(kept))) return;
-      const changes = `${kept.length} change${kept.length === 1 ? '' : 's'}`;
-      host.toast(
-        skipped.length
-          ? `Key map imported: ${changes}; ${skipped.length} skipped, for keys this app doesn’t have or has taken`
-          : `Key map imported: ${changes}`,
-      );
+      const replacing = { next: kept, file: baseName(path), skipped };
+      // Nothing of the user's to lose: nothing to ask.
+      if (overrides().length) host.open('replaceKeys', { replacing });
+      else await replace(replacing);
+    },
+    async replaceKeys() {
+      const asked = host.state().replacing;
+      if (!asked) return;
+      host.back();
+      await replace(asked);
     },
   };
 }
