@@ -1,3 +1,4 @@
+import { runCommand } from '../../commands';
 import type { RollEntry, RollPatch } from '../../backend/contract.gen';
 import { showDay } from '../../domain/dates';
 import { formatOptions } from '../../domain/formats';
@@ -16,7 +17,7 @@ const RANGE_OPTIONS = [
   { value: 'range', label: 'Range' },
 ] as const;
 
-const { setRoll, setFormat, openOverlay, setShotMode, setDates } = useApp.getState();
+const { setRoll, setFormat, setShotMode, setDates } = useApp.getState();
 
 /** Roll metadata (FR-LIB-03…06): edits apply immediately, there is no save. */
 export function RollMetadataForm({ roll }: { roll: RollEntry }) {
@@ -102,7 +103,12 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
         <TextArea rows={3} {...notes.field} />
       </FormGrid>
       <div className="flex items-center gap-3 pt-1.5">
-        <Button variant="quiet" size="28" className="text-small" onClick={() => openOverlay('remove')}>
+        <Button
+          variant="quiet"
+          size="28"
+          className="text-small"
+          onClick={() => runCommand('roll.remove', { id: roll.id })}
+        >
           Remove from library…
         </Button>
         <span className="text-small text-fg-tertiary">Files on disk are never deleted.</span>

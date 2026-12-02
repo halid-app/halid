@@ -148,6 +148,8 @@ export function shortcutSheet(): SheetGroup[] {
         titled('library.openScan'),
         row(['library.openSleeve'], 'Sleeve page (library)'),
         row(['library.toggleFilters'], 'Filters (library)'),
+        row(['library.locate'], 'Locate an offline roll’s folder (library)'),
+        row(['library.remove'], 'Remove the roll from the library (library)'),
         primary('roll.editFields', 'Edit roll fields (roll page)'),
         row(['import.back'], 'Previous step (import)'),
         row(['import.chooseFolder'], 'Choose another folder (import)'),

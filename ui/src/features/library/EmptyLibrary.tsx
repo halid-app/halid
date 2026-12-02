@@ -1,9 +1,7 @@
 import { runCommand } from '../../commands';
-import { useApp } from '../../store/app';
 import { Button, SprocketBand } from '../../ui';
 
 export function EmptyLibrary() {
-  const goImport = useApp.getState().goImport;
   const perf = (
     <SprocketBand pitch={17.5} height={14} holeHeight={7} colour="var(--color-perforation-empty)" offset={0} />
   );
@@ -32,7 +30,7 @@ export function EmptyLibrary() {
         </div>
       </div>
       <div className="flex items-center gap-2.5">
-        <Button variant="primary" size="32" className="text-body" onClick={() => goImport()}>
+        <Button variant="primary" size="32" className="text-body" onClick={() => runCommand('import.open')}>
           Import a roll…
         </Button>
         <span className="text-small text-fg-tertiary">or drop a folder anywhere</span>

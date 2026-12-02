@@ -34,6 +34,8 @@ export interface RollState {
   bringingBack: { scan: ScanId; earlier: EarlierSettings } | null;
   /** Where the roll's pick moves if the variant or scan being asked about goes, as the core says (FR-VER-03). */
   pickAfter: VariantRef | null;
+  /** The roll "Remove from library" asks about. */
+  removing: RollId | null;
 }
 
 export const initialRoll = (): RollState => ({
@@ -43,6 +45,7 @@ export const initialRoll = (): RollState => ({
   startingOver: null,
   bringingBack: null,
   pickAfter: null,
+  removing: null,
 });
 
 /** Shot on a single day: no end date, unless the roll page switched to Range. */
@@ -82,7 +85,9 @@ export interface RollActions {
   /** Show a scan's settings that can't be read in the file manager. */
   revealSettings(scan: ScanId): Promise<void>;
   openSelVariant(): void;
-  removeCur(): Promise<void>;
+  /** Remove a roll from the library: asks first, over the page on show. */
+  askRemove(roll: RollId): void;
+  removeRoll(roll: RollId): Promise<void>;
 }
 
 export interface RollHost
@@ -231,7 +236,7 @@ export function rollActions(host: RollHost): RollActions {
       const scan = host.state().rowSel?.scan;
       if (!r || !scan) return;
       // A roll's only scan: removing it removes the roll, which asks as such.
-      if (r.scans.length < 2) return host.open('remove');
+      if (r.scans.length < 2) return host.open('remove', { removing: r.id });
       const reply = await host.send({ type: 'removeFromLibrary', target: { type: 'scan', scan }, apply: false });
       if (reply?.type === 'removal') host.open('removeScan', { pickAfter: reply.pick });
     },
@@ -287,10 +292,11 @@ export function rollActions(host: RollHost): RollActions {
       const problem = data().unreadable[scan];
       if (problem) await backend().platform.reveal(problem.file);
     },
-    async removeCur() {
-      const r = host.roll();
-      if (!r) return;
-      if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'roll', roll: r.id }, apply: true }))) return;
+    askRemove(roll) {
+      host.open('remove', { removing: roll });
+    },
+    async removeRoll(roll) {
+      if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'roll', roll }, apply: true }))) return;
       host.close({ screen: 'library' });
       host.toast('Removed from library — files untouched');
     },

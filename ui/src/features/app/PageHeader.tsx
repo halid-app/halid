@@ -78,7 +78,7 @@ export function UnreadableBanner({
 export function OfflineBanner({ path, onLocate }: { path: string; onLocate: () => void }) {
   return (
     <Banner
-      label="DRIVE NOT CONNECTED"
+      label="FOLDER NOT FOUND"
       path={path}
       text="Showing cached thumbnails. Editing and export need the RAW files."
       actions={[{ label: 'Locate…', run: onLocate }]}

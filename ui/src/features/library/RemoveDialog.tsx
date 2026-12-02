@@ -1,11 +1,12 @@
 import { variantOf } from '../../domain/rolls';
-import { useCurRoll, useScans } from '../../store/hooks';
+import { useApp } from '../../store/app';
+import { useRoll, useScans } from '../../store/hooks';
 import { CopyableText } from '../../ui';
 import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
 
 /** Remove from library: nothing on disk is deleted. */
 export function RemoveDialog() {
-  const roll = useCurRoll();
+  const roll = useRoll(useApp((s) => s.removing));
   const scans = useScans(roll);
   const path = variantOf(scans, roll?.pick).scan?.entry.path;
   return (

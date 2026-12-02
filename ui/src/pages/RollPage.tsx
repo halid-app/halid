@@ -24,6 +24,7 @@ export function RollPage() {
   const roll = useCurRoll();
   const rowSel = useApp((s) => s.rowSel);
   const offlineScans = useData((d) => d.offline);
+  const offline = useData((d) => !!roll && isOffline(d.view, roll.id));
   const unreadable = useData((d) => d.unreadable);
   const scans = useScans(roll);
   const { hints, editing } = useRollHints();
@@ -34,7 +35,6 @@ export function RollPage() {
   const F = fmt(roll.format);
   const th = F.sp ? 96 : 120;
   const tw = Math.round(th * F.ar);
-  const offline = isOffline(roll, offlineScans);
   // Every scan with a problem says so: one offline mustn't hide another's damage.
   const missing = roll.scans.filter((s) => offlineScans[s.id]);
   const unread = roll.scans.flatMap((s) => (unreadable[s.id] ? [{ scan: s, problem: unreadable[s.id] }] : []));

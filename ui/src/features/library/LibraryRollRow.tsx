@@ -1,10 +1,13 @@
-import { memo, useCallback, useState } from 'react';
+import { memo } from 'react';
+import { runCommand } from '../../commands';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
 import { progressText } from '../../domain/states';
 import { cn } from '../../lib/cn';
+import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
-import { Badge, Button, SelectionMarker } from '../../ui';
+import { Badge, Button, ButtonKey, SelectionMarker } from '../../ui';
+import { EdgeFades, useOutOfView } from './EdgeFades';
 import { ThumbStrip } from './Thumbs';
 
 interface LibraryRollRowProps {
@@ -17,28 +20,6 @@ interface LibraryRollRowProps {
   still?: boolean;
 }
 
-/** Measured in the commit that draws the strip: in an effect, a fast scroll would hit React's limit of 50 nested updates. */
-function useOutOfView() {
-  const [out, setOut] = useState({ before: false, after: false });
-  const watch = useCallback((strip: HTMLElement | null) => {
-    if (!strip) return;
-    const update = () => {
-      const before = strip.scrollLeft > 0;
-      const after = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
-      setOut((o) => (o.before === before && o.after === after ? o : { before, after }));
-    };
-    update();
-    strip.addEventListener('scroll', update, { passive: true });
-    const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
-    resized?.observe(strip);
-    return () => {
-      strip.removeEventListener('scroll', update);
-      resized?.disconnect();
-    };
-  }, []);
-  return [out, watch] as const;
-}
-
 export const LibraryRollRow = memo(function LibraryRollRow({
   row,
   idx,
@@ -46,7 +27,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   headed = false,
   still = true,
 }: LibraryRollRowProps) {
-  const { setLibSel, openRoll, openScan, locate } = useApp.getState();
+  const { setLibSel, openScan } = useApp.getState();
   const { roll, frames, offline, info, format: F } = row;
   // Its pick.
   const scan = row.scan?.id;
@@ -70,42 +51,48 @@ export const LibraryRollRow = memo(function LibraryRollRow({
       >
         <div className="flex min-w-0 flex-1 items-baseline gap-3">
           <SelectionMarker on={selected} />
+          {/* A long name shortens, after the details: the progress and Locate… stay. */}
           <button
             type="button"
+            title={roll.name}
             onClick={(e) => {
               e.stopPropagation();
-              openRoll(roll.id);
+              runCommand('rollPage.open', { id: roll.id });
             }}
             className={cn(
-              'flex-none p-0 text-subheading font-semibold whitespace-nowrap hover:underline',
+              'min-w-0 flex-[0_1_auto] truncate p-0 text-subheading font-semibold hover:underline',
               selected ? 'text-fg' : 'text-fg-soft',
             )}
           >
             {roll.name}
           </button>
-          <span className="min-w-0 flex-[0_1_auto] truncate text-small text-fg-tertiary tabular-nums">{info.meta}</span>
+          <span className="min-w-0 flex-[0_4_auto] truncate text-small text-fg-tertiary tabular-nums">{info.meta}</span>
           {roll.notes.trim() && (
-            <span data-component="NoteLine" className="max-w-90 min-w-0 truncate text-small text-fg-tertiary italic">
+            <span
+              data-component="NoteLine"
+              className="max-w-90 min-w-0 flex-[0_4_auto] truncate text-small text-fg-tertiary italic"
+            >
               {note}
             </span>
           )}
           {offline && (
-            <span className="flex items-center gap-2">
+            <span className="flex flex-none items-center gap-2">
               <Badge>OFFLINE</Badge>
-              <span className="text-small text-fg-tertiary">drive not connected · cached thumbnails</span>
+              <span className="text-small whitespace-nowrap text-fg-tertiary">{offline}</span>
               <Button
                 size="22"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void locate(roll.id);
+                  runCommand('roll.locate', { id: roll.id });
                 }}
               >
                 Locate…
+                {selected && <ButtonKey>{keyLabel('library.locate')}</ButtonKey>}
               </Button>
             </span>
           )}
           <div className="flex-1" />
-          <span className="font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
+          <span className="flex-none font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
             {progressText(frames.map((f) => f.state))}
           </span>
         </div>
@@ -133,21 +120,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
             />
           )}
         </div>
-        {/* It runs on: the strip fades out at that edge. */}
-        {out.before && (
-          <div
-            aria-hidden
-            data-part="before"
-            className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-app"
-          />
-        )}
-        {out.after && (
-          <div
-            aria-hidden
-            data-part="after"
-            className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-app"
-          />
-        )}
+        <EdgeFades out={out} />
       </div>
     </div>
   );

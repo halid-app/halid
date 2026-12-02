@@ -193,7 +193,7 @@ describe('on the library, the roll on show is the selected one', () => {
     s().setPaletteQuery('remove from library');
     await press('Enter');
     await settle();
-    expect([s().screen, s().rollId, s().overlay]).toEqual(['roll', selected.id, 'remove']);
+    expect([s().screen, s().overlay, s().removing]).toEqual(['library', 'remove', selected.id]);
   });
 });
 

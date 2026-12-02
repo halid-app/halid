@@ -798,7 +798,15 @@ months: Array<LibraryMonth> | null,
 /**
  * Rolls whose name says their stock already: their rows leave it out (FR-LIB-01).
  */
-stockNamed: Array<RollId>, values: FilterValues, };
+stockNamed: Array<RollId>, 
+/**
+ * Rolls shot the same day as one from another camera: their rows name the camera (FR-LIB-01).
+ */
+cameraShown: Array<RollId>, 
+/**
+ * Of the whole library, as a page may show a roll filtered out (FR-LIB-11).
+ */
+offline: Array<RollId>, values: FilterValues, };
 
 export type NameField = { "type": "camera" } | { "type": "lens", camera: string, };
 

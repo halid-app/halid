@@ -240,7 +240,7 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
           item('This roll', 'roll.bringBack'),
           item('This roll', 'roll.locateFlat'),
           ...(offline
-            ? [item('This roll', 'roll.locate', { label: `Locate drive for ${r.name}…`, args: { id: r.id } })]
+            ? [item('This roll', 'roll.locate', { label: `Locate ${r.name}’s folder…`, args: { id: r.id } })]
             : []),
         ]
       : []),
@@ -256,7 +256,7 @@ export function filterPalette(all: PaletteItem[], q: string, screen: Screen): Pa
   return all.filter((c) => ctx.includes(c.group)).sort((x, y) => ctx.indexOf(x.group) - ctx.indexOf(y.group));
 }
 
-type PaletteData = Pick<DataState, 'rolls' | 'order' | 'offline' | 'view' | 'preferences'>;
+type PaletteData = Pick<DataState, 'rolls' | 'order' | 'view' | 'preferences'>;
 
 type PaletteFor = Pick<AppState, 'rollId' | 'libSel' | 'screen' | 'mode' | 'sleeveOpen' | 'selection' | 'query'>;
 
@@ -267,7 +267,7 @@ export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
   return {
     rolls: d.order.map((id) => d.rolls[id]),
     roll,
-    offline: !!roll && isOffline(roll, d.offline),
+    offline: !!roll && isOffline(d.view, roll.id),
     values: d.view?.values ?? { stocks: [], cameras: [], years: [] },
     months: libraryMonths(d.view),
     scopes,

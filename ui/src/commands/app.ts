@@ -65,7 +65,13 @@ export const appCommands = defineCommands({
   'queue.cancel': { title: 'Cancel the job — written frames stay', run: () => void s().cancelJob() },
   'queue.reveal': { title: REVEAL, run: () => void s().revealJob() },
   'quit.confirm': { title: 'Quit and cancel the export', run: () => void s().confirmQuit() },
-  'remove.confirm': { title: 'Remove from library', run: () => void s().removeCur() },
+  'remove.confirm': {
+    title: 'Remove from library',
+    run: () => {
+      const roll = s().removing;
+      if (roll) void s().removeRoll(roll);
+    },
+  },
   'variant.deleteConfirm': { title: 'Delete variant', run: () => void s().delVar() },
 
   // Keys the browser handles itself; bound so they are documented and hinted.

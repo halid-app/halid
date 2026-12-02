@@ -3,7 +3,7 @@ import { activeFilterCount, SORT_KEYS, SORTS } from '../../domain/library';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, Segmented, Select } from '../../ui';
+import { Button, ButtonKey, KeyCap, Segmented, Select } from '../../ui';
 
 const VIEWS = [
   { value: 'strips', label: 'Strips' },
@@ -17,7 +17,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
   const search = useApp((s) => s.query.search);
   const filters = useApp((s) => s.libFilters);
   const n = useApp((s) => activeFilterCount(s.query.filters));
-  const { setLibView, setSort, setSearch } = useApp.getState();
+  const setSearch = useApp.getState().setSearch;
   const importButton = (
     <Button variant="primary" className="px-3.5" onClick={() => runCommand('import.open')}>
       Import
@@ -35,20 +35,26 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
         {importButton}
       </div>
     );
+  // A narrow bar drops, whole and in this order: the Sort label, the count, the search's key.
   return (
     <div
       data-component="TopBar"
-      className="flex h-top-bar flex-none items-center gap-4 border-b border-line-subtle px-6"
+      className="@container flex h-top-bar flex-none items-center gap-4 border-b border-line-subtle px-6"
     >
       <div className="font-mono text-caption leading-none font-semibold tracking-[.16em] text-fg">LIBRARY</div>
-      <Segmented options={VIEWS} value={libView} onChange={setLibView} aria-label="Library view" />
+      <Segmented
+        options={VIEWS}
+        value={libView}
+        onChange={(view) => runCommand('library.setView', { view })}
+        aria-label="Library view"
+      />
       <div className="flex items-center gap-2 text-small text-fg-tertiary">
-        <span>Sort</span>
+        <span className="@max-6xl:hidden">Sort</span>
         <Select
           value={sort}
           onChange={(e) => {
             const chosen = SORT_KEYS.find((k) => k === e.target.value);
-            if (chosen) setSort(chosen);
+            if (chosen) runCommand('library.setSort', { sort: chosen });
           }}
           aria-label="Sort"
         >
@@ -59,14 +65,19 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
           ))}
         </Select>
       </div>
-      <input
-        id={IDS.librarySearch}
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        data-key-scope="librarySearch"
-        placeholder={`Search names, stocks, cameras, lenses, notes   ${keyLabel('library.search')}`}
-        className="h-7 w-90 min-w-0 rounded-control border border-line bg-field px-2.5 text-control text-fg outline-none focus:border-accent"
-      />
+      <label className="flex h-7 w-90 min-w-0 items-center rounded-control border border-line bg-field focus-within:border-accent">
+        <KeyCap size="sm" className="ml-2.5 @max-4xl:hidden">
+          {keyLabel('library.search')}
+        </KeyCap>
+        <input
+          id={IDS.librarySearch}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          data-key-scope="librarySearch"
+          placeholder="Search names, stocks, cameras, lenses, notes"
+          className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-control text-ellipsis text-fg outline-none"
+        />
+      </label>
       <Button
         size="26"
         variant={filters || n ? 'outline' : 'quiet'}
@@ -78,7 +89,9 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
         <ButtonKey>{keyLabel('library.toggleFilters')}</ButtonKey>
       </Button>
       <div className="flex-1" />
-      <span className="font-mono text-small text-fg-tertiary tabular-nums">{count}</span>
+      <span className="font-mono text-small whitespace-nowrap text-fg-tertiary tabular-nums @max-5xl:hidden">
+        {count}
+      </span>
       {importButton}
     </div>
   );

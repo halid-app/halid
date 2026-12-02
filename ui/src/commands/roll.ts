@@ -100,16 +100,10 @@ export const rollCommands = defineCommands({
       focusById(IDS.rollName, 50);
     },
   },
-  'roll.remove': {
-    title: 'Remove from library…',
-    run: (a: { id: RollId }) => {
-      s().openRoll(a.id);
-      s().openOverlay('remove');
-    },
-  },
+  'roll.remove': { title: 'Remove from library…', run: (a: { id: RollId }) => s().askRemove(a.id) },
   // `scan`: that one of the roll's offline scans; without, the first.
   'roll.locate': {
-    title: 'Locate drive…',
+    title: 'Locate folder…',
     run: (a: { id: RollId; scan?: ScanId }) => void s().locate(a.id, a.scan),
   },
   // FR-LIB-11: what "Locate…" found.

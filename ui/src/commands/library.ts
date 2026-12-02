@@ -2,6 +2,7 @@
 import type { Filters, RollId, Sort } from '../backend/contract.gen';
 import { sleeveColumns } from '../domain/libraryLayout';
 import { libraryMonths, monthOf } from '../domain/months';
+import { isOffline } from '../domain/rolls';
 import type { LibView } from '../domain/types';
 import { clampIndex } from '../lib/lists';
 import { useApp } from '../store/app';
@@ -92,6 +93,12 @@ export const libraryCommands = defineCommands({
   'library.openRoll': { title: 'Open roll page', enabled: hasRolls, run: () => s().openRoll(selected().id) },
   'library.openScan': { title: 'Open scanning', enabled: hasRolls, run: () => void s().openScan(selected().id) },
   'library.openSleeve': { title: 'Sleeve page', enabled: hasRolls, run: () => s().openSleeve(selected().id) },
+  'library.locate': {
+    title: 'Locate folder…',
+    enabled: () => hasRolls() && isOffline(useData.getState().view, selected().id),
+    run: () => void s().locate(selected().id),
+  },
+  'library.remove': { title: 'Remove from library…', enabled: hasRolls, run: () => s().askRemove(selected().id) },
 
   'sleeve.open': {
     title: 'Sleeve page',
