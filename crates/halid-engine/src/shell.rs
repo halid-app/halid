@@ -7,9 +7,9 @@ use std::time::Instant;
 use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, Core, DocRef, Effect, ExistingScan, Fact, FileProblem, FlatBeside,
-    FlatReport, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget, Input, Outcome,
-    Reply, Response, SampleProblem, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft,
+    Action, Batch, Command, Core, Decision, DocRef, Effect, ExistingScan, Fact, FileProblem,
+    FlatBeside, FlatReport, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget, Input,
+    Outcome, Reply, Response, SampleProblem, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft,
     StateProblem,
 };
 
@@ -88,8 +88,14 @@ impl Shell {
         let accepting = match &command {
             Command::ApplyAction {
                 frame,
-                action: Action::Accept | Action::ToggleAccept | Action::AcceptStrip,
+                action: Action::Accept | Action::ToggleAccept,
+                ..
             } => Some(frame.clone()),
+            Command::Decide {
+                frames,
+                decision: Decision::Accept | Decision::ToggleAccept,
+                ..
+            } => frames.first().cloned(),
             _ => None,
         };
         let response = self.run(Input::Command(command));
@@ -335,10 +341,17 @@ impl Shell {
                             .collect(),
                     });
                 }
-                Effect::CheckDestination { folder } => {
+                Effect::CheckDestination { folder, names } => {
                     let writable = files::writable(&folder);
-                    self.answers
-                        .push(Fact::DestinationChecked { folder, writable });
+                    let existing = names
+                        .into_iter()
+                        .filter(|n| folder.join(n).exists())
+                        .collect();
+                    self.answers.push(Fact::DestinationChecked {
+                        folder,
+                        writable,
+                        existing,
+                    });
                 }
                 Effect::SaveAll => self.saving_all = true,
                 Effect::KeepThumbs { scans } => self.previews.keep_thumbs_of(&scans),

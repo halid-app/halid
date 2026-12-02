@@ -1,8 +1,8 @@
-// The roll page's Conversion section as rows (FR-LIB-13, FR-ADJ-06).
-import type { Control, ControlValue, Op, Recipe, StepConvention, VariantView } from '../backend/contract.gen';
+// The roll page's controls: its Conversion section as rows (FR-LIB-13, FR-ADJ-06), and its format.
+import type { Control, ControlValue, Format, Op, Recipe, StepConvention, VariantView } from '../backend/contract.gen';
 import { noteOf } from '../domain/controls';
 import { copyState, recipeSteps } from '../domain/recipes';
-import { viewChoice, type Specs } from './model';
+import { viewChoice, type ControlModel, type Specs } from './model';
 import { controlRow, group, note, settingRows, type Row } from './rows';
 
 export interface RecipeInput {
@@ -41,11 +41,14 @@ function recipeRows(view: VariantView, input: RecipeInput): Row[] {
   ];
 }
 
-const heading = (frames: number) => group(`CONVERSION · APPLIES TO ALL ${frames} FRAMES`, true);
+/** Names the variant it changes: "CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES". */
+const heading = (variant: string, frames: number) =>
+  group(`CONVERSION · ${variant.toUpperCase()} · ALL ${frames} FRAMES`, true);
 
 export function conversionRows(
   specs: Specs,
   view: VariantView,
+  variant: string,
   frames: number,
   change: (control: Control, op: Op) => void,
   recipes: RecipeInput,
@@ -59,7 +62,7 @@ export function conversionRows(
   // On B&W only, as the registry says.
   const bwSource = setting('bwSource');
   return [
-    heading(frames),
+    heading(variant, frames),
     ...setting('process'),
     ...(bwSource.length ? [...bwSource, ...explained('bwSource', view.controls.bwSource)] : []),
     ...setting('levelsFrom'),
@@ -67,9 +70,28 @@ export function conversionRows(
   ];
 }
 
-export function offlineConversionRows(frames: number): Row[] {
+/** One Tab stop, ↑↓ through the formats (FR-LIB-04); there's no default to go back to. */
+export function formatControl(
+  options: { value: Format & string; label: string }[],
+  format: Format,
+  set: (format: Format) => void,
+): ControlModel {
+  const value = typeof format === 'string' ? format : '';
+  const model = viewChoice('rollFormat', { label: 'Format' }, options, value, (to) => {
+    const next = options.find((o) => o.value === to);
+    if (next && to !== value) set(next.value);
+  });
+  return {
+    ...model,
+    change: (op) => {
+      if (op.type !== 'reset') model.change(op);
+    },
+  };
+}
+
+export function offlineConversionRows(variant: string, frames: number): Row[] {
   return [
-    heading(frames),
+    heading(variant, frames),
     note(
       'conversionOffline',
       '',

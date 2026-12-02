@@ -1,16 +1,19 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import type { RollEntry, ScanId, VariantId } from '../../backend/contract.gen';
 import { fmt } from '../../domain/formats';
 import { shotText } from '../../domain/dates';
 import { sleeveRows } from '../../domain/libraryLayout';
-import { libraryRowInfo } from '../../domain/rolls';
-import { useWindowSize } from '../../hooks/useWindowSize';
+import { libraryRowInfo, type FrameSummary } from '../../domain/rolls';
 import { keyLabel } from '../../keys/describe';
 import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { runCommand } from '../../commands';
+import { useInnerSize } from '../../lib/size';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
+import { IDS } from '../../store/dom';
 import { useLibList, usePick, useRoll } from '../../store/hooks';
 import { Button, ButtonKey, HintText } from '../../ui';
+import { DialogShell } from '../app/Dialog';
 import { Thumb } from './Thumbs';
 
 const HINTS: HintSpec[] = [
@@ -20,7 +23,7 @@ const HINTS: HintSpec[] = [
   show('sleeve.close', 'close'),
 ];
 
-/** Sized from the window height so it always fits. */
+/** A dialog, as Esc and focus go; the page is sized to the room left under its header. */
 export function SleeveOverlay() {
   const id = useApp((s) => s.sleeveOpen);
   const sort = useApp((s) => s.query.sort);
@@ -28,8 +31,7 @@ export function SleeveOverlay() {
   const pick = usePick(roll);
   const list = useLibList();
   const stockNamed = useData((d) => !!id && !!d.view?.stockNamed.includes(id));
-  const { w: W, h: H } = useWindowSize();
-  const { closeSleeve, openScan } = useApp.getState();
+  const cameraShown = useData((d) => !!id && !!d.view?.cameraShown.includes(id));
   const info = useMemo(() => {
     if (!roll) return null;
     const i = list.findIndex((r) => r.id === roll.id);
@@ -38,98 +40,113 @@ export function SleeveOverlay() {
       formatLabel: fmt(roll.format).label,
       shot: shotText(roll.shot),
       stockNamed,
+      cameraShown,
     });
-  }, [list, roll, sort, stockNamed]);
-  if (!id || !roll || !info || !pick.scan || !pick.variant) return null;
-
-  const F = fmt(roll.format);
-  const { scan, variant } = pick;
-  const rows = sleeveRows(pick.frames, F.per);
-  const avail = H - 48 - 52 - 30 - 28;
-  const frH = Math.max(30, (avail - 28 - (rows.length - 1) * 10 - rows.length * 22) / rows.length);
-  const w = Math.round(Math.min(W - 80, frH * F.ar * F.per + (F.per - 1) * 5 + 12 + 28));
-  const headerW = Math.round(Math.max(w, Math.min(W - 80, 620)));
+  }, [list, roll, sort, stockNamed, cameraShown]);
+  const { scan, variant, frames } = pick;
 
   return (
-    <div
-      data-screen-label="Sleeve page"
-      onClick={closeSleeve}
-      className="absolute inset-0 z-40 flex flex-col items-center justify-center-safe gap-3.5 overflow-auto bg-black/86 p-6"
+    <DialogShell
+      open={!!roll && !!info && !!scan && !!variant}
+      onClose={() => runCommand('sleeve.close')}
+      focusId={IDS.sleevePage}
+      title={roll?.name ?? 'Sleeve page'}
+      component="SleeveOverlay"
+      screenLabel="Sleeve page"
+      backdrop="bg-black/86"
+      // A click beside the page reaches the backdrop, and closes it.
+      className="pointer-events-none flex size-full flex-col items-center gap-3.5"
     >
+      {roll && info && scan && variant && (
+        <FullPage roll={roll} meta={info.meta} scan={scan.id} variant={variant.id} frames={frames} />
+      )}
+    </DialogShell>
+  );
+}
+
+interface FullPageProps {
+  roll: RollEntry;
+  meta: string;
+  scan: ScanId;
+  variant: VariantId;
+  frames: FrameSummary[];
+}
+
+function FullPage({ roll, meta, scan, variant, frames }: FullPageProps) {
+  const [area, setArea] = useState<HTMLDivElement | null>(null);
+  const { width: W, height: H } = useInnerSize(area);
+  const openScan = useApp.getState().openScan;
+  const F = fmt(roll.format);
+  const rows = sleeveRows(frames, F.per);
+  // The page's own padding, its strips' gaps and their edge print: the rest is frames.
+  const frH = Math.max(30, (H - 28 - (rows.length - 1) * 10 - rows.length * 22) / rows.length);
+  const w = Math.round(Math.min(W, frH * F.ar * F.per + (F.per - 1) * 5 + 12 + 28));
+  const headerW = Math.round(Math.max(w, Math.min(W, 620)));
+  return (
+    <>
       {/* On a panel of its own: the library shows faintly behind. */}
       <div
         data-component="SleeveHeader"
-        className="flex max-w-full items-center gap-4 border border-line-card bg-raised px-3.5 py-2.5"
+        className="pointer-events-auto flex max-w-full flex-none items-center gap-4 border border-line-card bg-raised px-3.5 py-2.5"
         style={{ width: headerW }}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-0.75">
           <span className="truncate text-heading font-semibold">{roll.name}</span>
-          <span className="truncate text-small text-fg-tertiary">{info.meta}</span>
+          <span className="truncate text-small text-fg-tertiary">{meta}</span>
         </div>
         <div className="flex flex-none gap-2">
-          <Button
-            size="28"
-            className="text-small"
-            onClick={(e) => {
-              e.stopPropagation();
-              runCommand('sleeve.openRoll');
-            }}
-          >
+          <Button size="28" className="text-small" onClick={() => runCommand('sleeve.openRoll')}>
             Roll page
-            <ButtonKey className="text-fg-tertiary opacity-100">{keyLabel('sleeve.openRoll')}</ButtonKey>
+            <ButtonKey className="text-fg-tertiary">{keyLabel('sleeve.openRoll')}</ButtonKey>
           </Button>
-          <Button
-            variant="primary"
-            size="28"
-            className="text-small"
-            onClick={(e) => {
-              e.stopPropagation();
-              runCommand('sleeve.openScan');
-            }}
-          >
+          <Button variant="primary" size="28" className="text-small" onClick={() => runCommand('sleeve.openScan')}>
             Open scan
             <ButtonKey>{keyLabel('sleeve.openScan')}</ButtonKey>
           </Button>
         </div>
       </div>
-      <div
-        data-component="SleevePage"
-        data-size="full"
-        className="flex max-w-full flex-col gap-2.5 border border-selected bg-raised p-3.5"
-        style={{ width: w }}
-      >
-        {rows.map((row, r) => (
-          <div key={r} className="bg-film-base px-1.5 pt-1.5">
-            <div className="flex gap-1.25">
-              {row.frames.map(({ f }) => (
-                <Thumb
-                  key={f.id}
-                  scan={scan.id}
-                  variant={variant.id}
-                  frame={f}
-                  aspect={F.ar}
-                  className="flex-1"
-                  onClick={(i) => void openScan(roll.id, i)}
-                />
-              ))}
-              {Array.from({ length: row.pads }, (_, z) => (
-                <div key={`pad${z}`} className="flex-1" style={{ aspectRatio: F.ar }} />
-              ))}
+      <div ref={setArea} className="flex min-h-0 w-full flex-1 overflow-auto">
+        <div
+          id={IDS.sleevePage}
+          tabIndex={-1}
+          data-component="SleevePage"
+          data-size="full"
+          className="pointer-events-auto m-auto flex max-w-full flex-col gap-2.5 border border-selected bg-raised p-3.5 outline-none"
+          style={{ width: w }}
+        >
+          {rows.map((row, r) => (
+            <div key={r} className="bg-film-base px-1.5 pt-1.5">
+              <div className="flex gap-1.25">
+                {row.frames.map(({ f }) => (
+                  <Thumb
+                    key={f.id}
+                    scan={scan}
+                    variant={variant}
+                    frame={f}
+                    aspect={F.ar}
+                    className="flex-1"
+                    onClick={(i) => void openScan(roll.id, i)}
+                  />
+                ))}
+                {Array.from({ length: row.pads }, (_, z) => (
+                  <div key={`pad${z}`} className="flex-1" style={{ aspectRatio: F.ar }} />
+                ))}
+              </div>
+              <div className="flex h-4 items-center gap-1.25">
+                {row.frames.map(({ f }) => (
+                  <span key={f.id} className="flex-1 font-mono text-badge font-medium text-edge">
+                    {f.index}
+                  </span>
+                ))}
+                {Array.from({ length: row.pads }, (_, z) => (
+                  <span key={`pad${z}`} className="flex-1" />
+                ))}
+              </div>
             </div>
-            <div className="flex h-4 items-center gap-1.25">
-              {row.frames.map(({ f }) => (
-                <span key={f.id} className="flex-1 font-mono text-badge font-medium text-edge">
-                  {f.index}
-                </span>
-              ))}
-              {Array.from({ length: row.pads }, (_, z) => (
-                <span key={`pad${z}`} className="flex-1" />
-              ))}
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
-      <HintText spaced hints={resolveHints(HINTS, ['sleeve'])} className="text-fg-faint" />
-    </div>
+      <HintText spaced hints={resolveHints(HINTS, ['sleeve'])} className="flex-none text-fg-tertiary" />
+    </>
   );
 }

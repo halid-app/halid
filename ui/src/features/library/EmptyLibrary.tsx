@@ -1,9 +1,7 @@
 import { runCommand } from '../../commands';
-import { useApp } from '../../store/app';
 import { Button, SprocketBand } from '../../ui';
 
 export function EmptyLibrary() {
-  const goImport = useApp.getState().goImport;
   const perf = (
     <SprocketBand pitch={17.5} height={14} holeHeight={7} colour="var(--color-perforation-empty)" offset={0} />
   );
@@ -25,28 +23,17 @@ export function EmptyLibrary() {
         </div>
       </div>
       <div className="flex flex-col items-center gap-2 text-center">
-        <div
-          // eslint-disable-next-line no-restricted-syntax -- the empty library's heading, the one text at its size
-          className="text-[18px] font-medium"
-        >
-          No rolls yet
-        </div>
+        <div className="text-sheet-title font-medium">No rolls yet</div>
         <div className="max-w-105 leading-normal text-pretty text-fg-secondary">
           Import a folder of RAW files — one roll photographed frame by frame. Files stay where they are; the library
           only keeps track of them.
         </div>
       </div>
       <div className="flex items-center gap-2.5">
-        <Button
-          variant="primary"
-          size="32"
-          // eslint-disable-next-line no-restricted-syntax -- a browser's own button text, as the design has it here
-          className="text-[13.33px]"
-          onClick={() => goImport()}
-        >
+        <Button variant="primary" size="32" className="text-body" onClick={() => runCommand('import.open')}>
           Import a roll…
         </Button>
-        <span className="text-small text-fg-muted">or drop a folder anywhere</span>
+        <span className="text-small text-fg-tertiary">or drop a folder anywhere</span>
       </div>
       <div className="flex items-center gap-1 text-small text-fg-tertiary">
         New to Halid?

@@ -50,6 +50,7 @@ describe('the data store', () => {
           frame: 'f016',
           rev: f.rev - 1,
           stats: { histogram: [], clipLow: 1, clipHigh: 1, ev: 9, levels: null, points: null, density: [] },
+          verdict: { tone: 'shadowsClipping', clipsLow: true, clipsHigh: true, remedies: [] },
         },
       ],
     });

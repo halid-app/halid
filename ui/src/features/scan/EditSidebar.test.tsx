@@ -1,6 +1,7 @@
 // Edit's sidebar, its samplers and the Preferences sheet by keyboard alone (NFR-KEY-01; FR-KEY-05, -07).
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { backend } from '../../backend';
 import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
@@ -106,11 +107,16 @@ describe('the sidebar’s controls', () => {
 
   it('Ctrl B hides the sidebar, and remembers it', async () => {
     await openEdit();
+    const line = () => document.querySelector('[data-component="FrameLine"]')?.textContent;
+    expect(line()).toBeUndefined();
     await press('Ctrl+KeyB');
     expect(document.querySelector('[data-component="EditSidebar"]')).toBeNull();
     expect(localStorage.getItem('fc.sbHidden')).toBe('1');
+    // The readouts stay, under the picture: the frame, its state, its steps and its EV.
+    expect(line()).toMatch(/^FRAME 16 {2}· {2}CORRECTED {2}· {2}D\+2 M−1 {2}· {2}EV [+−±]\d\.\d {2}· {2}\w/);
     await press('Ctrl+KeyB');
     expect(document.querySelector('[data-component="EditSidebar"]')).not.toBeNull();
+    expect(line()).toBeUndefined();
   });
 });
 
@@ -192,6 +198,20 @@ describe('the samplers', () => {
     const { c, m, y } = frame().steps;
     expect({ c, m, y }).toEqual(probe?.kind === 'neutral' && { c: probe.steps.c, m: probe.steps.m, y: probe.steps.y });
   });
+
+  it('G picks neutral; on B&W, which has no colour steps, it does nothing (FR-LAB-18)', async () => {
+    await openEdit();
+    await press('KeyG');
+    expect(s().mode).toMatchObject({ kind: 'neutral' });
+    await press('Escape');
+    await act(async () => {
+      await s().openScan('hp', 0); // HP5
+      useApp.setState({ screen: 'detail' });
+    });
+    await settle();
+    await press('KeyG');
+    expect(s().mode).toBeNull();
+  });
 });
 
 describe('the Preferences sheet', () => {
@@ -199,9 +219,18 @@ describe('the Preferences sheet', () => {
     await openEdit();
     await press('Ctrl+Comma');
     expect(s().overlay).toBe('prefs');
-    expect(focused()).toBe('keyPreset');
+    // The theme first: a stray key changes what shows at once, never the keys.
+    expect(focused()).toBe('theme');
     await press('ArrowDown');
+    expect(d().preferences!.theme).toBe('auto');
+    await focusControl('keyPreset');
+    // ↓ stops at the first choice: the preset stays, and nothing is said.
+    await press('ArrowDown');
+    expect(d().preferences!.keys).toBe('letters');
+    expect(s().toastMsg).toBeNull();
+    await press('ArrowUp');
     expect(d().preferences!.keys).toBe('numpad');
+    expect(s().toastMsg).toMatch(/^Numpad keys: Num 7 is \+D · Letters again in Preferences/);
     await focusControl('stepDensity');
     await press('ArrowUp');
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.055);
@@ -214,8 +243,8 @@ describe('the Preferences sheet', () => {
   it('sets the theme and the UI’s scale with the same keys (NFR-ACC-01)', async () => {
     await openEdit();
     await press('Ctrl+Comma');
-    // ↑ is the next choice, as on every control.
-    await focusControl('theme');
+    // ↑ is the next choice, as on every control; the theme has the focus as the sheet opens.
+    expect(focused()).toBe('theme');
     await press('ArrowUp');
     await press('ArrowUp');
     expect(d().preferences!.theme).toBe('highContrast');
@@ -233,6 +262,25 @@ describe('the Preferences sheet', () => {
     await focusControl('skipBlanks');
     await press('ArrowUp');
     expect(d().preferences!.skipBlanks).toBe(false);
+  });
+});
+
+describe('the exposure hint', () => {
+  const hint = () => document.querySelector('[data-component="ExposureHint"]')?.textContent;
+  it('names the steps to try by their keys, in the sign convention in use (FR-LAB-05)', async () => {
+    await openEdit('Lab');
+    expect(hint()).toBe('No clipping');
+    for (let i = 0; i < 3; i++) await press('Shift+KeyW');
+    expect(hint()).toBe('Try S (lighter) or D (less contrast)');
+    const prefs = d().preferences!;
+    await act(async () => {
+      await backend().call({
+        type: 'setPreferences',
+        preferences: { ...prefs, steps: { ...prefs.steps, invertDensity: true } },
+      });
+    });
+    await settle();
+    expect(hint()).toBe('Try W (lighter) or D (less contrast)');
   });
 });
 

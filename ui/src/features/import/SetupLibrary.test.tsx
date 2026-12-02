@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
 import { runCommand } from '../../commands';
+import { useData } from '../../store/data';
 import { d, press, s, settle } from '../../test/edit';
 
 /** The mock's file picker: a flat with problems, then a good one. */
@@ -26,6 +27,14 @@ async function start() {
 }
 
 describe('the scan-setup library', () => {
+  it('says what a setup is, and how to make one, while there are none', async () => {
+    await start();
+    act(() => useData.setState({ setups: [] }));
+    await act(async () => runCommand('setups.open'));
+    expect(library()?.textContent).toContain('NO SETUPS YET');
+    expect(library()?.textContent).toContain('Make one with New setup, or at your next import');
+  });
+
   it('opens on the last used setup; ↑ ↓ j k choose, N makes one, ↵ edits its name', async () => {
     await start();
     await act(async () => runCommand('setups.open'));
@@ -66,7 +75,7 @@ describe('the scan-setup library', () => {
   it('opens from Preferences, over it: Esc goes back there (#367)', async () => {
     await start();
     await press('Ctrl+Comma');
-    expect(document.querySelector('[data-component="PreferencesSheet"]')?.textContent).toContain('SCAN SETUPS');
+    expect(document.querySelector('[data-component="PreferencesSheet"]')?.textContent).toContain('ROLLS');
     expect(screen.getByText(/^3 setups · the rig you scan with/)).toBeTruthy();
     await click('Scan setups…');
     expect(s().overlay).toBe('setups');

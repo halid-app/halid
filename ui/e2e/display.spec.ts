@@ -137,6 +137,49 @@ for (const [name, size] of [
   });
 }
 
+/** A bar whose content runs past its edge: its overflow hides what doesn't fit. */
+const overflowing = (page: Page) =>
+  page.evaluate(() =>
+    [
+      document.querySelector('[data-component="ScanHeader"]'),
+      document.querySelector('[data-component="ReviewBar"]')?.firstElementChild,
+    ]
+      .filter((el): el is Element => !!el && el.scrollWidth > el.clientWidth + 1)
+      .map((el) => el.closest('[data-component]')?.getAttribute('data-component')),
+  );
+
+test.describe(() => {
+  // An archive roll of half-frames among them: the seventh.
+  test.use({ start: { ...LIBRARY, url: '/?rolls=14' } });
+
+  test('Review fits 960×500 busy: a note, a selection, an export, and twelve half-frames a strip', async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 500 });
+    // CineStill has no flat-field; a strip selected, and an export under way.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Control+KeyE');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-component="ReviewBar"]')).toContainText('7 SELECTED');
+    await expect(page.locator('[data-component="ExportIndicator"]')).toContainText('EXPORTING');
+    for (const layout of ['Overview', 'Strip', 'Single']) {
+      await page.waitForTimeout(150);
+      expect(await cut(page), layout).toEqual([]);
+      expect(await overflowing(page), layout).toEqual([]);
+      await page.keyboard.press('KeyV');
+    }
+    await page.keyboard.press('Control+KeyL');
+    for (let i = 0; i < 6; i++) await page.keyboard.press('KeyJ');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-strip-row="0"] [data-component="Frame"]')).toHaveCount(12);
+    await page.waitForTimeout(150);
+    expect(await cut(page)).toEqual([]);
+    const sideways = await page.locator('[data-scroller="review"]').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(sideways).toBe(0);
+  });
+});
+
 test.describe(() => {
   test.use({ start: { ...LIBRARY, url: '/?fresh', shows: '[data-component="WelcomeDialog"]' } });
 

@@ -6,6 +6,7 @@ import type {
   ExportSettings,
   FrameId,
   FrameState,
+  IfExists,
   Offer,
 } from '../backend/contract.gen';
 import { middleCut, problemText } from './template';
@@ -20,11 +21,13 @@ export function stateIn(plan: ExportPlan, n: number): FrameState {
   return 'auto';
 }
 
-/** An offer's button: "Export 14 accepted", "Export all 35", "Export frame 16", "Export 4 frames". */
+/** An offer's button: "Export 14 accepted", "Export 34 not skipped", "Export all 35", "Export frame 16", "Export 4 frames". */
 export function offerLabel(offer: Offer, plan: ExportPlan): string {
   switch (offer.offer.type) {
     case 'accepted':
       return plan.offers.length > 1 ? `Export ${offer.count} accepted` : `Export ${offer.count}`;
+    case 'notSkipped':
+      return `Export ${offer.count} not skipped`;
     case 'all':
       return `Export all ${offer.count}`;
     case 'frame':
@@ -45,7 +48,7 @@ export function blockText(block: ExportBlock, settings?: ExportSettings): string
     case 'offline':
       return 'The roll is offline — locate the drive to export.';
     case 'notAnalysed':
-      return 'This variant hasn’t been analysed yet — open it once to export.';
+      return 'This variant hasn’t been analysed yet. Opening it analyses it; then export.';
     case 'template':
       return `The file name has an error: ${problemText(block.error.problem)}`;
     case 'noFolder':
@@ -53,7 +56,7 @@ export function blockText(block: ExportBlock, settings?: ExportSettings): string
     case 'notWritable':
       return settings?.destination === 'folder'
         ? `${middleCut(block.folder, 40)} can’t be written to — choose another folder.`
-        : `The scan’s folder can’t be written to — ${middleCut(block.folder, 40)}. Choose a folder to export into instead.`;
+        : `The scan’s folder can’t be written to — ${middleCut(block.folder, 40)}. Choose a folder to export into: later exports go there too, from any roll.`;
   }
 }
 
@@ -66,8 +69,33 @@ export function blockButton(block: ExportBlock): string | null {
       return 'Choose…';
     case 'notWritable':
       return 'Choose a folder…';
-    case 'offline':
     case 'notAnalysed':
+      return 'Open the variant';
+    case 'offline':
       return null;
   }
 }
+
+/** What happens to the offer's files already in the folder, when it isn't plain: "4 of the 36 files are there already: they’ll be replaced." */
+export function existingText(offer: Offer, ifExists: IfExists): string | null {
+  const n = offer.existing;
+  if (!n)
+    return ifExists === 'keepBoth'
+      ? null
+      : `None of the files are there yet · one that is would be ${IF_EXISTS_DONE[ifExists]}`;
+  const files =
+    n === offer.count
+      ? n === 1
+        ? 'The file is'
+        : `All ${n} files are`
+      : `${n} of the ${offer.count} files ${n === 1 ? 'is' : 'are'}`;
+  return `${files} there already: ${IF_EXISTS_WILL[ifExists][n === 1 ? 0 : 1]}`;
+}
+
+const IF_EXISTS_DONE = { replace: 'replaced', skip: 'kept, and its frame not written' } as const;
+
+const IF_EXISTS_WILL = {
+  replace: ['it’ll be replaced', 'they’ll be replaced'],
+  skip: ['it stays, and its frame isn’t written', 'they stay, and their frames aren’t written'],
+  keepBoth: ['the new one gets _2, and both stay', 'the new ones get _2, and both stay'],
+} as const satisfies Record<IfExists, readonly [string, string]>;

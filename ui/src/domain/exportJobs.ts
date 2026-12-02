@@ -156,7 +156,8 @@ export function indicator(jobs: readonly JobView[]): Indicator | null {
   const failed = finished.reduce((n, j) => n + j.failed.length, 0);
   return {
     label: 'EXPORTS',
-    count: `${finished.length} finished${failed ? ` · ${failed} failed` : ''}`,
+    // Jobs, then frames: each count names its unit.
+    count: `${finished.length} finished${failed ? ` · ${plural(failed, 'frame')} failed` : ''}`,
     progress: null,
     more: '',
   };
@@ -188,6 +189,14 @@ export const startedToast = (frames: number, destination: string, queued: boolea
   queued
     ? `Queued — waits its turn · ${plural(frames, 'frame')} · ${queueKey} shows the queue`
     : `Exporting ${plural(frames, 'frame')} → ${tailPath(destination)} · keep working · ${queueKey} shows progress`;
+
+/** A finished job's frames not written: "Export the 3 not written". */
+export const retryLabel = (j: JobView) =>
+  j.retry === 1 ? 'Export the frame not written' : `Export the ${j.retry} not written`;
+
+/** A folder chosen in place of the scan's: it stays the destination for every roll, until `beside` is chosen again. */
+export const folderKeptToast = (folder: string, beside: string, settingsKey: string) =>
+  `Every export goes to ${tailPath(folder)} now, from any roll · to export beside the RAW files again, choose “${beside}” in the settings (${settingsKey})`;
 
 export const cancelledToast = (j: JobView) =>
   ran(j)

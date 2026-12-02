@@ -32,6 +32,7 @@ const FOCUS_SCOPES = [
 
 /** `selection`: several frames selected in Review; `libraryPages`: where the library's undo acts (§7.4). */
 const STATE_SCOPES = [
+  'failure',
   'dialog',
   'mode',
   'sleeve',
@@ -69,6 +70,9 @@ export const SCREEN_SCOPES = {
 
 export const overlayScopes = (o: OverlayId): readonly Scope[] => [`dialog.${o}`, 'dialog', 'global'];
 
+/** A failure takes the window (NFR-REL-03): nothing under it takes a key. */
+const FAILURE_SCOPES = ['failure', 'global'] as const;
+
 /** Not Edit's: in a mode the correction keys are off. */
 const MODE_SCOPES = ['mode', 'global'] as const;
 
@@ -77,16 +81,18 @@ const SLEEVE_SCOPES = ['sleeve', 'libraryPages', 'global'] as const;
 /** Every chain of scopes app state can look a key up in, a focused element's aside. */
 export const STATE_CHAINS: readonly (readonly Scope[])[] = [
   ...Object.values(SCREEN_SCOPES),
+  FAILURE_SCOPES,
   MODE_SCOPES,
   SLEEVE_SCOPES,
   ...OVERLAY_IDS.map(overlayScopes),
 ];
 
-type StateFor = Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen' | 'mode' | 'selection'>;
+type StateFor = Pick<AppState, 'failure' | 'overlay' | 'sleeveOpen' | 'screen' | 'mode' | 'selection'>;
 
 const modeOpen = (st: StateFor) => !!st.mode && st.screen === 'detail';
 
 function onScreen(st: StateFor): readonly Scope[] {
+  if (st.failure) return FAILURE_SCOPES;
   if (st.overlay) return overlayScopes(st.overlay);
   if (st.sleeveOpen && st.screen === 'library') return SLEEVE_SCOPES;
   if (modeOpen(st)) return MODE_SCOPES;

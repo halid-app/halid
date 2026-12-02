@@ -12,7 +12,7 @@ use halid_core::synth::SyntheticFilm;
 use halid_core::OutputSpace;
 use halid_engine::Dirs;
 use halid_io::dng::{Cfa, Synthetic};
-use halid_state::export::ExportOffer;
+use halid_state::export::{ExportOffer, ExportScope};
 use halid_state::jobs::{ExportFailure, JobId, JobState, JobView};
 use halid_state::*;
 
@@ -133,6 +133,7 @@ fn an_export_writes_its_frames_named_and_placed_as_set() {
         app.ok(Command::ApplyAction {
             frame: FrameId::for_index(f),
             action: Action::Accept,
+            moves_to: None,
         });
     }
     let job = app.export(&scan, ExportOffer::Accepted);
@@ -151,6 +152,21 @@ fn an_export_writes_its_frames_named_and_placed_as_set() {
         halid_io::icc::icc_bytes(OutputSpace::AdobeRgb, halid_io::Channels::Rgb).unwrap()
     );
 
+    // The plan says which are there before the next export (FR-EXP-04).
+    let Reply::ExportPlan { plan } = app.ok(Command::PlanExport {
+        scan: scan.clone(),
+        variant: VariantId::first(),
+        scope: ExportScope::Roll,
+    }) else {
+        panic!()
+    };
+    assert_eq!(
+        plan.offers
+            .iter()
+            .map(|o| (o.offer.clone(), o.count, o.existing))
+            .collect::<Vec<_>>(),
+        [(ExportOffer::Accepted, 2, 2), (ExportOffer::All, 4, 2)]
+    );
     // Again: both kept, the new ones numbered (FR-EXP-04).
     let again = app.finished(app.export(&scan, ExportOffer::Accepted));
     assert_eq!((again.written, again.kept_both), (2, 2));

@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { runCommand } from '../../commands';
 import { usePreferenceRows } from '../../controls/live';
-import { keyLabel } from '../../keys/describe';
+import { key, keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, SectionLabel, RadioCards } from '../../ui';
+import { Button, ButtonKey, KeyText, SectionLabel, RadioCards } from '../../ui';
 import { DetailControls } from '../controls/DetailControls';
 import { SheetDialog } from '../app/SheetDialog';
 import { closeDialog } from '../app/Dialog';
 
-const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour']);
+const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour', 'pairs']);
 
 function Point({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -45,7 +45,7 @@ function NewVersions({ open }: { open: boolean }) {
     <div className="flex flex-col gap-2" role="radiogroup" aria-label="New versions">
       <Point title="NEW VERSIONS">
         Tell you when a new version of Halid is out? Halid then asks GitHub once a day, when it opens, and shows what’s
-        new. Nothing else is sent, and you can change this in Preferences.
+        new. Nothing else is sent, and you can change this in Preferences ({keyLabel('prefs.open')}).
       </Point>
       <div className="grid grid-cols-2 gap-2">
         <RadioCards layout="inline" options={ANSWERS} value={said} onChange={say} />
@@ -76,9 +76,17 @@ export function WelcomeDialog() {
           and the exports are new files.
         </Point>
         <Point title="MADE FOR THE KEYBOARD">
-          The correction keys step density, contrast and colour; {keyLabel('frame.accept', ['scan'])} accepts a frame
-          and moves on. Press {keyLabel('shortcuts.toggle')} for every key, where you are, and{' '}
-          {keyLabel('palette.open')} for every command.
+          <KeyText
+            text={[
+              'The correction keys step density, contrast and colour; ',
+              key('frame.accept', ['scan']),
+              ' accepts a frame and moves on. Press ',
+              key('shortcuts.toggle'),
+              ' for every key, where you are, and ',
+              key('palette.open'),
+              ' for every command.',
+            ]}
+          />
         </Point>
         <div className="flex flex-col gap-1.5">
           <SectionLabel>YOUR CORRECTION KEYS</SectionLabel>

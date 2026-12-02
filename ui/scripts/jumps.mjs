@@ -112,7 +112,6 @@ const APP = {
       await page.keyboard.press('Enter');
       await page.waitForTimeout(150);
     }
-    await page.waitForTimeout(2500); // let the last "Removed" toast fade
   },
   13: keys(...HP5_FRAME_5),
   16: keys('KeyO', 'KeyZ', 'KeyE', 'KeyR', 'KeyR'), // K+1 S+2 on frame 16

@@ -23,7 +23,7 @@
   --color-fg-secondary: #a3a3a0;
   --color-fg-tertiary: #8f8f8c;
   --color-fg-muted: #72726f;
-  --color-fg-faint: #5a5a58;
+  --color-fg-faint: #62625f;
   --color-fg-disabled: #3a3a39;
 
   /* Accent (focus, active-frame marker, primary actions, non-default values) */
@@ -157,6 +157,7 @@
   --spacing-hint-line: 32px;
   --spacing-deck-levels: 272px;
   --spacing-mode-bar: 44px;
+  --spacing-frame-line: 28px;
   --spacing-slider-track: 2px;
   --spacing-slider-thumb-w: 5px;
   --spacing-slider-thumb-h: 14px;
@@ -170,6 +171,8 @@
   --spacing-step-button: 24px;
   --spacing-step-value: 19px;
   --spacing-tooltip-w: 240px;
+  --spacing-form-label: 96px;
+  --spacing-fact-label: 88px;
 
   /* Export sizes: w-export-dialog, w-queue-panel, w-export-toast, w-indicator-bar, w-export-label */
   --spacing-export-dialog: 580px;

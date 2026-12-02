@@ -34,6 +34,7 @@ import type {
   VariantView,
 } from '../backend/contract.gen';
 import type { Flats } from '../domain/setups';
+import type { Screen } from '../domain/types';
 
 export interface OpenScan {
   roll: RollId;
@@ -98,6 +99,8 @@ export interface DataState {
   /** Where previews render, and what the GPU's self-test found (FR-VIEW-05). */
   preview: PreviewMode;
   view: LibraryView | null;
+  /** The roll page's variant (FR-LIB-13), as the core sends it: none offline. */
+  rollVariant: VariantView | null;
   open: OpenScan | null;
   frames: Record<FrameId, FrameView>;
   /** What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01, -02). */
@@ -130,6 +133,7 @@ export const emptyData = (): DataState => ({
   keymap: [],
   preview: { gpu: false, fallback: false, status: { type: 'untested' } },
   view: null,
+  rollVariant: null,
   open: null,
   frames: {},
   clipboard: null,
@@ -233,6 +237,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, frames: { ...s.frames, ...byId(e.frames, (f) => f.id) } };
     case 'variantChanged':
       return s.open ? { ...s, open: { ...s.open, variant: e.variant } } : s;
+    case 'rollVariant':
+      return { ...s, rollVariant: e.variant };
     // Not data: the session tells the user (store/session.ts).
     case 'saveFailed':
     case 'variantNotDeleted':
@@ -248,7 +254,7 @@ function apply(s: DataState, e: Event): DataState {
       const f = s.frames[e.frame];
       // A render of an older revision: the frame has changed since.
       if (!f || f.rev > e.rev) return s;
-      return { ...s, frames: { ...s.frames, [e.frame]: { ...f, stats: e.stats } } };
+      return { ...s, frames: { ...s.frames, [e.frame]: { ...f, stats: e.stats, verdict: e.verdict } } };
     }
   }
 }
@@ -261,12 +267,27 @@ export function preferences(s: Pick<DataState, 'preferences'> = useData.getState
 
 // Pure: the app store reads these from `getState()`, the hooks (store/hooks.ts) subscribe to them.
 
-/** The roll on show: `id`'s (the roll page's or the open scan's), else the library's first. */
-export const rollOnShow = (d: Pick<DataState, 'rolls' | 'order'>, id: RollId | null): RollEntry | undefined =>
-  (id ? d.rolls[id] : undefined) ?? d.rolls[d.order[0]];
-
 export const libraryRolls = (d: Pick<DataState, 'view' | 'rolls'> = useData.getState()): RollEntry[] =>
   (d.view?.rolls ?? []).flatMap((id) => (d.rolls[id] ? [d.rolls[id]] : []));
+
+/** The library's selected roll: the last one once the list is shorter than the selection. */
+export const selectedRoll = (d: Pick<DataState, 'view' | 'rolls'>, libSel: number): RollEntry | undefined => {
+  const list = libraryRolls(d);
+  return list[Math.min(libSel, list.length - 1)];
+};
+
+export interface OnShow {
+  screen: Screen;
+  rollId: RollId | null;
+  libSel: number;
+  sleeveOpen: RollId | null;
+}
+
+/** The roll on show, which the roll's commands act on: on the library its sleeve page's or the selected one. */
+export const rollOnShow = (d: Pick<DataState, 'rolls' | 'view'>, s: OnShow): RollEntry | undefined => {
+  if (s.screen !== 'library') return s.rollId ? d.rolls[s.rollId] : undefined;
+  return s.sleeveOpen ? d.rolls[s.sleeveOpen] : selectedRoll(d, s.libSel);
+};
 
 /** The open scan's frame states, in frame order. */
 export const openStates = (d: Pick<DataState, 'open' | 'frames'> = useData.getState()): FrameState[] =>

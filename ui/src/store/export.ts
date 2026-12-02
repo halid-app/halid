@@ -8,8 +8,10 @@ import type {
   NamePreview,
   Op,
   Pick as VariantRef,
+  RollId,
 } from '../backend/contract.gen';
-import { cancelledToast, canReveal, isActive, startedToast } from '../domain/exportJobs';
+import { choiceLabel } from '../domain/controls';
+import { cancelledToast, canReveal, folderKeptToast, isActive, startedToast } from '../domain/exportJobs';
 import { completion, insertToken } from '../domain/template';
 import { keyLabel } from '../keys/describe';
 import { clampIndex } from '../lib/lists';
@@ -26,6 +28,8 @@ export interface ExportState {
   exportSettingsOpen: boolean;
   /** The export queue's chosen job, by its place in the list. */
   queueSel: number;
+  /** A running job ⌫ was pressed on once: a second press cancels it. */
+  cancelArmed: number | null;
   /** A finished export's toast (ExportToast): the job as it ended. */
   exportToast: JobView | null;
   /** The Export tab's preview of the frame on show: its file name, and where it goes. */
@@ -46,6 +50,7 @@ export const initialExport = (): ExportState => ({
   exportPlan: null,
   exportSettingsOpen: false,
   queueSel: 0,
+  cancelArmed: null,
   exportToast: null,
   namePreview: null,
   templateEdit: freshTemplateEdit('', 0),
@@ -54,7 +59,8 @@ export const initialExport = (): ExportState => ({
 export interface ExportActions {
   /** `settings`: with its settings open (the palette's "Export settings…"). */
   openExport(scope?: 'roll' | 'frame', settings?: boolean): Promise<void>;
-  doExport(all: boolean): void;
+  /** `main`: the plan's first offer; the others, that offer when the plan has it. */
+  doExport(offer: 'main' | 'notSkipped' | 'all'): void;
   /** The name the template gives the frame on show, and where it would go (the Export tab). */
   refreshNamePreview(): Promise<void>;
   /** The file name field gets focus: typing starts from the template as set. */
@@ -74,12 +80,14 @@ export interface ExportActions {
   /** `F`: the whole roll ↔ the frame on show. */
   switchExportScope(): void;
   toggleExportSettings(): void;
-  /** What a blocked export's button does: fix the file name, or choose a folder. */
-  exportBlockAction(): Promise<void>;
+  /** What stops the export, fixed from the dialog: the file name, a folder, or the variant opened. */
+  fixExport(): Promise<void>;
   toggleQueue(): void;
   queueMove(delta: number): void;
-  /** Cancel a job, the queue's chosen one or `job`: the frames written stay. */
+  /** Cancel a job, the queue's chosen one or `job`: the frames written stay. A running one asks for a second press. */
   cancelJob(job?: number): Promise<void>;
+  /** A finished job's frames not written, exported again with its names and settings. */
+  retryJob(job?: number): Promise<void>;
   /** Show a job's folder in the file manager: the chosen one's, or `job`'s. */
   revealJob(job?: number): Promise<void>;
   clearJobs(): Promise<void>;
@@ -100,12 +108,18 @@ export interface ExportHost
   frame(): FrameId | undefined;
   /** The active frame alone without a selection (FR-ROLL-03). */
   selected(): FrameId[];
+  openVariant(roll: RollId, ref: VariantRef): Promise<void>;
 }
 
 const EXPORT_TOAST_MS = 9000;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let inFront: (() => void) | undefined;
 
-export const stopExportToast = () => clearTimeout(toastTimer);
+export const stopExportToast = () => {
+  clearTimeout(toastTimer);
+  if (inFront) window.removeEventListener('focus', inFront);
+  inFront = undefined;
+};
 
 const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
 
@@ -177,24 +191,52 @@ export function exportActions(host: ExportHost): ExportActions {
     void setPreference('exportTemplate', { type: 'set', value: text });
   };
 
-  const chooseExportFolder = async () => {
+  /** The folder chosen, if one was. */
+  const pickExportFolder = async () => {
     const folder = await backend().platform.chooseExportFolder();
-    if (!folder) return;
+    if (!folder) return null;
     await setPreference('exportFolder', { type: 'set', value: folder });
     await setPreference('exportDestination', { type: 'set', value: 'folder' });
     void refreshNamePreview();
+    return folder;
   };
 
-  const exportBlockAction = async () => {
-    const block = host.state().exportPlan?.blocked;
-    if (!block) return;
-    if (block.type === 'template') {
-      host.set({ exportSettingsOpen: true });
-      // Once it's drawn.
-      setTimeout(() => focusControl('exportTemplate'), 0);
-    } else if (block.type === 'noFolder' || block.type === 'notWritable') {
+  const chooseExportFolder = async () => {
+    await pickExportFolder();
+  };
+
+  const fixExport = async () => {
+    const plan = host.state().exportPlan;
+    const block = plan?.blocked;
+    if (!plan || !block) return;
+    switch (block.type) {
+      case 'template':
+        host.set({ exportSettingsOpen: true });
+        // Once it's drawn.
+        setTimeout(() => focusControl('exportTemplate'), 0);
+        return;
       // The plan follows the preference.
-      await chooseExportFolder();
+      case 'noFolder':
+        return chooseExportFolder();
+      // Chosen for this roll, it's the setting every export from any roll uses (§6.9).
+      case 'notWritable': {
+        const folder = await pickExportFolder();
+        if (folder && plan.settings.destination === 'beside')
+          host.toast(
+            folderKeptToast(
+              folder,
+              choiceLabel('exportDestination', 'beside') ?? 'beside',
+              keyLabel('export.toggleSettings', ['dialog.export']),
+            ),
+          );
+        return;
+      }
+      // Opening it analyses it (§10.6).
+      case 'notAnalysed':
+        host.close();
+        return host.openVariant(plan.roll, { scan: plan.scan, variant: plan.variant });
+      case 'offline':
+        return;
     }
   };
 
@@ -217,19 +259,38 @@ export function exportActions(host: ExportHost): ExportActions {
     toggleExportSettings() {
       host.set({ exportSettingsOpen: !host.state().exportSettingsOpen });
     },
-    exportBlockAction,
+    fixExport,
     toggleQueue() {
       // Open, it says what the finished export's toast said.
       if (host.state().overlay === 'queue') host.close();
-      else host.open('queue', { queueSel: 0, exportToast: null });
+      else host.open('queue', { queueSel: 0, cancelArmed: null, exportToast: null });
     },
     queueMove(delta) {
       const n = data().exports.length;
-      if (n) host.set({ queueSel: clampIndex(host.state().queueSel + delta, n) });
+      if (n) host.set({ queueSel: clampIndex(host.state().queueSel + delta, n), cancelArmed: null });
     },
     async cancelJob(id) {
       const j = job(id);
-      if (j && isActive(j)) await host.send({ type: 'cancelJob', job: j.job });
+      if (!j || !isActive(j)) return;
+      // A waiting job has written nothing; a running one can't be taken up again.
+      if (j.state.type === 'running' && host.state().cancelArmed !== j.job) return host.set({ cancelArmed: j.job });
+      host.set({ cancelArmed: null });
+      await host.send({ type: 'cancelJob', job: j.job });
+    },
+    async retryJob(id) {
+      const j = job(id);
+      if (!j?.retry) return;
+      const busy = exporting(data().exports);
+      const reply = await host.send({ type: 'retryJob', job: j.job });
+      if (reply?.type !== 'exportStarted') return;
+      // The queue moves on to the new job.
+      host.set({
+        queueSel: Math.max(
+          0,
+          data().exports.findIndex((x) => x.job === reply.job),
+        ),
+      });
+      host.toast(startedToast(j.retry, j.title.destination, busy, keyLabel('queue.toggle')));
     },
     async revealJob(id) {
       const j = job(id);
@@ -240,9 +301,18 @@ export function exportActions(host: ExportHost): ExportActions {
       host.set({ queueSel: 0 });
     },
     showExportToast(j) {
-      clearTimeout(toastTimer);
+      stopExportToast();
       host.set({ exportToast: j });
-      toastTimer = setTimeout(() => host.set({ exportToast: null }), EXPORT_TOAST_MS);
+      const fade = () => {
+        inFront = undefined;
+        toastTimer = setTimeout(() => host.set({ exportToast: null }), EXPORT_TOAST_MS);
+      };
+      // Finished while Halid was behind another window: it waits to be seen.
+      if (document.hasFocus()) fade();
+      else {
+        inFront = fade;
+        window.addEventListener('focus', fade, { once: true });
+      }
     },
     askQuit() {
       if (!exporting(data().exports)) void backend().platform.quit();
@@ -251,12 +321,10 @@ export function exportActions(host: ExportHost): ExportActions {
       else host.open('quit');
     },
     confirmQuit: cancelAndQuit,
-    async doExport(all) {
+    async doExport(kind) {
       const plan = host.state().exportPlan;
-      if (!plan) return;
-      // Blocked, ↵ and A do what its button says (ExportBlocked).
-      if (plan.blocked) return exportBlockAction();
-      const offer = all ? plan.offers.find((o) => o.offer.type === 'all') : plan.offers[0];
+      if (!plan || plan.blocked) return;
+      const offer = kind === 'main' ? plan.offers[0] : plan.offers.find((o) => o.offer.type === kind);
       // A scan without frames offers nothing.
       if (!offer) return;
       host.close();

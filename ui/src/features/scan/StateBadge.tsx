@@ -1,5 +1,5 @@
 import { cva } from 'class-variance-authority';
-import type { FrameEdit } from '../../backend/contract.gen';
+import type { Blank, FrameEdit } from '../../backend/contract.gen';
 import { stateLabel } from '../../domain/states';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
@@ -18,15 +18,18 @@ const stateBadge = cva(
   },
 );
 
+const FOUND = {
+  unexposed: 'found nothing on this frame',
+  leader: 'found fogged leader on this frame',
+} as const satisfies Record<Blank, string>;
+
 /** Always written out as text; a frame the analysis skipped says what it found (FR-LAB-19). */
 export function StateBadge({ edit, className }: { edit: Pick<FrameEdit, 'state' | 'skipBy'>; className?: string }) {
-  const found = edit.state === 'skipped' && typeof edit.skipBy === 'object';
+  const by = edit.state === 'skipped' && typeof edit.skipBy === 'object' ? edit.skipBy.app : null;
   return (
     <span
       data-component="StateBadge"
-      title={
-        found ? `Skipped: nothing on it, the analysis found. ${keyLabel('frame.skip')} brings it back.` : undefined
-      }
+      title={by ? `The analysis ${FOUND[by]} and skipped it. ${keyLabel('frame.skip')} brings it back.` : undefined}
       className={cn(stateBadge({ state: edit.state }), className)}
     >
       {stateLabel(edit)}

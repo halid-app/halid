@@ -4,7 +4,7 @@ import { copiedText, PASTE_ALL, pastedText } from '../domain/paste';
 import { clipboardLabel } from '../keys/clipboardKeys';
 import { keyLabel } from '../keys/describe';
 import { useData } from './data';
-import { errorText } from './messages';
+import { errorText, undoable } from './messages';
 import type { OverlayHost } from './overlays';
 import { selectedFrames, selectedRange, type SelectionState } from './selection';
 import type { SliceHost } from './slice';
@@ -59,7 +59,7 @@ export function clipboardActions(host: ClipboardHost): ClipboardActions {
       if (!frame || !(await host.send({ type: 'paste', frames, groups: chosen }))) return;
       host.close();
       const [lo, hi] = selectedRange(host.state());
-      host.toast(pastedText(lo + 1, chosen, hi + 1));
+      host.toast(undoable(pastedText(lo + 1, chosen, hi + 1)));
     },
     openPaste() {
       host.open('paste', { pasteChoice: clipboard()?.groups ?? [...PASTE_ALL] });

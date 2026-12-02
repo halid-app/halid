@@ -1,8 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { assess, formatEv, histogramData, type HistogramData } from './exposure';
+import type { RenderStats, Verdict } from '../backend/contract.gen';
+import { assess, formatEv, histogramData, NOT_RENDERED, tryText } from './exposure';
 import { correctionsText } from './steps';
 
-const h = (p: Partial<HistogramData>): HistogramData => ({ channels: [], lo: 0, hi: 0, ev: 0, ...p });
+const stats = (p: Partial<RenderStats>): RenderStats => ({
+  histogram: [],
+  clipLow: 0,
+  clipHigh: 0,
+  ev: 0,
+  levels: null,
+  points: null,
+  density: [],
+  ...p,
+});
+const verdict = (p: Partial<Verdict>): Verdict => ({
+  tone: 'balanced',
+  clipsLow: false,
+  clipsHigh: false,
+  remedies: [],
+  ...p,
+});
 
 describe('formatEv', () => {
   it('rounds to 0.1 with a sign, and ± for zero', () => {
@@ -15,29 +32,50 @@ describe('formatEv', () => {
 });
 
 describe('assess', () => {
-  it('checks shadow clipping, highlight clipping, dark, bright, then balanced', () => {
-    expect(assess(h({ lo: 0.034, hi: 0.2, ev: -2 }))).toMatchObject({
+  it('words the core’s verdict: a clipping one says how much, the others the EV', () => {
+    expect(assess(stats({ clipLow: 0.034, ev: -2 }), verdict({ tone: 'shadowsClipping' }))).toMatchObject({
       word: 'Shadows clipping 3.4%',
-      sub: 'Try −D (lighter) or −K',
+      text: 'Shadows clipping 3.4%',
       warn: true,
     });
-    expect(assess(h({ hi: 0.05, ev: 2 }))).toMatchObject({
-      word: 'Highlights clipping 5.0%',
-      sub: 'Try +D (darker) or −K',
+    expect(assess(stats({ clipHigh: 0.05 }), verdict({ tone: 'highlightsClipping' })).word).toBe(
+      'Highlights clipping 5.0%',
+    );
+    expect(assess(stats({ ev: -0.9 }), verdict({ tone: 'dark' }))).toMatchObject({
+      word: 'Looks dark',
+      text: 'Looks dark · −0.9 EV',
+      warn: true,
     });
-    expect(assess(h({ ev: -0.9 }))).toMatchObject({ word: 'Looks dark', text: 'Looks dark · −0.9 EV', warn: true });
-    expect(assess(h({ ev: 0.8 }))).toMatchObject({ word: 'Looks bright', text: 'Looks bright · +0.8 EV', warn: true });
-    expect(assess(h({ ev: -0.3 }))).toEqual({
+    expect(assess(stats({ ev: -0.3 }), verdict({}))).toMatchObject({
       word: 'Balanced',
       text: 'Balanced · −0.3 EV',
-      sub: 'No clipping',
       warn: false,
     });
   });
+});
 
-  it('clipping at exactly 3% and ±0.7 EV are not flagged', () => {
-    expect(assess(h({ lo: 0.03, ev: 0.7 })).warn).toBe(false);
-    expect(assess(h({ ev: -0.7 })).warn).toBe(false);
+describe('tryText', () => {
+  const dark = assess(
+    stats({ clipLow: 0.05 }),
+    verdict({
+      tone: 'shadowsClipping',
+      remedies: [
+        { control: 'd', direction: 'increase', effect: 'lighter' },
+        { control: 'k', direction: 'decrease', effect: 'lessContrast' },
+      ],
+    }),
+  );
+
+  it('names each step as it is asked to, the likeliest first', () => {
+    expect(tryText(dark, (r) => `${r.control}${r.direction === 'increase' ? '+' : '−'} (${r.effect})`)).toBe(
+      'Try d+ (lighter) or k− (lessContrast)',
+    );
+    expect(tryText(dark, (r) => r.effect, ' in Edit')).toBe('Try lighter or lessContrast in Edit');
+  });
+
+  it('says there is no clipping when balanced, and nothing before a render', () => {
+    expect(tryText(assess(stats({}), verdict({})), () => '?')).toBe('No clipping');
+    expect(tryText(NOT_RENDERED, () => '?')).toBe('');
   });
 });
 
@@ -51,36 +89,25 @@ describe('correctionsText', () => {
 
 describe('histogramData', () => {
   it("draws a render's bins, every channel to the tallest bin", () => {
-    const h = histogramData({
-      histogram: [
-        [0, 1],
-        [0, 2],
-        [0, 0],
-      ],
-      clipLow: 0.01,
-      clipHigh: 0,
-      ev: 0.5,
-      levels: null,
-      points: null,
-      density: [],
-    });
+    const h = histogramData(
+      stats({
+        histogram: [
+          [0, 1],
+          [0, 2],
+          [0, 0],
+        ],
+        clipLow: 0.01,
+        ev: 0.5,
+      }),
+      verdict({ clipsHigh: true }),
+    );
     expect(h.channels.map((c) => c.label)).toEqual(['R', 'G', 'B']);
     expect(h.channels[1].path).toBe('M0,64 L0.0,64.0 L192.0,6.0 L192,64 Z');
     expect(h.channels[0].path).toBe('M0,64 L0.0,64.0 L192.0,35.0 L192,64 Z');
-    expect(h).toMatchObject({ lo: 0.01, hi: 0, ev: 0.5 });
+    expect(h).toMatchObject({ lo: 0.01, hi: 0, ev: 0.5, clipsLo: false, clipsHi: true });
   });
 
   it('labels a B&W render L', () => {
-    expect(
-      histogramData({
-        histogram: [[1]],
-        clipLow: 0,
-        clipHigh: 0,
-        ev: 0,
-        levels: null,
-        points: null,
-        density: [],
-      }).channels.map((c) => c.label),
-    ).toEqual(['L']);
+    expect(histogramData(stats({ histogram: [[1]] }), verdict({})).channels.map((c) => c.label)).toEqual(['L']);
   });
 });

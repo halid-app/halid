@@ -10,6 +10,7 @@ import {
   SetupStep,
 } from '../features/import/ImportSteps';
 import { PageHeader } from '../features/app/PageHeader';
+import { StatusLine } from '../features/app/StatusLine';
 import { Stepper } from '../features/import/Stepper';
 import { keyLabel } from '../keys/describe';
 import { helpHint, resolveHints, show, type HintSpec } from '../keys/hints';
@@ -90,6 +91,7 @@ export function ImportPage() {
             STEP_HINTS[imp.step].filter((h) => 'keys' in h && runnable(h.keys[0])),
             SCREEN_SCOPES.import,
           )}
+          status={<StatusLine />}
         />
       }
     >
@@ -116,14 +118,8 @@ export function ImportPage() {
                 </Button>
               )}
               <div className="min-w-0 flex-1">{(imp.step === 'setup' || fast) && <ImportSummary imp={imp} />}</div>
-              <Button
-                variant="primary"
-                size="32"
-                disabled={!next.action}
-                className="disabled:bg-press disabled:text-fg-muted"
-                onClick={() => runCommand('import.next')}
-              >
-                {next.label}
+              <Button variant="primary" size="32" disabled={!next.action} onClick={() => runCommand('import.next')}>
+                {next.keyed ? `${next.label} ` : next.label}
                 {next.keyed && <ButtonKey>{keyLabel('import.next')}</ButtonKey>}
               </Button>
             </div>

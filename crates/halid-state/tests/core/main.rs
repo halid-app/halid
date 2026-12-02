@@ -177,9 +177,10 @@ fn answer_first(core: &mut Core, mut out: Output, writable: bool) -> Output {
             .iter()
             .filter_map(|e| match e {
                 Effect::LookFor { .. } => Some(Fact::LookedFor { gone: Vec::new() }),
-                Effect::CheckDestination { folder } => Some(Fact::DestinationChecked {
+                Effect::CheckDestination { folder, .. } => Some(Fact::DestinationChecked {
                     folder: folder.clone(),
                     writable,
+                    existing: Vec::new(),
                 }),
                 Effect::SaveAll => Some(Fact::SavedAll),
                 _ => None,
@@ -217,6 +218,7 @@ fn act(core: &mut Core, frame: u32, action: Action) -> Output {
         Command::ApplyAction {
             frame: FrameId::for_index(frame),
             action,
+            moves_to: None,
         },
     )
 }
@@ -320,6 +322,16 @@ fn nudge(up: bool) -> Op {
             Direction::Decrease
         },
         coarse: false,
+    }
+}
+
+fn cycle(up: bool) -> Op {
+    Op::Cycle {
+        direction: if up {
+            Direction::Increase
+        } else {
+            Direction::Decrease
+        },
     }
 }
 
@@ -483,6 +495,16 @@ fn stats(ev: f32) -> RenderStats {
         levels: None,
         points: None,
         density: Vec::new(),
+    }
+}
+
+/// What `stats` says near middle grey: nothing to try.
+fn balanced() -> verdict::Verdict {
+    verdict::Verdict {
+        tone: verdict::Tone::Balanced,
+        clips_low: false,
+        clips_high: false,
+        remedies: Vec::new(),
     }
 }
 
