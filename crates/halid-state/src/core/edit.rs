@@ -16,6 +16,13 @@ use crate::contract::*;
 use crate::controls::{self, PasteGroup, Scope};
 use crate::history::{self, Step};
 
+/// A change each frame takes on its own, for `Core::onto`.
+fn each(
+    next: impl Fn(&FrameEdit) -> FrameEdit,
+) -> impl FnOnce(&[&FrameEdit]) -> Vec<(usize, FrameEdit)> {
+    move |edits| edits.iter().map(|e| next(e)).enumerate().collect()
+}
+
 /// Two, as one alone is a frame loaded the other way (FR-GEO-03).
 const FLIPS_TO_OFFER: usize = 2;
 
@@ -224,7 +231,6 @@ impl Core {
         let ctx = Context {
             rules: docs.rules(v, frame),
             steps: self.prefs.steps,
-            frames_per_strip: docs.file.roll.format.frames_per_strip(),
             capture: docs.captures.get(frame).copied(),
             teach: self.prefs.teach_from_placed,
         };
@@ -329,7 +335,12 @@ impl Core {
     ) -> Result<Reply> {
         let (_, _, from, _) = self.clipboard.clone().ok_or(CommandError::NothingCopied)?;
         let groups = groups.unwrap_or_else(|| self.paste_groups.clone());
-        let n = self.onto(frames, None, |to| controls::paste(&from, to, &groups), tx)?;
+        let n = self.onto(
+            frames,
+            None,
+            each(|to| controls::paste(&from, to, &groups)),
+            tx,
+        )?;
         if self.paste_groups != groups {
             self.paste_groups = groups;
             tx.events.extend(self.clipboard_event());
@@ -355,7 +366,7 @@ impl Core {
             frames: self.onto(
                 frames,
                 Some(from),
-                |to| controls::paste(&source, to, &groups),
+                each(|to| controls::paste(&source, to, &groups)),
                 tx,
             )?,
         })
@@ -385,7 +396,19 @@ impl Core {
             })
         };
         Ok(Reply::Changed {
-            frames: self.onto(frames, Some(from), take, tx)?,
+            frames: self.onto(frames, Some(from), each(take), tx)?,
+        })
+    }
+
+    /// Accept or skip several frames (§5.3), as a paste goes to them.
+    pub(super) fn decide(
+        &mut self,
+        frames: &[FrameId],
+        decision: Decision,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
+        Ok(Reply::Changed {
+            frames: self.onto(frames, None, |edits| actions::decide(edits, decision), tx)?,
         })
     }
 
@@ -394,18 +417,19 @@ impl Core {
         &mut self,
         frames: &[FrameId],
         from: Option<&FrameId>,
-        next: impl Fn(&FrameEdit) -> FrameEdit,
+        next: impl FnOnce(&[&FrameEdit]) -> Vec<(usize, FrameEdit)>,
         tx: &mut Tx,
     ) -> Result<u32> {
         let (scan, _, v) = self.editing()?;
-        let mut changes = Vec::new();
-        for id in frames {
-            let to = v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?;
-            let n = next(to);
-            if n != *to {
-                changes.push((id.clone(), n));
-            }
-        }
+        let edits = frames
+            .iter()
+            .map(|id| v.frame(id).ok_or_else(|| not_found(Thing::Frame, id)))
+            .collect::<Result<Vec<_>>>()?;
+        let changes = next(&edits)
+            .into_iter()
+            .filter(|(j, n)| n != edits[*j])
+            .map(|(j, n)| (frames[j].clone(), n))
+            .collect();
         let record = match from.or(frames.first()) {
             Some(id) => Record::From((
                 id.clone(),

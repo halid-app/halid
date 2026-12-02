@@ -9,7 +9,7 @@ export type Action = { "type": "step", control: LabControl, direction: Direction
 /**
  * The key held, or pressed again quickly, on the same frame.
  */
-run?: RunId, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, 
+run?: RunId, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, 
 /**
  * The run it is a step of: a drag, or a key's, as `Step`'s.
  */
@@ -87,7 +87,12 @@ export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "typ
  * The frame the cursor moves on to with it, as Edit's accept and skip do: an undo there
  * takes it back, while nothing has changed since (FR-LAB-11).
  */
-movesTo?: FrameId, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "fitCorners", frame: FrameId, corners: [[number, number], [number, number], [number, number], [number, number]], hold: CornersHold, how: CornersFit, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "undo", frame: FrameId, only?: Only, } | { "type": "redo", frame: FrameId, only?: Only, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
+movesTo?: FrameId, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "decide", frames: Array<FrameId>, decision: Decision, 
+/**
+ * The frame the cursor moves on to with it, as accept strip does: an undo there takes it
+ * back, while nothing has changed since (FR-LAB-11).
+ */
+movesTo?: FrameId, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "fitCorners", frame: FrameId, corners: [[number, number], [number, number], [number, number], [number, number]], hold: CornersHold, how: CornersFit, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "undo", frame: FrameId, only?: Only, } | { "type": "redo", frame: FrameId, only?: Only, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
 
 /**
  * Why a command was refused; the UI words the message.
@@ -153,6 +158,11 @@ export type CropHold = { "type": "centre" } | { "type": "size" } | { "type": "si
  * A side of a crop box, as the frame view shows it.
  */
 export type CropSide = "left" | "right" | "top" | "bottom";
+
+/**
+ * What several frames take at once: a skipped one is accepted only once it's unskipped (§5.3).
+ */
+export type Decision = "accept" | "toggleAccept" | "toggleSkip";
 
 export type Destination = "beside" | "folder";
 

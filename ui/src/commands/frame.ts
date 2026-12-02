@@ -40,7 +40,7 @@ export const frameCommands = defineCommands({
   },
   'frame.accept': { title: 'Accept frame', run: () => s().accept() },
   'frame.toggleAccept': { title: 'Toggle accepted', run: () => s().toggleAccept() },
-  'strip.accept': { title: 'Accept strip, go to next strip', run: () => void s().acceptStrip() },
+  'strip.accept': { title: 'Accept the frames on show, go to the next', run: () => void s().acceptStrip() },
   'frame.applyToRemaining': {
     title: 'Apply steps to remaining frames',
     run: () => void s().applyRemaining(),
@@ -67,6 +67,8 @@ export const frameCommands = defineCommands({
   'frame.next': { title: 'Next frame', run: () => s().go(s().active + 1) },
   'frame.first': { title: 'First frame', run: () => s().go(0) },
   'frame.last': { title: 'Last frame', run: () => s().go(Number.MAX_SAFE_INTEGER) },
+  'frame.nextUndecided': { title: 'Next frame not accepted or skipped', run: () => s().goNext('undecided') },
+  'frame.nextCheckCrop': { title: 'Next frame marked CHECK CROP', run: () => s().goNext('checkCrop') },
   'strip.previous': { title: 'Previous strip', run: () => s().strip(-1) },
   'strip.next': { title: 'Next strip', run: () => s().strip(1) },
 

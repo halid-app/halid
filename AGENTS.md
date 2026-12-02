@@ -56,7 +56,8 @@ work; a React UI in a Tauri shell shows it.
     palette, menus and buttons all run it, and key hints come from the key
     map, so a key and its button can't drift apart;
   - the UI's types are generated from Rust (`contract.gen.ts`), and its
-    design tokens from `design-tokens.json`;
+    design tokens from `design-tokens.json`, and so is `ui/DESIGN.md`, the
+    design system as design tools read it (`just tokens`; never by hand);
   - the browser build runs the real rules: `halid-state` compiled to
     WebAssembly, not a copy of them in TypeScript.
 - **Data, not branches.** A table saying what each case is beats a chain of
@@ -147,7 +148,9 @@ them:
   mode or list is open: that's its scope's job, in the key map. A key
   bound in a scope stays there: when its command can't run, nothing
   happens, and outer scopes don't get it.
-- A command's title is its name in the palette and the menus. A button may
+- A command's title is its name in the palette and the menus. A palette
+  entry says something else only when it carries arguments (*Sort by shot
+  date*), and other words for it go in its `keywords`. A button may
   say it for its place, shorter or with what's on screen (*Choose another
   folder…* once one is shown), and the shortcut sheet may add where its
   keys work (*(import)*). Both name the same action: a button that does

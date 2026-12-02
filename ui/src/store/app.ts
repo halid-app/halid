@@ -5,6 +5,7 @@ import * as latency from '../backend/latency';
 import type {
   Action,
   Control,
+  Decision,
   FrameId,
   LabControl,
   Only,
@@ -15,14 +16,15 @@ import type {
 import { isActive } from '../domain/exportJobs';
 import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
+import { REVIEW_PAGES } from '../domain/ranges';
 import { continues, type Run } from '../domain/runs';
-import { nextOpen } from '../domain/states';
+import { LOOK_FOR, nextOpen, nextWhere } from '../domain/states';
 import { steppedText } from '../domain/undo';
 import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type Surround } from '../domain/types';
 import { selfTest } from '../gpu/selftest';
 import { clampIndex, cycle } from '../lib/lists';
 import { keyLabel } from '../keys/describe';
-import { frameAt, libraryRolls, openStates, rollOnShow, useData } from './data';
+import { frameAt, openStates, rollOnShow, useData, type OnShow } from './data';
 import { errorText } from './messages';
 import {
   exportActions,
@@ -111,6 +113,7 @@ export interface AppState
 
   imp: ImportState;
 
+  /** The status line's message, until the next or a page change (SPEC §10). */
   toastMsg: string | null;
 }
 
@@ -139,12 +142,14 @@ export interface Actions
     UpdatesActions,
     FailureActions,
     ClipboardActions {
+  /** A refusal, an error or a short confirmation, to the status line. */
   toast(msg: string): void;
 
   /** A Lab step on the active frame; `held`: its key is held down. */
   step(k: LabControl, direction: 1 | -1, coarse: boolean, held?: boolean): void;
   accept(): void;
   toggleAccept(): void;
+  /** Accept the frames on show (FR-LAB-14) and go on to the next ones. */
   acceptStrip(): Promise<void>;
   applyRemaining(): Promise<void>;
   copyPrev(): void;
@@ -156,6 +161,8 @@ export interface Actions
   undo(only?: Only): Promise<void>;
   redo(only?: Only): Promise<void>;
   go(i: number): void;
+  /** To the next frame still to decide, or marked CHECK CROP, round the end of the roll. */
+  goNext(look: keyof typeof LOOK_FOR): void;
   strip(delta: number): void;
 
   setReviewMode(m: ReviewMode): void;
@@ -195,27 +202,30 @@ export type Store = AppState & Actions;
 
 const data = () => useData.getState();
 
-export const curRoll = (s: Pick<AppState, 'rollId'>) => rollOnShow(data(), s.rollId);
+export const curRoll = (s: OnShow) => rollOnShow(data(), s);
 
 export const activeFrame = (s: Pick<AppState, 'active'>) => frameAt(data(), s.active);
 
-export const reviewCount = (s: Pick<AppState, 'reviewMode'>) => {
-  const per = data().open?.framesPerStrip ?? 6;
-  return s.reviewMode === 'single' ? 1 : per >= 6 ? 3 : 2;
+/** How many frames Review's layout shows: a strip in Overview, a page in Strip and Single. */
+export const pageSize = (s: Pick<AppState, 'reviewMode'>) =>
+  REVIEW_PAGES[s.reviewMode].size(data().open?.framesPerStrip ?? 6);
+
+/** The frames on show in Review, from the first's place: what accept strip takes. */
+const onShow = (s: Pick<AppState, 'reviewMode' | 'active'>): [first: number, size: number] => {
+  const size = pageSize(s);
+  return [Math.floor(s.active / size) * size, size];
 };
 
 export const surroundOf = (s: AppState) => (s.screen === 'detail' ? s.surroundEdit : s.surroundReview);
 
 const onScan = (s: AppState) => s.screen === 'scan' || s.screen === 'detail';
 
-/** What Export acts on: the open variant in Review and Edit, else the roll's pick. */
+/** What Export acts on: the open variant in Review and Edit, else the pick of the roll on show. */
 function exportSubject(s: AppState): VariantRef | null {
   const d = data();
   if (onScan(s) && d.open) return { scan: d.open.scan.id, variant: d.open.variant.meta.id };
   return curRoll(s)?.pick ?? null;
 }
-
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 const initialState = (): AppState => ({
   ...initialNav(),
@@ -293,6 +303,21 @@ export const useApp = create<Store>()((set, get) => {
     return send({ type: 'applyAction', frame, action, movesTo });
   };
 
+  /** Several frames take it together, as one change (§5.3). */
+  const decide = (frames: FrameId[], decision: Decision, movesTo?: FrameId) => {
+    const frame = activeFrame(get());
+    if (frame) latency.changed(frame);
+    return send({ type: 'decide', frames, decision, movesTo });
+  };
+
+  /** With several frames selected they all take it, and nothing moves (FR-ROLL-03). */
+  const decideSelected = (decision: Decision) => {
+    const frames = selectedFrames(get());
+    if (frames.length < 2) return false;
+    void decide(frames, decision);
+    return true;
+  };
+
   const layout = (s: SidebarLayout) => {
     set({ sidebar: s });
     saveSidebar(s);
@@ -339,9 +364,7 @@ export const useApp = create<Store>()((set, get) => {
     ...initialState(),
 
     toast(msg) {
-      clearTimeout(toastTimer);
       set({ toastMsg: msg });
-      toastTimer = setTimeout(() => set({ toastMsg: null }), 2400);
     },
 
     ...navActions({ ...host, reportCursor, offerNewerSetup: (scan, newer) => get().offerNewerSetup(scan, newer) }),
@@ -356,24 +379,32 @@ export const useApp = create<Store>()((set, get) => {
       lastStep = frame ? { id, at: now, run } : null;
     },
     accept() {
-      void decided({ type: 'accept' }, true);
+      if (!decideSelected('accept')) void decided({ type: 'accept' }, true);
     },
     toggleAccept() {
-      void act({ type: 'toggleAccept' });
+      if (!decideSelected('toggleAccept')) void act({ type: 'toggleAccept' });
     },
     async acceptStrip() {
-      const per = data().open?.framesPerStrip ?? 6;
-      const start = Math.floor(get().active / per) * per;
+      const [first, size] = onShow(get());
+      const ids = data().open?.frameIds ?? [];
+      const frames = ids.slice(first, first + size);
+      if (!frames.length) return;
       const states = openStates();
-      const next = nextOpen(states, start + per);
-      const to = next < states.length ? data().open?.frameIds[next] : undefined;
-      if (!(await act({ type: 'acceptStrip' }, to))) return;
-      if (to) {
-        set({ active: next });
-        reportCursor();
-      }
-      const undo = get().screen === 'detail' ? 'frame.undo' : 'review.undo';
-      get().toast(`Strip accepted · ${keyLabel(undo)} undoes`);
+      const next = first + size < states.length ? nextOpen(states, first + size) : -1;
+      // Moving on with it, so an undo on the frame it lands on takes it back (FR-LAB-11).
+      const to = next >= 0 && next < ids.length ? ids[next] : undefined;
+      const reply = await decide(frames, 'accept', to);
+      if (reply?.type !== 'changed') return;
+      if (to) get().go(next);
+      const which = frames.length > 1 ? `frames ${first + 1}–${first + frames.length}` : `frame ${first + 1}`;
+      const undo = keyLabel(get().screen === 'detail' ? 'frame.undo' : 'review.undo');
+      get().toast(
+        reply.frames === frames.length
+          ? `Accepted ${which} · ${undo} undoes`
+          : reply.frames
+            ? `Accepted ${reply.frames} of ${which}: the rest were accepted or skipped already · ${undo} undoes`
+            : `Nothing to accept on ${which}: each is accepted or skipped already`,
+      );
     },
     async applyRemaining() {
       const a = get().active;
@@ -387,6 +418,7 @@ export const useApp = create<Store>()((set, get) => {
       void act({ type: 'resetCorrections' });
     },
     skip() {
+      if (decideSelected('toggleSkip')) return;
       // Unskipping stays: the frame is open to work on.
       const id = activeFrame(get());
       void decided({ type: 'toggleSkip' }, !!id && data().frames[id]?.edit.state !== 'skipped');
@@ -406,12 +438,23 @@ export const useApp = create<Store>()((set, get) => {
       set({ active });
       reportCursor();
     },
+    goNext(look) {
+      const { open, frames } = data();
+      const ids = open?.frameIds ?? [];
+      const edit = (i: number) => frames[ids[i]]?.edit;
+      const at = nextWhere(ids.length, get().active, (i) => {
+        const e = edit(i);
+        return !!e && LOOK_FOR[look].is(e);
+      });
+      if (at < 0) get().toast(LOOK_FOR[look].none);
+      else get().go(at);
+    },
     strip(delta) {
       const s = get();
       const n = data().open?.frameIds.length ?? 0;
       if (s.screen === 'scan' && s.reviewMode !== 'grid') {
-        const c = reviewCount(s);
-        s.go(Math.floor(s.active / c) * c + delta * c);
+        const [first, size] = onShow(s);
+        s.go(first + delta * size);
         return;
       }
       const per = data().open?.framesPerStrip ?? 6;
@@ -568,16 +611,7 @@ export const useApp = create<Store>()((set, get) => {
 
     ...exportActions({
       ...host,
-      subject() {
-        const s = get();
-        if (s.screen === 'library') {
-          const lib = libraryRolls();
-          const r = lib[Math.min(s.libSel, lib.length - 1)];
-          if (!r) return null;
-          set({ rollId: r.id });
-        }
-        return exportSubject(get());
-      },
+      subject: () => exportSubject(get()),
       onScan: () => onScan(get()),
       frame: () => activeFrame(get()),
       selected: () => selectedFrames(get()),
@@ -643,6 +677,11 @@ export const useApp = create<Store>()((set, get) => {
 });
 
 watchNav(useApp);
+// A message is about the page it was said on: messages said on arriving come after the page change.
+useApp.subscribe((s, prev) => {
+  if ((s.screen !== prev.screen || s.rollId !== prev.rollId) && s.toastMsg === prev.toastMsg)
+    useApp.setState({ toastMsg: null });
+});
 watchRemap(useApp);
 watchMode(useApp);
 watchExport(useApp);
@@ -650,7 +689,6 @@ watchImport(useApp);
 
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {
-  clearTimeout(toastTimer);
   stopExportToast();
   resetNav();
   useApp.setState(initialState());

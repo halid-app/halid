@@ -11,7 +11,7 @@ const bar = (page: Page) => page.locator('[data-component="ReviewBar"]');
 test('correct and accept a whole roll from the keyboard, then export', async ({ page }) => {
   // Library → scanning at the first open frame.
   await page.keyboard.press('o');
-  await expect(header(page)).toContainText('14/36 accepted');
+  await expect(header(page)).toContainText('14/35 accepted · 1 skipped');
   await expect(bar(page)).toContainText('CORRECTED');
 
   // Edit the active frame: +D twice, −M once (by physical key position).
@@ -25,10 +25,10 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
 
   // In Edit, accepting moves on to the next frame (FR-LAB-06).
   await page.keyboard.press('Enter');
-  await expect(header(page)).toContainText('15/36 accepted');
+  await expect(header(page)).toContainText('15/35 accepted · 1 skipped');
   await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME17');
   for (let i = 0; i < 20; i++) await page.keyboard.press('Enter');
-  await expect(header(page)).toContainText('35/36 accepted');
+  await expect(header(page)).toContainText('35 accepted · 1 skipped');
 
   // Back to Review: the export button turns into the orange "Export 35".
   await page.keyboard.press('z');
@@ -40,7 +40,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   await expect(page.getByText("The 35 frames that aren't skipped are all accepted.")).toBeVisible();
   await expect(page.locator('#dlg-export')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('[data-component="Toast"]')).toHaveText(
+  await expect(page.locator('[data-component="StatusLine"]')).toHaveText(
     `Exporting 35 frames → …/2026-09 cinestill/export · keep working · ${QUEUE_KEY} shows progress`,
   );
   // It runs in the background (§10.6); the sample disk is full at frame 22.
@@ -93,7 +93,7 @@ test('an input method keeps the ↵ that confirms a word: a variant renamed in J
   await expect(field).toHaveValue('日本');
   await page.keyboard.press('Enter');
   await expect(field).toHaveCount(0);
-  await expect(page.locator('[data-component="Toast"]')).toHaveText('Renamed “neutral” to “日本”');
+  await expect(page.locator('[data-component="StatusLine"]')).toHaveText('Renamed “neutral” to “日本”');
 });
 
 test('import: the scan setup step shows the flat-field’s picture, and follows the pick (FR-IMP-06)', async ({
@@ -194,7 +194,7 @@ test('a key changed in Keys works at once, and the sheet shows it (FR-KEY-06)', 
   await expect(keys).toBeVisible();
   await page.keyboard.press('Slash');
   await expect(page.locator('#keymap-search')).toBeFocused();
-  await page.keyboard.type('crop');
+  await page.keyboard.type('crop mode');
   await page.keyboard.press('Enter');
   await expect(keys.locator('[data-part="capturing"]')).toBeVisible();
   // A key that's taken is refused, and says what has it.
@@ -265,7 +265,7 @@ test('a step’s undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing a
   const corrections = (text: string) =>
     page.locator('[data-component="EdgePrint"] [data-component="StepReadout"]', { hasText: text });
   const large = page.locator('[data-component="StepReadoutLarge"]');
-  const toast = page.locator('[data-component="Toast"]');
+  const status = page.locator('[data-component="StatusLine"]');
 
   // A change in Edit: D+3.
   await page.keyboard.press('z');
@@ -276,9 +276,9 @@ test('a step’s undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing a
   await page.keyboard.press('z');
   await expect(corrections('D+3 M−1')).toBeVisible();
   await page.keyboard.press('Control+KeyZ');
-  await expect(toast).toHaveText('Review undoes only accepts and skips — press Z to undo in Edit');
+  await expect(status).toHaveText('Review undoes only accepts and skips — press Z to undo in Edit');
   for (const key of ['Backspace', 'Equal']) await page.keyboard.press(key);
-  await expect(toast).toHaveText('Review — press Z to edit frame 16');
+  await expect(status).toHaveText('Review — press Z to edit frame 16');
   await expect(corrections('D+3 M−1')).toBeVisible();
 
   // Edit: the same key undoes.
@@ -287,16 +287,16 @@ test('a step’s undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing a
   await page.keyboard.press('Control+KeyZ');
   await expect(large).not.toContainText('+3');
   await expect(large).toContainText('+2');
-  await expect(toast).toHaveText('Undid D+1 on frame 16');
+  await expect(status).toHaveText('Undid D+1 on frame 16');
 });
 
 test('Ctrl Z right after Enter takes back that accept, on the frame it was made on (FR-LAB-11)', async ({ page }) => {
   await page.keyboard.press('o'); // CineStill frame 16: CORRECTED
-  const toast = page.locator('[data-component="Toast"]');
+  const status = page.locator('[data-component="StatusLine"]');
   await page.keyboard.press('z');
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME17');
   await page.keyboard.press('Control+KeyZ');
-  await expect(toast).toHaveText('Undid accept on frame 16');
+  await expect(status).toHaveText('Undid accept on frame 16');
   await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME16');
 });

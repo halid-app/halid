@@ -4,14 +4,13 @@ use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{FrameEdit, FrameState};
 use halid_core::{LabConfig, LabCorrection, StepConvention};
 
-use crate::contract::{Action, CommandError, Direction};
+use crate::contract::{Action, CommandError, Decision, Direction};
 use crate::controls;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Context {
     pub rules: controls::Context,
     pub steps: StepConvention,
-    pub frames_per_strip: u32,
     /// None until a render has told it.
     pub capture: Option<[u32; 2]>,
     /// The preference: corners placed by hand teach their run of the roll (FR-GEO-11).
@@ -99,22 +98,6 @@ pub fn apply(
             open(&LabCorrection::default()),
             LabCorrection::default(),
         )),
-        Action::AcceptStrip => {
-            let per = ctx.frames_per_strip.max(1) as usize;
-            let start = at / per * per;
-            (start..(start + per).min(frames.len()))
-                .filter(|&j| !matches!(frames[j].state, FrameState::Skipped | FrameState::Accepted))
-                .map(|j| {
-                    (
-                        j,
-                        FrameEdit {
-                            state: FrameState::Accepted,
-                            ..frames[j].clone()
-                        },
-                    )
-                })
-                .collect()
-        }
         Action::ApplyToRemaining => {
             let lab = frame.lab;
             frames
@@ -207,6 +190,41 @@ pub fn apply(
     })
 }
 
+/// Several frames at once (§5.3): the changed ones, by their place in `frames`.
+pub fn decide(frames: &[&FrameEdit], decision: Decision) -> Vec<(usize, FrameEdit)> {
+    let open = frames.iter().filter(|f| !f.is_skipped());
+    let all_accepted = open.clone().all(|f| f.state == FrameState::Accepted);
+    let all_skipped = frames.iter().all(|f| f.is_skipped());
+    let next: fn(&FrameEdit) -> FrameState = match decision {
+        Decision::ToggleAccept if all_accepted => |f| match f.state {
+            FrameState::Skipped => f.state,
+            _ => f.open_state(),
+        },
+        Decision::Accept | Decision::ToggleAccept => |f| match f.state {
+            FrameState::Skipped => f.state,
+            _ => FrameState::Accepted,
+        },
+        Decision::ToggleSkip if all_skipped => FrameEdit::open_state,
+        Decision::ToggleSkip => |_| FrameState::Skipped,
+    };
+    frames
+        .iter()
+        .enumerate()
+        .filter_map(|(j, f)| {
+            let state = next(f);
+            (state != f.state).then(|| {
+                (
+                    j,
+                    FrameEdit {
+                        state,
+                        ..(*f).clone()
+                    },
+                )
+            })
+        })
+        .collect()
+}
+
 /// One frame of a variant teaches its run (FR-GEO-11); teaching leaves a frame's state alone.
 fn teaching(frames: &[&FrameEdit], at: usize, mut next: FrameEdit) -> Vec<(usize, FrameEdit)> {
     next.geometry.teaches = true;
@@ -262,7 +280,6 @@ mod tests {
     const CTX: Context = Context {
         rules: RULES,
         steps: STEPS,
-        frames_per_strip: 3,
         capture: Some([6000, 4000]),
         teach: false,
     };
@@ -565,21 +582,47 @@ mod tests {
         assert_eq!(changed(&[frame(AUTO, 0)], 0, Action::Reset), 0);
     }
 
+    fn decided(frames: &[FrameEdit], decision: Decision) -> Vec<FrameState> {
+        let refs: Vec<&FrameEdit> = frames.iter().collect();
+        let mut out = states(frames);
+        for (j, f) in decide(&refs, decision) {
+            out[j] = f.state;
+        }
+        out
+    }
+
     #[test]
-    fn accept_strip_leaves_skipped_frames() {
-        let fr = roll(&[AUTO, AUTO, SKIP, COR, AUTO, AUTO, AUTO]);
+    fn several_frames_accept_but_the_skipped_ones() {
+        let fr = roll(&[AUTO, SKIP, COR, ACC]);
+        assert_eq!(decided(&fr, Decision::Accept), [ACC, SKIP, ACC, ACC]);
+        assert_eq!(decided(&fr, Decision::ToggleAccept), [ACC, SKIP, ACC, ACC]);
+        let refs: Vec<&FrameEdit> = fr.iter().collect();
         assert_eq!(
-            states(&run(&fr, 4, Action::AcceptStrip, &CTX).unwrap()),
-            [AUTO, AUTO, SKIP, ACC, ACC, ACC, AUTO]
+            decide(&refs, Decision::Accept).len(),
+            2,
+            "only those it changed"
+        );
+    }
+
+    #[test]
+    fn several_frames_toggle_together() {
+        let all = roll(&[ACC, SKIP, ACC]);
+        assert_eq!(
+            decided(&all, Decision::ToggleAccept),
+            [AUTO, SKIP, AUTO],
+            "all accepted: they open, the skipped one stays"
         );
         assert_eq!(
-            states(&run(&fr, 1, Action::AcceptStrip, &CTX).unwrap()),
-            [ACC, ACC, SKIP, COR, AUTO, AUTO, AUTO]
+            decided(&roll(&[SKIP, SKIP]), Decision::ToggleAccept),
+            [SKIP, SKIP]
         );
-        // The last strip may be short.
+        let mixed = vec![frame(SKIP, 0), frame(ACC, 2), frame(AUTO, 0)];
+        assert_eq!(decided(&mixed, Decision::ToggleSkip), [SKIP, SKIP, SKIP]);
+        let skipped = vec![frame(SKIP, 0), frame(SKIP, 2)];
         assert_eq!(
-            states(&run(&fr, 6, Action::AcceptStrip, &CTX).unwrap())[6],
-            ACC
+            decided(&skipped, Decision::ToggleSkip),
+            [AUTO, COR],
+            "each opens by its own steps"
         );
     }
 

@@ -3,11 +3,13 @@ import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { backend } from '../../backend';
 import type { FrameId } from '../../backend/contract.gen';
+import { keyLabel } from '../../keys/describe';
 import { onKeyDown } from '../../keys/dispatcher';
 import { useApp } from '../../store/app';
 import { applyBatch, useData } from '../../store/data';
 import { ReviewFocus } from './ReviewFocus';
 import { ReviewGrid } from './ReviewGrid';
+import { ScanHeader } from './ScanHeader';
 
 /** Which frames' components rendered: everything that draws a frame subscribes through `useFrame`. */
 const renders: FrameId[] = [];
@@ -140,5 +142,26 @@ describe('Review tiles', () => {
     const again = [...shown()].at(-1)!;
     expect(again).not.toBe(own);
     expect(again.getAttribute('src')).toBe(own.getAttribute('src'));
+  });
+});
+
+describe('Review’s clicks run commands', () => {
+  it('a tile’s double-click edits it, and its tip names the key that does', async () => {
+    await useApp.getState().openScan('cs', 15);
+    const { container } = render(<ReviewGrid />);
+    const tile = container.querySelectorAll<HTMLElement>('[data-component="StripFrame"]')[3];
+    expect(tile.title).toBe(`Double-click or ${keyLabel('view.toggleEdit', ['scan'])} to edit`);
+    await act(async () => void fireEvent.doubleClick(tile));
+    expect([useApp.getState().screen, useApp.getState().active]).toEqual(['detail', 3]);
+  });
+
+  it('the header’s switches: Edit, the layout and the surround', async () => {
+    await useApp.getState().openScan('cs', 15);
+    const { getByRole } = render(<ScanHeader />);
+    await act(async () => void fireEvent.click(getByRole('button', { name: 'Strip' })));
+    await act(async () => void fireEvent.click(getByRole('button', { name: 'Mid' })));
+    await act(async () => void fireEvent.click(getByRole('button', { name: 'Edit' })));
+    const { reviewMode, surroundReview, screen } = useApp.getState();
+    expect([reviewMode, surroundReview, screen]).toEqual(['strip', 'mid', 'detail']);
   });
 });

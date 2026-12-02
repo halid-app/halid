@@ -1,30 +1,49 @@
 import { memo } from 'react';
 import type { FrameState } from '../../backend/contract.gen';
+import { STATE_LABELS } from '../../domain/states';
 import { cn } from '../../lib/cn';
 
 /** Tick height and fill show state: accepted full and light, corrected 60%, auto 28%, skipped hollow. */
-const tick = (state: FrameState) => {
-  switch (state) {
-    case 'accepted':
-      return { h: '100%', cls: 'bg-highlight border-transparent' };
-    case 'skipped':
-      return { h: '100%', cls: 'bg-transparent border-fg-faint' };
-    case 'corrected':
-      return { h: '60%', cls: 'bg-fg-tertiary border-transparent' };
-    default:
-      return { h: '28%', cls: 'bg-tick-auto border-transparent' };
-  }
-};
+const TICKS = {
+  accepted: { h: '100%', cls: 'bg-highlight border-transparent' },
+  corrected: { h: '60%', cls: 'bg-fg-tertiary border-transparent' },
+  auto: { h: '28%', cls: 'bg-tick-auto border-transparent' },
+  skipped: { h: '100%', cls: 'bg-transparent border-fg-faint' },
+} as const satisfies Record<FrameState, { h: string; cls: string }>;
+
+const Tick = ({ state, active = false }: { state: FrameState; active?: boolean }) => (
+  <div
+    className={cn('border', TICKS[state].cls, active && 'border-b-2 border-b-accent')}
+    style={{ height: TICKS[state].h }}
+  />
+);
+
+/** What the ticks mean, drawn with the ticks themselves. */
+export function NavigatorLegend() {
+  return (
+    <>
+      {(['accepted', 'corrected', 'auto', 'skipped'] as const).map((state) => (
+        <span key={state} className="flex items-end gap-1.25">
+          <span className="flex h-2.5 w-1.25 flex-col justify-end">
+            <Tick state={state} />
+          </span>
+          {STATE_LABELS[state]}
+        </span>
+      ))}
+    </>
+  );
+}
 
 interface RollNavigatorProps {
   states: readonly FrameState[];
+  /** Frames to a group: a strip, or Review's page in Strip and Single. */
   per: number;
   active: number;
   onGo: (i: number) => void;
   height: number;
 }
 
-/** One tick per frame, grouped by strip; the current strip is outlined in the accent. */
+/** One tick per frame, grouped by strip; the current group is outlined in the accent. Every point of it goes to a frame. */
 export const RollNavigator = memo(function RollNavigator({ states, per, active, onGo, height }: RollNavigatorProps) {
   const current = Math.floor(active / per);
   const strips = Array.from({ length: Math.ceil(states.length / per) }, (_, st) =>
@@ -35,29 +54,18 @@ export const RollNavigator = memo(function RollNavigator({ states, per, active, 
       {strips.map((group, st) => (
         <div
           key={st}
-          onClick={() => onGo(st * per)}
-          className={cn(
-            'flex min-w-0 cursor-pointer gap-0.5 border p-0.5',
-            st === current ? 'border-accent' : 'border-well-line',
-          )}
+          className={cn('flex min-w-0 border px-px', st === current ? 'border-accent' : 'border-well-line')}
           style={{ flex: group.length }}
         >
           {group.map((state, j) => {
             const i = st * per + j;
-            const t = tick(state);
             return (
               <div
                 key={i}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onGo(i);
-                }}
-                className="flex min-w-0 flex-1 flex-col justify-end"
+                onClick={() => onGo(i)}
+                className="flex min-w-0 flex-1 cursor-pointer flex-col justify-end px-px py-0.5"
               >
-                <div
-                  className={cn('border border-b-2', t.cls, i === active ? 'border-b-accent' : 'border-b-transparent')}
-                  style={{ height: t.h }}
-                />
+                <Tick state={state} active={i === active} />
               </div>
             );
           })}

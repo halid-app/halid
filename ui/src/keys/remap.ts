@@ -177,6 +177,7 @@ const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   review: 'Review',
   edit: 'Edit',
   mode: 'a mode in Edit',
+  failure: 'the page that says Halid hit a problem',
   ...Object.fromEntries(OVERLAY_IDS.map((o) => [`dialog.${o}`, overlayName(o)])),
 };
 

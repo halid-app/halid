@@ -19,7 +19,7 @@
       "secondary": "#a3a3a0",
       "tertiary": "#8f8f8c",
       "muted": "#72726f",
-      "faint": "#5a5a58",
+      "faint": "#62625f",
       "disabled": "#3a3a39"
     },
     "accent": {
@@ -184,7 +184,7 @@
     "sheetTitle": {
       "family": "sans",
       "size": 17,
-      "note": "Not in the handoff: the screens use it for the titles of the sheets (Help, Preferences, Keyboard …); its size only."
+      "note": "Not in the handoff: the screens use it for the titles of the sheets (Help, Preferences, Keyboard …) and the empty library's heading; its size only."
     },
     "dialogTitle": {
       "family": "sans",
@@ -194,7 +194,7 @@
     "subheading": {
       "family": "sans",
       "size": 14,
-      "note": "Not in the handoff: the screens use it for a radio card’s title, the palette’s field, a roll’s name in the library; its size only."
+      "note": "Not in the handoff: the screens use it for a radio card’s title, the palette’s field, a roll’s name in the library, a change’s heading in What’s new; its size only."
     },
     "control": {
       "family": "sans",
@@ -283,7 +283,9 @@
     "tab": 24,
     "stepButton": 24,
     "stepValue": 19,
-    "tooltipW": 240
+    "tooltipW": 240,
+    "formLabel": 96,
+    "factLabel": 88
   },
   "film": {
     "formats": {

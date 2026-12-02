@@ -10,6 +10,7 @@ import { MENU_COMMANDS, MENU_ITEMS, MENU_RUNS } from './menuKeys';
 interface MenuSpec {
   app: string[];
   help: string[];
+  labels: Record<string, string>;
   keys: Record<string, string>;
 }
 
@@ -40,6 +41,12 @@ describe('native menu', () => {
     expect(items).toContain('checkUpdates');
     expect(Object.keys(MENU_RUNS).sort()).toEqual([...items].sort());
     for (const command of Object.values(MENU_RUNS)) expect(commandTitle(command)).toBeTruthy();
+  });
+
+  it('names each of the UI’s items by its command’s title, in title case (macOS adds the app’s name)', () => {
+    const named = (label: string) => label.replace('{app}', '').toLowerCase();
+    for (const [item, command] of Object.entries(MENU_RUNS))
+      expect(named(MENU.labels[item]), item).toContain(commandTitle(command).toLowerCase());
   });
 
   it('has the Copy and Paste the app reads in Review and Edit (FR-ROLL-01)', () => {

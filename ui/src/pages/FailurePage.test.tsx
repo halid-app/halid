@@ -3,9 +3,14 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { recorded, requestQuit } from '../backend/mock';
-import { runCommand } from '../commands';
+import { isEnabled, runCommand } from '../commands';
+import { ErrorBoundary } from '../features/app/ErrorBoundary';
+import { useApp } from '../store/app';
 import { d, press, s, settle } from '../test/edit';
 import { FailurePage } from './FailurePage';
+
+const page = () => document.querySelector('[data-component="FailurePage"]')!;
+const buttons = () => [...page().querySelectorAll('button')].map((b) => b.textContent);
 
 /** Review of the CineStill roll, then a failure drawing it. */
 async function failInReview() {
@@ -13,10 +18,33 @@ async function failInReview() {
   render(<App />);
   await settle();
   act(() => s().fail({ kind: 'crashed', message: 'Cannot read properties of undefined' }));
-  expect(document.querySelector('[data-component="FailurePage"]')).not.toBeNull();
+  expect(page()).not.toBeNull();
 }
 
-afterEach(() => vi.useRealTimers());
+/** A page that can't be drawn: the import's, once it opens. */
+function Breaks() {
+  if (useApp((st) => st.screen === 'import' && !st.failure)) throw new Error('boom');
+  return null;
+}
+
+/** The library, then an error drawing the next page, as main.tsx mounts the app. */
+async function crashOnImport() {
+  render(
+    <ErrorBoundary onError={(m) => s().fail({ kind: 'crashed', message: m })} fallback={() => 'fallback'}>
+      <App />
+      <Breaks />
+    </ErrorBoundary>,
+  );
+  await settle();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  act(() => s().goImport());
+  await settle();
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('the failure page', () => {
   it('leaves the page under it alone: its keys, menu items and Copy do nothing', async () => {
@@ -56,17 +84,42 @@ describe('the failure page', () => {
     expect(recorded.quits.length).toBe(before + 2);
   });
 
-  it('says which of its files the start couldn’t read, and what to do', () => {
+  it('draws a crash as the failure page, every way on a button with its key', async () => {
+    await crashOnImport();
+    expect(page().textContent).toContain('Halid couldn’t show this page');
+    expect(page().textContent).toContain('Reload to go on from the library');
+    expect(buttons()).toEqual(['Reload↵', 'QuitCtrl Q', 'Copy diagnosticsC', 'Report a problem…R']);
+    expect(isEnabled('app.reload')).toBe(true);
+    // The page under it takes no key, and the menu runs only the page's commands.
+    await press('KeyJ');
+    expect(runCommand('shortcuts.toggle')).toBe(false);
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    await press('KeyC');
+    await settle();
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(page().textContent).toContain('Diagnostics copied — paste them into your report');
+    await press('KeyR');
+    await settle();
+    expect(recorded.opened.at(-1)).toMatch(/^https:\/\/github\.com\/halid-app\/halid\/issues\/new/);
+  });
+
+  it('offers no reload when the engine stopped', async () => {
+    render(<App />);
+    await settle();
+    act(() => s().fail({ kind: 'stopped' }));
+    expect(buttons()).toEqual(['QuitCtrl Q', 'Copy diagnosticsC', 'Report a problem…R']);
+    expect(isEnabled('app.reload')).toBe(false);
+  });
+
+  it('says which of its files the start couldn’t read, and what to do', async () => {
     const file = '/Users/me/Library/Application Support/halid/config/preferences.json';
-    const quit = vi.fn();
     const { container, rerender } = render(
       <FailurePage
         failure={{
           kind: 'notStarted',
           why: { type: 'notStarted', problem: { type: 'newer', file, found: 99, supported: 2 } },
         }}
-        quit={quit}
-        copyDiagnostics={() => {}}
       />,
     );
     expect(container.textContent).toContain('Halid couldn’t start');
@@ -74,9 +127,16 @@ describe('the failure page', () => {
       'preferences.json was saved by a newer version of Halid, and this one can’t read it. Nothing was changed: install the latest version to go on.',
     );
     expect(container.textContent).toContain(file);
+    // No dispatcher listens here: the buttons show no keys.
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Quit',
+      'Copy diagnostics',
+      'Report a problem…',
+    ]);
+    const before = recorded.quits.length;
     screen.getByRole('button', { name: 'Quit' }).click();
-    expect(quit).toHaveBeenCalledOnce();
-    screen.getByRole('button', { name: 'Copy diagnostics' });
+    await settle();
+    expect(recorded.quits.length).toBe(before + 1);
     rerender(
       <FailurePage failure={{ kind: 'notStarted', why: { type: 'notStarted', problem: { type: 'damaged', file } } }} />,
     );
@@ -84,23 +144,9 @@ describe('the failure page', () => {
   });
 
   it('says another copy has the library open, with nothing to copy', () => {
-    const { container } = render(
-      <FailurePage failure={{ kind: 'notStarted', why: { type: 'alreadyOpen' } }} quit={() => {}} />,
-    );
+    const { container } = render(<FailurePage failure={{ kind: 'notStarted', why: { type: 'alreadyOpen' } }} />);
     expect(container.textContent).toContain('Halid is already open');
     expect(container.textContent).toContain('quit this one, and go on in the other');
     expect(container.querySelector('[data-component="CopyableText"]')).toBeNull();
-  });
-
-  it('still copies the diagnostics and reports a problem', async () => {
-    await failInReview();
-    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
-    Object.assign(navigator, { clipboard: { writeText } });
-    expect(runCommand('app.copyDiagnostics')).toBe(true);
-    await settle();
-    expect(writeText).toHaveBeenCalledOnce();
-    expect(runCommand('help.report')).toBe(true);
-    await settle();
-    expect(recorded.opened.at(-1)).toMatch(/^https:\/\/github\.com\/halid-app\/halid\/issues\/new/);
   });
 });

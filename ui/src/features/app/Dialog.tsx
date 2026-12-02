@@ -1,11 +1,13 @@
 import { Dialog as RD } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { runCommand } from '../../commands';
+import { keyLabel } from '../../keys/describe';
 import type { Scope } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import type { OverlayId } from '../../store/overlays';
+import { Button, ButtonKey } from '../../ui';
 
 /** Close the overlay on show, as Esc does: back to what it was opened over. */
 export const closeDialog = () => runCommand('dialog.close');
@@ -28,10 +30,12 @@ interface ShellProps {
 
 type Primary = keyof typeof IDS.dialogPrimary;
 
-/** An overlay (store/overlays.ts): open while it's on show and `when` its data is there; focus starts on its main element. */
-type OverlayProps = ShellProps & { when?: boolean } & (
-    { overlay: Primary; focusId?: string } | { overlay: Exclude<OverlayId, Primary>; focusId: string }
-  );
+/** Which overlay, and where its focus starts: its main element, unless `focusId` says. */
+export type OverlayTarget =
+  { overlay: Primary; focusId?: string } | { overlay: Exclude<OverlayId, Primary>; focusId: string };
+
+/** An overlay (store/overlays.ts): open while it's on show and `when` its data is there. */
+type OverlayProps = ShellProps & { when?: boolean } & OverlayTarget;
 
 /** A modal that isn't an overlay (the command palette): its owner opens and closes it. */
 type OwnProps = ShellProps & { overlay?: never; open: boolean; onClose: () => void; focusId: string };
@@ -95,6 +99,13 @@ export function DialogShell(props: OverlayProps | OwnProps) {
     </RD.Root>
   );
 }
+
+/** Close, as Esc: the one form of it, at the top right of every dialog that has no Cancel. */
+export const CloseButton = ({ id }: { id?: string }) => (
+  <Button id={id} variant="text" size="inline" onClick={closeDialog}>
+    Close <ButtonKey>{keyLabel('dialog.close')}</ButtonKey>
+  </Button>
+);
 
 export const DialogActions = ({ children, className }: { children: ReactNode; className?: string }) => (
   <div className={cn('flex justify-end gap-2', className)}>{children}</div>

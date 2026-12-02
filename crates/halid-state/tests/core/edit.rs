@@ -163,7 +163,7 @@ fn by_d(d: i32) -> LabCorrection {
 }
 
 /// As Edit sends an accept or a skip: the cursor moving on to `to` with it.
-fn decide(core: &mut Core, frame: u32, action: Action, to: u32) -> Output {
+fn moved(core: &mut Core, frame: u32, action: Action, to: u32) -> Output {
     command(
         core,
         Command::ApplyAction {
@@ -200,7 +200,7 @@ fn an_undo_right_after_a_decision_takes_it_back_from_the_frame_it_was_made_on() 
     let mut core = opened(4);
     ok(act(&mut core, 2, step(LabControl::D, true)));
     ok(act(&mut core, 3, step(LabControl::D, true)));
-    ok(decide(&mut core, 2, Action::Accept, 3));
+    ok(moved(&mut core, 2, Action::Accept, 3));
     // On frame 3, where the accept moved the cursor: the accept, not frame 3's own step.
     assert_eq!(
         stepped(&mut core, true, 3, None),
@@ -232,7 +232,7 @@ fn an_undo_right_after_a_decision_takes_it_back_from_the_frame_it_was_made_on() 
 #[test]
 fn only_right_after_the_decision_nothing_changed_since() {
     let mut core = opened(5);
-    ok(decide(&mut core, 1, Action::ToggleSkip, 2));
+    ok(moved(&mut core, 1, Action::ToggleSkip, 2));
     // A change since, on the frame the cursor moved to: Ctrl+Z there takes that.
     ok(act(&mut core, 2, step(LabControl::D, true)));
     assert_eq!(
@@ -241,7 +241,7 @@ fn only_right_after_the_decision_nothing_changed_since() {
     );
     assert_eq!(stepped(&mut core, true, 2, None), Reply::Nothing);
     // The variant's settings changed since: the same.
-    ok(decide(&mut core, 2, Action::Accept, 3));
+    ok(moved(&mut core, 2, Action::Accept, 3));
     ok(act(&mut core, 1, control(Control::ClipLow, nudge(true))));
     assert_eq!(
         stepped(&mut core, true, 3, None),
@@ -250,7 +250,7 @@ fn only_right_after_the_decision_nothing_changed_since() {
     assert_eq!(stepped(&mut core, true, 3, None), Reply::Nothing);
     assert_eq!(frames(&mut core)[1].state, FrameState::Accepted);
     // Another frame's undo with nothing to take leaves it standing; from elsewhere, the frame's own.
-    ok(decide(&mut core, 3, Action::Accept, 4));
+    ok(moved(&mut core, 3, Action::Accept, 4));
     assert_eq!(stepped(&mut core, true, 5, None), Reply::Nothing);
     assert_eq!(
         stepped(&mut core, true, 4, None),
@@ -262,10 +262,13 @@ fn only_right_after_the_decision_nothing_changed_since() {
 fn a_strip_accept_that_moved_on_undoes_as_one_from_where_it_left_the_cursor() {
     let mut core = opened(12);
     ok(act(&mut core, 2, Action::ToggleSkip));
-    ok(decide(&mut core, 2, Action::AcceptStrip, 7));
+    ok(command(
+        &mut core,
+        decide_moving(1..=6, Decision::Accept, 7),
+    ));
     assert_eq!(
         stepped(&mut core, true, 7, None),
-        took(2, &[1, 3, 4, 5, 6], Change::Accept),
+        took(1, &[1, 3, 4, 5, 6], Change::Accept),
         "the skipped frame stays out of it"
     );
     assert!(frames(&mut core)
@@ -306,7 +309,10 @@ fn reviews_undo_takes_only_an_accept_or_a_skip() {
     ok(act(&mut core, 3, control(Control::ClipLow, nudge(true))));
     assert_eq!(stepped(&mut core, true, 3, only), Reply::Nothing);
     // Right after a strip accept moved on, from where it left the cursor.
-    ok(decide(&mut core, 1, Action::AcceptStrip, 3));
+    ok(command(
+        &mut core,
+        decide_moving(1..=3, Decision::Accept, 3),
+    ));
     assert_eq!(
         stepped(&mut core, true, 3, only),
         took(1, &[1, 2, 3], Change::Accept)
@@ -359,7 +365,7 @@ fn an_undos_steps_are_as_the_user_reads_them() {
 #[test]
 fn the_frame_a_decision_moves_to_is_one_of_the_scans() {
     let mut core = opened(2);
-    let out = decide(&mut core, 1, Action::Accept, 9);
+    let out = moved(&mut core, 1, Action::Accept, 9);
     assert!(matches!(err(&out), CommandError::NotFound { .. }));
     assert_eq!(frames(&mut core)[0].state, FrameState::Auto);
 }
@@ -368,23 +374,44 @@ fn the_frame_a_decision_moves_to_is_one_of_the_scans() {
 fn a_strip_accept_undoes_as_one() {
     let mut core = opened(12);
     ok(act(&mut core, 2, Action::ToggleSkip));
-    ok(act(&mut core, 1, Action::AcceptStrip));
+    let out = ok(command(&mut core, decide(1..=3, Decision::Accept)));
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Changed { frames: 2 })
+    );
     let states = |f: &[FrameEdit]| f.iter().take(7).map(|e| e.state).collect::<Vec<_>>();
     use FrameState::{Accepted as A, Auto as O, Skipped as S};
     assert_eq!(
         states(&frames(&mut core)),
-        [A, S, A, A, A, A, O],
-        "35mm: six frames a strip, the skipped one left"
+        [A, S, A, O, O, O, O],
+        "the frames given, the skipped one left"
     );
-    // Undo on any frame of the strip reverts the whole strip.
+    // Undo on any frame it changed reverts them all.
     ok(command(
         &mut core,
         Command::Undo {
-            frame: FrameId::for_index(4),
+            frame: FrameId::for_index(3),
             only: None,
         },
     ));
     assert_eq!(states(&frames(&mut core)), [O, S, O, O, O, O, O]);
+}
+
+fn decide(frames: std::ops::RangeInclusive<u32>, decision: Decision) -> Command {
+    Command::Decide {
+        frames: frames.map(FrameId::for_index).collect(),
+        decision,
+        moves_to: None,
+    }
+}
+
+/// As accept strip sends it: the cursor moving on to `to` with it.
+fn decide_moving(frames: std::ops::RangeInclusive<u32>, decision: Decision, to: u32) -> Command {
+    Command::Decide {
+        frames: frames.map(FrameId::for_index).collect(),
+        decision,
+        moves_to: Some(FrameId::for_index(to)),
+    }
 }
 
 /// §12: over random actions, undoing every change returns to the start; redoing, to the end.
@@ -411,8 +438,12 @@ fn random_sessions_undo_to_where_they_started() {
         Action::ToggleSkip,
         Action::CopyPrevious,
         Action::Reset,
-        Action::AcceptStrip,
         Action::ApplyToRemaining,
+    ];
+    let decisions = [
+        Decision::Accept,
+        Decision::ToggleAccept,
+        Decision::ToggleSkip,
     ];
     let changed = |out: &Output| match &out.response.outcome {
         Outcome::Ok(Reply::Changed { frames }) => *frames,
@@ -431,8 +462,16 @@ fn random_sessions_undo_to_where_they_started() {
         let mut done: Vec<u32> = Vec::new();
         for _ in 0..60 {
             let frame = (rng.next_u64() % 9) as u32 + 1;
-            let action = actions[(rng.next_u64() % actions.len() as u64) as usize].clone();
-            if changed(&act(&mut core, frame, action)) > 0 {
+            let pick = (rng.next_u64() % (actions.len() + decisions.len()) as u64) as usize;
+            // Several frames are recorded on the first, as a paste is.
+            let out = match actions.get(pick) {
+                Some(action) => act(&mut core, frame, action.clone()),
+                None => command(
+                    &mut core,
+                    decide(frame..=(frame + 2).min(9), decisions[pick - actions.len()]),
+                ),
+            };
+            if changed(&out) > 0 {
                 done.push(frame);
             }
         }

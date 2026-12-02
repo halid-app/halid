@@ -76,7 +76,7 @@ function below(theme: Record<string, string>, fgs: string[], grounds: string[], 
   );
 }
 
-/** Text a reader needs: names, values, labels, readouts, states. */
+/** Text a reader needs: names, values, notes, hints, readouts, states. The quietest is fg-tertiary. */
 const TEXT = [
   'fg',
   'fg-secondary',
@@ -95,10 +95,12 @@ describe('contrast (NFR-ACC-01)', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('the standard theme: its text is AA (4.5:1), labels and hints 3:1', () => {
+  it('the standard theme: its text is AA (4.5:1), caps labels and marks 3:1', () => {
     expect(below(STANDARD, TEXT, GROUNDS, 4.5)).toEqual([]);
     // The handoff's quiet text: small caps labels, a skipped frame's state.
     expect(below(STANDARD, ['fg-muted', 'state-skipped-fg'], ['app', 'panel', 'raised', 'field'], 3)).toEqual([]);
+    // What is seen but not read, as WCAG asks of graphics: a separator, an outline, the roll navigator's ticks.
+    expect(below(STANDARD, ['fg-faint', 'tick-auto'], ['app', 'panel', 'raised', 'field'], 3)).toEqual([]);
   });
 
   it('high contrast: all its text is AAA (7:1), and 4.5:1 on a selected option', () => {

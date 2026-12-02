@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { runCommand } from '../../commands';
-import { keyLabel } from '../../keys/describe';
+import { key, keyLabel } from '../../keys/describe';
 import { show, type HintSpec } from '../../keys/hints';
 import { keyGroups, type KeyRow } from '../../keys/remap';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, KeyCap, KeyCaps, SectionLabel, SelectionMarker } from '../../ui';
+import { Button, ButtonKey, KeyCap, KeyCaps, KeyText, SectionLabel, SelectionMarker } from '../../ui';
 import { SheetDialog } from '../app/SheetDialog';
 
 const PRESET_NAMES = { letters: 'Letters', numpad: 'Numpad' } as const;
@@ -57,7 +57,7 @@ export function KeymapDialog() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search actions or keys"
             aria-label="Search the actions"
-            className="h-full min-w-0 flex-1 border-0 bg-transparent text-control text-fg outline-none placeholder:text-fg-faint"
+            className="h-full min-w-0 flex-1 border-0 bg-transparent text-control text-fg outline-none placeholder:text-fg-tertiary"
           />
         </label>
       }
@@ -82,7 +82,7 @@ export function KeymapDialog() {
       }
       component="KeymapDialog"
       screenLabel="Keys"
-      className="h-[calc(100vh-64px)] max-h-180 w-190"
+      className="h-full max-h-180 w-190"
     >
       <div
         ref={list}
@@ -144,24 +144,24 @@ function Row({
       onClick={() => useApp.getState().chooseRemap(at)}
       onDoubleClick={() => runCommand('keymap.change')}
       className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-1.75 pr-1 text-control',
+        'grid cursor-pointer grid-cols-[--spacing(3)_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-b border-line-subtle py-1.75 pr-1 text-control',
         chosen && 'bg-job-selected',
       )}
     >
       <SelectionMarker on={chosen} />
       <span className="min-w-0 truncate text-fg-soft">
         {row.label}
-        <span className="pl-2 text-fg-faint">{row.where}</span>
+        <span className="pl-2 text-fg-tertiary">{row.where}</span>
       </span>
       <span className="flex min-h-5 items-center gap-3">
         {row.changed && !capturing && (
-          <span className="flex items-center gap-1.5 text-small text-fg-faint" title="The preset’s keys">
+          <span className="flex items-center gap-1.5 text-small text-fg-tertiary" title="The preset’s keys">
             was <KeyCaps keys={row.presetCaps} className="opacity-60" />
           </span>
         )}
         {capturing ? (
           <span data-part="capturing" className="text-small text-fg">
-            Press the new key · {keyLabel('dialog.close')} cancels
+            <KeyText text={['Press the new key · ', key('dialog.close'), ' cancels']} />
           </span>
         ) : (
           <KeyCaps keys={row.caps} />
