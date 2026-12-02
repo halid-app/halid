@@ -32,7 +32,8 @@ describe('a repeat roll (FR-IMP-11)', () => {
     await press('Enter');
     expect(s().imp.step).toBe('folder');
     expect(part('setup-line')).toContain(d().importView!.setup);
-    expect(part('import-summary')).toContain('Imports 36 frames as a new roll');
+    expect(part('import-summary')).toContain('36 frames → new roll');
+    expect(part('import-summary')).toContain('Base side · flat DSC_0001.NEF');
     expect(screen.getByRole('button', { name: /Start import/ })).toBeTruthy();
     const camera = screen.getByRole('textbox', { name: 'Film camera' });
     act(() => camera.focus());
@@ -70,7 +71,7 @@ describe('a new roll’s format (FR-LIB-06)', () => {
     expect(s().imp.format).toBeNull();
     expect(part('format-from')).toBe(`From your last roll, ${last.name}`);
     await press('Enter');
-    expect(part('import-summary')).toContain(`, ${fmt(last.format).label}.`);
+    expect(part('import-summary')).toContain(` · ${fmt(last.format).label}`);
     expect(part('import-summary')).toContain('Your RAW files aren’t changed');
     await press('Backspace');
     act(() =>

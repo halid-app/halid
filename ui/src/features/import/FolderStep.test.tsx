@@ -74,8 +74,12 @@ describe('the import’s folder step', () => {
     const shown = thumbnails();
     expect(shown.map((f) => f.title)).toEqual(d().importFolder.listing?.files);
     expect(shown).toHaveLength(37);
-    expect(shown[0].parentElement?.textContent).toBe('FLAT-FIELD');
-    expect(shown.slice(1).every((f) => f.parentElement?.textContent === '')).toBe(true);
+    // Numbered in the edge print, as the frames the import makes; the flat-field isn't one.
+    const edges = [...document.querySelectorAll('[data-component="FolderContents"] [data-part="edge"]')];
+    expect(edges.map((e) => e.textContent)).toEqual([
+      'FLAT-FIELD',
+      ...Array.from({ length: 36 }, (_, i) => `${i + 1}`),
+    ]);
     expect(shown[1].querySelector('img')?.getAttribute('src')).toBe(
       backend().previews.listed(EKTAR, 'DSC_0002.NEF').src,
     );

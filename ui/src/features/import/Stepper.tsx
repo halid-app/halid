@@ -9,9 +9,10 @@ interface StepperProps {
   reach: number;
 }
 
+/** The step rail, in the page's header: one line of the house's small caps. */
 export function Stepper({ steps, current, onStep, reach }: StepperProps) {
   return (
-    <div data-component="Stepper" className="flex w-60 flex-none flex-col gap-0.5 border-r border-line-subtle py-6">
+    <nav data-component="Stepper" aria-label="Import steps" className="flex flex-none items-center gap-3">
       {steps.map((label, i) => {
         // A step that can't be gone to yet doesn't look as if it could.
         const reachable = i <= reach && i !== current;
@@ -23,20 +24,15 @@ export function Stepper({ steps, current, onStep, reach }: StepperProps) {
             disabled={!reachable && i !== current}
             onClick={() => reachable && onStep(i)}
             className={cn(
-              'flex h-9 items-center gap-3 border-0 px-5 text-left text-body',
-              i === current ? 'bg-raised' : 'bg-transparent',
-              reachable && 'hover:bg-row-hover',
-              i <= current || reachable ? 'text-fg' : 'text-fg-tertiary',
+              'flex h-7 items-center gap-1 border-0 bg-transparent pr-1 font-mono text-label font-semibold tracking-[.16em] uppercase',
+              i === current ? 'text-fg' : reachable ? 'text-fg-secondary hover:text-fg' : 'text-fg-muted',
             )}
           >
             <SelectionMarker on={i === current} />
-            <span className="w-3.5 font-mono text-caption font-medium text-fg-tertiary">{i + 1}</span>
-            <span>{label}</span>
-            <div className="flex-1" />
-            <span className="font-mono text-micro text-fg-muted">{i < current ? 'DONE' : ''}</span>
+            {label}
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }
