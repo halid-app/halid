@@ -4,6 +4,7 @@ import { CONTROLS, SCOPES, SURFACES } from '../domain/controls';
 import { blockText } from '../domain/exportPlan';
 import { fileProblemText } from '../domain/problems';
 import { clipboardLabel } from '../keys/clipboardKeys';
+import { keyLabel } from '../keys/describe';
 import { baseName } from '../lib/paths';
 
 export type Messages = { [T in CommandError['type']]?: string | null };
@@ -51,7 +52,8 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   notWritten: (e) => `Couldn’t write ${baseName(e.file)}: ${fileProblemText(e.problem)}`,
   emptyRegion: () => 'That region has nothing to sample — draw it over the picture',
   alreadyInLibrary: () => 'This scan is already in the library',
-  settingsFound: () => 'This folder has Halid settings now — choose it again to say what to do with them',
+  settingsFound: () =>
+    `This folder has Halid settings now — choose it again (${keyLabel('import.chooseFolder')}) to say what to do with them`,
   notLoaded: () => OFFLINE.edit,
   badValue: (e) => `${CONTROLS[e.control].label} doesn’t take that value`,
   wrongScope: (e) => `${CONTROLS[e.control].label} is set ${SCOPES[e.scope]}`,

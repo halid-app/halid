@@ -2,6 +2,7 @@
 import { memo, useMemo } from 'react';
 import type { BeforeShows, FilmType, FrameId } from '../../backend/contract.gen';
 import { backend } from '../../backend';
+import { runCommand } from '../../commands';
 import { shown } from '../../backend/latency';
 import { boxPixels, pictureBox } from '../../domain/shape';
 import { correctionsText } from '../../domain/steps';
@@ -39,7 +40,7 @@ export function fetchAhead(ids: readonly FrameId[], width: number, height: numbe
 
 function editFrame(i: number) {
   useApp.getState().go(i);
-  useApp.getState().setScreen('detail');
+  runCommand('edit.open');
 }
 
 interface TileProps {

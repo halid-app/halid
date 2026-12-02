@@ -247,7 +247,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['V'], 'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)'],
       [['Z'], 'Review ↔ edit frame'],
       [['\\'], 'Hold: show before image'],
-      [['?'], 'This sheet'],
+      // Its command's title, its name everywhere, for the handoff's "This sheet".
+      [['?'], 'Keyboard shortcuts'],
       [['Esc'], 'Close overlay, otherwise previous page'],
     ],
   },

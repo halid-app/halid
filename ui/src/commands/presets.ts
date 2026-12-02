@@ -12,5 +12,5 @@ export const presetCommands = defineCommands({
     enabled: () => !!useData.getState().preferences?.exportPreset,
     run: () => void s().savePreset(),
   },
-  'presets.saveAs': { title: 'Save the settings as a new preset…', run: () => void s().savePresetAs() },
+  'presets.saveAs': { title: 'Save the export settings as a new preset…', run: () => void s().savePresetAs() },
 });

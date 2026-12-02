@@ -18,7 +18,11 @@ export const helpCommands = defineCommands({
   },
   'guide.open': { title: 'Flat-field guide', run: () => s().openHelpPage('guide') },
   'welcome.open': { title: 'Welcome', run: () => s().openHelpPage('welcome') },
-  'help.licences': { title: 'Third-party licences', run: () => s().openHelpPage('licences') },
+  'help.licences': {
+    title: 'Licences',
+    keywords: ['third-party notices', 'open source'],
+    run: () => s().openHelpPage('licences'),
+  },
   'whatsNew.open': { title: 'What’s new', run: () => s().openHelpPage('whatsNew') },
   'help.report': { title: 'Report a problem…', whileFailed: true, run: () => void s().reportProblem() },
 });

@@ -109,7 +109,6 @@ export function ScanHeader() {
   const screen = useApp((s) => s.screen);
   const reviewMode = useApp((s) => s.reviewMode);
   const surround = useApp(surroundOf);
-  const { setScreen, setReviewMode, setSurround } = useApp.getState();
   const detail = screen === 'detail';
   const scan = scans.find((s) => s.id === open?.scan.id);
   if (!roll || !open || !scan) return null;
@@ -122,8 +121,7 @@ export function ScanHeader() {
         type="button"
         title={`Back (${keyLabel('nav.up')})`}
         onClick={() => runCommand('nav.up')}
-        // eslint-disable-next-line no-restricted-syntax -- the back arrow's glyph, at the heading's size but not its weight
-        className="size-7 flex-none text-[15px] text-fg-secondary hover:text-fg"
+        className="size-7 flex-none text-heading font-normal text-fg-secondary hover:text-fg"
       >
         ‹
       </button>
@@ -194,20 +192,26 @@ export function ScanHeader() {
         size="xs"
         options={VIEW}
         value={detail ? 'detail' : 'scan'}
-        onChange={setScreen}
+        onChange={(v) => runCommand(v === 'detail' ? 'edit.open' : 'review.open')}
         aria-label="Review or edit"
       />
       {!detail && (
-        <Segmented size="xs" options={LAYOUT} value={reviewMode} onChange={setReviewMode} aria-label="Review layout" />
+        <Segmented
+          size="xs"
+          options={LAYOUT}
+          value={reviewMode}
+          onChange={(layout) => runCommand('review.setLayout', { layout })}
+          aria-label="Review layout"
+        />
       )}
       <Pipe />
       {/* A label, so the first to go when the window is narrow (§10). */}
-      <span className="text-meta text-fg-muted max-lg:hidden">Surround</span>
+      <span className="text-meta text-fg-tertiary max-lg:hidden">Surround</span>
       <Segmented
         size="xs"
         options={SURROUND}
         value={surround}
-        onChange={(v) => setSurround(detail ? 'edit' : 'review', v)}
+        onChange={(value) => runCommand('view.setSurround', { which: detail ? 'edit' : 'review', value })}
         optionClassName="px-2"
         aria-label="Surround"
       />

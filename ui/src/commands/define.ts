@@ -8,7 +8,10 @@ export interface CommandContext {
 }
 
 export interface CommandSpec<A = void> {
+  /** Its one name: the palette's, the menus', the shortcut sheet's. */
   title: string;
+  /** Other words the palette finds it by. */
+  keywords?: readonly string[];
   /** Whether it can run now, never where it applies: that's its keys' scope (keys/scopes.ts). */
   enabled?: (args: A) => boolean;
   /** Runs while a failure takes the window (NFR-REL-03); every other command waits. */

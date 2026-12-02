@@ -32,7 +32,7 @@ export function WhatsNewDialog() {
       }
       component="WhatsNewDialog"
       screenLabel="What’s new"
-      className="max-h-[min(760px,calc(100vh-64px))] w-160"
+      className="max-h-[min(--spacing(190),100%)] w-160"
     >
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
       <div

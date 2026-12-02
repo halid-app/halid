@@ -22,7 +22,7 @@ import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type 
 import { selfTest } from '../gpu/selftest';
 import { clampIndex, cycle } from '../lib/lists';
 import { keyLabel } from '../keys/describe';
-import { frameAt, libraryRolls, openStates, rollOnShow, useData } from './data';
+import { frameAt, openStates, rollOnShow, useData, type OnShow } from './data';
 import { errorText } from './messages';
 import {
   exportActions,
@@ -111,6 +111,7 @@ export interface AppState
 
   imp: ImportState;
 
+  /** The status line's message, until the next or a page change (SPEC §10). */
   toastMsg: string | null;
 }
 
@@ -139,6 +140,7 @@ export interface Actions
     UpdatesActions,
     FailureActions,
     ClipboardActions {
+  /** A refusal, an error or a short confirmation, to the status line. */
   toast(msg: string): void;
 
   /** A Lab step on the active frame; `held`: its key is held down. */
@@ -197,7 +199,7 @@ export type Store = AppState & Actions;
 
 const data = () => useData.getState();
 
-export const curRoll = (s: Pick<AppState, 'rollId'>) => rollOnShow(data(), s.rollId);
+export const curRoll = (s: OnShow) => rollOnShow(data(), s);
 
 export const activeFrame = (s: Pick<AppState, 'active'>) => frameAt(data(), s.active);
 
@@ -215,14 +217,12 @@ export const surroundOf = (s: AppState) => (s.screen === 'detail' ? s.surroundEd
 
 const onScan = (s: AppState) => s.screen === 'scan' || s.screen === 'detail';
 
-/** What Export acts on: the open variant in Review and Edit, else the roll's pick. */
+/** What Export acts on: the open variant in Review and Edit, else the pick of the roll on show. */
 function exportSubject(s: AppState): VariantRef | null {
   const d = data();
   if (onScan(s) && d.open) return { scan: d.open.scan.id, variant: d.open.variant.meta.id };
   return curRoll(s)?.pick ?? null;
 }
-
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 const initialState = (): AppState => ({
   ...initialNav(),
@@ -339,9 +339,7 @@ export const useApp = create<Store>()((set, get) => {
     ...initialState(),
 
     toast(msg) {
-      clearTimeout(toastTimer);
       set({ toastMsg: msg });
-      toastTimer = setTimeout(() => set({ toastMsg: null }), 2400);
     },
 
     ...navActions({ ...host, reportCursor, offerNewerSetup: (scan, newer) => get().offerNewerSetup(scan, newer) }),
@@ -589,16 +587,7 @@ export const useApp = create<Store>()((set, get) => {
 
     ...exportActions({
       ...host,
-      subject() {
-        const s = get();
-        if (s.screen === 'library') {
-          const lib = libraryRolls();
-          const r = lib[Math.min(s.libSel, lib.length - 1)];
-          if (!r) return null;
-          set({ rollId: r.id });
-        }
-        return exportSubject(get());
-      },
+      subject: () => exportSubject(get()),
       onScan: () => onScan(get()),
       frame: () => activeFrame(get()),
       selected: () => selectedFrames(get()),
@@ -664,6 +653,11 @@ export const useApp = create<Store>()((set, get) => {
 });
 
 watchNav(useApp);
+// A message is about the page it was said on: messages said on arriving come after the page change.
+useApp.subscribe((s, prev) => {
+  if ((s.screen !== prev.screen || s.rollId !== prev.rollId) && s.toastMsg === prev.toastMsg)
+    useApp.setState({ toastMsg: null });
+});
 watchRemap(useApp);
 watchMode(useApp);
 watchExport(useApp);
@@ -671,7 +665,6 @@ watchImport(useApp);
 
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {
-  clearTimeout(toastTimer);
   stopExportToast();
   resetNav();
   useApp.setState(initialState());

@@ -11,6 +11,7 @@ import { useData } from '../../store/data';
 import { selectedCount } from '../../store/selection';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
 import { Button, ButtonKey, KeyHintLine } from '../../ui';
+import { StatusLine } from '../app/StatusLine';
 import { FrameHeading } from './FrameHeading';
 import { MiniHistogram } from './Histogram';
 import { NavigatorLegend, RollNavigator } from './RollNavigator';
@@ -44,7 +45,7 @@ export function ReviewBar() {
         <div className="flex min-w-30 flex-1 flex-col gap-1.25">
           <RollNavigator states={states} per={per} active={active} onGo={go} height={22} />
           {/* Narrow, the legend drops from the end, whole: what doesn't fit wraps out of sight. The header has the counts. */}
-          <div className="flex h-3 flex-wrap gap-x-3.5 gap-y-2 overflow-hidden font-mono text-badge leading-3 font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
+          <div className="flex h-3 flex-wrap gap-x-3.5 gap-y-2 overflow-hidden font-mono text-badge leading-3 font-medium tracking-[.06em] whitespace-nowrap text-fg-tertiary">
             <span>{stripInfo(states.length, per, active, REVIEW_PAGES[reviewMode].word)}</span>
             <NavigatorLegend />
           </div>
@@ -72,6 +73,7 @@ export function ReviewBar() {
         buttons
         help={helpHint()}
         hints={scanHints(false, reviewMode, null, selected)}
+        status={<StatusLine />}
         className="gap-1.5 px-4.5"
       />
     </div>

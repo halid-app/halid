@@ -9,6 +9,7 @@ export { Frame } from './Frame';
 export { HintText } from './HintText';
 export { KeyCap, KeyCaps } from './KeyCap';
 export { KeyHintLine } from './KeyHintLine';
+export { KeyText } from './KeyText';
 export { RadioCards } from './RadioCard';
 export { ScreenLayout } from './ScreenLayout';
 export { Segmented } from './Segmented';

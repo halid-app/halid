@@ -40,7 +40,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   await expect(page.getByText("The 35 frames that aren't skipped are all accepted.")).toBeVisible();
   await expect(page.locator('#dlg-export')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('[data-component="Toast"]')).toHaveText(
+  await expect(page.locator('[data-component="StatusLine"]')).toHaveText(
     `Exporting 35 frames → …/2026-09 cinestill/export · keep working · ${QUEUE_KEY} shows progress`,
   );
   // It runs in the background (§10.6); the sample disk is full at frame 22.
@@ -93,7 +93,7 @@ test('an input method keeps the ↵ that confirms a word: a variant renamed in J
   await expect(field).toHaveValue('日本');
   await page.keyboard.press('Enter');
   await expect(field).toHaveCount(0);
-  await expect(page.locator('[data-component="Toast"]')).toHaveText('Renamed “neutral” to “日本”');
+  await expect(page.locator('[data-component="StatusLine"]')).toHaveText('Renamed “neutral” to “日本”');
 });
 
 test('import: the scan setup step shows the flat-field’s picture, and follows the pick (FR-IMP-06)', async ({
@@ -263,7 +263,7 @@ test('undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing and say to p
   const corrections = (text: string) =>
     page.locator('[data-component="EdgePrint"] [data-component="StepReadout"]', { hasText: text });
   const large = page.locator('[data-component="StepReadoutLarge"]');
-  const toast = page.locator('[data-component="Toast"]');
+  const status = page.locator('[data-component="StatusLine"]');
 
   // A change in Edit: D+3.
   await page.keyboard.press('z');
@@ -274,7 +274,7 @@ test('undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing and say to p
   await page.keyboard.press('z');
   await expect(corrections('D+3 M−1')).toBeVisible();
   for (const key of ['Control+KeyZ', 'Backspace', 'Equal']) await page.keyboard.press(key);
-  await expect(toast).toHaveText('Review — press Z to edit frame 16');
+  await expect(status).toHaveText('Review — press Z to edit frame 16');
   await expect(corrections('D+3 M−1')).toBeVisible();
 
   // Edit: the same key undoes.
@@ -283,5 +283,5 @@ test('undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing and say to p
   await page.keyboard.press('Control+KeyZ');
   await expect(large).not.toContainText('+3');
   await expect(large).toContainText('+2');
-  await expect(toast).toHaveText('Undo');
+  await expect(status).toHaveText('Undo');
 });

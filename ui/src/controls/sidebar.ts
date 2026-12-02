@@ -10,7 +10,7 @@ import type {
 } from '../backend/contract.gen';
 import { baseText, levelsText } from '../domain/density';
 import type { DetailTab } from '../domain/types';
-import { keyLabel, keysText } from '../keys/describe';
+import { key, keyLabel, keysText } from '../keys/describe';
 import type { Values } from '../store/data';
 import type { EditMode, ModeKind } from '../store/mode';
 import { exportRows, type ExportActions, type ExportInput } from './export';
@@ -100,7 +100,13 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
               note(
                 'sampling',
                 '',
-                `Sampling — click or drag on the unexposed film edge, then press ${keyLabel('mode.apply')} to use it. ${keyLabel('mode.cancel')} or another tab cancels.`,
+                [
+                  'Sampling — click or drag on the unexposed film edge, then press ',
+                  key('mode.apply'),
+                  ' to use it. ',
+                  key('mode.cancel'),
+                  ' or another tab cancels.',
+                ],
                 'soft',
                 true,
               ),
