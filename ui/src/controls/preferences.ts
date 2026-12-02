@@ -3,7 +3,7 @@ import type { BeforeShows, Control, LabControl, Op, PreviewMode } from '../backe
 import { BEFORE_BADGE } from '../domain/controls';
 import { selfTestFailed, selfTestText } from '../domain/preview';
 import { correctionCommand, STEP_GROUPS } from '../domain/steps';
-import { keyLabel } from '../keys/describe';
+import { key, keyLabel } from '../keys/describe';
 import type { Values } from '../store/data';
 import type { Specs } from './model';
 import { group, note, settingRows, type Row } from './rows';
@@ -73,7 +73,7 @@ export function preferenceRows(
     note(
       'skipBlanksNote',
       '',
-      `Blank frames and fogged leader start Skipped · ${keyLabel('frame.skip')} brings one back`,
+      ['Blank frames and fogged leader start Skipped · ', key('frame.skip'), ' brings one back'],
       'soft',
     ),
     // FR-GEO-11.
@@ -91,7 +91,7 @@ export function preferenceRows(
       key: 'selfTestAgain',
       buttons: [{ id: 'selfTest', label: 'Run the self-test again', run: act.selfTest }],
     },
-    group(`BEFORE / AFTER  ${keyLabel('view.before')}`),
+    group(['BEFORE / AFTER ', key('view.before')]),
     ...setting('beforeShows', { label: `Hold ${keyLabel('view.before')} shows` }),
     note('badge', 'Badge', BEFORE_BADGE[shows], 'soft'),
     // NFR-ACC-01.

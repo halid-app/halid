@@ -42,7 +42,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
     >
       <div className="font-mono text-caption leading-none font-semibold tracking-[.16em] text-fg">LIBRARY</div>
       <Segmented options={VIEWS} value={libView} onChange={setLibView} aria-label="Library view" />
-      <div className="flex items-center gap-2 text-small text-fg-muted">
+      <div className="flex items-center gap-2 text-small text-fg-tertiary">
         <span>Sort</span>
         <Select
           value={sort}
@@ -78,7 +78,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
         <ButtonKey>{keyLabel('library.toggleFilters')}</ButtonKey>
       </Button>
       <div className="flex-1" />
-      <span className="font-mono text-small text-fg-muted tabular-nums">{count}</span>
+      <span className="font-mono text-small text-fg-tertiary tabular-nums">{count}</span>
       {importButton}
     </div>
   );

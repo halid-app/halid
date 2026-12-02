@@ -18,7 +18,7 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useActive, useBefore, useCurRoll, useFrame, useOpen } from '../../store/hooks';
 import { tableSize } from '../../store/zoom';
-import { BeforeBadge, Frame } from '../../ui';
+import { BeforeBadge, ButtonKey, Frame } from '../../ui';
 import { CaptureRegion } from './CaptureRegion';
 import { CornersOverlay } from './CornersOverlay';
 import { CropOverlay } from './CropOverlay';
@@ -234,7 +234,7 @@ export function LightTable() {
           onClick={() => runCommand('edit.toggleSidebar')}
           className="absolute top-3 right-4 z-[5] h-5.5 rounded-control border border-line-strong bg-app px-2 font-mono text-micro font-semibold tracking-[.12em] text-fg-tertiary hover:text-fg"
         >
-          SIDEBAR · {keyLabel('edit.toggleSidebar')}
+          SIDEBAR <ButtonKey>{keyLabel('edit.toggleSidebar')}</ButtonKey>
         </button>
       )}
       {kind === 'base' || kind === 'corners' ? (

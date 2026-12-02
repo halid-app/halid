@@ -23,7 +23,7 @@ export function PreferencesSheet() {
     <SheetDialog
       overlay="prefs"
       title="Preferences"
-      aside={<span className="font-mono text-small text-fg-muted">{keyLabel('prefs.open')}</span>}
+      aside={<span className="font-mono text-small text-fg-tertiary">{keyLabel('prefs.open')}</span>}
       closeId={IDS.dialogPrimary.prefs}
       hints={HINTS}
       hintScopes={['controls', ...overlayScopes('prefs')]}

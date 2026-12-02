@@ -15,15 +15,15 @@ import {
   writingText,
   type TagLook,
 } from '../../domain/exportJobs';
-import { keyLabel } from '../../keys/describe';
+import { key, keyLabel } from '../../keys/describe';
 import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Badge, Button, ButtonKey, ProgressBar, SelectionMarker, HintText } from '../../ui';
-import { closeDialog, DialogShell } from '../app/Dialog';
+import { Badge, Button, ButtonKey, ProgressBar, SelectionMarker, HintText, KeyText } from '../../ui';
+import { CloseButton, DialogShell } from '../app/Dialog';
 
 const app = () => useApp.getState();
 
@@ -53,7 +53,7 @@ function FailedFrames({ job }: { job: JobView }) {
       {job.failed.map((f) => {
         const line = failedLine(f);
         return (
-          <div key={f.number} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 font-mono text-meta">
+          <div key={f.number} className="grid grid-cols-[--spacing(18)_minmax(0,1fr)] gap-2 font-mono text-meta">
             <span className="text-fg">{line.frame}</span>
             <span className="wrap-anywhere text-fg-soft">{line.text}</span>
           </div>
@@ -74,7 +74,7 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
       aria-current={chosen || undefined}
       onClick={() => useApp.setState({ queueSel: at })}
       className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-1.25 border-b border-line-subtle py-3 pr-4 pl-2.5',
+        'grid cursor-pointer grid-cols-[--spacing(3)_minmax(0,1fr)] gap-x-2.5 gap-y-1.25 border-b border-line-subtle py-3 pr-4 pl-2.5',
         chosen && 'bg-job-selected',
       )}
     >
@@ -89,7 +89,7 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
       <span title={dest} className="min-w-0 truncate font-mono text-meta text-fg-tertiary">
         {destinationLine(job.title.destination)}
       </span>
-      <span className="truncate font-mono text-caption text-fg-faint">{jobSettings(job)}</span>
+      <span className="truncate font-mono text-caption text-fg-tertiary">{jobSettings(job)}</span>
       {job.state.type === 'running' && (
         <>
           <div className="flex items-center gap-2.5 pt-0.5">
@@ -166,23 +166,18 @@ export function ExportQueue() {
             {queueSummary(jobs)}
           </span>
           <div className="flex-1" />
-          <Button
-            size="24"
-            className="disabled:border-line-card disabled:text-fg-disabled"
-            disabled={!anyFinished}
-            onClick={() => runCommand('queue.clear')}
-          >
+          <Button size="24" disabled={!anyFinished} onClick={() => runCommand('queue.clear')}>
             Clear finished
             <ButtonKey>{keyLabel('queue.clear')}</ButtonKey>
           </Button>
-          <Button variant="text" size="24" onClick={closeDialog} className="px-1">
-            Close {keyLabel('dialog.close')}
-          </Button>
+          <CloseButton />
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {jobs.length === 0 ? (
             <div className="px-4 py-7 text-control leading-normal text-fg-tertiary">
-              No exports. {keyLabel('export.open')} starts one — it runs here while you keep working.
+              <KeyText
+                text={['No exports. ', key('export.open'), ' starts one — it runs here while you keep working.']}
+              />
             </div>
           ) : (
             jobs.map((j, i) => <ExportJob key={j.job} job={j} at={i} chosen={i === chosen} />)
@@ -191,7 +186,7 @@ export function ExportQueue() {
         <HintText
           spaced
           hints={resolveHints(HINTS, overlayScopes('queue'))}
-          className="h-8.5 flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-faint"
+          className="h-8.5 flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-tertiary"
         />
       </div>
     </DialogShell>

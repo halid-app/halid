@@ -8,5 +8,7 @@ export const FormLabel = ({ children, top = false }: { children: ReactNode; top?
 );
 
 export const FormGrid = ({ children }: { children: ReactNode }) => (
-  <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-3.5">{children}</div>
+  <div className="grid grid-cols-[var(--spacing-form-label)_minmax(0,1fr)] items-center gap-x-4 gap-y-3.5">
+    {children}
+  </div>
 );

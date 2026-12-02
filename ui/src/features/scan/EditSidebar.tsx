@@ -13,7 +13,7 @@ import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Button } from '../../ui';
+import { Button, ButtonKey } from '../../ui';
 import { ExposureReadout } from './ExposureReadout';
 import { FrameHeading } from './FrameHeading';
 import { Histogram } from './Histogram';
@@ -88,10 +88,12 @@ function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
           onClick={() => runCommand('edit.tab', { tab: t.tab })}
           className={cn(
             'flex h-tab min-w-max flex-none items-center justify-center gap-1 border-0 border-b-2 bg-transparent px-1.5 text-small hover:text-fg',
-            t.tab === tab ? 'border-accent text-fg' : 'border-transparent text-fg-muted',
+            t.tab === tab ? 'border-accent text-fg' : 'border-transparent text-fg-tertiary',
           )}
         >
-          <span className="font-mono text-micro text-fg-faint">{keyLabel(invocation('edit.tab', { tab: t.tab }))}</span>
+          <span className="font-mono text-micro text-fg-tertiary">
+            {keyLabel(invocation('edit.tab', { tab: t.tab }))}
+          </span>
           {t.tab}
           <span className={cn('size-1 rounded-full', t.changed ? 'bg-accent' : 'bg-transparent')} />
         </button>
@@ -209,7 +211,9 @@ function SidebarFrame() {
       <div className="flex flex-wrap items-center gap-2">
         <FrameHeading frame={frame} />
         <div className="flex-1" />
-        <span className="font-mono text-hint font-medium text-fg-muted">{stripInfo(states.length, per, active)}</span>
+        <span className="font-mono text-hint font-medium text-fg-tertiary">
+          {stripInfo(states.length, per, active)}
+        </span>
       </div>
       <div className="flex min-w-0 items-baseline gap-2.5">
         <ExposureReadout ev={rendered ? hist.ev : null} verdict={verdict} />
@@ -223,16 +227,16 @@ function SidebarFrame() {
       <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
       <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
         <Button variant="primary" size="30" className="px-0 text-small" onClick={() => runCommand('frame.accept')}>
-          Accept {keyLabel('frame.accept')}
+          Accept <ButtonKey>{keyLabel('frame.accept')}</ButtonKey>
         </Button>
         <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.copyPrevious')}>
-          Prev {keyLabel('frame.copyPrevious')}
+          Prev <ButtonKey>{keyLabel('frame.copyPrevious')}</ButtonKey>
         </Button>
         <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.skip')}>
-          Skip {keyLabel('frame.skip')}
+          Skip <ButtonKey>{keyLabel('frame.skip')}</ButtonKey>
         </Button>
         <Button size="30" className="px-0 text-meta" onClick={() => runCommand('frame.reset')}>
-          Auto {keyLabel('frame.reset')}
+          Auto <ButtonKey>{keyLabel('frame.reset')}</ButtonKey>
         </Button>
       </div>
     </div>

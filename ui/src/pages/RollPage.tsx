@@ -1,5 +1,5 @@
 import { runCommand } from '../commands';
-import { Badge, Button, SectionLabel, KeyHintLine, ScreenLayout } from '../ui';
+import { Badge, Button, ButtonKey, SectionLabel, KeyHintLine, ScreenLayout } from '../ui';
 import { ThumbStrip } from '../features/library/Thumbs';
 import { OfflineBanner, PageHeader, UnreadableBanner } from '../features/app/PageHeader';
 import { RollMetadataForm } from '../features/roll/RollMetadataForm';
@@ -92,7 +92,7 @@ export function RollPage() {
         >
           <Button onClick={() => runCommand('export.open')}>Export…</Button>
           <Button variant="primary" className="px-3.5" onClick={() => runCommand('roll.openVariant')}>
-            Open {sel.scan?.name} · {sel.variant?.name} {keyLabel('roll.openVariant')}
+            Open {sel.scan?.name} · {sel.variant?.name} <ButtonKey>{keyLabel('roll.openVariant')}</ButtonKey>
           </Button>
         </PageHeader>
       }

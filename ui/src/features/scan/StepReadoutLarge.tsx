@@ -134,22 +134,10 @@ export function StepReadoutLarge({ onPickNeutral, onResetColour, ...props }: Ste
           <span className={heading}>COLOUR</span>
           <span className="flex-1" />
           <div className="flex gap-1">
-            <Button
-              size="20"
-              disabled={bw}
-              title="Sets C M Y from a grey patch"
-              onClick={onPickNeutral}
-              className="disabled:opacity-40"
-            >
+            <Button size="20" disabled={bw} title="Sets C M Y from a grey patch" onClick={onPickNeutral}>
               Pick neutral…
             </Button>
-            <Button
-              size="20"
-              disabled={bw}
-              title="C M Y back to 0"
-              onClick={onResetColour}
-              className="disabled:opacity-40"
-            >
+            <Button size="20" disabled={bw} title="C M Y back to 0" onClick={onResetColour}>
               Reset colour
             </Button>
           </div>

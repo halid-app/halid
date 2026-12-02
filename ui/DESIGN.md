@@ -18,7 +18,7 @@ colors:
   fg-secondary: "#a3a3a0"
   fg-tertiary: "#8f8f8c"
   fg-muted: "#72726f"
-  fg-faint: "#5a5a58"
+  fg-faint: "#62625f"
   fg-disabled: "#3a3a39"
   accent: "oklch(0.74 0.16 58)"
   accent-ink: "#1a0d00"
@@ -73,7 +73,7 @@ colors:
   inactive: "#333332"
   cap-inactive: "#454544"
   out-of-month: "#3f3f3d"
-  tick-auto: "#4a4a48"
+  tick-auto: "#62625f"
   well: "#101010"
   well-line: "#1f1f1f"
   row-hover: "#161616"
@@ -210,6 +210,7 @@ From SPEC.md §10, *Visual direction*:
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
 - **Display (NFR-ACC-01).**
   - The theme is Auto, Standard or High contrast. Auto is high contrast while the system asks for more contrast.
+  - In the standard theme, every text a reader needs (names, values, notes, key hints, readouts) is 4.5:1 or more, as WCAG AA asks. Small caps labels are 3:1 or more, and so are marks that are seen but not read: a separator, an outline, the roll navigator's ticks.
   - High contrast has a black ground, brighter lines, every text grey at 7:1 or more, and a 2 px focus ring. What touches a photo doesn't change: the surrounds, the marks drawn on it, and the negative's own colours.
   - The UI's scale is 100% to 200%, in steps of 25, and it is the webview's zoom. No key changes it.
   - Every page is made to fit 960×500 CSS pixels: a 1920×1080 screen at 200%, less the system's bars. The window's minimum is that size at the UI's scale.
@@ -232,7 +233,7 @@ Each colour is a Tailwind utility of the same name (`bg-app`, `text-fg-muted`, `
 - **Colour hints: the dots on the Lab buttons (never next to a photo):** `hint-cyan`, `hint-red`, `hint-magenta`, `hint-green`, `hint-yellow`, `hint-blue`
 - **Scope tags (ALL), tooltips, the frame panel:** `scope-tag`, `scope-tag-border`, `tooltip-bg`, `tooltip-border`, `tooltip-underline`, `frame-panel`
 - **Export (v7): the blocked box, the chosen job in the queue, progress bars:** `blocked`, `job-selected`, `progress-fill`, `progress-track`
-- **Greys outside design-tokens.json, in index.css:** `fg-soft` (unselected roll names, sheet rows), `cap` (key-cap glyphs (not `keycap`: that name is a type size)), `step-zero` (a zero step in a small readout), `highlight` (active-frame outline, ACCEPTED fill, picked dates), `inactive` (B&W C/M/Y in the large readout), `cap-inactive`, `out-of-month`, `tick-auto` (roll navigator: AUTO tick), `well` (histogram wells, offline banner), `well-line`, `row-hover`, `row-selected`, `press` (button hover, active caption cell), `toast`, `line-card`, `line-page`, `line-popover`, `line-sheet`, `line-badge` (a setup's flat-field badge), `perforation-empty`
+- **Greys outside design-tokens.json, in index.css:** `fg-soft` (unselected roll names, sheet rows), `cap` (key-cap glyphs (not `keycap`: that name is a type size)), `step-zero` (a zero step in a small readout), `highlight` (active-frame outline, ACCEPTED fill, picked dates), `inactive` (B&W C/M/Y in the large readout), `cap-inactive`, `out-of-month`, `tick-auto` (roll navigator: AUTO tick, 3:1 as a graphic), `well` (histogram wells, offline banner), `well-line`, `row-hover`, `row-selected`, `press` (button hover, active caption cell), `toast`, `line-card`, `line-page`, `line-popover`, `line-sheet`, `line-badge` (a setup's flat-field badge), `perforation-empty`
 
 ## Typography
 
@@ -252,9 +253,9 @@ Each step is a `text-<step>` utility that sets its size and, where it has them, 
 - `keycap`: mono
 - `readout-m`: mono. Not in the handoff: the screens use it for the frame number in Review and Edit; its size only.
 - `readout-s`: mono. Not in the handoff: the screens use it for the exposure readout's value; its size only.
-- `sheet-title`: sans. Not in the handoff: the screens use it for the titles of the sheets (Help, Preferences, Keyboard …); its size only.
+- `sheet-title`: sans. Not in the handoff: the screens use it for the titles of the sheets (Help, Preferences, Keyboard …) and the empty library's heading; its size only.
 - `dialog-title`: sans. Not in the handoff: the screens use it for the titles of dialogs, and the versions in What’s new; its size only.
-- `subheading`: sans. Not in the handoff: the screens use it for a radio card’s title, the palette’s field, a roll’s name in the library; its size only.
+- `subheading`: sans. Not in the handoff: the screens use it for a radio card’s title, the palette’s field, a roll’s name in the library, a change’s heading in What’s new; its size only.
 - `control`: sans. Not in the handoff: the screens use it for buttons, fields and form rows, and the text of dialogs, sheets and toasts; its size only.
 - `meta`: sans. Not in the handoff: the screens use it for key hint lines, small buttons and segments, and the notes and readouts beside a value; its size only.
 - `caption`: mono. Not in the handoff: the screens use it for the smallest buttons and segments, and counts and numbers in lists; its size only.
@@ -267,7 +268,7 @@ Each step is a `text-<step>` utility that sets its size and, where it has them, 
 
 Spacing is Tailwind’s 4px scale, whose steps `0.5`, `1`, `1.5`, `2`, `3`, `4`, `5`, `6`, `8`, `10` are the design’s. Fixed sizes are spacing utilities of their own (`h-header`, `w-sidebar-default`):
 
-- **Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default …:** `header` 44px, `top-bar` 48px, `control` 28px, `control-l` 32px, `keycap` 18px, `deck-a` 214px, `deck-b` 246px, `hint-line` 32px, `deck-levels` 272px, `mode-bar` 44px, `slider-track` 2px, `slider-thumb-w` 5px, `slider-thumb-h` 14px, `slider-value-field` 64px, `loupe` 176px, `zoom-navigator-max` 150px, `sidebar-default` 380px, `sidebar-min` 320px, `sidebar-max` 560px, `tab` 24px, `step-button` 24px, `step-value` 19px, `tooltip-w` 240px
+- **Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default …:** `header` 44px, `top-bar` 48px, `control` 28px, `control-l` 32px, `keycap` 18px, `deck-a` 214px, `deck-b` 246px, `hint-line` 32px, `deck-levels` 272px, `mode-bar` 44px, `slider-track` 2px, `slider-thumb-w` 5px, `slider-thumb-h` 14px, `slider-value-field` 64px, `loupe` 176px, `zoom-navigator-max` 150px, `sidebar-default` 380px, `sidebar-min` 320px, `sidebar-max` 560px, `tab` 24px, `step-button` 24px, `step-value` 19px, `tooltip-w` 240px, `form-label` 96px, `fact-label` 88px
 - **Export sizes: w-export-dialog, w-queue-panel, w-export-toast, w-indicator-bar, w-export-label:** `export-dialog` 580px, `queue-panel` 540px, `export-toast` 460px, `indicator-bar` 72px, `export-label` 104px, `queue-offset` 44px
 
 ## Elevation & Depth
