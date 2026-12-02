@@ -87,7 +87,7 @@ export function shortcutSheet(): SheetGroup[] {
         }),
         titled('view.toggleEdit'),
         titled('view.before'),
-        row(['shortcuts.toggle'], 'This sheet'),
+        titled('shortcuts.toggle'),
         row(['nav.back'], 'Close overlay, otherwise previous page'),
       ],
     },

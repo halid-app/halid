@@ -1,3 +1,4 @@
+import { commandTitle } from '../../commands';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { SheetDialog } from '../app/SheetDialog';
@@ -8,7 +9,7 @@ export function LicencesDialog() {
   return (
     <SheetDialog
       overlay="licences"
-      title="Licences"
+      title={commandTitle('help.licences')}
       aside={<span className="text-small text-fg-tertiary">Halid: MIT or Apache 2.0, at your choice</span>}
       component="LicencesDialog"
       screenLabel="Licences"

@@ -48,6 +48,7 @@ export const appCommands = defineCommands({
   'palette.open': { title: 'Command palette', run: () => s().openPalette() },
   'shortcuts.toggle': {
     title: 'Keyboard shortcuts',
+    keywords: ['shortcut sheet', 'keys'],
     // For where it's opened: the scopes of the keys there, Review's with a selection among them (FR-KEY-03).
     run: () => (s().overlay === 'keys' ? s().closeOverlay() : s().openSheet(placeScopes(document.activeElement, s()))),
   },

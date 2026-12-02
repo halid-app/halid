@@ -1,5 +1,6 @@
 import { keyLabel } from '../../keys/describe';
 import { sheetFor, type SheetGroup } from '../../keys/sheet';
+import { commandTitle } from '../../commands';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { KeyCap, KeyCaps, SectionLabel } from '../../ui';
@@ -13,7 +14,7 @@ export function ShortcutSheet() {
   return (
     <SheetDialog
       overlay="keys"
-      title="Keyboard"
+      title={commandTitle('shortcuts.toggle')}
       aside={
         <span className="min-w-0 text-control text-fg-tertiary">
           Keys match by position — the same keys work on AZERTY, QWERTZ and other layouts.

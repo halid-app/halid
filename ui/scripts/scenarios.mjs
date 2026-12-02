@@ -144,6 +144,20 @@ const SCENARIOS = [
     app: true,
     steps: [...STARTED_OVER, { key: 'Shift+Semicolon' }, { type: 'bring back' }, ENTER],
   },
+  // FR-KEY-09: the palette's roll commands name the library's selected roll; Help and Preferences at the end.
+  {
+    name: 'palette-selected-roll',
+    jump: '01',
+    app: true,
+    steps: [{ key: 'KeyJ' }, { key: 'KeyJ' }, { key: 'Shift+Semicolon' }, { type: 'remove' }],
+  },
+  { name: 'palette-no-match', jump: '01', app: true, steps: [{ key: 'Shift+Semicolon' }, { type: 'xyzzy' }] },
+  {
+    name: 'palette-end',
+    jump: '06',
+    app: true,
+    steps: [{ key: 'Shift+Semicolon' }, ...Array.from({ length: 100 }, () => ({ key: 'ArrowDown', wait: 10 }))],
+  },
 ];
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });

@@ -1,6 +1,6 @@
 // Roll page and import commands.
 import type { RollId, ScanId, SettingsAnswer } from '../backend/contract.gen';
-import { useApp } from '../store/app';
+import { curRoll, useApp } from '../store/app';
 import { useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
 import { besideFolder, prevStep, settingsAnswers, stepChoice } from '../store/import';
@@ -8,19 +8,17 @@ import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 
-/** Roll-page commands run from elsewhere (the palette) open the roll page first. */
+/** Roll-page commands run from elsewhere (the palette) open the page of the roll on show first. */
 const onRollPage = (fn: () => void) => {
-  const id = s().rollId;
+  const id = curRoll(s())?.id;
   if (s().screen !== 'roll' && id) s().openRoll(id);
   fn();
 };
 
 /** The roll on show's first scan whose settings are damaged with no good copy. */
 const damagedScan = (): ScanId | undefined => {
-  const { rolls, unreadable } = useData.getState();
-  const id = s().rollId;
-  const roll = id ? rolls[id] : undefined;
-  return roll?.scans.find((e) => unreadable[e.id]?.type === 'damaged')?.id;
+  const { unreadable } = useData.getState();
+  return curRoll(s())?.scans.find((e) => unreadable[e.id]?.type === 'damaged')?.id;
 };
 
 const choosable = () => !!stepChoice(s().imp);
@@ -37,7 +35,10 @@ export const rollCommands = defineCommands({
   'roll.down': { title: 'Next scan or variant', run: () => s().moveRow(1) },
   'roll.openVariant': { title: 'Open the selected variant', run: () => s().openSelVariant() },
   'roll.setPick': { title: 'Set as pick', run: () => void s().setPick() },
-  'roll.newVariant': { title: 'Duplicate variant', run: () => onRollPage(() => void s().newVariant('duplicate')) },
+  'roll.newVariant': {
+    title: 'Duplicate the selected variant',
+    run: () => onRollPage(() => void s().newVariant('duplicate')),
+  },
   'roll.newVariantFromAuto': {
     title: 'New variant from auto',
     run: () => onRollPage(() => void s().newVariant('auto')),
@@ -80,7 +81,7 @@ export const rollCommands = defineCommands({
   // Review and Edit: a copy of the variant on show, to work on.
   'variant.duplicateOpen': { title: 'Duplicate variant', run: () => void s().duplicateOpen() },
   'roll.editFields': { title: 'Edit roll fields', run: () => void focusById(IDS.rollName) },
-  'roll.newScan': { title: 'New scan of this roll…', run: () => s().goImport('existing', s().rollId ?? undefined) },
+  'roll.newScan': { title: 'New scan of this roll…', run: () => s().goImport('existing') },
   'roll.edit': {
     title: 'Edit roll',
     run: (a: { id: RollId }) => {
