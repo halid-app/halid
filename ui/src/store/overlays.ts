@@ -21,6 +21,12 @@ const OVERLAYS = {
   delVar: { name: 'Delete variant', primary: 'dlg-delvar', owns: ['pickAfter'] },
   prefs: { name: 'Preferences', primary: 'dlg-prefs' },
   keymap: { name: 'the Keys dialog', primary: 'dlg-keymap', opens: { over: 'prefs' }, owns: ['remap'] },
+  replaceKeys: {
+    name: 'Replace key changes',
+    primary: 'dlg-replace-keys',
+    opens: { over: 'keymap' },
+    owns: ['replacing'],
+  },
   help: { name: 'Help', primary: 'dlg-help' },
   guide: { name: 'the flat-field guide', primary: 'dlg-guide', opens: 'page' },
   welcome: { name: 'Welcome', primary: 'dlg-welcome', opens: 'page' },

@@ -13,6 +13,7 @@ import type {
   Pick as VariantRef,
   RollId,
 } from '../backend/contract.gen';
+import { KEYS_CHANGED } from '../controls/preferences';
 import { isActive } from '../domain/exportJobs';
 import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
@@ -647,7 +648,7 @@ export const useApp = create<Store>()((set, get) => {
 
     ...paletteActions(host),
     ...sheetActions(host),
-    ...remapActions(host),
+    ...remapActions({ ...host, back: () => set(closed(get())) }),
     ...helpActions({
       ...host,
       data: () => ({ rolls: Object.keys(data().rolls).length, preferences: data().preferences }),
@@ -692,7 +693,11 @@ export const useApp = create<Store>()((set, get) => {
       if (announce) get().toast(selfTestToast(useData.getState().preview));
     },
     async setPreference(control, op) {
+      const before = useData.getState().preferenceValues[control];
       await send({ type: 'setPreference', control, op });
+      const values = useData.getState().preferenceValues;
+      const say = KEYS_CHANGED[control];
+      if (say && values[control] !== before) get().toast(say(values));
     },
 
     openOverlay(o) {

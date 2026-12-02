@@ -265,10 +265,14 @@ pub enum Op {
     Set {
         value: ControlValue,
     },
-    /// A step (`coarse`: the coarse step) or the next choice either way; a toggle flips.
+    /// A step (`coarse`: the coarse step) or the next choice either way, stopping at the ends as a range does; a toggle's are its default, then the other.
     Nudge {
         direction: Direction,
         coarse: bool,
+    },
+    /// The next choice either way, round from the last to the first; a toggle flips.
+    Cycle {
+        direction: Direction,
     },
     /// Back to its default.
     Reset,
@@ -961,14 +965,14 @@ fn value_after(
             },
         ) if choices.contains(&c.as_str()) => ControlValue::Text(c.clone()),
         (Kind::Choice { choices, .. }, Op::Nudge { direction, .. }) => {
-            let at = choices
-                .iter()
-                .position(|c| Some(*c) == choice(current).ok())
-                .unwrap_or(0) as i32;
+            let last = choices.len() as i32 - 1;
+            let to = (choice_at(choices, current) + sign(*direction) as i32).clamp(0, last);
+            ControlValue::Text(choices[to as usize].into())
+        }
+        (Kind::Choice { choices, .. }, Op::Cycle { direction }) => {
             let n = choices.len() as i32;
-            ControlValue::Text(
-                choices[(at + sign(*direction) as i32).rem_euclid(n) as usize].into(),
-            )
+            let to = (choice_at(choices, current) + sign(*direction) as i32).rem_euclid(n);
+            ControlValue::Text(choices[to as usize].into())
         }
         (
             Kind::Toggle { .. },
@@ -982,11 +986,24 @@ fn value_after(
                 value: ControlValue::Text(t),
             },
         ) if t.chars().count() <= max_length as usize => ControlValue::Text(t.clone()),
-        (Kind::Toggle { .. }, Op::Nudge { .. }) => {
+        (Kind::Toggle { default }, Op::Nudge { direction, .. }) => {
+            ControlValue::Toggle(match direction {
+                Direction::Increase => !default,
+                Direction::Decrease => default,
+            })
+        }
+        (Kind::Toggle { .. }, Op::Cycle { .. }) => {
             ControlValue::Toggle(!toggle(current).map_err(|e| e.into_error(control))?)
         }
         _ => return Err(bad()),
     })
+}
+
+fn choice_at(choices: &[&str], current: &ControlValue) -> i32 {
+    choices
+        .iter()
+        .position(|c| Some(*c) == choice(current).ok())
+        .unwrap_or(0) as i32
 }
 
 fn sign(direction: Direction) -> f32 {
@@ -1323,11 +1340,55 @@ mod tests {
         }
     }
 
+    fn cycle(up: bool) -> Op {
+        Op::Cycle {
+            direction: if up {
+                Direction::Increase
+            } else {
+                Direction::Decrease
+            },
+        }
+    }
+
     #[test]
-    fn choices_cycle_and_unknown_ones_are_refused() {
+    fn a_step_stops_at_a_choices_ends_and_a_cycle_goes_round() {
         let e = FrameEdit::default();
-        let r = apply(Control::Rotate, &nudge(false), &e, &ctx()).unwrap();
-        assert_eq!(r.geometry.rotate90, 3, "0 → 270");
+        let down = apply(Control::Rotate, &nudge(false), &e, &ctx()).unwrap();
+        assert_eq!(down.geometry.rotate90, 0, "↓ stops at the first");
+        let round = apply(Control::Rotate, &cycle(false), &e, &ctx()).unwrap();
+        assert_eq!(round.geometry.rotate90, 3, "0 → 270");
+        let p = Preferences::default();
+        let scale = |op: &Op, p: &Preferences| apply(Control::UiScale, op, p, &()).unwrap();
+        assert_eq!(scale(&nudge(false), &p).ui_scale.0, 100, "never 100 → 200");
+        let numpad = apply(Control::KeyPreset, &nudge(true), &p, &()).unwrap();
+        assert_eq!(
+            apply(Control::KeyPreset, &nudge(true), &numpad, &()).unwrap(),
+            numpad
+        );
+        assert_eq!(
+            apply(Control::KeyPreset, &nudge(false), &p, &()).unwrap(),
+            p
+        );
+        // A toggle's are its default, then the other: Skip blank frames is on by default.
+        let off = apply(Control::SkipBlanks, &nudge(true), &p, &()).unwrap();
+        assert!(!off.skip_blanks);
+        assert_eq!(
+            apply(Control::SkipBlanks, &nudge(true), &off, &()).unwrap(),
+            off
+        );
+        assert_eq!(
+            apply(Control::SkipBlanks, &nudge(false), &p, &()).unwrap(),
+            p
+        );
+        assert_eq!(
+            apply(Control::SkipBlanks, &cycle(true), &off, &()).unwrap(),
+            p
+        );
+    }
+
+    #[test]
+    fn unknown_choices_are_refused() {
+        let e = FrameEdit::default();
         let bad = Op::Set {
             value: ControlValue::Text("45".into()),
         };
@@ -1365,7 +1426,7 @@ mod tests {
             };
             let flipped = flip != mirrored;
             // `]`: a quarter turn clockwise as shown, kept before the flip.
-            let r = apply(Control::Rotate, &nudge(true), &e, &shown).unwrap();
+            let r = apply(Control::Rotate, &cycle(true), &e, &shown).unwrap();
             assert_eq!(
                 value(Control::Rotate, &r, &shown),
                 Some(ControlValue::Text("90".into())),
@@ -1381,7 +1442,7 @@ mod tests {
             );
             assert_eq!(s.geometry.straighten, if flipped { -0.1 } else { 0.1 });
             // The flip mirrors them as shown, and keeps them before it.
-            let unflipped = apply(Control::Flip, &nudge(true), &r, &shown).unwrap();
+            let unflipped = apply(Control::Flip, &cycle(true), &r, &shown).unwrap();
             assert_eq!(
                 (
                     unflipped.geometry.rotate90,
@@ -1398,13 +1459,13 @@ mod tests {
             state: FrameState::Accepted,
             ..Default::default()
         };
-        let flipped = apply(Control::Flip, &nudge(true), &accepted, &ctx()).unwrap();
+        let flipped = apply(Control::Flip, &cycle(true), &accepted, &ctx()).unwrap();
         assert_eq!(
             flipped.state,
             FrameState::Corrected,
             "a flip is a correction"
         );
-        let back = apply(Control::Flip, &nudge(true), &flipped, &ctx()).unwrap();
+        let back = apply(Control::Flip, &cycle(true), &flipped, &ctx()).unwrap();
         assert_eq!(
             back.state,
             FrameState::Auto,
@@ -1415,7 +1476,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            apply(Control::Flip, &nudge(true), &skipped, &ctx())
+            apply(Control::Flip, &cycle(true), &skipped, &ctx())
                 .unwrap()
                 .state,
             FrameState::Corrected,

@@ -493,19 +493,21 @@ describe('preferences from the palette', () => {
     await settle();
   };
 
-  it('switch the key preset and turn the density keys round, and say which way they go', async () => {
+  it('switch the key preset and turn +D round, in the sheet’s words, and say so with the way back', async () => {
     await run('numpad keys');
     expect(d().preferences?.keys).toBe('numpad');
+    expect(s().toastMsg).toMatch(/^Numpad keys: Num 7 is \+D · Letters again in Preferences /);
     await run('letters keys');
     expect(d().preferences?.keys).toBe('letters');
     s().openPalette();
-    s().setPaletteQuery('density keys');
-    expect(visiblePalette(s())[0].label).toBe('Density keys: +D lightens');
-    await run('density keys');
+    s().setPaletteQuery('+D makes');
+    expect(visiblePalette(s())[0].label).toBe('+D makes the picture lighter');
+    await run('+D makes');
     expect(d().preferences?.steps.invertDensity).toBe(true);
+    expect(s().toastMsg).toMatch(/^\+D now makes the picture lighter; frames keep their look · darker again in /);
     s().openPalette();
-    s().setPaletteQuery('density keys');
-    expect(visiblePalette(s())[0].label).toBe('Density keys: +D darkens');
+    s().setPaletteQuery('+D makes');
+    expect(visiblePalette(s())[0].label).toBe('+D makes the picture darker');
   });
 });
 

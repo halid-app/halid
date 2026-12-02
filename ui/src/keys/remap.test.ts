@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { KeyOverride } from '../backend/contract.gen';
 import { parseKeys, sameChord } from './chord';
 import { keymapFor, LETTERS, NUMPAD, type Action, type Binding } from './keymap';
-import { importable, refusal, rebindable, withKeys, withPresetKeys } from './remap';
+import { importable, overridesText, refusal, rebindable, withKeys, withPresetKeys } from './remap';
 
 const on = (keymap: readonly Binding[], scope: string, keys: string) => {
   const want = parseKeys(keys);
@@ -89,6 +89,8 @@ describe('remapping (FR-KEY-06)', () => {
     ]);
     expect(kept.map((k) => k.command)).toEqual(['edit.crop', 'edit.tab']);
     expect(skipped.map((k) => k.command)).toEqual(['edit.flip', 'edit.nothing', 'edit.rotateLeft', 'edit.rotateRight']);
+    // The import says which it left out: by name where this version has the action.
+    expect(overridesText(skipped)).toBe('Flip horizontal ⇧G, edit.nothing F9, Rotate 90° left Ctrl+++ and 1 more');
   });
 
   it('keeps every action a key: one a file edited by hand leaves none is the preset’s, and a bad key is left out', () => {
@@ -114,7 +116,7 @@ describe('remapping (FR-KEY-06)', () => {
     expect([...scopes]).toEqual(
       expect.arrayContaining(['global', 'library', 'roll', 'scan', 'review', 'edit', 'mode', 'dialog.export']),
     );
-    for (const fixed of ['controls', 'palette', 'textInput', 'dateField', 'dialog.keymap'])
+    for (const fixed of ['controls', 'palette', 'textInput', 'dateField', 'dialog.keymap', 'dialog.replaceKeys'])
       expect(scopes.has(fixed as never)).toBe(false);
     expect(rebindable(NUMPAD).some((a) => a.action.command === 'lab.density.increase')).toBe(true);
   });

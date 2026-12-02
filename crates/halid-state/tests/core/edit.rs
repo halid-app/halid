@@ -418,7 +418,7 @@ fn decide_moving(frames: std::ops::RangeInclusive<u32>, decision: Decision, to: 
 #[test]
 fn random_sessions_undo_to_where_they_started() {
     let actions = [
-        control(Control::Flip, nudge(true)),
+        control(Control::Flip, cycle(true)),
         control(Control::Straighten, nudge(false)),
         control(
             Control::BlackG,
@@ -605,7 +605,7 @@ fn offline_scans_refuse_edits() {
 fn a_frames_setting_changes_it_and_opens_it_again() {
     let mut core = opened(2);
     ok(act(&mut core, 1, Action::Accept));
-    let out = ok(act(&mut core, 1, control(Control::Rotate, nudge(true))));
+    let out = ok(act(&mut core, 1, control(Control::Rotate, cycle(true))));
     assert_eq!(
         out.response.outcome,
         Outcome::Ok(Reply::Changed { frames: 1 })
@@ -867,7 +867,7 @@ fn ctrl_backspace_resets_the_corrections_and_keeps_the_geometry() {
             },
         ),
     ));
-    ok(act(&mut core, 1, control(Control::Flip, nudge(true))));
+    ok(act(&mut core, 1, control(Control::Flip, cycle(true))));
     ok(act(&mut core, 1, Action::ResetCorrections));
     let f = &frames(&mut core)[0];
     assert_eq!(
@@ -1285,8 +1285,8 @@ fn corners_fit_in_the_capture_view_however_the_frame_is_turned() {
         near(plain, [[0.1, 0.1], [0.95, 0.1], [0.95, 0.9], [0.1, 0.9]]),
         "{plain:?}"
     );
-    ok(act(&mut core, 1, control(Control::Rotate, nudge(true))));
-    ok(act(&mut core, 1, control(Control::Flip, nudge(true))));
+    ok(act(&mut core, 1, control(Control::Rotate, cycle(true))));
+    ok(act(&mut core, 1, control(Control::Flip, cycle(true))));
     rendered_capture(&mut core, 1);
     assert_eq!(fitted(&fit_corners(&mut core, frame, right, out)), plain);
     ok(command(
@@ -1626,7 +1626,7 @@ fn the_base_eyedropper_takes_the_rebate_only() {
 #[test]
 fn the_views_carry_each_controls_value() {
     let mut core = opened(1);
-    let out = ok(act(&mut core, 1, control(Control::Flip, nudge(true))));
+    let out = ok(act(&mut core, 1, control(Control::Flip, cycle(true))));
     assert_eq!(
         changed_frames(&out)[0].controls.get(&Control::Flip),
         Some(&ControlValue::Toggle(true))
@@ -1732,12 +1732,12 @@ fn flipping_the_whole_scan_keeps_the_frames_flipped_by_hand_and_undoes_as_one() 
     assert!(!offers_flip(&ok(act(
         &mut core,
         1,
-        control(Control::Flip, nudge(true))
+        control(Control::Flip, cycle(true))
     ))));
     assert!(offers_flip(&ok(act(
         &mut core,
         2,
-        control(Control::Flip, nudge(true))
+        control(Control::Flip, cycle(true))
     ))));
     assert_eq!(shown_flipped(&mut core), [true, true, false, false]);
     let states: Vec<FrameState> = frames(&mut core).iter().map(|e| e.state).collect();

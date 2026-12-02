@@ -842,7 +842,7 @@ export type Offer = { offer: ExportOffer, count: number, };
  */
 export type Only = { "run": RunId } | "decision";
 
-export type Op = { "type": "set", value: ControlValue, } | { "type": "nudge", direction: Direction, coarse: boolean, } | { "type": "reset" };
+export type Op = { "type": "set", value: ControlValue, } | { "type": "nudge", direction: Direction, coarse: boolean, } | { "type": "cycle", direction: Direction, } | { "type": "reset" };
 
 export type Outcome = { "status": "ok", "value": Reply } | { "status": "error", "value": CommandError };
 

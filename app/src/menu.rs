@@ -42,6 +42,7 @@ enum Native {
 #[serde(rename_all = "camelCase")]
 enum UiItem {
     CheckUpdates,
+    Settings,
     Help,
     Guide,
     Shortcuts,
@@ -70,10 +71,10 @@ impl Item {
             Item::Native(native) => native
                 .build(app)
                 .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>),
-            Item::Ui(_) => {
+            Item::Ui(ui) => {
                 let label = labels.get(&self.name()).map_or("", String::as_str);
                 let label = label.replace("{app}", name);
-                MenuItem::with_id(app, self.name(), label, true, None::<&str>)
+                MenuItem::with_id(app, self.name(), label, true, ui.accelerator())
                     .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
             }
         }
@@ -111,6 +112,21 @@ impl Native {
             Native::Zoom => PredefinedMenuItem::maximize(app, Some("Zoom")),
             Native::Fullscreen => PredefinedMenuItem::fullscreen(app, None),
             Native::CloseWindow => PredefinedMenuItem::close_window(app, None),
+        }
+    }
+}
+
+impl UiItem {
+    fn accelerator(self) -> Option<&'static str> {
+        match self {
+            UiItem::Settings => Some("CmdOrCtrl+,"),
+            UiItem::CheckUpdates
+            | UiItem::Help
+            | UiItem::Guide
+            | UiItem::Shortcuts
+            | UiItem::Welcome
+            | UiItem::WhatsNew
+            | UiItem::Report => None,
         }
     }
 }
@@ -170,7 +186,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 mod tests {
     use super::*;
 
-    /// muda's predefined accelerators, and Quit's, in the key map's notation (Ctrl means Cmd).
+    /// muda's predefined accelerators, and Quit's and Preferences…'s, in the key map's notation (Ctrl means Cmd).
     fn macos_shortcut(item: Item) -> Option<&'static str> {
         match item {
             Item::Quit => Some("Ctrl+Q"),
@@ -190,6 +206,7 @@ mod tests {
                 | Native::Zoom
                 | Native::Fullscreen => None,
             },
+            Item::Ui(UiItem::Settings) => Some("Ctrl+,"),
             Item::Ui(_) => None,
         }
     }
@@ -228,6 +245,7 @@ mod tests {
             is_ui("help")
                 && is_ui("report")
                 && is_ui("checkUpdates")
+                && is_ui("settings")
                 && !is_ui("quit")
                 && !is_ui("separator")
         );

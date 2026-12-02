@@ -38,7 +38,21 @@ const STARTED_OVER = [
   { key: 'Control+BracketLeft', wait: 600 },
 ];
 
-// Each starts from a design-review state; `app`: only the app has it; `query`: the mock's options.
+/** The smallest window the app is laid out for. */
+const SMALL = { width: 960, height: 500 };
+const PREFS = [{ key: 'Control+Comma' }];
+const KEYS = [...PREFS, { click: 'button', text: 'Change keys…' }];
+/** Crop mode's key changed to ⇧G, from Keys' search. */
+const KEY_CHANGED = [...KEYS, { key: 'Slash' }, { type: 'crop' }, ENTER, { key: 'Shift+KeyG' }];
+/** Each of the mock's three setups deleted: Delete setup…, then again to confirm. */
+const NO_SETUPS = [
+  { key: 'Shift+Semicolon' },
+  { type: 'scan-setup' },
+  ENTER,
+  ...Array(6).fill({ click: 'button', text: /^Delete/ }),
+];
+
+// Each starts from a design-review state; `app`: only the app has it; `query`: the mock's options; `viewport`: other than 1440×900.
 const SCENARIOS = [
   { name: 'review-strip', jump: '06', steps: [{ key: 'KeyV' }] },
   { name: 'review-single', jump: '06', steps: [{ key: 'KeyV' }, { key: 'KeyV' }] },
@@ -177,6 +191,18 @@ const SCENARIOS = [
     app: true,
     steps: [{ key: 'Shift+Semicolon' }, ...Array.from({ length: 100 }, () => ({ key: 'ArrowDown', wait: 10 }))],
   },
+  // Preferences and its Keys (§10.5, FR-KEY-06), at the smallest window too.
+  { name: 'prefs', jump: '01', app: true, steps: PREFS },
+  { name: 'prefs-small', jump: '01', app: true, viewport: SMALL, steps: PREFS },
+  { name: 'prefs-keys', jump: '01', app: true, steps: KEYS },
+  { name: 'prefs-keys-small', jump: '01', app: true, viewport: SMALL, steps: KEYS },
+  {
+    name: 'prefs-keys-all-back',
+    jump: '01',
+    app: true,
+    steps: [...KEY_CHANGED, { click: 'button', text: 'All back to the preset…' }],
+  },
+  { name: 'setups-empty', jump: '01', app: true, steps: NO_SETUPS },
 ];
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -187,6 +213,7 @@ for (const sc of SCENARIOS) {
   if (only && !only.includes(sc.name)) continue;
   if (sc.app && target !== 'app') continue;
   // A fresh page per scenario so earlier steps never leak into the next.
+  await page.setViewportSize(sc.viewport ?? { width, height });
   await openJump(page, target, sc.jump, sc.query);
   for (const st of sc.steps) {
     // `app`: a step only the app needs (the prototype always shows its filters).
@@ -202,7 +229,8 @@ for (const sc of SCENARIOS) {
     if (st.says) await page.locator('[data-component="StatusLine"]', { hasText: st.says }).waitFor();
     await page.waitForTimeout(st.wait ?? 250);
   }
-  await page.mouse.move(width - 1, Math.round(height * 0.66));
+  const view = sc.viewport ?? { width, height };
+  await page.mouse.move(view.width - 1, Math.round(view.height * 0.66));
   await settle(page);
   await page.screenshot({ path: `${out}/${sc.name}.png` });
   console.log(`${out}/${sc.name}.png`);

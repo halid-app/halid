@@ -34,7 +34,7 @@ const REBINDABLE: readonly Scope[] = [
   'review',
   'edit',
   'mode',
-  ...DIALOG_SCOPES.filter((d) => d !== 'dialog.keymap'),
+  ...DIALOG_SCOPES.filter((d) => d !== 'dialog.keymap' && d !== 'dialog.replaceKeys'),
 ];
 
 /** Bindings the key map makes that give way to a real one: Review's reminder to edit in Edit, a focused control's silence. */
@@ -145,6 +145,25 @@ export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[];
     (ok ? kept : skipped).push(o);
   }
   return { kept, skipped };
+}
+
+/** "Accept ⌘Y": a change an import left out, by its action's name where this version has it. */
+function overrideText(o: KeyOverride): string {
+  const action = rebindable(keymapFor(o.preset)).find((a) => sameAction(a.action, o))?.action;
+  const keys = o.keys.map((k) => {
+    try {
+      return formatKeys(parseKeys(k));
+    } catch {
+      return k;
+    }
+  });
+  return `${action ? actionLabel(action) : o.command} ${keys.join(' / ')}`;
+}
+
+/** Up to three by name, then how many more. */
+export function overridesText(os: readonly KeyOverride[]): string {
+  const named = os.slice(0, 3).map(overrideText);
+  return os.length > 3 ? `${named.join(', ')} and ${os.length - 3} more` : named.join(', ');
 }
 
 function actionLabel(a: Action): string {

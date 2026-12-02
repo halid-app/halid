@@ -219,11 +219,11 @@ describe('a command has one name', () => {
     render(<App />);
     await settle();
     const density = () => items().find((i) => i.command === 'prefs.invertDensity')!;
-    expect(density().label).toBe('Density keys: +D lightens');
+    expect(density().label).toBe('+D makes the picture lighter');
     await act(async () => void runCommand('prefs.invertDensity', density().args as { invert: boolean }));
     await settle();
     expect(d().preferences?.steps.invertDensity).toBe(true);
-    expect(density().label).toBe('Density keys: +D darkens');
+    expect(density().label).toBe('+D makes the picture darker');
   });
 
   it('and finds it by another word for it', async () => {
