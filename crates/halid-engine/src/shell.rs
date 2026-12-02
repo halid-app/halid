@@ -7,9 +7,9 @@ use std::time::Instant;
 use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, Core, DocRef, Effect, ExistingScan, Fact, FileProblem, FlatBeside,
-    FlatReport, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget, Input, Outcome,
-    Reply, Response, SampleProblem, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft,
+    Action, Batch, Command, Core, Decision, DocRef, Effect, ExistingScan, Fact, FileProblem,
+    FlatBeside, FlatReport, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget, Input,
+    Outcome, Reply, Response, SampleProblem, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft,
     StateProblem,
 };
 
@@ -88,8 +88,14 @@ impl Shell {
         let accepting = match &command {
             Command::ApplyAction {
                 frame,
-                action: Action::Accept | Action::ToggleAccept | Action::AcceptStrip,
+                action: Action::Accept | Action::ToggleAccept,
+                ..
             } => Some(frame.clone()),
+            Command::Decide {
+                frames,
+                decision: Decision::Accept | Decision::ToggleAccept,
+                ..
+            } => frames.first().cloned(),
             _ => None,
         };
         let response = self.run(Input::Command(command));

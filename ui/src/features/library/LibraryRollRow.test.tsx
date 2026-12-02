@@ -14,7 +14,7 @@ describe('a roll in the library', () => {
     const cs = row('CineStill 400D · Sep 2026');
     // The stock is in the name: the details don't say it again.
     expect(cs.textContent).toContain('CineStill 400D · Sep 202635mm · 5–9 Sep 2026 · 1 scan');
-    expect(cs.textContent).toContain('14/36 accepted');
+    expect(cs.textContent).toContain('14/35 accepted · 1 skipped');
     expect(cs.querySelectorAll('[data-component="Frame"]')).toHaveLength(36);
     // Offline: its cached thumbnails, and Locate….
     const tx = row('Tri-X · Jun 2026');

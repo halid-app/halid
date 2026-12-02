@@ -26,6 +26,16 @@ pub struct RollEntry {
     pub pick: Option<Pick>,
 }
 
+impl RollEntry {
+    /// Scan 1 is the oldest, so a scan's number is its place: by scan date, the undated last, then as added.
+    pub fn order_scans(&mut self) {
+        self.scans.sort_by_key(|s| {
+            let date = s.summary.as_ref().and_then(|s| s.scan_date);
+            (date.is_none(), date)
+        });
+    }
+}
+
 /// Where a scan's folder was last seen, and what it held then.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

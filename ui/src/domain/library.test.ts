@@ -79,8 +79,9 @@ describe('the palette uses the same filters', () => {
     const undo = (screen: 'library' | 'roll' | 'scan' | 'detail') => {
       // The palette offers what would run, on the page the app is on.
       useApp.setState({ screen });
-      return paletteItems(paletteContext(useApp.getState(), useData.getState())).find((c) => c.label === 'Undo')
-        ?.command;
+      return paletteItems(paletteContext(useApp.getState(), useData.getState())).find((c) =>
+        ['library.undo', 'frame.undo', 'mode.undo'].includes(c.command),
+      )?.command;
     };
     expect([undo('library'), undo('roll'), undo('scan'), undo('detail')]).toEqual([
       'library.undo',

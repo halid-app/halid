@@ -26,7 +26,7 @@ export function RemoveDialog() {
         { label: 'Remove from library', command: 'remove.confirm', variant: 'confirm', primary: true },
       ]}
     >
-      <CopyableText className="font-mono text-small text-fg-muted">{path}</CopyableText>
+      <CopyableText className="font-mono text-small text-fg-tertiary">{path}</CopyableText>
     </ConfirmDialog>
   );
 }

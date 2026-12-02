@@ -1,3 +1,4 @@
+import { commandTitle } from '../../commands';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { SheetDialog } from '../app/SheetDialog';
@@ -8,11 +9,11 @@ export function LicencesDialog() {
   return (
     <SheetDialog
       overlay="licences"
-      title="Licences"
+      title={commandTitle('help.licences')}
       aside={<span className="text-small text-fg-tertiary">Halid: MIT or Apache 2.0, at your choice</span>}
       component="LicencesDialog"
       screenLabel="Licences"
-      className="h-[calc(100vh-64px)] max-h-190 w-180"
+      className="h-full max-h-190 w-180"
     >
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
       <div

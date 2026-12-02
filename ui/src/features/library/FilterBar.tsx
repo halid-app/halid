@@ -40,7 +40,7 @@ export function FilterBar() {
     <div data-component="FilterBar" className="relative flex-none border-b border-line-subtle">
       <div
         ref={watch}
-        className="flex h-10 scrollbar-none items-center gap-4.5 overflow-x-auto px-6 text-small whitespace-nowrap text-fg-muted"
+        className="flex h-10 scrollbar-none items-center gap-4.5 overflow-x-auto px-6 text-small whitespace-nowrap text-fg-tertiary"
       >
         <span className="font-mono text-micro font-semibold tracking-[.14em]">FILTER</span>
         <button

@@ -97,7 +97,7 @@ function FullPage({ roll, meta, scan, variant, frames }: FullPageProps) {
         <div className="flex flex-none gap-2">
           <Button size="28" className="text-small" onClick={() => runCommand('sleeve.openRoll')}>
             Roll page
-            <ButtonKey className="text-fg-tertiary opacity-100">{keyLabel('sleeve.openRoll')}</ButtonKey>
+            <ButtonKey className="text-fg-tertiary">{keyLabel('sleeve.openRoll')}</ButtonKey>
           </Button>
           <Button variant="primary" size="28" className="text-small" onClick={() => runCommand('sleeve.openScan')}>
             Open scan
@@ -146,7 +146,7 @@ function FullPage({ roll, meta, scan, variant, frames }: FullPageProps) {
           ))}
         </div>
       </div>
-      <HintText spaced hints={resolveHints(HINTS, ['sleeve'])} className="flex-none text-fg-faint" />
+      <HintText spaced hints={resolveHints(HINTS, ['sleeve'])} className="flex-none text-fg-tertiary" />
     </>
   );
 }

@@ -9,7 +9,7 @@ export type Action = { "type": "step", control: LabControl, direction: Direction
 /**
  * The key held, or pressed again quickly, on the same frame.
  */
-run?: RunId, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, 
+run?: RunId, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, 
 /**
  * The run it is a step of: a drag, or a key's, as `Step`'s.
  */
@@ -75,9 +75,24 @@ export type CatalogStock = { id: string, manufacturer: string,
 name: string, process: Process, iso: number, formats: Array<FilmSize>, };
 
 /**
+ * The change an undo or redo took back or brought back, for its message.
+ */
+export type Change = { "type": "accept" } | { "type": "skip" } | { "type": "unaccept" } | { "type": "unskip" } | { "type": "steps", by: LabCorrection, } | { "type": "frames" } | { "type": "variant" };
+
+/**
  * The core's commands (§9.3); one needing I/O first is held until the shell has answered.
  */
-export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "exportKeyMap", path: string, } | { "type": "readKeyMap", path: string, } | { "type": "scanCamera" } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, settings: SettingsChoice | null, } | { "type": "bringBack", scan: ScanId, name: string, } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "checkScans" } | { "type": "scanFolder", path: string, } | { "type": "startOver", scan: ScanId, } | { "type": "earlierSettings", scan: ScanId, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "suggestNames", field: NameField, typed: string, roll: RollId | null, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "setPreference", control: Control, op: Op, } | { "type": "setKeyMap", overrides: Array<KeyOverride>, } | { "type": "createSetup", name: string, } | { "type": "updateSetup", setup: string, patch: SetupPatch, } | { "type": "setSetupFlat", setup: string, flat: string | null, } | { "type": "deleteSetup", setup: string, } | { "type": "setScanSetup", scan: ScanId, setup: string, apply: boolean, } | { "type": "keepScanSetup", scan: ScanId, } | { "type": "createRecipe", name: string, steps: LabCorrection, } | { "type": "updateRecipe", recipe: string, patch: RecipePatch, } | { "type": "deleteRecipe", recipe: string, } | { "type": "setVariantRecipe", scan: ScanId, variant: VariantId, recipe: string | null, } | { "type": "createExportPreset", name: string, } | { "type": "renameExportPreset", preset: string, name: string, } | { "type": "saveExportPreset", preset: string, } | { "type": "deleteExportPreset", preset: string, } | { "type": "chooseExportPreset", preset: string | null, } | { "type": "relinkFlat", scan: ScanId, flat: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "getVariant", scan: ScanId, variant: VariantId, } | { "type": "variantControl", scan: ScanId, variant: VariantId, control: Control, op: Op, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, apply: boolean, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, apply: boolean, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "closeFolder" } | { "type": "changeImport", patch: ImportPatch, } | { "type": "checkImportFlat" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "fitCorners", frame: FrameId, corners: [[number, number], [number, number], [number, number], [number, number]], hold: CornersHold, how: CornersFit, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "undo", frame: FrameId, run?: RunId, } | { "type": "redo", frame: FrameId, run?: RunId, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "exportKeyMap", path: string, } | { "type": "readKeyMap", path: string, } | { "type": "scanCamera" } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, settings: SettingsChoice | null, } | { "type": "bringBack", scan: ScanId, name: string, } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "checkScans" } | { "type": "scanFolder", path: string, } | { "type": "startOver", scan: ScanId, } | { "type": "earlierSettings", scan: ScanId, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "suggestNames", field: NameField, typed: string, roll: RollId | null, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "setPreference", control: Control, op: Op, } | { "type": "setKeyMap", overrides: Array<KeyOverride>, } | { "type": "createSetup", name: string, } | { "type": "updateSetup", setup: string, patch: SetupPatch, } | { "type": "setSetupFlat", setup: string, flat: string | null, } | { "type": "deleteSetup", setup: string, } | { "type": "setScanSetup", scan: ScanId, setup: string, apply: boolean, } | { "type": "keepScanSetup", scan: ScanId, } | { "type": "createRecipe", name: string, steps: LabCorrection, } | { "type": "updateRecipe", recipe: string, patch: RecipePatch, } | { "type": "deleteRecipe", recipe: string, } | { "type": "setVariantRecipe", scan: ScanId, variant: VariantId, recipe: string | null, } | { "type": "createExportPreset", name: string, } | { "type": "renameExportPreset", preset: string, name: string, } | { "type": "saveExportPreset", preset: string, } | { "type": "deleteExportPreset", preset: string, } | { "type": "chooseExportPreset", preset: string | null, } | { "type": "relinkFlat", scan: ScanId, flat: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "getVariant", scan: ScanId, variant: VariantId, } | { "type": "setRollVariant", variant: Pick | null, } | { "type": "variantControl", scan: ScanId, variant: VariantId, control: Control, op: Op, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, apply: boolean, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, apply: boolean, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "closeFolder" } | { "type": "changeImport", patch: ImportPatch, } | { "type": "checkImportFlat" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, 
+/**
+ * The frame the cursor moves on to with it, as Edit's accept and skip do: an undo there
+ * takes it back, while nothing has changed since (FR-LAB-11).
+ */
+movesTo?: FrameId, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "decide", frames: Array<FrameId>, decision: Decision, 
+/**
+ * The frame the cursor moves on to with it, as accept strip does: an undo there takes it
+ * back, while nothing has changed since (FR-LAB-11).
+ */
+movesTo?: FrameId, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "fitCorners", frame: FrameId, corners: [[number, number], [number, number], [number, number], [number, number]], hold: CornersHold, how: CornersFit, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "undo", frame: FrameId, only?: Only, } | { "type": "redo", frame: FrameId, only?: Only, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
 
 /**
  * Why a command was refused; the UI words the message.
@@ -144,6 +159,11 @@ export type CropHold = { "type": "centre" } | { "type": "size" } | { "type": "si
  */
 export type CropSide = "left" | "right" | "top" | "bottom";
 
+/**
+ * What several frames take at once: a skipped one is accepted only once it's unskipped (§5.3).
+ */
+export type Decision = "accept" | "toggleAccept" | "toggleSkip";
+
 export type Destination = "beside" | "folder";
 
 export type Direction = "increase" | "decrease";
@@ -167,7 +187,7 @@ settings: FolderSettings, };
 
 export type Effect = { "type": "write", doc: DocRef, } | { "type": "dropPreviews", scan: ScanId, folder: string, files: Array<string>, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "readScan", scan: ScanId, folder: string, unreadable: StateProblem | null, } | { "type": "lookFor", folders: Array<ScanToLoad>, } | { "type": "checkDestination", folder: string, } | { "type": "saveAll" } | { "type": "keepThumbs", scans: Array<ScanId>, } | { "type": "analyse", scan: ScanId, variant: VariantId, rev: number, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, } | { "type": "frameFiles", scan: ScanId, folder: string, frames: Array<ScanFrame>, } | { "type": "checkFlats", flats: Array<string>, } | { "type": "findFlats", flats: Array<FlatBeside>, } | { "type": "checkImportFlat", flat: string, folder: string, rev: number, } | { "type": "readFolder", path: string, rev: number, files: Array<string>, } | { "type": "stopReadingFolder" } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "writeKeyMap", path: string, overrides: Array<KeyOverride>, } | { "type": "readKeyMap", path: string, } | { "type": "sampleNeutral", job: SampleJob, region: Crop, apply: boolean, } | { "type": "sampleBase", job: SampleJob, region: Crop, apply: boolean, } | { "type": "readRelink", scan: ScanId, chosen: string, others: Array<ScanToLoad>, } | { "type": "checkFolders", folders: Array<FolderToCheck>, } | { "type": "saveAgain", scans: Array<ScanId>, } | { "type": "listFolder", path: string, } | { "type": "peekEarlier", scan: ScanId, folder: string, name: string, } | { "type": "bringBack", scan: ScanId, folder: string, name: string, } | { "type": "swapBack", folder: string, own: string | null, name: string, } | { "type": "readImport", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, settings: SettingsChoice | null, } | { "type": "startOver", scan: ScanId, folder: string, } | { "type": "readCamera", raw: string, } | { "type": "readEarlier", folder: string, } | { "type": "setAside", folder: string, name: string, } | { "type": "showFolder", rev: number, } | { "type": "export", job: ExportJob, } | { "type": "cancelExport", job: number, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, unreadable: Array<UnreadableScan>, customStocks: Array<Stock>, setups: Array<SetupView>, flats: Array<FlatCheck>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem | null, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<SetupView>, } | { "type": "recipes", recipes: Array<Recipe>, byStock: { [key in string]: string }, } | { "type": "exportPresets", presets: Array<ExportPreset>, changed: boolean, } | { "type": "flats", flats: Array<FlatCheck>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, done: boolean, } | { "type": "folderReading", reading: FolderReading | null, } | { "type": "folderListed", listing: FolderListing | null, } | { "type": "import", import: ImportView, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "variantNotDeleted", scan: ScanId, variant: VariantId, problem: SaveProblem, } | { "type": "scanKeptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "suggested", suggestion: Suggestion, } | { "type": "taught", frame: number, frames: number, } | { "type": "previewMode", mode: PreviewMode, } | { "type": "clipboard", copied: Copied, } | { "type": "keyMap", overrides: Array<KeyOverride>, } | { "type": "exports", jobs: Array<JobView>, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, unreadable: Array<UnreadableScan>, customStocks: Array<Stock>, setups: Array<SetupView>, flats: Array<FlatCheck>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem | null, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<SetupView>, } | { "type": "recipes", recipes: Array<Recipe>, byStock: { [key in string]: string }, } | { "type": "exportPresets", presets: Array<ExportPreset>, changed: boolean, } | { "type": "flats", flats: Array<FlatCheck>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, done: boolean, } | { "type": "folderReading", reading: FolderReading | null, } | { "type": "folderListed", listing: FolderListing | null, } | { "type": "import", import: ImportView, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "rollVariant", variant: VariantView | null, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, verdict: Verdict, } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "variantNotDeleted", scan: ScanId, variant: VariantId, problem: SaveProblem, } | { "type": "scanKeptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "suggested", suggestion: Suggestion, } | { "type": "taught", frame: number, frames: number, } | { "type": "previewMode", mode: PreviewMode, } | { "type": "clipboard", copied: Copied, } | { "type": "keyMap", overrides: Array<KeyOverride>, } | { "type": "exports", jobs: Array<JobView>, };
 
 export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 
@@ -530,6 +550,10 @@ steps: LabCorrection,
  */
 rev: number, canUndo: boolean, canRedo: boolean, stats: RenderStats | null, 
 /**
+ * What its latest render's tone says, and the steps to try in the user's convention.
+ */
+verdict: Verdict | null, 
+/**
  * Where its overlays sit in the UI's views, once a render has said its capture's size.
  */
 layout: FrameLayout | null, 
@@ -813,6 +837,11 @@ export type NewerSetup = { setup: string, name: string, changes: Array<SetupChan
 
 export type Offer = { offer: ExportOffer, count: number, };
 
+/**
+ * What an undo or redo may take; without it, the newest change (FR-LAB-11).
+ */
+export type Only = { "run": RunId } | "decision";
+
 export type Op = { "type": "set", value: ControlValue, } | { "type": "nudge", direction: Direction, coarse: boolean, } | { "type": "reset" };
 
 export type Outcome = { "status": "ok", "value": Reply } | { "status": "error", "value": CommandError };
@@ -941,6 +970,11 @@ export type RecipesFile = { schemaVersion: number, recipes: Array<Recipe>,
  */
 byStock: { [key in string]: string }, };
 
+/**
+ * A step to try, in the user's convention (FR-LAB-05): the UI names its key from the key map.
+ */
+export type Remedy = { control: LabControl, direction: Direction, effect: StepEffect, };
+
 export type RemoveTarget = { "type": "roll", roll: RollId, } | { "type": "scan", scan: ScanId, };
 
 export type RenderFrame = { frame: FrameId, 
@@ -982,11 +1016,19 @@ points: Levels | null,
  */
 density: Array<Array<number>>, };
 
-export type Reply = { "type": "done" } | { "type": "opened", newerSetup: NewerSetup | null, } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, rawExtensions: Array<string>, controls: Array<ControlSpec>, tokens: Array<TokenSpec>, } | { "type": "rollName", name: string, 
+export type Reply = { "type": "done" } | { "type": "rollUpdated", 
+/**
+ * A new aspect: every frame renders with its crop at it.
+ */
+reformatted: boolean, 
+/**
+ * The variants that moved to `film_type`, the new stock's, from the old one's.
+ */
+moved: number, filmType: FilmType, } | { "type": "opened", newerSetup: NewerSetup | null, } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, rawExtensions: Array<string>, controls: Array<ControlSpec>, tokens: Array<TokenSpec>, } | { "type": "rollName", name: string, 
 /**
  * Its order among the rolls shot that day, when there are others.
  */
-seq: number | null, } | { "type": "suggestions", names: Array<string>, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, peak: number, camera: string | null, } | { "type": "scanCamera", camera: string | null, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "pending" } | { "type": "earlierSettings", earlier: Array<EarlierSettings>, } | { "type": "broughtBack", roll: RollId, scan: ScanId, setAside: string | null, } | { "type": "relinked", scan: ScanId, others: Array<ScanId>, wroteState: boolean, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, turn: ViewTurn, } | { "type": "corners", corners: [[number, number], [number, number], [number, number], [number, number]], } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "setupChanges", changes: Array<SetupChange>, } | { "type": "removal", pick: Pick | null, } | { "type": "nothing" } | { "type": "changed", frames: number, } | { "type": "gpuFixtures", c41: GpuPatch, bw: GpuPatch, } | { "type": "setup", setup: ScanSetup, } | { "type": "recipe", recipe: Recipe, } | { "type": "exportPreset", preset: ExportPreset, } | { "type": "variant", variant: VariantView, } | { "type": "namePreview", preview: NamePreview, } | { "type": "exportPlan", plan: ExportPlan, } | { "type": "exportStarted", job: number, } | { "type": "keyMap", overrides: Array<KeyOverride>, };
+seq: number | null, } | { "type": "suggestions", names: Array<string>, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, peak: number, camera: string | null, } | { "type": "scanCamera", camera: string | null, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "pending" } | { "type": "earlierSettings", earlier: Array<EarlierSettings>, } | { "type": "broughtBack", roll: RollId, scan: ScanId, setAside: string | null, } | { "type": "relinked", scan: ScanId, others: Array<ScanId>, wroteState: boolean, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, turn: ViewTurn, } | { "type": "corners", corners: [[number, number], [number, number], [number, number], [number, number]], } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "setupChanges", changes: Array<SetupChange>, } | { "type": "removal", pick: Pick | null, } | { "type": "nothing" } | { "type": "stepped", frame: FrameId, frames: Array<number>, change: Change, } | { "type": "changed", frames: number, } | { "type": "gpuFixtures", c41: GpuPatch, bw: GpuPatch, } | { "type": "setup", setup: ScanSetup, } | { "type": "recipe", recipe: Recipe, } | { "type": "exportPreset", preset: ExportPreset, } | { "type": "variant", variant: VariantView, } | { "type": "namePreview", preview: NamePreview, } | { "type": "exportPlan", plan: ExportPlan, } | { "type": "exportStarted", job: number, } | { "type": "keyMap", overrides: Array<KeyOverride>, };
 
 export type Response = { 
 /**
@@ -1258,6 +1300,8 @@ invertDensity: boolean,
  */
 invertColor: boolean, };
 
+export type StepEffect = "lighter" | "darker" | "lessContrast";
+
 /**
  * A roll's copy, so its scan folders still describe themselves in another library (§9.6).
  */
@@ -1321,6 +1365,11 @@ name: string, kind: TokenKind, };
 export type TokenValue = { token: Token, value: string, };
 
 /**
+ * In the order they're checked: the first that holds is the verdict.
+ */
+export type Tone = "shadowsClipping" | "highlightsClipping" | "dark" | "bright" | "balanced";
+
+/**
  * Percent, 100 to 200 (NFR-ACC-01).
  */
 export type UiScale = number;
@@ -1376,6 +1425,16 @@ export type VariantView = { scan: ScanId, meta: VariantMeta, base: BaseSettings,
  * Its copy of the recipe it uses (FR-ADJ-06), which the header names.
  */
 recipe: Recipe | null, };
+
+export type Verdict = { tone: Tone, 
+/**
+ * Each end clips: the histogram's pips.
+ */
+clipsLow: boolean, clipsHigh: boolean, 
+/**
+ * The likeliest first; none when balanced.
+ */
+remedies: Array<Remedy>, };
 
 /**
  * How the frame view is turned and flipped: a box drawn in it is in its coordinates.

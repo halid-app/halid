@@ -6,14 +6,15 @@ import { isOffline } from '../domain/rolls';
 import type { LibView } from '../domain/types';
 import { clampIndex } from '../lib/lists';
 import { useApp } from '../store/app';
-import { libraryRolls, useData } from '../store/data';
+import { libraryRolls, selectedRoll, useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 const list = () => libraryRolls();
 const hasRolls = () => list().length > 0;
-const selected = () => list()[Math.min(s().libSel, list().length - 1)];
+// Run only with rolls listed (`hasRolls`).
+const selected = () => selectedRoll(useData.getState(), s().libSel)!;
 const select = (i: number) => s().setLibSel(clampIndex(i, list().length));
 
 const months = () => libraryMonths(useData.getState().view);

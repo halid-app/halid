@@ -11,9 +11,9 @@ import type {
   RollId,
   RollPatch,
   ScanId,
-  VariantView,
 } from '../backend/contract.gen';
 import { rowOf, sameVariant, scansOf, variantOf } from '../domain/rolls';
+import { PROCESS_LABELS } from '../domain/stocks';
 import { keyLabel } from '../keys/describe';
 import { clampIndex } from '../lib/lists';
 import { useData } from './data';
@@ -24,13 +24,10 @@ import type { SliceHost } from './slice';
 
 export interface RollState {
   rowSel: VariantRef | null;
-  /** The selected variant's own settings: the roll page's Conversion section (FR-LIB-13). */
-  rollVariant: VariantView | null;
   /** A variant being renamed on the roll page, and the name so far. */
   renaming: (VariantRef & { text: string }) | null;
   /** The roll page's Single day / Range switch, until the dates say. */
   shotMode: 'single' | 'range' | null;
-  formFocus: boolean;
   /** The damaged scan "Start over" asks about. */
   startingOver: ScanId | null;
   /** A scan's earlier settings "Bring back" asks about (FR-DATA-08). */
@@ -43,10 +40,8 @@ export interface RollState {
 
 export const initialRoll = (): RollState => ({
   rowSel: null,
-  rollVariant: null,
   renaming: null,
   shotMode: null,
-  formFocus: false,
   startingOver: null,
   bringingBack: null,
   pickAfter: null,
@@ -68,8 +63,8 @@ export interface RollActions {
   /** Delete the selected variant (⌫): asks first, saying where the pick moves. */
   askDelVar(): Promise<void>;
   delVar(): Promise<void>;
-  /** The selected variant's settings, read again: when the selection changes. */
-  loadRollVariant(): Promise<void>;
+  /** The variant the roll page shows, or none once it closes: the core sends its settings (FR-LIB-13). */
+  showRollVariant(ref: VariantRef | null): Promise<void>;
   /** One of the selected variant's own settings, changed from the roll page. */
   rollControl(control: Control, op: Op): Promise<void>;
   /** The selected variant's recipe, by name, or none (FR-ADJ-06). */
@@ -93,7 +88,6 @@ export interface RollActions {
   /** Remove a roll from the library: asks first, over the page on show. */
   askRemove(roll: RollId): void;
   removeRoll(roll: RollId): Promise<void>;
-  setFormFocus(on: boolean): void;
 }
 
 export interface RollHost
@@ -116,23 +110,28 @@ export function rollActions(host: RollHost): RollActions {
     return r ? scansOf(r, data().setups, data().flats) : [];
   };
 
-  const setRoll = (id: RollId, patch: RollPatch, messages?: Messages) => {
-    void host.send({ type: 'updateRollMeta', roll: id, patch }, messages);
+  const setRoll = async (id: RollId, patch: RollPatch, messages?: Messages) => {
+    const reply = await host.send({ type: 'updateRollMeta', roll: id, patch }, messages);
+    if (reply?.type !== 'rollUpdated') return;
+    const said = [
+      reply.reformatted &&
+        'Every frame now renders at the new aspect — the crops are kept, so the old format brings them back',
+      reply.moved > 0 &&
+        `${reply.moved} variant${reply.moved === 1 ? ' now converts' : 's now convert'} as ${PROCESS_LABELS[reply.filmType]}`,
+    ].filter(Boolean);
+    if (said.length) host.toast(said.join('. '));
   };
 
   return {
-    setRoll,
+    setRoll: (id, patch, messages) => void setRoll(id, patch, messages),
     setFormat(format) {
       const r = host.roll();
-      if (!r) return;
-      if (JSON.stringify(format) !== JSON.stringify(r.format))
-        host.toast('Format changes the strip length — frames are re-cut');
-      setRoll(r.id, { format });
+      if (r) void setRoll(r.id, { format });
     },
     setShotMode(mode) {
       const r = host.roll();
       host.set({ shotMode: mode });
-      if (r && mode === 'single' && r.shot.end) setRoll(r.id, { shot: { start: r.shot.start } });
+      if (r && mode === 'single' && r.shot.end) void setRoll(r.id, { shot: { start: r.shot.start } });
     },
     setRowSel(rowSel) {
       host.set({ rowSel });
@@ -195,26 +194,17 @@ export function rollActions(host: RollHost): RollActions {
       const { rollId, rowSel } = host.state();
       if (rollId && rowSel) void host.openVariant(rollId, rowSel);
     },
-    async loadRollVariant() {
-      const sel = host.state().rowSel;
-      // An offline scan has nothing to show.
-      const reply = sel
-        ? await host.send({ type: 'getVariant', ...sel }, { offline: null, notLoaded: null, notFound: null })
-        : null;
-      if (sameVariant(host.state().rowSel, sel))
-        host.set({ rollVariant: reply?.type === 'variant' ? reply.variant : null });
+    async showRollVariant(variant) {
+      // An offline scan has nothing to show: the core sends none.
+      await host.send({ type: 'setRollVariant', variant }, { offline: null, notLoaded: null, notFound: null });
     },
     async rollControl(control, op) {
       const sel = host.state().rowSel;
-      if (!sel) return;
-      const reply = await host.send({ type: 'variantControl', ...sel, control, op });
-      if (reply?.type === 'variant' && sameVariant(host.state().rowSel, sel)) host.set({ rollVariant: reply.variant });
+      if (sel) await host.send({ type: 'variantControl', ...sel, control, op });
     },
     async rollRecipe(recipe) {
       const sel = host.state().rowSel;
-      if (!sel) return;
-      const reply = await host.send({ type: 'setVariantRecipe', ...sel, recipe });
-      if (reply?.type === 'variant' && sameVariant(host.state().rowSel, sel)) host.set({ rollVariant: reply.variant });
+      if (sel) await host.send({ type: 'setVariantRecipe', ...sel, recipe });
     },
     startRename() {
       const sel = host.state().rowSel;
@@ -309,9 +299,6 @@ export function rollActions(host: RollHost): RollActions {
       if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'roll', roll }, apply: true }))) return;
       host.close({ screen: 'library' });
       host.toast('Removed from library — files untouched');
-    },
-    setFormFocus(formFocus) {
-      if (host.state().formFocus !== formFocus) host.set({ formFocus });
     },
   };
 }

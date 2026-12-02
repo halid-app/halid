@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { shotText, showDay } from '../../domain/dates';
 import { sleeveRows, SLEEVES } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
-import { acceptedText } from '../../domain/states';
+import { progressText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { Badge, SelectionMarker } from '../../ui';
@@ -73,7 +73,7 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
           {roll.name}
         </span>
         <span
-          className="min-w-0 flex-[0_4_auto] truncate text-small text-fg-muted"
+          className="min-w-0 flex-[0_4_auto] truncate text-small text-fg-tertiary"
           title={info.seqText ? `Roll ${info.seqText} shot on ${showDay(roll.shot.start)}` : undefined}
         >
           {[shotText(roll.shot), info.seqText].filter(Boolean).join(' · ')}
@@ -85,7 +85,7 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
         )}
         <div className="flex-1" />
         <span className="flex-none font-mono text-meta whitespace-nowrap text-fg-tertiary">
-          {acceptedText(frames.map((f) => f.state))}
+          {progressText(frames.map((f) => f.state))}
         </span>
       </div>
     </div>

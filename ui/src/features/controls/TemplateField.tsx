@@ -6,7 +6,7 @@ import { TOKENS } from '../../domain/tokens';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { CompletionList } from '../../ui';
-import { LabelTip } from '../app/LabelTip';
+import { LabelTip, labelTipOnFocus } from '../app/LabelTip';
 
 const app = () => useApp.getState();
 
@@ -28,7 +28,7 @@ function ErrorNote({ error, text }: { error: TemplateError; text: string }) {
             {chars.slice(a, b).join('') || ' '}
           </span>
           {chars.slice(b).join('')}
-          <span className="ml-2 text-fg-muted">{b - a > 1 ? `characters ${a + 1}–${b}` : `character ${a + 1}`}</span>
+          <span className="ml-2 text-fg-tertiary">{b - a > 1 ? `characters ${a + 1}–${b}` : `character ${a + 1}`}</span>
         </div>
       )}
       <span className="text-small text-fg-tertiary">Export is refused until the name is fixed.</span>
@@ -62,11 +62,11 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
 
   return (
     <div data-component="TemplateField" className="flex flex-none flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.25">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.25" {...labelTipOnFocus(row.tip)}>
         <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
           <LabelTip tip={row.tip}>{row.label}</LabelTip>
         </span>
-        <div className="relative min-w-0 flex-[1_1_200px]">
+        <div className="relative min-w-0 flex-[1_1_--spacing(50)]">
           <input
             ref={input}
             data-ctl={row.key}
@@ -108,7 +108,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
       </div>
       <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1.25">
         <span style={{ flex: `0 0 ${labelWidth}px` }} />
-        <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1.5">
+        <div className="flex min-w-0 flex-[1_1_--spacing(50)] flex-col gap-1.5">
           <div data-component="TokenList" className="flex flex-wrap gap-1">
             {row.tokens.map((t) => (
               <button
@@ -124,14 +124,14 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
               </button>
             ))}
           </div>
-          <span className="font-mono text-hint text-fg-muted">Click a token, or type {TOKEN_OPEN} in the field</span>
+          <span className="font-mono text-hint text-fg-tertiary">Click a token, or type {TOKEN_OPEN} in the field</span>
           {row.preview?.error ? (
             <ErrorNote error={row.preview.error} text={row.value} />
           ) : (
             row.preview?.name && (
               <div className="flex flex-wrap items-baseline gap-2 font-mono">
                 <span className="text-small text-fg">→ {row.preview.name}</span>
-                <span className="text-hint text-fg-muted">frame {valueOf('frame')}</span>
+                <span className="text-hint text-fg-tertiary">frame {valueOf('frame')}</span>
               </div>
             )
           )}

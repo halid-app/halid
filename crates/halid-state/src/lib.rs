@@ -13,6 +13,7 @@ pub mod preview;
 pub mod query;
 pub mod suggest;
 pub mod template;
+pub mod verdict;
 
 pub use contract::*;
 pub use controls::{Control, ControlKind, ControlSpec, ControlValue, Op, PasteGroup, Scope, Unit};

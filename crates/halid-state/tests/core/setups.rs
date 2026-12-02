@@ -781,14 +781,14 @@ fn change_setup_keeps_the_frames_flipped_by_hand_as_they_look() {
         &mut core,
         Command::Undo {
             frame: f(1),
-            run: None,
+            only: None,
         },
     ));
     ok(command(
         &mut core,
         Command::Undo {
             frame: f(2),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(shown_flipped(&mut core), [true, false, true]);

@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { runCommand } from '../../commands';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
-import { acceptedText } from '../../domain/states';
+import { progressText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
@@ -70,7 +70,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           {roll.notes.trim() && (
             <span
               data-component="NoteLine"
-              className="max-w-90 min-w-0 flex-[0_4_auto] truncate text-small text-fg-muted italic"
+              className="max-w-90 min-w-0 flex-[0_4_auto] truncate text-small text-fg-tertiary italic"
             >
               {note}
             </span>
@@ -93,7 +93,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           )}
           <div className="flex-1" />
           <span className="flex-none font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
-            {acceptedText(frames.map((f) => f.state))}
+            {progressText(frames.map((f) => f.state))}
           </span>
         </div>
       </div>

@@ -320,10 +320,10 @@ export function modeActions(host: ModeHost): ModeActions {
     last = null;
     begun = null;
     if (step.type === 'frame') {
-      const reply = await host.send({ type: back ? 'undo' : 'redo', frame, run: step.run });
+      const reply = await host.send({ type: back ? 'undo' : 'redo', frame, only: { run: step.run } });
       if (!reply) return;
       // A change made to the frame outside the mode since is the last: the mode's step goes.
-      if (reply.type !== 'changed')
+      if (reply.type !== 'stepped')
         return host.toast(
           `The frame has changed outside the mode since: that step can’t be ${back ? 'undone' : 'redone'} here`,
         );

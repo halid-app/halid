@@ -35,10 +35,12 @@ export const PASTE_ALL: PasteGroup[] = PASTE_GROUPS.map((g) => g.group);
 export const copiedText = (index: number, paste: string, choose: string) =>
   `Copied frame ${index}'s settings · ${paste} pastes · ${choose} chooses what`;
 
-/** A paste's toast: onto a frame, or the frames `first` to `last` of a selection (by number). */
+/** A frame, or the frames `first` to `last` of a selection (by number): "frame 3", "frames 3–14". */
+export const framesText = (first: number, last = first) =>
+  last > first ? `frames ${first}–${last}` : `frame ${first}`;
+
+/** A paste's toast: onto a frame, or the frames of a selection. */
 export const pastedText = (first: number, groups: readonly PasteGroup[], last = first) =>
-  `Pasted to ${last > first ? `frames ${first}–${last}` : `frame ${first}`}: ${PASTE_GROUPS.filter((g) =>
-    groups.includes(g.group),
-  )
+  `Pasted to ${framesText(first, last)}: ${PASTE_GROUPS.filter((g) => groups.includes(g.group))
     .map((g) => g.short)
     .join(', ')}`;

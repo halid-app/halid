@@ -73,7 +73,7 @@ export function RelinkErrorDialog() {
       ]}
     >
       {refused && (
-        <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-control leading-normal">
+        <div className="grid grid-cols-[--spacing(19)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-control leading-normal">
           <span className="text-fg-tertiary">Expected</span>
           <span>{briefText(refused.expected, named)}</span>
           <span className="text-fg-tertiary">Found</span>

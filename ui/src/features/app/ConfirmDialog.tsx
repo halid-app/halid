@@ -3,7 +3,7 @@ import { runRef, type CommandRef } from '../../commands';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { IDS } from '../../store/dom';
-import { Button } from '../../ui';
+import { Button, ButtonKey } from '../../ui';
 import type { ButtonProps } from '../../ui';
 import { DialogActions, DialogShell } from './Dialog';
 
@@ -109,7 +109,7 @@ function ActionButton({ action: a, id }: { action: DialogAction; id?: string }) 
       onClick={() => ('command' in a ? runRef(a.command) : a.run())}
     >
       {keys ? `${a.label} ` : a.label}
-      {keys}
+      {keys && <ButtonKey>{keys}</ButtonKey>}
     </Button>
   );
 }

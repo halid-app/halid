@@ -196,6 +196,7 @@ fn main() {
                     coarse: false,
                     run: None,
                 },
+                moves_to: None,
             });
             let rev = events
                 .lock()
