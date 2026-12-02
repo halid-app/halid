@@ -338,6 +338,7 @@ impl Core {
         let n = self.onto(
             frames,
             None,
+            None,
             each(|to| controls::paste(&from, to, &groups)),
             tx,
         )?;
@@ -366,6 +367,7 @@ impl Core {
             frames: self.onto(
                 frames,
                 Some(from),
+                None,
                 each(|to| controls::paste(&source, to, &groups)),
                 tx,
             )?,
@@ -396,7 +398,7 @@ impl Core {
             })
         };
         Ok(Reply::Changed {
-            frames: self.onto(frames, Some(from), each(take), tx)?,
+            frames: self.onto(frames, Some(from), None, each(take), tx)?,
         })
     }
 
@@ -405,10 +407,17 @@ impl Core {
         &mut self,
         frames: &[FrameId],
         decision: Decision,
+        moves_to: Option<FrameId>,
         tx: &mut Tx,
     ) -> Result<Reply> {
         Ok(Reply::Changed {
-            frames: self.onto(frames, None, |edits| actions::decide(edits, decision), tx)?,
+            frames: self.onto(
+                frames,
+                None,
+                moves_to,
+                |edits| actions::decide(edits, decision),
+                tx,
+            )?,
         })
     }
 
@@ -417,27 +426,38 @@ impl Core {
         &mut self,
         frames: &[FrameId],
         from: Option<&FrameId>,
+        moves_to: Option<FrameId>,
         next: impl FnOnce(&[&FrameEdit]) -> Vec<(usize, FrameEdit)>,
         tx: &mut Tx,
     ) -> Result<u32> {
         let (scan, _, v) = self.editing()?;
+        if let Some(to) = &moves_to {
+            v.frame(to).ok_or_else(|| not_found(Thing::Frame, to))?;
+        }
         let edits = frames
             .iter()
             .map(|id| v.frame(id).ok_or_else(|| not_found(Thing::Frame, id)))
             .collect::<Result<Vec<_>>>()?;
-        let changes = next(&edits)
+        let changes: Vec<(FrameId, FrameEdit)> = next(&edits)
             .into_iter()
             .filter(|(j, n)| n != edits[*j])
             .map(|(j, n)| (frames[j].clone(), n))
             .collect();
-        let record = match from.or(frames.first()) {
-            Some(id) => Record::From((
+        // Moving on with it, it's taken back from the first frame it changed: where the cursor goes back to.
+        let first_changed = moves_to.as_ref().and(changes.first()).map(|(id, _)| id);
+        let source = match from.or(first_changed).or(frames.first()) {
+            Some(id) => Some((
                 id.clone(),
                 v.frame(id)
                     .ok_or_else(|| not_found(Thing::Frame, id))?
                     .clone(),
             )),
-            None => Record::Not,
+            None => None,
+        };
+        let record = match (source, moves_to) {
+            (Some(source), Some(to)) => Record::Moved(source, to),
+            (Some(source), None) => Record::From(source),
+            (None, _) => Record::Not,
         };
         let (scan, variant) = (scan.clone(), v.meta.id.clone());
         Ok(self.change_frames(&scan, &variant, changes, record, tx))
