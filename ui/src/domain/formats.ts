@@ -27,7 +27,7 @@ export interface FormatSpec {
   short: string;
 }
 
-const isNamed = (f: Format): f is NamedFormat => typeof f === 'string';
+export const isNamed = (f: Format): f is NamedFormat => typeof f === 'string';
 
 const spec = (info: FormatInfo): FormatSpec => {
   const f = info.format;

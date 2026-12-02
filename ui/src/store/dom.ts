@@ -15,6 +15,10 @@ export const blurActive = () => {
 
 export const cssEscape = (id: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id);
 
+/** The import's choice whose radio group has focus (`data-choice`), if one has. */
+export const focusedChoice = () =>
+  document.activeElement?.closest('[data-choice]')?.getAttribute('data-choice') ?? null;
+
 /** Focus a setting's control (Edit's sidebar, Preferences, the export dialog's settings), by its control. */
 export const focusControl = (control: string) =>
   document.querySelector<HTMLElement>(`[data-ctl="${cssEscape(control)}"]`)?.focus();

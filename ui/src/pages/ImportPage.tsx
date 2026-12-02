@@ -1,12 +1,20 @@
 import type { ReactNode } from 'react';
-import { runCommand } from '../commands';
+import { isEnabled, runCommand, type CommandRef } from '../commands';
 import { Button, ButtonKey, KeyHintLine, ScreenLayout } from '../ui';
-import { FolderStep, MetadataStep, ProgressStep, RollStep, SetupStep } from '../features/import/ImportSteps';
+import {
+  FolderStep,
+  ImportSummary,
+  MetadataStep,
+  ProgressStep,
+  RollStep,
+  SetupStep,
+} from '../features/import/ImportSteps';
 import { PageHeader } from '../features/app/PageHeader';
 import { StatusLine } from '../features/app/StatusLine';
 import { Stepper } from '../features/import/Stepper';
 import { keyLabel } from '../keys/describe';
-import { helpHint } from '../keys/hints';
+import { helpHint, resolveHints, show, type HintSpec } from '../keys/hints';
+import { SCREEN_SCOPES } from '../keys/scopes';
 import { useApp } from '../store/app';
 import {
   IMPORT_STEPS,
@@ -29,6 +37,23 @@ const STEP_VIEWS: Record<StepId, (p: { imp: ImportState }) => ReactNode> = {
 };
 
 const STEP_LABELS = IMPORT_STEPS.map((s) => s.label);
+
+const OPTIONS: HintSpec = { keys: ['import.chooseNext', 'import.choosePrevious'], label: 'option' };
+const BACK = show('import.back', 'back');
+
+const runnable = (ref: CommandRef) => (typeof ref === 'string' ? isEnabled(ref) : isEnabled(ref.command, ref.args));
+
+/** Each step's keys, those that can run now; ↵ is Continue's, on its button. */
+const STEP_HINTS: Record<StepId, HintSpec[]> = {
+  folder: [
+    show('import.chooseFolder', 'choose folder'),
+    { keys: ['import.previousFolder', 'import.nextFolder'], family: 'named', label: 'folder beside it' },
+  ],
+  roll: [OPTIONS, BACK],
+  metadata: [show('focus.next', 'next field'), BACK],
+  setup: [OPTIONS, show('import.flipSide', 'other film side'), BACK],
+  progress: [],
+};
 
 export function ImportPage() {
   const imp = useApp((s) => s.imp);
@@ -53,7 +78,16 @@ export function ImportPage() {
           title={<span className="text-heading font-semibold">{title}</span>}
         />
       }
-      footer={<KeyHintLine help={helpHint()} hints={[]} status={<StatusLine />} />}
+      footer={
+        <KeyHintLine
+          help={helpHint()}
+          hints={resolveHints(
+            STEP_HINTS[imp.step].filter((h) => 'keys' in h && runnable(h.keys[0])),
+            SCREEN_SCOPES.import,
+          )}
+          status={<StatusLine />}
+        />
+      }
     >
       <div className="flex min-h-0 flex-1">
         <Stepper
@@ -62,16 +96,22 @@ export function ImportPage() {
           canRevisit={imp.step !== 'progress'}
           onStep={(i) => impSet({ step: IMPORT_STEPS[i].id })}
         />
-        <div className="flex-1 overflow-auto px-10 pt-8 pb-15">
-          <div className="flex max-w-190 flex-col gap-5">
-            <Step imp={imp} />
-            <div className="flex gap-2.5 border-t border-line-subtle pt-3">
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* ↵ in a text field of the step continues, as it does elsewhere on the page. */}
+          <div data-key-scope="importForm" className="min-h-0 flex-1 overflow-auto px-10 pt-8 pb-6">
+            <div className="flex max-w-190 flex-col gap-5">
+              <Step imp={imp} />
+            </div>
+          </div>
+          {/* Never scrolled away: what ↵ does stays on screen. */}
+          <div data-part="actions" className="flex-none px-10">
+            <div className="flex max-w-190 items-center gap-2.5 border-t border-line-subtle py-3">
               {prevStep(imp.step) && (
                 <Button size="32" className="px-3.5" onClick={() => runCommand('import.back')}>
                   Back
                 </Button>
               )}
-              <div className="flex-1" />
+              <div className="min-w-0 flex-1">{imp.step === 'setup' && <ImportSummary imp={imp} />}</div>
               <Button variant="primary" size="32" disabled={!next.action} onClick={() => runCommand('import.next')}>
                 {next.keyed ? `${next.label} ` : next.label}
                 {next.keyed && <ButtonKey>{keyLabel('import.next')}</ButtonKey>}

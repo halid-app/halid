@@ -1,4 +1,4 @@
-// Same steps on the prototype and the app: scenarios.mjs proto|app [--only a,b], then diff.mjs.
+// Same steps on the prototype and the app: scenarios.mjs proto|app [--only a,b] [--size 960x500], then diff.mjs.
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { openJump, settle } from './jumps.mjs';
@@ -98,9 +98,17 @@ const SCENARIOS = [
   { name: 'roll-stock-picker', jump: '04', steps: [{ click: 'input[placeholder="Search film stocks…"]' }] },
   { name: 'roll-delete-variant', jump: '04', steps: [{ key: 'KeyJ' }, { key: 'Backspace' }] },
   { name: 'roll-remove', jump: '04', steps: [{ click: 'button', text: 'Remove from library…' }] },
+  { name: 'import-folder-empty', jump: '05', app: true, steps: [] },
   { name: 'import-folder', jump: '05', steps: [{ key: 'Enter' }] },
   { name: 'import-roll', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'KeyJ' }] },
   { name: 'import-metadata', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
+  // A scan date typed in a form it can't read (FR-IMP-07).
+  {
+    name: 'import-metadata-unread-date',
+    jump: '05',
+    app: true,
+    steps: [...[1, 2, 3].map(() => ({ key: 'Enter' })), { click: 'input[aria-label="Scan date"]' }, { type: '/11' }],
+  },
   // The flat-field's picture (FR-IMP-06): the folder's own, then a file picked.
   { name: 'import-setup', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
   {

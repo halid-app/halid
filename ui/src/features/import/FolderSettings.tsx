@@ -9,7 +9,7 @@ import { stateProblemText } from '../../store/messages';
 import { Badge, CopyableText } from '../../ui';
 import type { CommandId } from '../../commands';
 import { cancel, ConfirmDialog, type DialogAction } from '../app/ConfirmDialog';
-import { Notice } from './Notice';
+import { Notice, type NoticeTone } from './Notice';
 
 type Kind = FoundSettings['type'];
 type Of<K extends Kind> = Extract<FoundSettings, { type: K }>;
@@ -20,6 +20,8 @@ const asideAt = (name: string | null | undefined) => `.halid.${name ?? ''}`;
 interface Said {
   /** The folder step's notice label, and the dialog's badge. */
   label: string;
+  /** Blocking: Continue is off. */
+  tone: NoticeTone;
   notice: ReactNode;
   /** The dialog Continue opens, when the settings take an answer (`settingsAnswers`). */
   ask?: { heading: string; text: ReactNode; details?: [string, string][] };
@@ -46,6 +48,7 @@ function buttons(answers: readonly SettingsAnswer[]): DialogAction[] {
 const SAID: { [K in Kind]: (s: Of<K>, rollName: string, aside: string) => Said } = {
   saved: ({ scan, saved }, _, aside) => ({
     label: 'HALID SETTINGS',
+    tone: 'info',
     notice: (
       <>
         This folder was imported before, as {scan.roll ?? 'a roll'}. Continue asks whether to keep its settings or start
@@ -63,14 +66,15 @@ const SAID: { [K in Kind]: (s: Of<K>, rollName: string, aside: string) => Said }
       text: (
         <>
           Keep its settings, and the roll comes back as it was: every frame’s corrections and states, and its variants.
-          Or start over: they’re moved aside to {aside} beside the RAW files, nothing deleted, and the folder is
-          imported as a new roll.
+          Or start over: they’re moved aside to {aside} beside the RAW files, nothing deleted, and the import goes on
+          through its steps.
         </>
       ),
     },
   }),
   inLibrary: (_, rollName) => ({
     label: 'IN YOUR LIBRARY',
+    tone: 'info',
     notice: <>This folder is already in your library, as {rollName}.</>,
     ask: {
       heading: `Already in your library, as ${rollName}`,
@@ -84,6 +88,7 @@ const SAID: { [K in Kind]: (s: Of<K>, rollName: string, aside: string) => Said }
   }),
   damaged: ({ problem }, _, aside) => ({
     label: 'SETTINGS DAMAGED',
+    tone: 'warn',
     notice: <>{stateProblemText(problem)}. Continue asks whether to start over.</>,
     ask: {
       heading: 'This folder’s settings can’t be read',
@@ -95,7 +100,7 @@ const SAID: { [K in Kind]: (s: Of<K>, rollName: string, aside: string) => Said }
       ),
     },
   }),
-  blocked: ({ problem }) => ({ label: 'CAN’T IMPORT', notice: <>{stateProblemText(problem)}.</> }),
+  blocked: ({ problem }) => ({ label: 'CAN’T IMPORT', tone: 'blocking', notice: <>{stateProblemText(problem)}.</> }),
 };
 
 const said = (s: FoundSettings, rollName: string, aside = '') =>
@@ -107,8 +112,12 @@ function useRollName(s: FoundSettings | null) {
 }
 
 export function FolderSettingsNotice({ settings }: { settings: FoundSettings }) {
-  const { label, notice } = said(settings, useRollName(settings));
-  return <Notice label={label}>{notice}</Notice>;
+  const { label, tone, notice } = said(settings, useRollName(settings));
+  return (
+    <Notice label={label} tone={tone}>
+      {notice}
+    </Notice>
+  );
 }
 
 /** Asked at Continue, before anything changes. */
@@ -153,7 +162,7 @@ export function StartOverNotice({ imp }: { imp: ImportState }) {
   const aside = useData((d) => d.importFolder.listing?.setAsideAs);
   if (imp.settings !== 'startOver' || !aside) return null;
   return (
-    <Notice label="STARTING OVER">
+    <Notice label="STARTING OVER" tone="info">
       When the import starts, this folder’s settings are moved aside to {asideAt(aside)} beside its RAW files. Nothing
       is deleted.
     </Notice>

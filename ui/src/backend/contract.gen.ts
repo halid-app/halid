@@ -660,7 +660,15 @@ frames: Array<string>,
 /**
  * Once the shell has checked it ([`Command::CheckImportFlat`]).
  */
-check: FlatReport | null, };
+check: FlatReport | null, 
+/**
+ * What a new roll's format starts as (FR-LIB-04, -06): the last roll's, or 35mm for the library's first.
+ */
+format: Format, 
+/**
+ * The roll it's from: the one added to the library last; none when it's the default.
+ */
+formatFrom: RollId | null, };
 
 /**
  * What the core starts from: the files the shell read at start-up.

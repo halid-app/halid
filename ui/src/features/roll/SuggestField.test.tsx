@@ -21,7 +21,7 @@ describe('camera and lens suggestions', () => {
       s().impSet({ step: 'metadata' });
     });
     await settle();
-    const camera = screen.getByRole('textbox', { name: 'Camera' }) as HTMLInputElement;
+    const camera = screen.getByRole('textbox', { name: 'Film camera' }) as HTMLInputElement;
     expect([camera.value, s().imp.lens, s().imp.stock, s().imp.from]).toEqual(['', '', null, '']);
     act(() => camera.focus());
     await settle();
@@ -36,7 +36,7 @@ describe('camera and lens suggestions', () => {
     expect(s().imp.camera).toBe('Nikon FM2');
     expect(offered()).toEqual([]);
     // The lenses used with it first.
-    const lens = screen.getByRole('textbox', { name: 'Lens' });
+    const lens = screen.getByRole('textbox', { name: 'Film lens' });
     act(() => lens.focus());
     await settle();
     expect(offered()[0]).toBe('Nikkor 50mm f/1.8');

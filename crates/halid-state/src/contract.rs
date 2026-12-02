@@ -1663,6 +1663,10 @@ pub struct ImportView {
     pub frames: Vec<String>,
     /// Once the shell has checked it ([`Command::CheckImportFlat`]).
     pub check: Option<FlatReport>,
+    /// What a new roll's format starts as (FR-LIB-04, -06): the last roll's, or 35mm for the library's first.
+    pub format: Format,
+    /// The roll it's from: the one added to the library last; none when it's the default.
+    pub format_from: Option<RollId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

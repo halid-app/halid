@@ -2296,3 +2296,23 @@ fn a_flat_field_found_beside_a_scans_raws_is_the_one_it_uses() {
         Some("/scans/new/flat.NEF")
     );
 }
+
+/// A new roll's format starts as the last roll's, and says which (FR-LIB-06); the library's first, 35mm.
+#[test]
+fn a_new_rolls_format_starts_from_the_last_rolls() {
+    let mut core = Core::new(Init::default(), Box::new(CountingIds::default()));
+    let view = import_view(&mut core);
+    assert_eq!((view.format, view.format_from), (Format::Mm35, None));
+    let mut m = RollMeta::new("ignored".into(), "");
+    m.format = Format::M67;
+    let out = ok(import(&mut core, ImportTarget::NewRoll { meta: m }, 3));
+    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome.clone() else {
+        panic!()
+    };
+    let view = event_of(&out, |e| match e {
+        Event::Import { import } => Some(import.clone()),
+        _ => None,
+    })
+    .expect("the import's batch says it");
+    assert_eq!((view.format, view.format_from), (Format::M67, Some(roll)));
+}

@@ -15,6 +15,12 @@ export function parseDay(s: string | undefined | null): Date | null {
 }
 
 export const formatDay = (d: Date) => format(d, 'd MMM yyyy');
+
+/** Typed, but not a date it reads: nothing typed is no date. */
+export const unreadDay = (s: string) => s.trim() !== '' && !parseDay(s);
+
+/** The form a date is typed in, as today: "28 Nov 2026". */
+export const dayForm = () => formatDay(new Date());
 const isoDay = (d: Date): IsoDate => format(d, 'yyyy-MM-dd');
 export const monthTitle = (d: Date) => format(d, 'MMMM yyyy');
 

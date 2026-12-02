@@ -328,6 +328,12 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('rename', 'Esc', 'rename.cancel'),
   bind('roll', 'Ctrl+I', 'roll.newScan'),
 
+  // ↵ in the import's fields continues; the arrows move the focused group's choice.
+  bind('importForm', 'Enter', 'import.next'),
+  bind('importChoice', 'Up', 'import.choosePrevious'),
+  bind('importChoice', 'Down', 'import.chooseNext'),
+  bind('importChoice', 'Left', 'import.choosePrevious'),
+  bind('importChoice', 'Right', 'import.chooseNext'),
   bind('import', 'Enter', 'import.next'),
   bind('import', 'Backspace', 'import.back'),
   bind('import', 'F', 'import.chooseFolder'),
