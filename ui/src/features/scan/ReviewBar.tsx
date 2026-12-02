@@ -10,6 +10,7 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
 import { Button, ButtonKey, KeyHintLine } from '../../ui';
+import { StatusLine } from '../app/StatusLine';
 import { FrameHeading } from './FrameHeading';
 import { MiniHistogram } from './Histogram';
 import { RollNavigator } from './RollNavigator';
@@ -43,7 +44,7 @@ export function ReviewBar() {
         <div className="flex min-w-30 flex-1 flex-col gap-1.25">
           <RollNavigator states={states} per={per} active={active} onGo={go} height={22} />
           {/* Narrow, the counts drop from the end, whole: what doesn't fit wraps out of sight. */}
-          <div className="flex h-3 flex-wrap gap-x-3.5 gap-y-2 overflow-hidden font-mono text-badge leading-3 font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
+          <div className="flex h-3 flex-wrap gap-x-3.5 gap-y-2 overflow-hidden font-mono text-badge leading-3 font-medium tracking-[.06em] whitespace-nowrap text-fg-tertiary">
             <span>{stripInfo(states.length, per, active)}</span>
             <span>▮ ACCEPTED {counts.accepted}</span>
             <span>▪ CORRECTED {counts.corrected}</span>
@@ -70,7 +71,13 @@ export function ReviewBar() {
           <ButtonKey>{keyLabel('export.open')}</ButtonKey>
         </Button>
       </div>
-      <KeyHintLine buttons help={helpHint()} hints={scanHints(false, reviewMode)} className="gap-1.5 px-4.5" />
+      <KeyHintLine
+        buttons
+        help={helpHint()}
+        hints={scanHints(false, reviewMode)}
+        status={<StatusLine />}
+        className="gap-1.5 px-4.5"
+      />
     </div>
   );
 }

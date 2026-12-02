@@ -1,14 +1,11 @@
 import type { ReactNode } from 'react';
-import { keyLabel } from '../../keys/describe';
 import { resolveHints, type HintSpec } from '../../keys/hints';
 import { overlayScopes, type Scope } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
-import type { IDS } from '../../store/dom';
-import { Button, HintText } from '../../ui';
-import { closeDialog, DialogShell } from './Dialog';
+import { HintText } from '../../ui';
+import { CloseButton, DialogShell, type OverlayTarget } from './Dialog';
 
-interface SheetDialogProps {
-  overlay: keyof typeof IDS.dialogPrimary;
+type SheetDialogProps = OverlayTarget & {
   /** Open only while its data is there. */
   when?: boolean;
   /** Accessible title; also the heading, unless `heading` says otherwise. */
@@ -27,11 +24,10 @@ interface SheetDialogProps {
   screenLabel: string;
   className?: string;
   children: ReactNode;
-}
+};
 
-/** Esc closes it, as Close does. */
+/** The dialogs' one frame: the title and Close on top, the key hints left and the actions right below. Esc closes it, as Close does. */
 export function SheetDialog({
-  overlay,
   when,
   title,
   heading = title,
@@ -39,40 +35,42 @@ export function SheetDialog({
   tools,
   closeId,
   hints,
-  hintScopes = overlayScopes(overlay),
+  hintScopes,
   actions,
   focusSelector,
   component,
   screenLabel,
   className,
   children,
+  ...target
 }: SheetDialogProps) {
   return (
     <DialogShell
-      overlay={overlay}
+      {...target}
       when={when}
       title={title}
       focusSelector={focusSelector}
       component={component}
       screenLabel={screenLabel}
-      className={cn(
-        'flex max-h-[calc(100vh-64px)] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel',
-        className,
-      )}
+      className={cn('flex max-w-full flex-col rounded-dialog border border-line bg-panel', className)}
     >
       <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-5.5 pt-5 pb-3.5">
-        <span className="text-sheet-title font-semibold">{heading}</span>
+        <span className="flex-none text-sheet-title font-semibold">{heading}</span>
         {aside}
         <div className="flex-1" />
         {tools}
-        <Button id={closeId} variant="text" size="inline" onClick={closeDialog}>
-          Close {keyLabel('dialog.close')}
-        </Button>
+        <CloseButton id={closeId} />
       </div>
       {children}
-      {hints && (
+      {(hints || actions) && (
         <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-5.5 py-2.5">
-          <HintText hints={resolveHints(hints, hintScopes)} className="min-w-0 flex-1 truncate text-fg-muted" />
+          {hints && (
+            <HintText
+              hints={resolveHints(hints, hintScopes ?? overlayScopes(target.overlay))}
+              className="min-w-0 truncate text-fg-tertiary"
+            />
+          )}
+          <div className="flex-1" />
           {actions}
         </div>
       )}

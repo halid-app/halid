@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   for (const key of ['KeyO', 'KeyZ', 'Digit4']) await page.keyboard.press(key);
 });
 
-const toast = (page: Page) => page.locator('[data-component="Toast"]');
+const said = (page: Page) => page.locator('[data-component="StatusLine"]');
 const handles = (page: Page) => page.locator('[data-component="CornerHandle"]');
 
 /** Where each corner's handle is, its centre in the page's pixels, rounded. */
@@ -44,20 +44,20 @@ test('the frame’s corners: Ctrl Z takes back a drag and a run of arrows, Ctrl 
   expect(nudged[2][0]).toBeLessThan(start[2][0]);
 
   await page.keyboard.press('Control+KeyZ');
-  await expect(toast(page)).toHaveText('Undo');
+  await expect(said(page)).toHaveText('Undo');
   expect(await corners(page)).toEqual(dragged);
   await page.keyboard.press('Control+KeyZ');
   expect(await corners(page)).toEqual(start);
   await page.keyboard.press('Control+Shift+KeyZ');
-  await expect(toast(page)).toHaveText('Redo');
+  await expect(said(page)).toHaveText('Redo');
   expect(await corners(page)).toEqual(dragged);
 
   // Applied, they are one change to the frame, which Edit's Ctrl Z undoes.
   await page.keyboard.press('Enter');
-  await expect(toast(page)).toHaveText(/^Corners placed on frame \d+$/);
+  await expect(said(page)).toHaveText(/^Corners placed on frame \d+$/);
   await expect(handles(page)).toHaveCount(0);
   await page.keyboard.press('Control+KeyZ');
-  await expect(toast(page)).toHaveText('Undo');
+  await expect(said(page)).toHaveText('Undo');
   await page.getByRole('button', { name: 'Edit corners…' }).click();
   expect(await corners(page)).toEqual(start);
 });

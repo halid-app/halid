@@ -74,7 +74,7 @@ export function CommandPalette() {
           aria-label="Command"
         />
         {list.length > 0 && (
-          <span className="font-mono text-caption text-fg-faint tabular-nums">
+          <span className="font-mono text-caption text-fg-tertiary tabular-nums">
             {hi + 1} / {list.length}
           </span>
         )}
@@ -98,16 +98,16 @@ export function CommandPalette() {
                 runCommand('palette.run');
               }}
               className={cn(
-                'grid h-8 cursor-pointer grid-cols-[14px_84px_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 hover:bg-press',
+                'grid h-8 cursor-pointer grid-cols-[--spacing(3.5)_--spacing(21)_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 hover:bg-press',
                 on ? 'bg-hover' : 'bg-transparent',
               )}
             >
               <SelectionMarker on={on} />
-              <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-faint">
+              <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-muted">
                 {c.group.toUpperCase()}
               </span>
               <span className="truncate text-body text-fg">{c.label}</span>
-              <span className="font-mono text-hint text-fg-muted">{keyLabel(c.hintFrom ?? c)}</span>
+              <span className="font-mono text-hint text-fg-tertiary">{keyLabel(c.hintFrom ?? c)}</span>
             </div>
           );
         })}
@@ -115,7 +115,7 @@ export function CommandPalette() {
       <HintText
         spaced
         hints={resolveHints(HINTS, ['palette'])}
-        className="border-t border-line-card px-3.5 py-2 text-fg-faint"
+        className="border-t border-line-card px-3.5 py-2 text-fg-tertiary"
       />
     </DialogShell>
   );

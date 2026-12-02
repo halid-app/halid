@@ -35,6 +35,13 @@ export const appCommands = defineCommands({
   'queue.clear': { title: 'Clear finished exports', run: () => void s().clearJobs() },
   'app.quit': { title: 'Quit', whileFailed: true, run: () => s().askQuit() },
   'app.copyDiagnostics': { title: 'Copy diagnostics', whileFailed: true, run: () => void s().copyDiagnostics() },
+  // A page that couldn't be drawn: the window drawn again, from the library.
+  'app.reload': {
+    title: 'Reload',
+    whileFailed: true,
+    enabled: () => s().failure?.kind === 'crashed',
+    run: () => location.reload(),
+  },
   // The library's history: a deleted variant (Ctrl Z on the library's pages, §7.4).
   'library.undo': { title: 'Undo', run: () => void s().libraryUndo() },
   'library.redo': { title: 'Redo', run: () => void s().libraryRedo() },

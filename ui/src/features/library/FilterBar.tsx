@@ -30,9 +30,9 @@ export function FilterBar() {
   return (
     <div
       data-component="FilterBar"
-      className="flex h-10 flex-none scrollbar-none items-center gap-4.5 overflow-x-auto border-b border-line-subtle px-6 text-small whitespace-nowrap text-fg-muted"
+      className="flex h-10 flex-none scrollbar-none items-center gap-4.5 overflow-x-auto border-b border-line-subtle px-6 text-small whitespace-nowrap text-fg-tertiary"
     >
-      <span className="font-mono text-micro font-semibold tracking-[.14em]">FILTER</span>
+      <span className="font-mono text-micro font-semibold tracking-[.14em] text-fg-muted">FILTER</span>
       <button
         type="button"
         onClick={clearFilters}

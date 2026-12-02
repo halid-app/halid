@@ -4,7 +4,7 @@ import { keyLabel } from '../../keys/describe';
 import { useData } from '../../store/data';
 import { KeyCap, ProgressBar } from '../../ui';
 
-/** At the right end of the key-hint line, never over a photo. */
+/** At the key-hint line's end, never over a photo. */
 export function ExportIndicator() {
   const jobs = useData((d) => d.exports);
   const i = indicator(jobs);
@@ -15,7 +15,7 @@ export function ExportIndicator() {
       data-component="ExportIndicator"
       title={`Export queue · ${keyLabel('queue.toggle')}`}
       onClick={() => runCommand('queue.toggle')}
-      className="fixed right-0 bottom-0 z-45 flex h-hint-line items-center gap-2.5 border-t border-l border-line-subtle bg-app px-3.5 text-fg hover:bg-raised"
+      className="flex h-6 flex-none items-center gap-2.5 rounded-control px-1.5 text-fg hover:bg-row-hover"
     >
       <span className="font-mono text-micro font-semibold tracking-[.12em] text-fg-soft">{i.label}</span>
       {i.count && <span className="font-mono text-meta font-medium text-fg tabular-nums">{i.count}</span>}

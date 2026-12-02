@@ -262,7 +262,7 @@ type PaletteFor = Pick<AppState, 'rollId' | 'libSel' | 'screen' | 'mode' | 'slee
 export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
   const roll = rollOnShow(d, st);
   // The palette takes the place of any overlay: the page's, or its mode's.
-  const scopes = stateScopes({ ...st, overlay: null });
+  const scopes = stateScopes({ ...st, overlay: null, failure: null });
   return {
     rolls: d.order.map((id) => d.rolls[id]),
     roll,

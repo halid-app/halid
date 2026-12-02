@@ -1,20 +1,42 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { hideTip, showTip, useTip } from '../../store/tip';
+
+const showAt = (el: Element, text: string) => {
+  const r = el.getBoundingClientRect();
+  showTip({ text, at: { left: r.left, top: r.top, bottom: r.bottom } });
+};
+
+/** A button's tip, under it: on hover, and on focus from the keyboard. */
+export const tipOn = (tip: string | undefined) =>
+  tip
+    ? {
+        onMouseEnter: (e: { currentTarget: HTMLElement }) => showAt(e.currentTarget, tip),
+        onFocus: (e: FocusEvent<HTMLElement>) =>
+          e.currentTarget.matches(':focus-visible') && showAt(e.currentTarget, tip),
+        onMouseLeave: hideTip,
+        onBlur: hideTip,
+      }
+    : {};
+
+/** On a control's row: keyboard focus on the control shows its label's tip, as the pointer on the label does. */
+export const labelTipOnFocus = (tip: string | undefined) =>
+  tip
+    ? {
+        onFocus: (e: FocusEvent<HTMLElement>) => {
+          const label = e.currentTarget.querySelector('[data-component="LabelTip"]');
+          if (label && e.target instanceof Element && e.target.matches(':focus-visible')) showAt(label, tip);
+        },
+        onBlur: hideTip,
+      }
+    : {};
 
 /** Labels wrap; they are never cut off. */
 export function LabelTip({ tip, children, className }: { tip?: string; children: ReactNode; className?: string }) {
   return (
     <span
       data-component="LabelTip"
-      onMouseEnter={
-        tip
-          ? (e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              showTip({ text: tip, at: { left: r.left, top: r.top, bottom: r.bottom } });
-            }
-          : undefined
-      }
+      onMouseEnter={tip ? (e) => showAt(e.currentTarget, tip) : undefined}
       onMouseLeave={tip ? hideTip : undefined}
       className={cn(
         'leading-[1.3] break-words whitespace-normal',

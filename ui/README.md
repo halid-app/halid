@@ -28,7 +28,7 @@ script does:
 | `npm run app:build:e2e` | The desktop app for the real-app tests: the `e2e` feature (an embedded WebDriver server, except on Windows, which uses `tauri-driver`), in `../target/e2e/release/` |
 | `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): six specs on that build (keyboard, GPU previews, Edit, relink, export, persistence), its saved files checked. They need `halid-cli` built (`just build-cli`) for their fixture. `e2e:app:edit`, `:export` and `:library` are the performance tests (`FC_PERF_RAW`) |
 | `npm run check` | Tokens up to date, Prettier, typecheck, lint, unit tests |
-| `npm run tokens` | Regenerate `src/styles/tokens.css` from `design-tokens.json` |
+| `npm run tokens` | Regenerate `src/styles/tokens.css` and `DESIGN.md` from `design-tokens.json` |
 | `npm run lint` / `npm run format` | ESLint / Prettier (sorts Tailwind classes) |
 | `npm run app:dev` | The desktop app (`../app`, Tauri) in a native window, on the dev server, with hot reload |
 | `npm run app:build` | A release build of the desktop app, with installers in `../target/release/bundle/` |

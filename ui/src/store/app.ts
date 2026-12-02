@@ -101,6 +101,7 @@ export interface AppState
 
   imp: ImportState;
 
+  /** The status line's message, until the next or a page change (SPEC §10). */
   toastMsg: string | null;
 }
 
@@ -129,6 +130,7 @@ export interface Actions
     UpdatesActions,
     FailureActions,
     ClipboardActions {
+  /** A refusal, an error or a short confirmation, to the status line. */
   toast(msg: string): void;
 
   /** A Lab step on the active frame; `held`: its key is held down. */
@@ -203,8 +205,6 @@ function exportSubject(s: AppState): VariantRef | null {
   if (onScan(s) && d.open) return { scan: d.open.scan.id, variant: d.open.variant.meta.id };
   return curRoll(s)?.pick ?? null;
 }
-
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 const initialState = (): AppState => ({
   ...initialNav(),
@@ -306,9 +306,7 @@ export const useApp = create<Store>()((set, get) => {
     ...initialState(),
 
     toast(msg) {
-      clearTimeout(toastTimer);
       set({ toastMsg: msg });
-      toastTimer = setTimeout(() => set({ toastMsg: null }), 2400);
     },
 
     ...navActions({ ...host, reportCursor, offerNewerSetup: (scan, newer) => get().offerNewerSetup(scan, newer) }),
@@ -604,6 +602,11 @@ export const useApp = create<Store>()((set, get) => {
 });
 
 watchNav(useApp);
+// A message is about the page it was said on: messages said on arriving come after the page change.
+useApp.subscribe((s, prev) => {
+  if ((s.screen !== prev.screen || s.rollId !== prev.rollId) && s.toastMsg === prev.toastMsg)
+    useApp.setState({ toastMsg: null });
+});
 watchRemap(useApp);
 watchMode(useApp);
 watchExport(useApp);
@@ -611,7 +614,6 @@ watchImport(useApp);
 
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {
-  clearTimeout(toastTimer);
   stopExportToast();
   resetNav();
   useApp.setState(initialState());

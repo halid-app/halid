@@ -2,9 +2,7 @@ import { Fragment, useEffect } from 'react';
 import { CommandPalette } from './features/app/CommandPalette';
 import { InfoTipPopover } from './features/app/LabelTip';
 import { QuitDialog } from './features/app/QuitDialog';
-import { Toast } from './features/app/Toast';
 import { ExportDialog } from './features/export/ExportDialog';
-import { ExportIndicator } from './features/export/ExportIndicator';
 import { ExportQueue } from './features/export/ExportQueue';
 import { ExportToast } from './features/export/ExportToast';
 import { PresetLibrary } from './features/export/PresetLibrary';
@@ -30,7 +28,6 @@ import { BringBackDialog } from './features/roll/BringBackDialog';
 import { StartOverDialog } from './features/roll/StartOverDialog';
 import { PasteDialog } from './features/scan/PasteDialog';
 import { RecipeLibrary } from './features/scan/RecipeLibrary';
-import { runCommand } from './commands';
 import { listenForClipboard } from './keys/clipboard';
 import { listenForContextMenu } from './keys/contextMenu';
 import { listenForKeys } from './keys/dispatcher';
@@ -52,25 +49,16 @@ export function App() {
   useEffect(() => listenForClipboard(), []);
   useEffect(() => listenForContextMenu(), []);
   const failure = useApp((s) => s.failure);
-  if (failure)
-    return (
-      <FailurePage
-        failure={failure}
-        copyDiagnostics={() => runCommand('app.copyDiagnostics')}
-        quit={() => runCommand('app.quit')}
-      />
-    );
+  if (failure) return <FailurePage failure={failure} keys />;
 
   return (
     <Fragment key={keys}>
-      <div data-component="AppShell" className="fixed inset-0 bg-app font-sans text-body text-fg">
+      <div data-component="AppShell" className="absolute inset-0 bg-app font-sans text-body text-fg">
         {screen === 'library' && <LibraryPage />}
         {screen === 'roll' && <RollPage />}
         {screen === 'import' && <ImportPage />}
         {(screen === 'scan' || screen === 'detail') && <ScanPage />}
         {screen === 'library' && <SleeveOverlay />}
-        {/* Over the right end of the key-hint line, on every page but import's. */}
-        {screen !== 'import' && <ExportIndicator />}
       </div>
       <ShortcutSheet />
       <PreferencesSheet />
@@ -104,7 +92,6 @@ export function App() {
       <ExportQueue />
       <QuitDialog />
       <UpdateDialog />
-      <Toast />
       <ExportToast />
       <InfoTipPopover />
     </Fragment>
