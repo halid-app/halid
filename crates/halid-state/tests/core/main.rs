@@ -217,6 +217,7 @@ fn act(core: &mut Core, frame: u32, action: Action) -> Output {
         Command::ApplyAction {
             frame: FrameId::for_index(frame),
             action,
+            moves_to: None,
         },
     )
 }
@@ -493,6 +494,16 @@ fn stats(ev: f32) -> RenderStats {
         levels: None,
         points: None,
         density: Vec::new(),
+    }
+}
+
+/// What `stats` says near middle grey: nothing to try.
+fn balanced() -> verdict::Verdict {
+    verdict::Verdict {
+        tone: verdict::Tone::Balanced,
+        clips_low: false,
+        clips_high: false,
+        remedies: Vec::new(),
     }
 }
 

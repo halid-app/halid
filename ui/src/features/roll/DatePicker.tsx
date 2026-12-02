@@ -62,7 +62,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, i) => (
           <span
             key={i}
-            className="flex h-4.5 items-center justify-center font-mono text-badge font-medium text-fg-faint"
+            className="flex h-4.5 items-center justify-center font-mono text-badge font-medium text-fg-muted"
           >
             {l}
           </span>
@@ -79,7 +79,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
               className={cn(
                 'h-7.5 rounded-badge border-0 font-mono text-small tabular-nums underline-offset-3 outline-1 -outline-offset-1 hover:outline-line-emphasis',
                 selected ? 'bg-highlight font-semibold text-app' : inRange ? 'bg-line-page' : 'bg-transparent',
-                !selected && (inMonth ? (date > now ? 'text-fg-faint' : 'text-fg') : 'text-out-of-month'),
+                !selected && (inMonth ? (date > now ? 'text-fg-tertiary' : 'text-fg') : 'text-out-of-month'),
                 cursor ? 'outline-accent' : 'outline-transparent',
                 isSameDay(date, now) && !selected && 'underline',
               )}
@@ -105,7 +105,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
           Clear
         </button>
         <div className="flex-1" />
-        <span className="font-mono text-micro text-fg-faint">
+        <span className="font-mono text-micro text-fg-tertiary">
           {keys.day} day · {keys.month} month · {keys.pick}
         </span>
       </div>

@@ -217,6 +217,7 @@ impl Session {
         self.ask(Command::ApplyAction {
             frame: frame.clone(),
             action,
+            moves_to: None,
         })
     }
 

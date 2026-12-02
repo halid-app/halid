@@ -75,7 +75,7 @@ export function Segmented<T extends string>({
             className={cn(
               option({ size }),
               on ? 'bg-selected' : 'bg-transparent',
-              on ? (accentSelected?.(o.value) ? 'text-accent' : 'text-fg') : 'text-fg-muted',
+              on ? (accentSelected?.(o.value) ? 'text-accent' : 'text-fg') : 'text-fg-tertiary',
               o.why && 'text-fg-faint line-through',
               optionClassName,
             )}

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { runCommand } from '../../commands';
 import { usePreferenceRows } from '../../controls/live';
-import { keyLabel } from '../../keys/describe';
+import { key, keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, SectionLabel, RadioCards } from '../../ui';
+import { Button, ButtonKey, KeyText, SectionLabel, RadioCards } from '../../ui';
 import { DetailControls } from '../controls/DetailControls';
 import { SheetDialog } from '../app/SheetDialog';
 import { closeDialog } from '../app/Dialog';
@@ -76,9 +76,17 @@ export function WelcomeDialog() {
           and the exports are new files.
         </Point>
         <Point title="MADE FOR THE KEYBOARD">
-          The correction keys step density, contrast and colour; {keyLabel('frame.accept', ['scan'])} accepts a frame
-          and moves on. Press {keyLabel('shortcuts.toggle')} for every key, where you are, and{' '}
-          {keyLabel('palette.open')} for every command.
+          <KeyText
+            text={[
+              'The correction keys step density, contrast and colour; ',
+              key('frame.accept', ['scan']),
+              ' accepts a frame and moves on. Press ',
+              key('shortcuts.toggle'),
+              ' for every key, where you are, and ',
+              key('palette.open'),
+              ' for every command.',
+            ]}
+          />
         </Point>
         <div className="flex flex-col gap-1.5">
           <SectionLabel>YOUR CORRECTION KEYS</SectionLabel>

@@ -2,6 +2,7 @@
 import type {
   FrameId,
   FrameState,
+  LibraryView,
   Pick,
   RollEntry,
   RollId,
@@ -19,7 +20,6 @@ import { flatStatus, type Flats } from './setups';
 export interface ScanInfo {
   id: ScanId;
   entry: ScanEntry;
-  /** "Scan 1" is the oldest. */
   name: string;
   /** "2 Sep 2026". */
   date: string;
@@ -34,19 +34,21 @@ export interface ScanInfo {
   variants: VariantSummary[];
 }
 
-/** A roll's scans, newest first, numbered from the oldest. */
+/** "Scan 1" is the oldest: the core keeps a roll's scans in that order, so the export names them the same. */
+const scanName = (n: number) => `Scan ${n + 1}`;
+
+export const scanNameIn = (roll: RollEntry, scan: ScanId) => scanName(roll.scans.findIndex((e) => e.id === scan));
+
+/** A roll's scans, newest first. */
 export function scansOf(roll: RollEntry, setups: readonly SetupView[], flats: Flats): ScanInfo[] {
-  const dated = roll.scans
-    .map((entry, i) => ({ entry, i, date: entry.summary?.scanDate ?? '' }))
-    .sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : a.date ? -1 : b.date ? 1 : 0) || a.i - b.i);
-  return dated
-    .map(({ entry }, n): ScanInfo => {
+  return roll.scans
+    .map((entry, n): ScanInfo => {
       const setup = entry.summary?.setup ?? null;
       const status = flatStatus(setup?.flatField, flats);
       return {
         id: entry.id,
         entry,
-        name: `Scan ${n + 1}`,
+        name: scanName(n),
         date: showDay(entry.summary?.scanDate),
         setup,
         removed: !!setup && !setups.some((s) => s.id === setup.id),
@@ -106,8 +108,15 @@ export const summaryFrames = (scan: ScanInfo | undefined, variant: VariantSummar
       }))
     : [];
 
-/** A roll is offline when one of its scans is (FR-LIB-11). */
-export const isOffline = (roll: RollEntry, offline: Record<ScanId, true>) => roll.scans.some((s) => offline[s.id]);
+/** As the core finds (FR-LIB-11). */
+export const isOffline = (view: LibraryView | null | undefined, roll: RollId) => !!view?.offline.includes(roll);
+
+/** What an offline roll's row says: only what's known, a folder not found, not why (FR-LIB-11). */
+export function offlineText(scans: readonly ScanInfo[], pick: ScanInfo | undefined, offline: Record<ScanId, true>) {
+  if (pick && offline[pick.id]) return 'folder not found · cached thumbnails';
+  const missing = scans.find((s) => offline[s.id]);
+  return missing ? `${missing.name}’s folder not found` : 'folder not found';
+}
 
 /** Rolls in `list` shot on the same day as `r`, in seq order. */
 const sameDayRolls = (list: readonly RollEntry[], r: RollEntry) =>
@@ -128,7 +137,8 @@ export interface LibraryRoll {
   variant: VariantSummary | undefined;
   format: FormatSpec;
   frames: FrameSummary[];
-  offline: boolean;
+  /** What it says while offline. */
+  offline: string | null;
   info: RowInfo;
 }
 
@@ -138,6 +148,8 @@ export interface RowText {
   shot: string;
   /** Its name says its stock already, as the core finds (FR-LIB-01). */
   stockNamed: boolean;
+  /** Another roll that day came from another camera, as the core finds (FR-LIB-01). */
+  cameraShown: boolean;
 }
 
 /** Header text for a library row or sleeve label. */
@@ -145,17 +157,14 @@ export function libraryRowInfo(
   list: readonly RollEntry[],
   r: RollEntry,
   i: number,
-  { sort, formatLabel, shot, stockNamed }: RowText,
+  { sort, formatLabel, shot, stockNamed, cameraShown }: RowText,
 ): RowInfo {
   const day = sameDayRolls(list, r);
-  // Name the camera only when rolls on the same day came from different cameras.
-  const showCamera = day.length > 1 && new Set(day.map((x) => x.camera)).size > 1;
-  // The stock, unless the name says it already ("Portra 400 · Aug 2026").
   const meta = [
     stockNamed ? null : r.stock?.name,
     formatLabel,
     shot,
-    showCamera ? r.camera : null,
+    cameraShown ? r.camera : null,
     `${r.scans.length} scan${r.scans.length > 1 ? 's' : ''}`,
   ]
     .filter(Boolean)

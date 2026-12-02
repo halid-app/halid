@@ -1,6 +1,6 @@
 // Review and Edit view commands.
 import type { Direction } from '../backend/contract.gen';
-import type { DetailTab, Surround } from '../domain/types';
+import type { DetailTab, ReviewMode, Surround } from '../domain/types';
 import { keyLabel } from '../keys/describe';
 import { useApp } from '../store/app';
 import { halfPage } from '../store/scroll';
@@ -25,6 +25,7 @@ export const viewCommands = defineCommands({
   'view.halfPageUp': { title: 'Scroll half a page up', run: () => halfPage(-1) },
   'view.toggleEdit': { title: 'Review ↔ edit frame', run: () => s().toggleEdit() },
   'review.cycleLayout': { title: 'Review layout: overview → strip → single', run: () => s().cycleReviewMode() },
+  'review.setLayout': { title: 'Review layout', run: (a: { layout: ReviewMode }) => s().setReviewMode(a.layout) },
   'view.cycleSurround': { title: 'Cycle surround', run: () => s().cycleSurround() },
   'view.setSurround': {
     title: 'Surround',

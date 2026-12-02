@@ -52,10 +52,11 @@ function typeValue() {
   input?.select();
 }
 
+/** A control outside a panel (the roll page's format) is one Tab stop among the page's. */
 function cycle(by: 1 | -1) {
   const here = document.activeElement?.closest('[data-ctl]');
   const panel = here?.closest('[data-ctl-panel]');
-  if (!here || !panel) return;
+  if (!here || !panel) return 'pass';
   const all = [...panel.querySelectorAll<HTMLElement>('[data-ctl]')].filter((el) => el.tabIndex >= 0);
   const at = all.indexOf(here as HTMLElement);
   all[(at + by + all.length) % all.length]?.focus();

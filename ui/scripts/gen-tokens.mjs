@@ -1,8 +1,10 @@
-// tokens.css from design-tokens.json and high-contrast.json; `--check` fails when it's stale.
+// tokens.css from design-tokens.json and high-contrast.json, and DESIGN.md (Google's DESIGN.md format)
+// beside package.json, where Impeccable's detector looks; `--check` fails when either is stale.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const repo = fileURLToPath(new URL('../..', import.meta.url));
 const src = `${root}src/styles/design-tokens.json`;
 const out = `${root}src/styles/tokens.css`;
 const t = JSON.parse(readFileSync(src, 'utf8'));
@@ -11,11 +13,22 @@ const high = JSON.parse(readFileSync(`${root}src/styles/high-contrast.json`, 'ut
 const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 const px = (v) => (typeof v === 'number' ? `${v}px` : v);
 const lines = [];
-const add = (name, value) => lines.push(`  --${name}: ${value};`);
-const group = (title) => lines.push('', `  /* ${title} */`);
+// Every utility once, under its group's title, for DESIGN.md: [group, name, value].
+const theme = [];
+let current = 'Black and white';
+const add = (name, value) => {
+  lines.push(`  --${name}: ${value};`);
+  theme.push([current, name, value]);
+};
+const group = (title) => {
+  current = title;
+  lines.push('', `  /* ${title} */`);
+};
 
 // Only the design palette exists: a stray `bg-blue-500` fails to compile.
-lines.push('  --color-*: initial;', '  --color-black: #000000;', '  --color-white: #ffffff;');
+lines.push('  --color-*: initial;');
+add('color-black', '#000000');
+add('color-white', '#ffffff');
 
 group('Backgrounds: bg-app, bg-panel, bg-raised, bg-hover, bg-selected, bg-field');
 const bgNames = { app: 'app', panel: 'panel', raised: 'raised', hover: 'hover', selected: 'selected', input: 'field' };
@@ -79,13 +92,22 @@ add('font-mono', t.font.mono);
 group('Type scale: text-readout-xl, text-label, text-badge …');
 // Only the design's sizes exist, as with the colours: a `text-sm` fails to compile.
 lines.push('  --text-*: initial;');
+const typography = {};
 for (const [k, v] of Object.entries(t.type)) {
   const name = `text-${kebab(k)}`;
+  // A range such as "0.08em–0.14em" documents a spread; use its lower end.
+  const letterSpacing = v.letterSpacing === undefined ? undefined : String(v.letterSpacing).split('–')[0];
   add(name, px(v.size));
   if (v.lineHeight !== undefined) add(`${name}--line-height`, String(v.lineHeight));
   if (v.weight !== undefined) add(`${name}--font-weight`, String(v.weight));
-  // A range such as "0.08em–0.14em" documents a spread; use its lower end.
-  if (v.letterSpacing !== undefined) add(`${name}--letter-spacing`, String(v.letterSpacing).split('–')[0]);
+  if (letterSpacing !== undefined) add(`${name}--letter-spacing`, letterSpacing);
+  typography[kebab(k)] = {
+    fontFamily: t.font[v.family],
+    fontSize: px(v.size),
+    fontWeight: v.weight,
+    lineHeight: v.lineHeight,
+    letterSpacing,
+  };
 }
 
 group('Radius: rounded-badge, rounded-control, rounded-dialog, rounded-hairline');
@@ -121,19 +143,138 @@ const css =
   `/* High contrast (NFR-ACC-01): Preferences' theme, or the system's contrast setting under Auto. */\n` +
   `:root[data-contrast='high'] {\n${contrast.join('\n')}\n}\n`;
 
+// DESIGN.md: the same utilities, keyed by their names, so `colors.fg-muted` is `text-fg-muted`.
+const app = JSON.parse(readFileSync(`${repo}app/tauri.conf.json`, 'utf8'));
+const spec = readFileSync(`${repo}SPEC.md`, 'utf8');
+const direction = spec.match(/^### Visual direction\n\n([\s\S]*?)\n+^#{1,3} /m)?.[1];
+if (!direction) throw new Error('SPEC.md: no "### Visual direction" section (§10) for DESIGN.md’s overview');
+
+// index.css's greys, each with its role from the comment beside it.
+const indexCss = readFileSync(`${root}src/styles/index.css`, 'utf8');
+const block = indexCss.match(/@theme \{([^}]*)\}/)?.[1] ?? '';
+const greys = [...block.matchAll(/--color-([a-z0-9-]+):\s*([^;]+);(?:[ \t]*\/\*\s*(.*?)\s*\*\/)?/g)];
+if (!greys.length || greys.length !== block.split('--').length - 1)
+  throw new Error('index.css: its @theme block should hold only `--color-<name>: <value>; /* role */` lines');
+
+const named = (prefix) =>
+  theme.filter(([, n]) => n.startsWith(prefix)).map(([g, n, v]) => [g, n.slice(prefix.length), v]);
+const colours = [
+  ...named('color-'),
+  ...greys.map(([, n, v, role]) => ['Greys outside design-tokens.json, in index.css', n, v, role]),
+];
+const byGroup = (entries) => Map.groupBy(entries, ([g]) => g);
+const code = (s) => `\`${s}\``;
+
+// A Map keeps its keys' order, where an object puts "1" before "0.5".
+const yaml = (o, indent = '') =>
+  [...(o instanceof Map ? o : Object.entries(o))]
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => {
+      const key = /^[a-z][a-z0-9-]*$/i.test(k) ? k : JSON.stringify(k);
+      return typeof v === 'object'
+        ? `${indent}${key}:\n${yaml(v, `${indent}  `)}`
+        : `${indent}${key}: ${JSON.stringify(v)}`;
+    })
+    .join('\n');
+
+const frontmatter = {
+  name: app.productName,
+  description: app.bundle.shortDescription,
+  colors: Object.fromEntries(colours.map(([, n, v]) => [n, v])),
+  typography,
+  rounded: Object.fromEntries(named('radius-').map(([, n, v]) => [n, v])),
+  spacing: new Map(Object.values(t.space).map((v) => [String(v / 4), px(v)])),
+};
+
+const md = [
+  '---',
+  yaml(frontmatter),
+  '---',
+  '',
+  '<!-- Generated by ui/scripts/gen-tokens.mjs from ui/src/styles (design-tokens.json, index.css) and SPEC.md §10. Do not edit: change those and run `just tokens`. -->',
+  '',
+  `# Design System: ${app.productName}`,
+  '',
+  '## Overview',
+  '',
+  'From SPEC.md §10, *Visual direction*:',
+  '',
+  direction,
+  '',
+  '## Colors',
+  '',
+  'Each colour is a Tailwind utility of the same name (`bg-app`, `text-fg-muted`, `border-line-strong`); Tailwind’s own palette is removed. The high-contrast theme (ui/src/styles/high-contrast.json) gives the same names brighter values, so code names a colour, never its value.',
+  '',
+  ...[...byGroup(colours)].map(
+    ([g, es]) => `- **${g}:** ${es.map(([, n, , role]) => code(n) + (role ? ` (${role})` : '')).join(', ')}`,
+  ),
+  '',
+  '## Typography',
+  '',
+  `Sans: ${t.font.sans} (${code('font-sans')}). Mono: ${t.font.mono} (${code('font-mono')}). Figures: ${code(t.font.numeric)}.`,
+  '',
+  'Each step is a `text-<step>` utility that sets its size and, where it has them, its weight, line height and letter spacing. Tailwind’s own sizes are removed.',
+  '',
+  ...Object.entries(t.type).map(
+    ([k, v]) =>
+      `- ${code(kebab(k))}: ${[v.family, v.transform].filter(Boolean).join(', ')}${v.note ? `. ${v.note}` : ''}`,
+  ),
+  '',
+  '## Layout',
+  '',
+  `Spacing is Tailwind’s 4px scale, whose steps ${[...frontmatter.spacing.keys()].map(code).join(', ')} are the design’s. Fixed sizes are spacing utilities of their own (${code('h-header')}, ${code('w-sidebar-default')}):`,
+  '',
+  ...[...byGroup(named('spacing-'))].map(
+    ([g, es]) => `- **${g}:** ${es.map(([, n, v]) => `${code(n)} ${v}`).join(', ')}`,
+  ),
+  '',
+  '## Elevation & Depth',
+  '',
+  'Each shadow is a `shadow-<name>` utility:',
+  '',
+  ...named('shadow-').map(([, n, v]) => `- ${code(n)}: ${code(v)}`),
+  '',
+  '## Shapes',
+  '',
+  `Each radius is a ${code('rounded-<name>')} utility: ${named('radius-')
+    .map(([, n]) => code(n))
+    .join(', ')}.`,
+  '',
+  '## Components',
+  '',
+  'The shared components are in ui/src/ui, each with the design handoff’s `data-component` name. A frame’s state is a badge, its colours `state-<state>-fg`, `-bg` and `-border`:',
+  '',
+  ...Object.entries(t.color.state).map(
+    ([s, v]) =>
+      `- ${code(s.toUpperCase())}: a ${v.borderStyle} border${v.textDecoration ? `, ${v.textDecoration}` : ''}`,
+  ),
+  '',
+  "## Do's and Don'ts",
+  '',
+  ...t.rules.map((r) => `- ${r}`),
+  '',
+].join('\n');
+
+const outputs = [
+  [out, css],
+  [`${root}DESIGN.md`, md],
+];
 if (process.argv.includes('--check')) {
-  let cur = '';
-  try {
-    cur = readFileSync(out, 'utf8');
-  } catch {
-    /* missing */
-  }
-  if (cur !== css) {
-    console.error('src/styles/tokens.css is out of date. Run `npm run tokens`.');
+  const stale = outputs.filter(([path, text]) => {
+    try {
+      return readFileSync(path, 'utf8') !== text;
+    } catch {
+      return true;
+    }
+  });
+  if (stale.length) {
+    console.error(`Out of date: ${stale.map(([p]) => p.slice(repo.length)).join(', ')}. Run \`just tokens\`.`);
     process.exit(1);
   }
-  console.log('tokens.css is up to date');
+  console.log('tokens.css and DESIGN.md are up to date');
 } else {
-  writeFileSync(out, css);
-  console.log(`wrote ${out}`);
+  for (const [path, text] of outputs) {
+    writeFileSync(path, text);
+    console.log(`wrote ${path}`);
+  }
 }

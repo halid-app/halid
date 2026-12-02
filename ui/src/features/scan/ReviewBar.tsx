@@ -1,18 +1,20 @@
 import { useMemo } from 'react';
 import { runCommand } from '../../commands';
 import { rollExporting } from '../../domain/exportJobs';
-import { stripInfo } from '../../domain/ranges';
-import { countAccepted, isDone, stateCounts } from '../../domain/states';
+import { REVIEW_PAGES, stripInfo } from '../../domain/ranges';
+import { countAccepted, isDone } from '../../domain/states';
 import { keyLabel } from '../../keys/describe';
 import { helpHint } from '../../keys/hints';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
+import { selectedCount } from '../../store/selection';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
 import { Button, ButtonKey, KeyHintLine } from '../../ui';
+import { StatusLine } from '../app/StatusLine';
 import { FrameHeading } from './FrameHeading';
 import { MiniHistogram } from './Histogram';
-import { RollNavigator } from './RollNavigator';
+import { NavigatorLegend, RollNavigator } from './RollNavigator';
 import { scanHints } from './scanHints';
 
 const { go } = useApp.getState();
@@ -24,15 +26,15 @@ export function ReviewBar() {
   const frame = useFrame(id);
   const states = useOpenStates();
   const reviewMode = useApp((s) => s.reviewMode);
-  // Several frames (FR-ROLL-03).
+  const selected = useApp(selectedCount);
   const { hist, verdict } = useActiveHistogram();
   // This roll's export, beside the Export button: no marks on frames.
   const jobs = useData((d) => d.exports);
   const exporting = useMemo(() => (open ? rollExporting(jobs, open.roll) : null), [jobs, open]);
   if (!open || !frame) return null;
-  const per = open.framesPerStrip;
-  const counts = stateCounts(states);
   const done = isDone(states);
+  // The navigator outlines what accept strip takes: the frames on show.
+  const per = REVIEW_PAGES[reviewMode].size(open.framesPerStrip);
   return (
     <div data-component="ReviewBar" className="flex flex-none flex-col border-t border-line-subtle bg-app">
       <div className="flex h-17 min-w-0 items-center gap-5.5 px-6">
@@ -42,13 +44,10 @@ export function ReviewBar() {
         <MiniHistogram h={hist} verdict={verdict} />
         <div className="flex min-w-30 flex-1 flex-col gap-1.25">
           <RollNavigator states={states} per={per} active={active} onGo={go} height={22} />
-          {/* Narrow, the counts drop from the end, whole: what doesn't fit wraps out of sight. */}
-          <div className="flex h-3 flex-wrap gap-x-3.5 gap-y-2 overflow-hidden font-mono text-badge leading-3 font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
-            <span>{stripInfo(states.length, per, active)}</span>
-            <span>▮ ACCEPTED {counts.accepted}</span>
-            <span>▪ CORRECTED {counts.corrected}</span>
-            <span>▫ AUTO {counts.auto}</span>
-            <span>□ SKIPPED {counts.skipped}</span>
+          {/* Narrow, the legend drops from the end, whole: what doesn't fit wraps out of sight. The header has the counts. */}
+          <div className="flex h-3 flex-wrap gap-x-3.5 gap-y-2 overflow-hidden font-mono text-badge leading-3 font-medium tracking-[.06em] whitespace-nowrap text-fg-tertiary">
+            <span>{stripInfo(states.length, per, active, REVIEW_PAGES[reviewMode].word)}</span>
+            <NavigatorLegend />
           </div>
         </div>
         {exporting && (
@@ -70,7 +69,13 @@ export function ReviewBar() {
           <ButtonKey>{keyLabel('export.open')}</ButtonKey>
         </Button>
       </div>
-      <KeyHintLine buttons help={helpHint()} hints={scanHints(false, reviewMode)} className="gap-1.5 px-4.5" />
+      <KeyHintLine
+        buttons
+        help={helpHint()}
+        hints={scanHints(false, reviewMode, null, true, selected)}
+        status={<StatusLine />}
+        className="gap-1.5 px-4.5"
+      />
     </div>
   );
 }

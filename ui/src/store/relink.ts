@@ -25,7 +25,8 @@ export interface RelinkState {
 export const initialRelink = (): RelinkState => ({ relink: null });
 
 export interface RelinkActions {
-  locate(roll: RollId): Promise<void>;
+  /** `scan`: that one of the roll's offline scans; without, the first. */
+  locate(roll: RollId, scan?: ScanId): Promise<void>;
   locateAgain(): Promise<void>;
   /** Import as a new scan instead: the refused folder, into the roll. */
   importInstead(): void;
@@ -73,9 +74,9 @@ export function relinkActions(host: RelinkHost): RelinkActions {
   };
 
   return {
-    async locate(roll) {
+    async locate(roll, which) {
       const r = data().rolls[roll];
-      const scan = r?.scans.find((s) => data().offline[s.id]);
+      const scan = r?.scans.find((s) => data().offline[s.id] && (!which || s.id === which));
       if (!r || !scan) return;
       await pick(roll, scan.id);
     },

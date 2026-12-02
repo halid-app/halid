@@ -1,9 +1,45 @@
 {
-  "$comment": "The native menu, as data (macOS only; Windows and Linux have no menu bar). app/src/menu.rs builds it from this file, and ui/src/keys/menu.test.ts checks that no key listed here is bound in the key map outside text fields, so a key never means one thing to the menu and another to the app. Help's items, and the application menu's Check for Updates… and Settings…, are the UI's: the app sends their names to it (`menu`), and ui/src/keys/menuKeys.ts says what each runs. Settings…'s ⌘, is bound in the key map too, for Windows and Linux, as Quit's is. Full screen's ⌃⌘F has no notation here (Ctrl means Cmd), and no binding is pressed with both. `keys` lists the shortcut macOS gives each item, in the key map's notation (Ctrl means Cmd on macOS).",
-  "app": ["about", "checkUpdates", "separator", "settings", "separator", "hide", "hideOthers", "showAll", "separator", "quit"],
+  "$comment": "The native menu, as data (macOS only; Windows and Linux have no menu bar). app/src/menu.rs builds it from this file, and ui/src/keys/menu.test.ts checks that no key listed here is bound in the key map outside text fields, so a key never means one thing to the menu and another to the app. Help's items, and the application menu's Check for Updates… and Preferences…, are the UI's: the app sends their names to it (`menu`), and ui/src/keys/menuKeys.ts says what each runs. Preferences…'s ⌘, is bound in the key map too, for Windows and Linux, as Quit's is. `labels` names them, in title case and with the app's name where macOS puts it ({app}); ui/src/keys/menu.test.ts checks each says its command's title. Full screen's ⌃⌘F has no notation here (Ctrl means Cmd), and no binding is pressed with both. `keys` lists the shortcut macOS gives each item, in the key map's notation (Ctrl means Cmd on macOS).",
+  "app": [
+    "about",
+    "checkUpdates",
+    "separator",
+    "settings",
+    "separator",
+    "hide",
+    "hideOthers",
+    "showAll",
+    "separator",
+    "quit"
+  ],
   "edit": ["cut", "copy", "paste", "selectAll"],
-  "window": ["minimize", "zoom", "separator", "fullscreen", "separator", "closeWindow"],
-  "help": ["help", "guide", "shortcuts", "welcome", "whatsNew", "separator", "report"],
+  "window": [
+    "minimize",
+    "zoom",
+    "separator",
+    "fullscreen",
+    "separator",
+    "closeWindow"
+  ],
+  "help": [
+    "help",
+    "guide",
+    "shortcuts",
+    "welcome",
+    "whatsNew",
+    "separator",
+    "report"
+  ],
+  "labels": {
+    "checkUpdates": "Check for Updates…",
+    "settings": "Preferences…",
+    "help": "{app} Help",
+    "guide": "Flat-Field Guide",
+    "shortcuts": "Keyboard Shortcuts",
+    "welcome": "Welcome",
+    "whatsNew": "What’s New in {app}",
+    "report": "Report a Problem…"
+  },
   "keys": {
     "settings": "Ctrl+,",
     "hide": "Ctrl+H",

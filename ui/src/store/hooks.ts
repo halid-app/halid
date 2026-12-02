@@ -9,8 +9,10 @@ import { useApp } from './app';
 import { frameAt, libraryRolls, openStates, preferences, rollOnShow, useData } from './data';
 
 export const useCurRoll = (): RollEntry | undefined => {
-  const id = useApp((s) => s.rollId);
-  return useData((d) => rollOnShow(d, id));
+  const onShow = useApp(
+    useShallow((s) => ({ screen: s.screen, rollId: s.rollId, libSel: s.libSel, sleeveOpen: s.sleeveOpen })),
+  );
+  return useData((d) => rollOnShow(d, onShow));
 };
 
 export const useRoll = (id: RollId | null | undefined) => useData((d) => (id ? d.rolls[id] : undefined));
@@ -65,9 +67,9 @@ export function useActive() {
 export function useActiveHistogram() {
   const frame = useFrame(useActive().id);
   const stats = frame?.stats;
+  const verdict = frame?.verdict;
   return useMemo(() => {
-    if (!stats) return { hist: EMPTY_HISTOGRAM, verdict: NOT_RENDERED, rendered: false };
-    const hist = histogramData(stats);
-    return { hist, verdict: assess(hist), rendered: true };
-  }, [stats]);
+    if (!stats || !verdict) return { hist: EMPTY_HISTOGRAM, verdict: NOT_RENDERED, rendered: false };
+    return { hist: histogramData(stats, verdict), verdict: assess(stats, verdict), rendered: true };
+  }, [stats, verdict]);
 }

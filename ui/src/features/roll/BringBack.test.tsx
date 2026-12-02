@@ -15,8 +15,7 @@ async function startedOver() {
   await startSession(() => createMockBackend());
   render(<App />);
   await settle();
-  s().openRoll('cs');
-  await act(() => s().removeCur());
+  await act(() => s().removeRoll('cs'));
   await act(async () => {
     s().goImport();
     await s().readFolder(FOLDER);

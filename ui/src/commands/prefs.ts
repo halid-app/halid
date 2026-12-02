@@ -14,11 +14,11 @@ export const prefsCommands = defineCommands({
   },
   'prefs.invertDensity': {
     title: '+D makes the picture darker or lighter',
-    run: () => void s().setPreference('invertDensity', { type: 'cycle', direction: 'increase' }),
+    run: (a: { invert: boolean }) => void s().setPreference('invertDensity', { type: 'set', value: a.invert }),
   },
   'prefs.invertColor': {
     title: '+C makes the picture more or less cyan',
-    run: () => void s().setPreference('invertColor', { type: 'cycle', direction: 'increase' }),
+    run: (a: { invert: boolean }) => void s().setPreference('invertColor', { type: 'set', value: a.invert }),
   },
 
   'keymap.open': { title: 'Change keys…', run: () => s().openRemap() },

@@ -1,5 +1,5 @@
-// The exposure verdict and the histogram, from a render's statistics (§9.4).
-import type { RenderStats } from '../backend/contract.gen';
+// The exposure verdict in words (the core's, `halid-state::verdict`), and the histogram, from a render's statistics (§9.4).
+import type { Remedy, RenderStats, StepEffect, Tone, Verdict } from '../backend/contract.gen';
 
 export interface HistogramChannel {
   label: string;
@@ -14,17 +14,21 @@ export interface HistogramData {
   hi: number;
   /** Mean tone relative to middle grey, in EV. */
   ev: number;
+  /** The verdict's pips: that end clips. */
+  clipsLo: boolean;
+  clipsHi: boolean;
 }
 
 export interface Assessment {
-  /** The verdict word: "Looks bright", "Balanced", "Shadows clipping 3.4%". */
+  /** None before a render. */
+  tone: Tone | null;
+  /** "Looks bright", "Balanced", "Shadows clipping 3.4%". */
   word: string;
-  /** Full verdict: "Looks bright · +0.8 EV". */
+  /** "Looks bright · +0.8 EV". */
   text: string;
-  /** What to try: "Try −D (lighter) or −K". */
-  sub: string;
   /** Flagged (dark, bright or clipping): shown in white rather than grey. */
   warn: boolean;
+  remedies: Remedy[];
 }
 
 /** Histograms as SVG paths in a 192×64 viewBox, every channel to one scale: R, G and B, or L for one. */
@@ -41,21 +45,26 @@ export function channelPaths(histogram: readonly (readonly number[])[]): Histogr
   }));
 }
 
-export function histogramData(stats: RenderStats): HistogramData {
+export function histogramData(stats: RenderStats, verdict: Verdict): HistogramData {
   return {
     channels: channelPaths(stats.histogram),
     lo: stats.clipLow,
     hi: stats.clipHigh,
     ev: stats.ev,
+    clipsLo: verdict.clipsLow,
+    clipsHi: verdict.clipsHigh,
   };
 }
 
 /** Before a frame's first render: empty wells, and no verdict. */
-export const EMPTY_HISTOGRAM: HistogramData = { channels: [], lo: 0, hi: 0, ev: 0 };
-export const NOT_RENDERED: Assessment = { word: 'Not rendered yet', text: 'Not rendered yet', sub: '', warn: false };
-
-const CLIP = 0.03;
-const EV_LIMIT = 0.7;
+export const EMPTY_HISTOGRAM: HistogramData = { channels: [], lo: 0, hi: 0, ev: 0, clipsLo: false, clipsHi: false };
+export const NOT_RENDERED: Assessment = {
+  tone: null,
+  word: 'Not rendered yet',
+  text: 'Not rendered yet',
+  warn: false,
+  remedies: [],
+};
 
 export const clipPct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
@@ -65,23 +74,35 @@ export function formatEv(ev: number): string {
   return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r).toFixed(1)}`;
 }
 
-/** Order of checks: shadow clipping, highlight clipping, dark, bright, balanced. */
-export function assess(h: HistogramData): Assessment {
-  const ev = `${formatEv(h.ev)} EV`;
-  if (h.lo > CLIP) {
-    const word = `Shadows clipping ${clipPct(h.lo)}`;
-    return { word, text: word, sub: 'Try −D (lighter) or −K', warn: true };
-  }
-  if (h.hi > CLIP) {
-    const word = `Highlights clipping ${clipPct(h.hi)}`;
-    return { word, text: word, sub: 'Try +D (darker) or −K', warn: true };
-  }
-  if (h.ev < -EV_LIMIT)
-    return { word: 'Looks dark', text: `Looks dark · ${ev}`, sub: 'Mean tone below middle grey', warn: true };
-  if (h.ev > EV_LIMIT)
-    return { word: 'Looks bright', text: `Looks bright · ${ev}`, sub: 'Mean tone above middle grey', warn: true };
-  return { word: 'Balanced', text: `Balanced · ${ev}`, sub: 'No clipping', warn: false };
+/** Each tone's word; a clipping one says how much instead of the EV. */
+const TONES: Record<Tone, { word: (s: RenderStats) => string; ev: boolean }> = {
+  shadowsClipping: { word: (s) => `Shadows clipping ${clipPct(s.clipLow)}`, ev: false },
+  highlightsClipping: { word: (s) => `Highlights clipping ${clipPct(s.clipHigh)}`, ev: false },
+  dark: { word: () => 'Looks dark', ev: true },
+  bright: { word: () => 'Looks bright', ev: true },
+  balanced: { word: () => 'Balanced', ev: true },
+};
+
+export function assess(stats: RenderStats, verdict: Verdict): Assessment {
+  const tone = TONES[verdict.tone];
+  const word = tone.word(stats);
+  return {
+    tone: verdict.tone,
+    word,
+    text: tone.ev ? `${word} · ${formatEv(stats.ev)} EV` : word,
+    warn: verdict.tone !== 'balanced',
+    remedies: verdict.remedies,
+  };
 }
 
-/** A clipping pip is lit when more than 3% of pixels clip at that end. */
-export const clips = (share: number) => share > CLIP;
+export const EFFECTS: Record<StepEffect, string> = {
+  lighter: 'lighter',
+  darker: 'darker',
+  lessContrast: 'less contrast',
+};
+
+/** What to try, each step as `name` puts it: "Try S (lighter) or D (less contrast)"; "No clipping" when balanced. */
+export function tryText(a: Assessment, name: (r: Remedy) => string, after = ''): string {
+  if (!a.tone) return '';
+  return a.remedies.length ? `Try ${a.remedies.map(name).join(' or ')}${after}` : 'No clipping';
+}

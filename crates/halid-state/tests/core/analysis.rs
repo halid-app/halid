@@ -25,7 +25,7 @@ fn a_detection_is_written_into_the_frame_and_is_not_a_change_to_undo() {
             &mut core,
             Command::Undo {
                 frame: FrameId::for_index(1),
-                run: None,
+                only: None,
             }
         )
         .response
@@ -50,7 +50,7 @@ fn an_undo_never_brings_back_an_older_detection() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
-            run: None,
+            only: None,
         },
     ));
     let f = &frames(&mut core)[0];
@@ -127,7 +127,7 @@ fn placed_corners_stay_until_the_frame_is_detected_again() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(frames(&mut core)[0].geometry.corners, Some(placed));
@@ -258,7 +258,8 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
         &Event::FrameRendered {
             frame: FrameId::for_index(1),
             rev,
-            stats: stats(0.5)
+            stats: stats(0.5),
+            verdict: balanced(),
         }
     );
     let out = ok(core.handle(rendered(rev)));
@@ -267,7 +268,8 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
         [Event::FrameRendered {
             frame: FrameId::for_index(1),
             rev,
-            stats: stats(0.5)
+            stats: stats(0.5),
+            verdict: balanced(),
         }],
         "the size is known now"
     );
@@ -285,6 +287,48 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
     })
     .unwrap();
     assert_eq!(snapshot.frames[0].stats, Some(stats(0.5)));
+    assert_eq!(snapshot.frames[0].verdict, Some(balanced()));
+}
+
+#[test]
+fn a_verdict_names_its_steps_in_the_users_convention() {
+    let mut core = opened(1);
+    let out = ok(act(&mut core, 1, Action::Accept));
+    let rev = changed_frames(&out)[0].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        frame: FrameId::for_index(1),
+        rev,
+        stats: stats(-1.0),
+        capture: [6000, 4000],
+    })));
+    let lighter = |direction| verdict::Remedy {
+        control: LabControl::D,
+        direction,
+        effect: verdict::StepEffect::Lighter,
+    };
+    let out = ok(command(&mut core, Command::Snapshot));
+    let snapshot = event_of(&out, |e| {
+        if let Event::ScanOpened { snapshot } = e {
+            Some(snapshot.clone())
+        } else {
+            None
+        }
+    })
+    .unwrap();
+    let verdict = snapshot.frames[0].verdict.clone().unwrap();
+    assert_eq!(verdict.tone, verdict::Tone::Dark);
+    assert_eq!(verdict.remedies, [lighter(Direction::Decrease)]);
+    // `+D` lightens now: the frame comes again, its remedy turned round (FR-LAB-05).
+    let mut p = Preferences::default();
+    p.steps.invert_density = true;
+    let out = ok(command(
+        &mut core,
+        Command::SetPreferences { preferences: p },
+    ));
+    let verdict = changed_frames(&out)[0].verdict.clone().unwrap();
+    assert_eq!(verdict.remedies, [lighter(Direction::Increase)]);
 }
 
 #[test]
@@ -603,7 +647,7 @@ fn blank_frames_start_skipped_by_the_app_and_the_operator_wins() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(3),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(frames(&mut core)[0].state, FrameState::Skipped);
@@ -642,7 +686,7 @@ fn the_operators_skip_is_theirs_and_an_undo_puts_back_who_decided() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(1),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(
@@ -876,7 +920,7 @@ fn a_frame_placed_by_hand_teaches_its_run_one_frame_at_a_time() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(2),
-            run: None,
+            only: None,
         },
     ));
     assert_eq!(teaching(&mut core), [true, false, false], "one undo");
@@ -926,7 +970,7 @@ fn with_the_preference_on_corners_placed_teach_as_they_are_placed() {
         &mut core,
         Command::Undo {
             frame: FrameId::for_index(2),
-            run: None,
+            only: None,
         },
     ));
     let f = &frames(&mut core)[1];

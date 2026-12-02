@@ -64,6 +64,7 @@ export function shortcutSheet(): SheetGroup[] {
         },
         titled('frame.reset'),
         titled('frame.copyPrevious'),
+        titled('edit.pickNeutral'),
       ],
     },
     {
@@ -74,6 +75,8 @@ export function shortcutSheet(): SheetGroup[] {
         titled('strip.accept'),
         titled('frame.applyToRemaining'),
         row(['frame.skip'], 'Skip / unskip frame  ·  in Edit, a skip goes to the next'),
+        titled('frame.nextUndecided'),
+        titled('frame.nextCheckCrop'),
         row(['frame.previous', 'frame.next'], 'Previous / next frame', { family: 'named' }),
         row(['strip.previous', 'strip.next'], 'Previous / next strip  ·  roll in library', { family: 'named' }),
         row(['frame.first', 'frame.last'], 'First / last frame'),
@@ -87,7 +90,7 @@ export function shortcutSheet(): SheetGroup[] {
         }),
         titled('view.toggleEdit'),
         titled('view.before'),
-        row(['shortcuts.toggle'], 'This sheet'),
+        titled('shortcuts.toggle'),
         row(['nav.back'], 'Close overlay, otherwise previous page'),
       ],
     },
@@ -98,8 +101,10 @@ export function shortcutSheet(): SheetGroup[] {
         titled('nav.library'),
         row(['export.open'], 'Export'),
         row(['import.open'], 'Import'),
-        // The frame's history in Edit, the library's on its pages: the same keys.
-        row(['frame.undo', 'frame.redo'], 'Undo / redo'),
+        // The frame's history in Edit, its accepts and skips in Review, the library's on its pages: the same keys.
+        row(['frame.undo', 'frame.redo'], 'Undo / redo  ·  in Review, an accept or skip', {
+          also: ['review.undo', 'review.redo'],
+        }),
         titled('library.search', { family: 'ctrl' }),
         row(['roll.setPick'], 'Set as pick (roll page)'),
       ],
@@ -143,6 +148,8 @@ export function shortcutSheet(): SheetGroup[] {
         titled('library.openScan'),
         row(['library.openSleeve'], 'Sleeve page (library)'),
         row(['library.toggleFilters'], 'Filters (library)'),
+        row(['library.locate'], 'Locate an offline roll’s folder (library)'),
+        row(['library.remove'], 'Remove the roll from the library (library)'),
         primary('roll.editFields', 'Edit roll fields (roll page)'),
         row(['import.back'], 'Previous step (import)'),
         row(['import.chooseFolder'], 'Choose another folder (import)'),
@@ -227,6 +234,7 @@ export function shortcutSheet(): SheetGroup[] {
       title: 'ROLL PAGE',
       rows: [
         row(['roll.openVariant'], 'Open the variant'),
+        row(['roll.focusConversion'], 'Into the variant’s conversion settings'),
         row(['roll.newScan'], 'New scan of this roll'),
         titled('roll.newVariantFromAuto'),
         row(['roll.newVariant'], 'Duplicate the variant'),
@@ -239,7 +247,7 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'EXPORT',
       rows: [
-        row(['export.open'], 'Export… (open variant · selected roll’s pick)'),
+        row(['export.open'], 'Export… (the variant open or selected · in the library, the roll’s pick)'),
         row(['export.frame'], 'Export this frame… (review, edit)'),
         row(['queue.toggle'], 'Export queue, everywhere'),
         row(['export.toggleSettings'], 'Dialog: show / hide the settings'),
@@ -268,6 +276,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['select.previous', 'select.next'], 'Select the frames either side too'),
         row(['select.previousStrip', 'select.nextStrip'], 'By a strip'),
         row(['select.first', 'select.last'], 'To the first or last frame'),
+        row(['frame.accept', 'frame.toggleAccept', 'frame.skip'], 'Accept, toggle or skip them all, as one change'),
         titled('select.clear'),
       ],
     },

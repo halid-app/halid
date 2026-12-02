@@ -14,8 +14,7 @@ async function folderStep({ removed = true, damaged = false } = {}) {
   render(<App />);
   await settle();
   if (removed) {
-    s().openRoll('cs');
-    await act(() => s().removeCur());
+    await act(() => s().removeRoll('cs'));
   }
   await act(async () => {
     s().goImport();

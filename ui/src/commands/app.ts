@@ -35,12 +35,20 @@ export const appCommands = defineCommands({
   'queue.clear': { title: 'Clear finished exports', run: () => void s().clearJobs() },
   'app.quit': { title: 'Quit', whileFailed: true, run: () => s().askQuit() },
   'app.copyDiagnostics': { title: 'Copy diagnostics', whileFailed: true, run: () => void s().copyDiagnostics() },
+  // A page that couldn't be drawn: the window drawn again, from the library.
+  'app.reload': {
+    title: 'Reload',
+    whileFailed: true,
+    enabled: () => s().failure?.kind === 'crashed',
+    run: () => location.reload(),
+  },
   // The library's history: a deleted variant (Ctrl Z on the library's pages, §7.4).
   'library.undo': { title: 'Undo', run: () => void s().libraryUndo() },
   'library.redo': { title: 'Redo', run: () => void s().libraryRedo() },
   'palette.open': { title: 'Command palette', run: () => s().openPalette() },
   'shortcuts.toggle': {
     title: 'Keyboard shortcuts',
+    keywords: ['shortcut sheet', 'keys'],
     // For where it's opened: the scopes of the keys there, Review's with a selection among them (FR-KEY-03).
     run: () => (s().overlay === 'keys' ? s().closeOverlay() : s().openSheet(placeScopes(document.activeElement, s()))),
   },
@@ -57,7 +65,13 @@ export const appCommands = defineCommands({
   'queue.cancel': { title: 'Cancel the job — written frames stay', run: () => void s().cancelJob() },
   'queue.reveal': { title: REVEAL, run: () => void s().revealJob() },
   'quit.confirm': { title: 'Quit and cancel the export', run: () => void s().confirmQuit() },
-  'remove.confirm': { title: 'Remove from library', run: () => void s().removeCur() },
+  'remove.confirm': {
+    title: 'Remove from library',
+    run: () => {
+      const roll = s().removing;
+      if (roll) void s().removeRoll(roll);
+    },
+  },
   'variant.deleteConfirm': { title: 'Delete variant', run: () => void s().delVar() },
 
   // Keys the browser handles itself; bound so they are documented and hinted.

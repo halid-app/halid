@@ -63,7 +63,7 @@ export function HelpSheet() {
                 runCommand('help.run');
               }}
               className={cn(
-                'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-line-subtle py-2 pr-1',
+                'grid cursor-pointer grid-cols-[--spacing(3)_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-line-subtle py-2 pr-1',
                 i === hi && 'bg-job-selected',
               )}
             >

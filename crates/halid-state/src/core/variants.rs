@@ -292,6 +292,15 @@ impl Core {
         Ok(VariantView::of(scan, v, docs.analysis(variant)))
     }
 
+    /// Offline it isn't read: its settings are in its folder (FR-LIB-11).
+    pub(super) fn roll_variant_view(&self) -> Option<VariantView> {
+        let Pick { scan, variant } = self.roll_variant.as_ref()?;
+        if self.offline.contains(scan) {
+            return None;
+        }
+        self.variant_view(scan, variant).ok()
+    }
+
     pub(super) fn variant_control(
         &mut self,
         scan: &ScanId,

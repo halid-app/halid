@@ -1,9 +1,8 @@
-import { useEffect } from 'react';
+import { runCommand } from '../../commands';
 import type { RollEntry, RollPatch } from '../../backend/contract.gen';
 import { showDay } from '../../domain/dates';
 import { formatOptions } from '../../domain/formats';
 import { useDraft } from '../../hooks/useDraft';
-import { useConversionRows } from '../../controls/live';
 import { useApp } from '../../store/app';
 import { isSingleDay } from '../../store/roll';
 import { useData } from '../../store/data';
@@ -12,29 +11,13 @@ import { Button, Segmented, SectionLabel, TextArea, TextField, FormGrid, FormLab
 import { DateRangeField } from './DateRangeField';
 import { StockPicker } from './StockPicker';
 import { SuggestField } from './SuggestField';
-import { DetailControls } from '../controls/DetailControls';
 
 const RANGE_OPTIONS = [
   { value: 'single', label: 'Single day' },
   { value: 'range', label: 'Range' },
 ] as const;
 
-const { setRoll, setFormat, setFormFocus, openOverlay, setShotMode, setDates, loadRollVariant } = useApp.getState();
-
-/** The selected variant's conversion settings (FR-LIB-13), read again whenever the selection changes. */
-function RollConversion() {
-  const sel = useApp((s) => s.rowSel);
-  const offline = useData((d) => !!sel && !!d.offline[sel.scan]);
-  const rows = useConversionRows();
-  // Again once an offline scan is back.
-  useEffect(() => void loadRollVariant(), [sel?.scan, sel?.variant, offline]);
-  if (!rows.length) return null;
-  return (
-    <div data-component="RollConversion" className="flex flex-col border-t border-line-subtle pt-2.5">
-      <DetailControls rows={rows} className="pt-0.75 pr-1 pb-1 pl-0.75" />
-    </div>
-  );
-}
+const { setRoll, setFormat, setShotMode, setDates } = useApp.getState();
 
 /** Roll metadata (FR-LIB-03…06): edits apply immediately, there is no save. */
 export function RollMetadataForm({ roll }: { roll: RollEntry }) {
@@ -50,17 +33,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
   const lens = useDraft(roll.lens, (lens) => set({ lens }));
   const notes = useDraft(roll.notes, (notes) => set({ notes }));
   return (
-    <div
-      data-component="RollMetadataForm"
-      onFocus={() => setFormFocus(true)}
-      onBlur={(e) => {
-        const form = e.currentTarget;
-        setTimeout(() => {
-          if (!form.contains(document.activeElement)) setFormFocus(false);
-        }, 0);
-      }}
-      className="flex flex-col gap-4"
-    >
+    <div data-component="RollMetadataForm" className="flex flex-col gap-4">
       <SectionLabel>ROLL</SectionLabel>
       <FormGrid>
         <FormLabel>Name</FormLabel>
@@ -72,7 +45,8 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
           size="lg"
           options={formatOptions()}
           value={typeof roll.format === 'string' ? roll.format : ''}
-          onChange={(f) => f && setFormat(f)}
+          onChange={(f) => f && f !== roll.format && setFormat(f)}
+          control={{ id: 'rollFormat' }}
           className="max-w-full flex-wrap justify-self-start"
           aria-label="Format"
         />
@@ -99,7 +73,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
         <FormLabel>Roll on day</FormLabel>
         <div className="flex items-center gap-2.5">
           <TextField mono {...seq.field} className="w-12 text-center" aria-label="Roll on day" />
-          <span className="text-small text-fg-muted">
+          <span className="text-small text-fg-tertiary">
             {sameDay > 1
               ? `of ${sameDay} rolls shot ${showDay(roll.shot.start)} · sets their order`
               : 'Only roll shot on this day'}
@@ -128,12 +102,16 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
         <FormLabel top>Notes</FormLabel>
         <TextArea rows={3} {...notes.field} />
       </FormGrid>
-      <RollConversion />
       <div className="flex items-center gap-3 pt-1.5">
-        <Button variant="quiet" size="28" className="text-small" onClick={() => openOverlay('remove')}>
+        <Button
+          variant="quiet"
+          size="28"
+          className="text-small"
+          onClick={() => runCommand('roll.remove', { id: roll.id })}
+        >
           Remove from library…
         </Button>
-        <span className="text-small text-fg-muted">Files on disk are never deleted.</span>
+        <span className="text-small text-fg-tertiary">Files on disk are never deleted.</span>
       </div>
     </div>
   );
