@@ -34,7 +34,7 @@ export function PreferencesSheet() {
       className="w-155"
     >
       <div className="min-h-0 overflow-auto px-6.25 pt-4 pb-5">
-        <DetailControls rows={rows} labelWidth={150} />
+        <DetailControls rows={rows} labelWidth="basis-37.5" />
       </div>
     </SheetDialog>
   );

@@ -1,7 +1,7 @@
 import type { NoteTone, Row } from '../../controls/rows';
 import { middleCut } from '../../domain/template';
 import { cn } from '../../lib/cn';
-import { DeckControl } from './DeckControl';
+import { DeckControl, type LabelWidth } from './DeckControl';
 import { ScopeTag } from './ScopeTag';
 import { TemplateField } from './TemplateField';
 import { hideTip } from '../../store/tip';
@@ -16,7 +16,7 @@ const TONES = {
   tertiary: 'text-fg-tertiary',
 } as const satisfies Record<NoteTone, string>;
 
-function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWidth: number }) {
+function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWidth: LabelWidth }) {
   switch (row.type) {
     case 'group':
       return (
@@ -39,9 +39,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
     case 'note':
       return (
         <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5 gap-y-1.25">
-          <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
-            {row.label}
-          </span>
+          <span className={cn('shrink-0 grow-0 text-small text-fg-tertiary', labelWidth)}>{row.label}</span>
           <span
             className={cn(
               'min-w-0 flex-[1_1_--spacing(50)] text-pretty',
@@ -60,9 +58,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
     case 'path':
       return (
         <div data-component="DestinationPath" className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5">
-          <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
-            {row.label}
-          </span>
+          <span className={cn('shrink-0 grow-0 text-small text-fg-tertiary', labelWidth)}>{row.label}</span>
           <span title={row.path} className="min-w-0 flex-[1_1_--spacing(50)] truncate font-mono text-meta text-fg-soft">
             {middleCut(row.path, 30)}
             {row.warning && <span className="text-fg"> · {row.warning}</span>}
@@ -72,7 +68,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
     case 'buttons':
       return (
         <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5">
-          <span style={{ flex: `0 0 ${labelWidth}px` }} />
+          <span className={cn('shrink-0 grow-0', labelWidth)} />
           <div className="flex flex-[1_1_--spacing(50)] flex-wrap gap-1.5">
             {row.buttons.map((b) => (
               <Button
@@ -102,11 +98,11 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
 /** A panel of controls: Edit's sidebar tabs, the Preferences sheet. */
 export function DetailControls({
   rows,
-  labelWidth = 96,
+  labelWidth = 'basis-form-label',
   className,
 }: {
   rows: readonly Row[];
-  labelWidth?: number;
+  labelWidth?: LabelWidth;
   className?: string;
 }) {
   return (
