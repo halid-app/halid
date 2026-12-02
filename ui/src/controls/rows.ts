@@ -1,5 +1,6 @@
 // Edit's sidebar tabs and Preferences are rows: one component draws them, one set of keys drives them.
 import type { Control, ControlSpec, ControlValue, NamePreview, Op, TokenSpec } from '../backend/contract.gen';
+import type { Keyed } from '../keys/describe';
 import { applies, settingControl, type ControlModel, type Overrides, type Specs } from './model';
 
 /** How a note's text reads: the accent for a value set by hand. */
@@ -12,17 +13,19 @@ export interface RowButton {
   keys?: string;
   /** What it does, shown as a control's tip is: on hover, and on focus from the keyboard. */
   tip?: string;
+  /** It changes every frame of the variant: the ALL tag. */
+  all?: boolean;
   run(): void;
 }
 
 export type Row =
   /** A heading: "2 · CLIPPING · APPLIES TO ALL 36 FRAMES"; `all` for what changes every frame. */
-  | { type: 'group'; key: string; text: string; all: boolean }
+  | { type: 'group'; key: string; text: string | Keyed; all: boolean }
   | { type: 'control'; key: string; control: ControlModel }
   /** A sentence across the panel, label column and all: what a panel is for. */
   | { type: 'line'; key: string; text: string }
   /** A readout or an explanation; `wrap` for sentences. */
-  | { type: 'note'; key: string; label: string; text: string; tone: NoteTone; wrap?: boolean }
+  | { type: 'note'; key: string; label: string; text: string | Keyed; tone: NoteTone; wrap?: boolean }
   | { type: 'buttons'; key: string; buttons: RowButton[] }
   /** The file name template's field, its tokens and what it gives the frame on show (TemplateField). */
   | {
@@ -37,7 +40,12 @@ export type Row =
   /** A path, cut in the middle when long, whole in its tooltip; and what's wrong with it. */
   | { type: 'path'; key: string; label: string; path: string; warning?: string };
 
-export const group = (text: string, all = false): Row => ({ type: 'group', key: `g:${text}`, text, all });
+export const group = (text: string | Keyed, all = false): Row => ({
+  type: 'group',
+  key: `g:${typeof text === 'string' ? text : text.map((p) => (typeof p === 'string' ? p : p.key)).join('')}`,
+  text,
+  all,
+});
 
 export const controlRow = (control: ControlModel): Row => ({ type: 'control', key: control.id, control });
 
@@ -58,7 +66,7 @@ export const settingRows =
     return [controlRow(settingControl(spec, values[control], set, { ...defaults, ...over }))];
   };
 
-export const note = (key: string, label: string, text: string, tone: NoteTone = 'fg', wrap = false): Row => ({
+export const note = (key: string, label: string, text: string | Keyed, tone: NoteTone = 'fg', wrap = false): Row => ({
   type: 'note',
   key,
   label,

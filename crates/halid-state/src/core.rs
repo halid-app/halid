@@ -203,6 +203,8 @@ struct Held {
     /// What it needs next has been asked for.
     asked: bool,
     reads: BTreeSet<ScanId>,
+    /// Its destination has been asked about, once its scans were read: the names are known then.
+    checked: bool,
     destination: Option<PathBuf>,
     /// What was still to save, being saved.
     saving: bool,
@@ -213,6 +215,7 @@ impl Held {
         self.asked
             && !self.looking
             && self.reads.is_empty()
+            && self.checked
             && self.destination.is_none()
             && !self.saving
     }
@@ -239,7 +242,6 @@ impl Held {
 #[derive(Default)]
 struct Needs {
     scans: Vec<ScanToLoad>,
-    writable: Option<PathBuf>,
 }
 
 /// One look at a time: on a share that doesn't answer each waits for its timeout (FR-LIB-11).
@@ -365,6 +367,8 @@ enum Record {
     Not,
     /// A change of its own, made from this frame, with its settings before.
     From((FrameId, FrameEdit)),
+    /// As `From`, the cursor moving on to the other frame with it.
+    Moved((FrameId, FrameEdit), FrameId),
     /// A step of a run, made from this frame: amending the change the run made.
     Run(RunId, (FrameId, FrameEdit)),
 }
@@ -386,6 +390,9 @@ pub struct Core {
     keymap: Vec<KeyOverride>,
     query: LibraryQuery,
     last_view: Option<LibraryView>,
+    /// The roll page's variant (FR-LIB-13), and its view as last sent.
+    roll_variant: Option<Pick>,
+    last_roll_variant: Option<VariantView>,
     open: Option<(ScanId, VariantId)>,
     deleted: Deletions,
     /// "Copy"'s frame, its number, and its settings then, as its controls read them (FR-ROLL-01).
@@ -413,6 +420,8 @@ pub struct Core {
     last_setups: Vec<SetupView>,
     /// Export destinations the shell checked, and whether each can be written to (FR-EXP-10).
     writable: BTreeMap<PathBuf, bool>,
+    /// The file names last asked about in each destination that are there.
+    existing: BTreeMap<PathBuf, BTreeSet<String>>,
     exports: crate::jobs::Queue,
     next_rev: u64,
     seq: u64,
@@ -437,8 +446,10 @@ fn not_found(what: Thing, id: impl ToString) -> CommandError {
 
 impl Core {
     pub fn new(init: Init, ids: Box<dyn IdSource + Send>) -> Self {
+        let mut rolls = init.library.rolls;
+        rolls.iter_mut().for_each(RollEntry::order_scans);
         Self {
-            rolls: init.library.rolls,
+            rolls,
             docs: HashMap::new(),
             offline: BTreeSet::new(),
             unreadable: BTreeMap::new(),
@@ -452,6 +463,8 @@ impl Core {
             keymap: init.keymap,
             query: LibraryQuery::default(),
             last_view: None,
+            roll_variant: None,
+            last_roll_variant: None,
             open: None,
             deleted: Deletions::default(),
             clipboard: None,
@@ -470,6 +483,7 @@ impl Core {
             waiting: Work::default(),
             last_setups: Vec::new(),
             writable: BTreeMap::new(),
+            existing: BTreeMap::new(),
             exports: crate::jobs::Queue::default(),
             next_rev: 0,
             seq: 0,
@@ -497,17 +511,24 @@ impl Core {
     }
 
     fn needs_files(&self, command: &Command) -> Needs {
-        // The Export tab's preview: where the open scan's files would go.
-        if let (Command::NamePreview { .. }, Some((scan, _))) = (command, &self.open) {
-            let writable = if self.offline.contains(scan) {
-                None
-            } else {
-                self.export_destination(scan)
-            };
-            return Needs {
-                writable,
-                ..Needs::default()
-            };
+        // A new stock moves the variants on the old one's film type: all of them, so the reply can count them.
+        if let Command::UpdateRollMeta {
+            roll,
+            patch: RollPatch { stock: Some(_), .. },
+        } = command
+        {
+            let scans = self
+                .roll_index(roll)
+                .map(|i| self.rolls[i].scans.as_slice())
+                .unwrap_or_default()
+                .iter()
+                .filter(|e| !self.docs.contains_key(&e.id) && !self.offline.contains(&e.id))
+                .map(|e| ScanToLoad {
+                    scan: e.id.clone(),
+                    folder: e.path.clone(),
+                })
+                .collect();
+            return Needs { scans };
         }
         let scan = match command {
             Command::OpenScan { scan, .. }
@@ -519,6 +540,9 @@ impl Core {
             | Command::SetVariantRecipe { scan, .. }
             | Command::RelinkFlat { scan, .. }
             | Command::GetVariant { scan, .. }
+            | Command::SetRollVariant {
+                variant: Some(Pick { scan, .. }),
+            }
             | Command::VariantControl { scan, .. }
             | Command::PlanExport { scan, .. }
             | Command::Export { scan, .. } => scan,
@@ -531,13 +555,29 @@ impl Core {
             }],
             _ => Vec::new(),
         };
-        let writable = match command {
-            Command::PlanExport { .. } | Command::Export { .. } if !self.offline.contains(scan) => {
-                self.export_destination(scan)
-            }
-            _ => None,
+        Needs { scans }
+    }
+
+    /// Where a command would export to, and the names a plan would write there.
+    fn destination_check(&self, command: &Command) -> Option<(PathBuf, Vec<String>)> {
+        let (scan, names) = match (command, &self.open) {
+            // The Export tab's preview: where the open scan's files would go.
+            (Command::NamePreview { .. }, Some((scan, _))) => (scan, Vec::new()),
+            (
+                Command::PlanExport {
+                    scan,
+                    variant,
+                    scope,
+                },
+                _,
+            ) => (scan, self.offer_names(scan, variant, scope)),
+            (Command::Export { scan, .. }, _) => (scan, Vec::new()),
+            _ => return None,
         };
-        Needs { scans, writable }
+        if self.offline.contains(scan) {
+            return None;
+        }
+        Some((self.export_destination(scan)?, names))
     }
 
     fn hold(&mut self, command: Command, tx: &mut Tx) -> Result<Reply> {
@@ -551,6 +591,7 @@ impl Core {
             looking,
             asked: false,
             reads: BTreeSet::new(),
+            checked: false,
             destination: None,
             saving: false,
         });
@@ -564,6 +605,13 @@ impl Core {
         };
         if !held.looking && !held.asked {
             self.ask_first(&mut held, tx);
+        }
+        if held.asked && held.reads.is_empty() && !held.checked {
+            held.checked = true;
+            if let Some((folder, names)) = self.destination_check(&held.command) {
+                held.destination = Some(folder.clone());
+                tx.effects.push(Effect::CheckDestination { folder, names });
+            }
         }
         if held.ready() {
             return self.command(held.command, tx);
@@ -582,12 +630,6 @@ impl Core {
                 folder,
             });
             held.reads.insert(scan);
-        }
-        if let Some(folder) = needs.writable {
-            tx.effects.push(Effect::CheckDestination {
-                folder: folder.clone(),
-            });
-            held.destination = Some(folder);
         }
         // Removed from the library, a scan is forgotten: what it has to save goes first.
         if matches!(held.command, Command::RemoveFromLibrary { apply: true, .. }) {
@@ -719,6 +761,13 @@ impl Core {
                     .map(|variant| Reply::Variant {
                         variant: Box::new(variant),
                     })
+            }
+            Command::SetRollVariant { variant } => {
+                self.roll_variant = variant;
+                let view = self.roll_variant_view();
+                self.last_roll_variant = view.clone();
+                tx.events.push(Event::RollVariant { variant: view });
+                Ok(Reply::Done)
             }
             Command::VariantControl {
                 scan,
@@ -906,6 +955,14 @@ impl Core {
                 self.queue_changed(next, tx);
                 Ok(Reply::Done)
             }
+            Command::RetryJob { job } => {
+                let (job, next) = self
+                    .exports
+                    .retry(job)
+                    .ok_or(CommandError::NothingToExport)?;
+                self.queue_changed(next, tx);
+                Ok(Reply::ExportStarted { job })
+            }
             Command::ClearJobs => {
                 self.exports.clear();
                 self.queue_changed(Default::default(), tx);
@@ -985,7 +1042,11 @@ impl Core {
                 tx.effects.push(Effect::SaveAll);
                 Ok(Reply::Done)
             }
-            Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
+            Command::ApplyAction {
+                frame,
+                action,
+                moves_to,
+            } => self.apply_action(&frame, action, moves_to, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
             Command::FlipScan { frame } => self.flip_scan(&frame, tx),
             Command::FitCrop {
@@ -1002,14 +1063,19 @@ impl Core {
             } => self.fit_corners(&frame, corners, hold, how),
             Command::CopySettings { frame } => self.copy_settings(frame, tx),
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
+            Command::Decide {
+                frames,
+                decision,
+                moves_to,
+            } => self.decide(&frames, decision, moves_to, tx),
             Command::Sync {
                 from,
                 frames,
                 groups,
             } => self.sync(&from, &frames, groups, tx),
             Command::ApplyGeometry { from, frames } => self.apply_geometry(&from, &frames, tx),
-            Command::Undo { frame, run } => self.undo(&frame, true, run, tx),
-            Command::Redo { frame, run } => self.undo(&frame, false, run, tx),
+            Command::Undo { frame, only } => self.undo(&frame, true, only, tx),
+            Command::Redo { frame, only } => self.undo(&frame, false, only, tx),
             Command::SetActiveFrame { frame } => self.set_active_frame(&frame, tx),
         }
     }
@@ -1057,8 +1123,13 @@ impl Core {
                 self.kept_in(scan, at, tx);
                 Ok(Reply::Done)
             }
-            Fact::DestinationChecked { folder, writable } => {
-                self.writable.insert(folder, writable);
+            Fact::DestinationChecked {
+                folder,
+                writable,
+                existing,
+            } => {
+                self.writable.insert(folder.clone(), writable);
+                self.existing.insert(folder, existing.into_iter().collect());
                 Ok(Reply::Done)
             }
             Fact::ExportFrameStarted { job, frame } => {
@@ -1354,10 +1425,14 @@ impl Core {
     fn finish(&mut self, tx: &mut Tx) {
         // A new roll's format starts from the last roll's (FR-LIB-06).
         let rolls_changed = !tx.rolls.is_empty() || !tx.removed.is_empty();
-        let changed: Vec<RollEntry> = tx
+        let changed: Vec<RollEntry> = self
             .rolls
-            .iter()
-            .filter_map(|id| self.rolls.iter().find(|r| &r.meta.id == id).cloned())
+            .iter_mut()
+            .filter(|r| tx.rolls.contains(&r.meta.id))
+            .map(|r| {
+                r.order_scans();
+                r.clone()
+            })
             .collect();
         if !changed.is_empty() {
             tx.events.push(Event::RollsChanged { rolls: changed });
@@ -1368,6 +1443,13 @@ impl Core {
                 rolls: std::mem::take(&mut tx.removed),
             });
             tx.view = true;
+        }
+        if self.roll_variant.is_some() {
+            let view = self.roll_variant_view();
+            if view != self.last_roll_variant {
+                self.last_roll_variant = view.clone();
+                tx.events.push(Event::RollVariant { variant: view });
+            }
         }
         if tx.view {
             let offline = &self.offline;

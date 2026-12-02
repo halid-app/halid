@@ -16,7 +16,7 @@ async function triX() {
   await press('KeyK');
   await press('Enter');
   expect(s().rollId).toBe('tx');
-  expect(screen.getByText('DRIVE NOT CONNECTED')).toBeTruthy();
+  expect(screen.getByText('FOLDER NOT FOUND')).toBeTruthy();
 }
 
 const locate = async () => {
@@ -86,10 +86,10 @@ describe('a drive plugged back in (FR-LIB-11)', () => {
     };
     // Still gone: nothing changes.
     await focus();
-    expect(screen.getByText('DRIVE NOT CONNECTED')).toBeTruthy();
+    expect(screen.getByText('FOLDER NOT FOUND')).toBeTruthy();
     plugIn(d().rolls.tx.scans[0].path);
     await focus();
-    expect(screen.queryByText('DRIVE NOT CONNECTED')).toBeNull();
+    expect(screen.queryByText('FOLDER NOT FOUND')).toBeNull();
     // Gold 200 is on the same drive.
     expect(d().offline).toEqual({});
   });

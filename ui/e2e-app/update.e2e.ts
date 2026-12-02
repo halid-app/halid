@@ -29,9 +29,9 @@ const bundled = () =>
     .toString()
     .trim();
 
-/** What the toast says now: one stays a while, so a test looks for its own words. */
-const toast = async () => {
-  const t = browser.$('[data-component="Toast"]');
+/** What the status line says now: a message stays until the next, so a test looks for its own words. */
+const said = async () => {
+  const t = browser.$('[data-component="StatusLine"]');
   return (await t.isExisting()) ? t.getText() : '';
 };
 
@@ -43,9 +43,9 @@ async function checkAndInstall() {
   for (let i = 0; i < 30 && (await check.getAttribute('aria-selected')) !== 'true'; i++) await press('ArrowDown');
   await press('Enter');
   const dialog = browser.$('[data-component="UpdateDialog"]');
-  await browser.waitUntil(async () => (await dialog.isExisting()) || (await toast()).includes('Couldn’t look'));
+  await browser.waitUntil(async () => (await dialog.isExisting()) || (await said()).includes('Couldn’t look'));
   // A check that couldn't look says why.
-  expect(await toast()).not.toContain('Couldn’t look');
+  expect(await said()).not.toContain('Couldn’t look');
   expect(await dialog.getText()).toContain(`Halid ${version} is out`);
   // When it looked, kept in a new library too.
   expect(fs.existsSync(path.join(process.env.HALID_DIR!, 'data/updates.json'))).toBe(true);
@@ -54,7 +54,7 @@ async function checkAndInstall() {
 
 /** Refused, for `why`: Help says so, and the old app goes on, its bundle as it was. */
 async function refused(why: string) {
-  await browser.waitUntil(async () => (await toast()).includes(`Couldn’t install the update: ${why}`), {
+  await browser.waitUntil(async () => (await said()).includes(`Couldn’t install the update: ${why}`), {
     timeout: 60_000,
     timeoutMsg: `not refused for "${why}"`,
   });

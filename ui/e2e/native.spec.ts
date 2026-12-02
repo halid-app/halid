@@ -31,7 +31,7 @@ test('a drag, a double- or triple-click, or Select All selects nothing', async (
   await expectNothingSelected(page, 'Name');
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-component="ScanHeader"]')).toBeVisible();
-  await expectNothingSelected(page, '14/36 accepted');
+  await expectNothingSelected(page, '14/35 accepted');
 });
 
 test('an image doesn’t drag', async ({ page }) => {

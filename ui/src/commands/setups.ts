@@ -11,8 +11,7 @@ function selectedScan() {
   const { rowSel, rollId } = s();
   const d = useData.getState();
   const roll = rollId ? d.rolls[rollId] : undefined;
-  const scan = roll && rowSel ? scansOf(roll, d.setups, d.flats).find((sc) => sc.id === rowSel.scan) : undefined;
-  return scan && { scan: scan.id, name: scan.name };
+  return roll && rowSel ? scansOf(roll, d.setups, d.flats).find((sc) => sc.id === rowSel.scan) : undefined;
 }
 
 export const setupCommands = defineCommands({
@@ -28,6 +27,17 @@ export const setupCommands = defineCommands({
   'roll.changeSetup': {
     title: 'Change the scan’s setup…',
     enabled: () => !!selectedScan(),
-    run: () => s().openSetups(selectedScan() ?? null),
+    run: () => {
+      const scan = selectedScan();
+      s().openSetups(scan ? { scan: scan.id, name: scan.name } : null);
+    },
+  },
+  'roll.locateFlat': {
+    title: 'Locate the scan’s flat-field…',
+    enabled: () => selectedScan()?.flat === 'missing',
+    run: () => {
+      const scan = selectedScan();
+      if (scan) void s().locateFlat(scan.id, scan.name);
+    },
   },
 });

@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { shotText, showDay } from '../../domain/dates';
 import { sleeveRows, SLEEVES } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
-import { acceptedText } from '../../domain/states';
+import { progressText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { Badge, SelectionMarker } from '../../ui';
@@ -69,18 +69,24 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
       </div>
       <div className="flex min-w-0 items-baseline gap-2" style={{ height: SLEEVES.caption }}>
         <SelectionMarker on={selected} className="w-auto" />
-        <span className={cn('font-semibold whitespace-nowrap', selected ? 'text-fg' : 'text-fg-soft')}>
+        <span title={roll.name} className={cn('min-w-0 truncate font-semibold', selected ? 'text-fg' : 'text-fg-soft')}>
           {roll.name}
         </span>
         <span
-          className="min-w-0 truncate text-small text-fg-muted"
+          className="min-w-0 flex-[0_4_auto] truncate text-small text-fg-tertiary"
           title={info.seqText ? `Roll ${info.seqText} shot on ${showDay(roll.shot.start)}` : undefined}
         >
           {[shotText(roll.shot), info.seqText].filter(Boolean).join(' · ')}
         </span>
-        {offline && <Badge size="xs">OFFLINE</Badge>}
+        {offline && (
+          <Badge size="xs" className="flex-none">
+            OFFLINE
+          </Badge>
+        )}
         <div className="flex-1" />
-        <span className="font-mono text-meta text-fg-tertiary">{acceptedText(frames.map((f) => f.state))}</span>
+        <span className="flex-none font-mono text-meta whitespace-nowrap text-fg-tertiary">
+          {progressText(frames.map((f) => f.state))}
+        </span>
       </div>
     </div>
   );

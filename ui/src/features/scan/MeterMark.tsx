@@ -9,7 +9,7 @@ export function MeterMark({ ev, warn, className }: { ev: number; warn: boolean; 
       title="Exposure vs middle grey · white = check this frame"
       className={cn(
         'ml-auto flex-none pr-0.75 font-mono text-micro leading-none font-medium tracking-normal whitespace-nowrap tabular-nums',
-        warn ? 'text-fg' : 'text-fg-muted',
+        warn ? 'text-fg' : 'text-fg-tertiary',
         className,
       )}
     >

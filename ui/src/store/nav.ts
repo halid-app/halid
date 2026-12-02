@@ -4,7 +4,7 @@ import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import type { Screen } from '../domain/types';
 import { clampIndex } from '../lib/lists';
 import type { useApp } from './app';
-import { libraryRolls, useData } from './data';
+import { rollOnShow, useData } from './data';
 import { keyLabel } from '../keys/describe';
 import { importKept, initialImport, type ImportState } from './import';
 import type { LibraryState } from './library';
@@ -53,7 +53,11 @@ type Opened = Partial<
 
 export interface NavHost
   extends
-    SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number; imp: ImportState }, Opened>,
+    SliceHost<
+      NavState &
+        Pick<LibraryState, 'libSel' | 'sleeveOpen'> & { active: number; imp: ImportState; toastMsg: string | null },
+      Opened
+    >,
     OverlayHost<never, Opened> {
   reportCursor(): void;
   /** The scan opened, and its setup was edited since: ask about it (FR-LENS-02). */
@@ -117,8 +121,12 @@ export function navActions(host: NavHost): NavActions {
       { type: 'openScan', scan: ref.scan, variant: ref.variant },
       { offline: OFFLINE.review, notLoaded: OFFLINE.review },
     );
-    // A scan whose settings are damaged shows its roll page instead, where it can start over.
-    if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && host.state().screen !== 'roll') openRoll(id);
+    // A scan whose settings are damaged shows its roll page instead, where it can start over: why is said there.
+    if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && host.state().screen !== 'roll') {
+      const why = host.state().toastMsg;
+      openRoll(id);
+      if (why) host.toast(why);
+    }
     const open = data().open;
     if (!reply || !open) return;
     const n = open.frameIds.length;
@@ -155,14 +163,13 @@ export function navActions(host: NavHost): NavActions {
 
   const newImport = (mode?: ImportState['mode'], target?: RollId) => {
     const s = host.state();
-    const sel = libraryRolls()[s.libSel]?.id;
     // A new import starts with no folder: one being read stops.
     void host.send({ type: 'closeFolder' });
     host.close({
       screen: 'import',
       from: s.screen === 'import' ? s.from : s.screen,
       sleeveOpen: null,
-      imp: initialImport(mode, target ?? (s.screen === 'library' ? sel : (s.rollId ?? undefined))),
+      imp: initialImport(mode, target ?? rollOnShow(data(), s)?.id),
     });
   };
 

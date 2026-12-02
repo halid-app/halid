@@ -1,5 +1,7 @@
 //! The library query (FR-LIB-09, -10): what each filter matches; how it's labelled is the UI's.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use halid_core::model::{Date, FilmSize, Process, RollEntry, RollId, ScanId};
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
@@ -70,6 +72,10 @@ pub struct LibraryView {
     pub months: Option<Vec<LibraryMonth>>,
     /// Rolls whose name says their stock already: their rows leave it out (FR-LIB-01).
     pub stock_named: Vec<RollId>,
+    /// Rolls shot the same day as one from another camera: their rows name the camera (FR-LIB-01).
+    pub camera_shown: Vec<RollId>,
+    /// Of the whole library, as a page may show a roll filtered out (FR-LIB-11).
+    pub offline: Vec<RollId>,
     pub values: FilterValues,
 }
 
@@ -107,6 +113,29 @@ pub struct FilterValues {
 pub struct StockValue {
     pub id: String,
     pub name: String,
+}
+
+/// One of its scans' folders isn't found (FR-LIB-11).
+fn is_offline(roll: &RollEntry, offline: &dyn Fn(&ScanId) -> bool) -> bool {
+    roll.scans.iter().any(|s| offline(&s.id))
+}
+
+/// Shot the same day as another of `rolls` from a different camera, whatever its case or accents.
+fn camera_shown(rolls: &[&RollEntry]) -> Vec<RollId> {
+    let mut cameras: BTreeMap<Date, BTreeSet<String>> = BTreeMap::new();
+    for r in rolls {
+        if let Some(day) = r.meta.shot.start {
+            cameras
+                .entry(day)
+                .or_default()
+                .insert(fold(r.meta.camera.trim()));
+        }
+    }
+    rolls
+        .iter()
+        .filter(|r| r.meta.shot.start.is_some_and(|day| cameras[&day].len() > 1))
+        .map(|r| r.meta.id.clone())
+        .collect()
 }
 
 /// Every frame of its pick accepted or skipped.
@@ -149,7 +178,7 @@ pub fn view(
             None => true,
             Some(Status::Done) => is_done(r),
             Some(Status::InProgress) => !is_done(r),
-            Some(Status::Offline) => r.scans.iter().any(|s| offline(&s.id)),
+            Some(Status::Offline) => is_offline(r, offline),
         })
         .filter(|r| {
             f.stock
@@ -187,6 +216,12 @@ pub fn view(
         stock_named: hits
             .iter()
             .filter(|r| names::says_stock(&r.meta))
+            .map(|r| r.meta.id.clone())
+            .collect(),
+        camera_shown: camera_shown(&hits),
+        offline: rolls
+            .iter()
+            .filter(|r| is_offline(r, offline))
             .map(|r| r.meta.id.clone())
             .collect(),
         values: values(rolls),
@@ -653,6 +688,46 @@ mod tests {
         let view = run(&library(), LibraryQuery::default());
         assert!(view.stock_named.iter().any(|r| r.as_str() == "pt"));
         assert!(!view.stock_named.iter().any(|r| r.as_str() == "hp2"));
+    }
+
+    #[test]
+    fn a_row_names_its_camera_when_another_roll_that_day_had_another() {
+        let mut lib = library();
+        let shown = |lib: &[RollEntry], q| {
+            let v = run(lib, q);
+            v.camera_shown
+                .iter()
+                .map(|r| r.as_str().to_owned())
+                .collect::<Vec<_>>()
+        };
+        // Harbour (Rolleiflex) and HP5 (Hasselblad), both on 3 Jul.
+        assert_eq!(shown(&lib, LibraryQuery::default()), ["hp", "hp2"]);
+        lib[2].meta.camera = " hasselblad".into();
+        assert!(
+            shown(&lib, LibraryQuery::default()).is_empty(),
+            "one camera, however it's spelt"
+        );
+        lib[2].meta.camera = "Rolleiflex".into();
+        let search = LibraryQuery {
+            search: "harbour".into(),
+            ..Default::default()
+        };
+        assert!(shown(&lib, search).is_empty(), "among the rolls on show");
+    }
+
+    #[test]
+    fn a_roll_is_offline_when_any_of_its_scans_is_of_the_whole_library() {
+        let lib = library();
+        let search = LibraryQuery {
+            search: "portra".into(),
+            ..Default::default()
+        };
+        let v = run(&lib, search);
+        assert_eq!(ids(&v), ["pt"]);
+        assert_eq!(
+            v.offline.iter().map(|r| r.as_str()).collect::<Vec<_>>(),
+            ["hp2"]
+        );
     }
 
     #[test]

@@ -36,6 +36,7 @@ const job = (over: Partial<JobView> = {}): JobView => ({
   skipped: 0,
   cancelled: 0,
   failed: [],
+  retry: 0,
   ...over,
 });
 
@@ -97,8 +98,9 @@ describe('the export queue’s words', () => {
     });
     expect(indicator([waiting])).toEqual({ label: 'EXPORT WAITING', count: '', progress: null, more: '' });
     const gone = { type: 'rawGone' as const, file: 'A.NEF' };
-    expect(indicator([job(), job({ failed: [{ number: 4, name: 'a.tif', reason: gone }] })])?.count).toBe(
-      '2 finished · 1 failed',
+    const failed = (number: number) => ({ number, name: `${number}.tif`, reason: gone });
+    expect(indicator([job(), job({ failed: [failed(4), failed(5), failed(6)] })])?.count).toBe(
+      '2 finished · 3 frames failed',
     );
   });
 

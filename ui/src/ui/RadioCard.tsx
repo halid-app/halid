@@ -70,7 +70,7 @@ function RadioCard({
       className={cn(
         'flex rounded-control border text-left text-fg disabled:text-fg-muted',
         picture ? 'flex-col gap-3 p-3 pb-4' : [row, stacked ? 'p-4' : 'px-4 py-3'],
-        selected ? 'border-line-emphasis bg-raised' : 'border-selected bg-transparent',
+        selected ? 'border-line-emphasis bg-raised' : 'border-line bg-transparent',
       )}
     >
       {picture ? (

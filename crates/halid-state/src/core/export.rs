@@ -1,5 +1,6 @@
 //! Exporting a variant (§6.9, §9.3).
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use halid_core::model::{Destination, FilmType, FrameId, FrameState, ScanId, VariantId};
@@ -101,6 +102,24 @@ impl Core {
             .collect())
     }
 
+    /// Every file name a plan's offers would write, for the shell to look for.
+    pub(super) fn offer_names(
+        &self,
+        scan: &ScanId,
+        variant: &VariantId,
+        scope: &ExportScope,
+    ) -> Vec<String> {
+        let Ok(states) = self.states(scan, variant) else {
+            return Vec::new();
+        };
+        let mut names = BTreeSet::new();
+        for o in export::offers(&states, scope).0 {
+            let frames = export::frames_of(&o.offer, &states);
+            names.extend(self.file_names(scan, variant, &frames).unwrap_or_default());
+        }
+        names.into_iter().collect()
+    }
+
     pub(super) fn plan_export(
         &self,
         scan: &ScanId,
@@ -136,8 +155,17 @@ impl Core {
                 .map(|(f, _)| f.index)
                 .collect()
         };
-        let (offers, note) = export::offers(&states, scope);
+        let (mut offers, note) = export::offers(&states, scope);
         let destination = self.export_destination(scan);
+        // As the shell found them just before the plan.
+        if let Some(there) = destination.as_ref().and_then(|d| self.existing.get(d)) {
+            for o in &mut offers {
+                let frames = export::frames_of(&o.offer, &states);
+                o.existing = self.file_names(scan, variant, &frames).map_or(0, |names| {
+                    names.iter().filter(|n| there.contains(*n)).count()
+                }) as u32;
+            }
+        }
         let look = v.look();
         let frames = offers
             .first()
@@ -215,7 +243,7 @@ impl Core {
             ExportOffer::Frames { frames } => ExportScope::Frames {
                 frames: frames.clone(),
             },
-            ExportOffer::Accepted | ExportOffer::All => ExportScope::Roll,
+            ExportOffer::Accepted | ExportOffer::NotSkipped | ExportOffer::All => ExportScope::Roll,
         };
         let plan = self.plan_export(scan, variant, &scope)?;
         if let Some(block) = plan.blocked {

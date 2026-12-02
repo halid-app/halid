@@ -43,7 +43,9 @@ describe('export, end to end', function () {
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
     // Review accepts in place: frames 1–3 accepted, frame 4 skipped.
     await press('Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'KeyX');
-    await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('3/36 accepted'));
+    await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(
+      expect.stringContaining('3/35 accepted · 1 skipped'),
+    );
   });
 
   after(async () => {
@@ -56,6 +58,7 @@ describe('export, end to end', function () {
   it('exports the accepted frames, named by the template, as 16-bit TIFFs with their profile', async () => {
     const dialog = await openExport();
     expect(dialog).toContain('Export 3 accepted');
+    expect(dialog).toContain('Export 35 not skipped');
     expect(dialog).toContain('Export all 36');
     expect(dialog).toContain('Skipped: 4 · only “Export all” includes them');
     expect(dialog).toContain('dsc_0001.tif, dsc_0002.tif, …');
@@ -72,7 +75,7 @@ describe('export, end to end', function () {
   });
 
   it('keeps both when the files are there (_2)', async () => {
-    await openExport();
+    expect(await openExport()).toContain('All 3 files are there already: the new ones get _2, and both stay');
     await press('Enter');
     const toast = await finished();
     expect(toast).toContain('3 frames exported');
@@ -96,9 +99,11 @@ describe('export, end to end', function () {
       interval: 5,
       timeoutMsg: 'nothing was written',
     });
-    await press('Ctrl+KeyJ', 'Backspace');
+    // A running export can't be taken up again: ⌫ asks for a second press.
+    await press('Ctrl+KeyJ', 'Backspace', 'Backspace');
     const job = browser.$('[data-component="ExportJob"]');
     await expect(job).toHaveText(expect.stringContaining('CANCELLED'));
+    await expect(job).toHaveText(expect.stringMatching(/Export the \d+ not written/));
     const note = /Cancelled at (\d+)\/36 · the (\d+) frames? already written stay/.exec(await job.getText());
     expect(note).not.toBeNull();
     const written = Number(note![2]);

@@ -57,13 +57,13 @@ describe('recipes', () => {
     const row = () => screen.getByRole('group', { name: 'Recipe' });
     fireEvent.click(within(row()).getByRole('button', { name: 'LED panel' }));
     await settle();
-    expect(s().rollVariant?.recipe).toEqual({ name: 'LED panel', steps: LED });
+    expect(d().rollVariant?.recipe).toEqual({ name: 'LED panel', steps: LED });
     expect(d().recipeByStock).toEqual({ 'cinestill-400d': 'LED panel' });
     expect(document.querySelector('[data-component="RollConversion"]')?.textContent).toContain('D+1 M−2 K+3');
     // The library's changes: the variant keeps its copy, and says so.
     await act(() => backend().call({ type: 'updateRecipe', recipe: 'LED panel', patch: { steps: { ...LED, y: 2 } } }));
     await settle();
-    expect(s().rollVariant?.recipe?.steps).toEqual(LED);
+    expect(d().rollVariant?.recipe?.steps).toEqual(LED);
     expect(document.querySelector('[data-component="RollConversion"]')?.textContent).toContain(
       'the library’s has changed since',
     );

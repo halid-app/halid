@@ -24,7 +24,7 @@ import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Badge, Button, ButtonKey, Segmented, TextField } from '../../ui';
+import { Badge, Button, ButtonKey, SectionLabel, Segmented, TextField } from '../../ui';
 import { LibraryRow } from '../app/LibraryRow';
 import { LibraryDetail, LibraryDialog } from '../app/LibraryDialog';
 
@@ -62,12 +62,12 @@ function SetupRow({ s, first, selected, flats }: { s: SetupView; first: boolean;
       component="SetupRow"
       onClick={() => app().selectSetup(s.id)}
       onDoubleClick={() => pick && void app().pickSetup(s.id)}
-      className="grid-cols-[12px_minmax(0,1fr)_auto]"
+      className="grid-cols-[--spacing(3)_minmax(0,1fr)_auto]"
     >
       <span className="truncate text-body font-medium">{s.name}</span>
       <FlatBadge status={flatStatus(s.flatField, flats)} prefix="FLAT · " />
       <span className="col-[2/4] truncate text-small text-fg-tertiary">{setupSub(s)}</span>
-      <span className="col-[2/4] flex items-center gap-2 font-mono text-meta text-fg-muted">
+      <span className="col-[2/4] flex items-center gap-2 font-mono text-meta text-fg-tertiary">
         {usageText(s)}
         {first && s.lastUsed && (
           <Badge tone="info" size="inline" className="px-1 py-px text-mini">
@@ -150,7 +150,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
             aria-label="Mirrored"
             className="justify-self-start"
           />
-          <span className="col-start-2 -mt-1 text-small text-fg-muted">{MIRRORED_HINT}</span>
+          <span className="col-start-2 -mt-1 text-small text-fg-tertiary">{MIRRORED_HINT}</span>
         </>
       }
       deletion={{
@@ -256,6 +256,15 @@ export function SetupLibrary() {
       rows={setups.map((s, i) => (
         <SetupRow key={s.id} s={s} first={i === 0} selected={s.id === selected?.id} flats={flats} />
       ))}
+      empty={
+        <>
+          <SectionLabel>NO SETUPS YET</SectionLabel>
+          <span>
+            A setup keeps what Halid corrects every frame for: the flat-field, the lens’s distortion and the film’s
+            side. Make one with New setup, or at your next import, which makes one from the flat-field it’s given.
+          </span>
+        </>
+      }
       detail={selected && <SetupDetail key={selected.id} s={selected} flats={flats} />}
       hints={hints(!!pickFor)}
       actions={

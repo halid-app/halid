@@ -61,11 +61,14 @@ export function applies(spec: ControlSpec, values: Partial<Record<Control, Contr
   return when.is.includes(String(values[when.control] ?? specs[when.control]?.kind.default));
 }
 
+/** Off by default: ↑ turns it on and ↓ off, as the backend steps a toggle; a cycle flips it. */
 function toggled(on: boolean, op: Op): boolean {
   switch (op.type) {
     case 'set':
       return op.value === true;
     case 'nudge':
+      return op.direction === 'increase';
+    case 'cycle':
       return !on;
     case 'reset':
       return false;
@@ -99,15 +102,16 @@ export function viewToggle(id: string, words: ViewToggleText, on: boolean, set: 
   };
 }
 
-/** Nudged round the options, as the backend nudges a choice. */
+/** As the backend moves a choice: a nudge stops at the ends, a cycle goes round. */
 function chosen(values: readonly string[], value: string, op: Op): string {
   switch (op.type) {
     case 'set':
       return String(op.value);
-    case 'nudge': {
-      const by = op.direction === 'increase' ? 1 : -1;
-      const at = Math.max(0, values.indexOf(value));
-      return values[(at + by + values.length) % values.length];
+    case 'nudge':
+    case 'cycle': {
+      const to = Math.max(0, values.indexOf(value)) + (op.direction === 'increase' ? 1 : -1);
+      const n = values.length;
+      return values[op.type === 'cycle' ? (to + n) % n : Math.min(n - 1, Math.max(0, to))];
     }
     case 'reset':
       return values[0];

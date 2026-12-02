@@ -10,11 +10,11 @@ import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './styles/index.css';
 import { App } from './App';
-import { backend, EngineNotStarted } from './backend';
+import { EngineNotStarted } from './backend';
 import { ErrorBoundary } from './features/app/ErrorBoundary';
 import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
-import { catchFailures } from './store/failure';
+import { catchFailures, type Failure } from './store/failure';
 import { startSession } from './store/session';
 
 // The real-app tests' plugin (e2e-app/), in their builds only: `vite build --mode e2e`.
@@ -30,12 +30,8 @@ try {
   root.render(
     <StrictMode>
       <ErrorBoundary
-        fallback={(m) => (
-          <FailurePage
-            failure={{ kind: 'crashed', message: m }}
-            copyDiagnostics={() => void useApp.getState().copyDiagnostics()}
-          />
-        )}
+        onError={(m) => useApp.getState().fail({ kind: 'crashed', message: m })}
+        fallback={(m) => <FailurePage failure={{ kind: 'crashed', message: m }} />}
       >
         <App />
       </ErrorBoundary>
@@ -46,16 +42,9 @@ try {
 } catch (e) {
   // A start that failed has no window to draw in otherwise (NFR-REL-03).
   console.error(e);
-  root.render(
-    e instanceof EngineNotStarted ? (
-      // The backend is there, without its engine: the app quits, and says what it is.
-      <FailurePage
-        failure={{ kind: 'notStarted', why: e.why }}
-        copyDiagnostics={() => void useApp.getState().copyDiagnostics()}
-        quit={() => void backend().platform.quit()}
-      />
-    ) : (
-      <FailurePage failure={{ kind: 'start', message: message(e) }} />
-    ),
-  );
+  // With EngineNotStarted the backend is there, without its engine: the page's commands run on it.
+  const failure: Failure =
+    e instanceof EngineNotStarted ? { kind: 'notStarted', why: e.why } : { kind: 'start', message: message(e) };
+  useApp.getState().fail(failure);
+  root.render(<FailurePage failure={failure} />);
 }

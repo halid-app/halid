@@ -3,10 +3,18 @@ import type { RollId } from '../backend/contract.gen';
 import { REVEAL } from '../domain/exportJobs';
 import { placeScopes } from '../keys/scopes';
 import { curRoll, useApp } from '../store/app';
+import { useData } from '../store/data';
 import { blurActive, focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
+
+/** Whether the export dialog's plan has that offer, and can start. */
+const offered = (kind: 'main' | 'notSkipped' | 'all') => {
+  const plan = s().exportPlan;
+  if (!plan || plan.blocked) return false;
+  return kind === 'main' ? plan.offers.length > 0 : plan.offers.some((o) => o.offer.type === kind);
+};
 
 const showScan = async (screen: 'scan' | 'detail') => {
   if (s().screen !== 'scan' && s().screen !== 'detail') {
@@ -35,12 +43,20 @@ export const appCommands = defineCommands({
   'queue.clear': { title: 'Clear finished exports', run: () => void s().clearJobs() },
   'app.quit': { title: 'Quit', whileFailed: true, run: () => s().askQuit() },
   'app.copyDiagnostics': { title: 'Copy diagnostics', whileFailed: true, run: () => void s().copyDiagnostics() },
+  // A page that couldn't be drawn: the window drawn again, from the library.
+  'app.reload': {
+    title: 'Reload',
+    whileFailed: true,
+    enabled: () => s().failure?.kind === 'crashed',
+    run: () => location.reload(),
+  },
   // The library's history: a deleted variant (Ctrl Z on the library's pages, §7.4).
   'library.undo': { title: 'Undo', run: () => void s().libraryUndo() },
   'library.redo': { title: 'Redo', run: () => void s().libraryRedo() },
   'palette.open': { title: 'Command palette', run: () => s().openPalette() },
   'shortcuts.toggle': {
     title: 'Keyboard shortcuts',
+    keywords: ['shortcut sheet', 'keys'],
     // For where it's opened: the scopes of the keys there, Review's with a selection among them (FR-KEY-03).
     run: () => (s().overlay === 'keys' ? s().closeOverlay() : s().openSheet(placeScopes(document.activeElement, s()))),
   },
@@ -48,16 +64,41 @@ export const appCommands = defineCommands({
 
   // The sheet, Keys and Help's pages go back to what they were opened over.
   'dialog.close': { title: 'Close', run: () => s().closeOverlay() },
-  'export.accepted': { title: 'Export accepted frames', run: () => s().doExport(false) },
-  'export.all': { title: 'Export all frames', run: () => s().doExport(true) },
+  'export.start': { title: 'Export the main choice', enabled: () => offered('main'), run: () => s().doExport('main') },
+  'export.notSkipped': {
+    title: 'Export every frame that isn’t skipped',
+    enabled: () => offered('notSkipped'),
+    run: () => s().doExport('notSkipped'),
+  },
+  'export.all': {
+    title: 'Export all frames, skipped ones included',
+    enabled: () => offered('all'),
+    run: () => s().doExport('all'),
+  },
+  'export.fix': {
+    title: 'Fix what stops the export',
+    enabled: () => !!s().exportPlan?.blocked && s().exportPlan?.blocked?.type !== 'offline',
+    run: () => void s().fixExport(),
+  },
   'export.toggleSettings': { title: 'Show or hide the settings', run: () => s().toggleExportSettings() },
   'export.switchScope': { title: 'Whole roll ↔ this frame', run: () => s().switchExportScope() },
   'queue.next': { title: 'Next job', run: () => s().queueMove(1) },
   'queue.previous': { title: 'Previous job', run: () => s().queueMove(-1) },
   'queue.cancel': { title: 'Cancel the job — written frames stay', run: () => void s().cancelJob() },
+  'queue.retry': {
+    title: 'Export the frames the job didn’t write',
+    enabled: () => !!useData.getState().exports[s().queueSel]?.retry,
+    run: () => void s().retryJob(),
+  },
   'queue.reveal': { title: REVEAL, run: () => void s().revealJob() },
   'quit.confirm': { title: 'Quit and cancel the export', run: () => void s().confirmQuit() },
-  'remove.confirm': { title: 'Remove from library', run: () => void s().removeCur() },
+  'remove.confirm': {
+    title: 'Remove from library',
+    run: () => {
+      const roll = s().removing;
+      if (roll) void s().removeRoll(roll);
+    },
+  },
   'variant.deleteConfirm': { title: 'Delete variant', run: () => void s().delVar() },
 
   // Keys the browser handles itself; bound so they are documented and hinted.
