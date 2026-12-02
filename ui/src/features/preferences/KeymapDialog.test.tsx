@@ -24,16 +24,16 @@ async function cropInKeys() {
   expect(chosen()?.getAttribute('data-command')).toBe('edit.crop');
 }
 
-/** Preferences' keys: each step's caps, + then −, with what they do to the picture. */
+/** Preferences' keys: each step's caps, + then −, with what their tips say they do to the picture. */
 const deck = () =>
   [...document.querySelectorAll('[data-component="KeyDeck"] [data-component="KeyColumn"]')].map((col) =>
     [...col.querySelectorAll('[data-component="StepKey"]')].map(
-      (cap) => `${cap.textContent} ${cap.nextSibling?.textContent}`,
+      (cap) => `${cap.textContent} ${cap.getAttribute('title')?.split(' · ')[1]}`,
     ),
   );
 
 describe('Preferences’ keys (FR-KEY-02, FR-LAB-05)', () => {
-  it('shows each + key over its − key, says what it does, and turns round with the sign', async () => {
+  it('shows each + key over its − key, its tip saying what it does, turned round with the sign', async () => {
     await openEdit();
     await press('Ctrl+Comma');
     expect(deck()[0]).toEqual(['+W darker', '−S lighter']);

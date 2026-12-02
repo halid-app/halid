@@ -3,12 +3,18 @@ import type { LabControl } from '../../backend/contract.gen';
 import { StepKey } from '../../ui';
 import { DeckControl } from './DeckControl';
 
-function KeyAndEffect({ k, up, deckKey }: { k: LabControl; up: boolean; deckKey: DeckKey }) {
+/** Its dot says which way it moves the picture; its tip says it in words, as Edit's buttons do. */
+function Key({ k, name, up, deckKey }: { k: LabControl; name: string; up: boolean; deckKey: DeckKey }) {
   return (
-    <div className="flex w-full flex-col items-center gap-0.5">
-      <StepKey k={k} up={up} more={deckKey.more} cap={deckKey.cap} changed={deckKey.changed} lead="key" />
-      <span className="text-center text-meta leading-tight text-fg-tertiary">{deckKey.effect}</span>
-    </div>
+    <StepKey
+      k={k}
+      up={up}
+      more={deckKey.more}
+      cap={deckKey.cap}
+      changed={deckKey.changed}
+      lead="key"
+      title={`${name} ${up ? '+' : '−'} (${deckKey.cap}) · ${deckKey.effect}`}
+    />
   );
 }
 
@@ -20,8 +26,8 @@ function Hand({ panel }: { panel: KeyPanel }) {
         {panel.steps.map(({ k, name, up, down }) => (
           <div key={k} data-component="KeyColumn" className="flex min-w-0 flex-col items-center gap-1.5">
             <span className="text-meta whitespace-nowrap text-fg-secondary">{name}</span>
-            <KeyAndEffect k={k} up deckKey={up} />
-            <KeyAndEffect k={k} up={false} deckKey={down} />
+            <Key k={k} name={name} up deckKey={up} />
+            <Key k={k} name={name} up={false} deckKey={down} />
           </div>
         ))}
       </div>
@@ -30,7 +36,7 @@ function Hand({ panel }: { panel: KeyPanel }) {
   );
 }
 
-/** The correction keys as Edit's Lab tab lays them out, a hand a side: each + key over its − key, with what it does. */
+/** The correction keys as Edit's Lab tab lays them out, a hand a side: each + key over its − key. */
 export function KeyDeck({ row }: { row: Extract<Row, { type: 'keys' }> }) {
   return (
     <div data-component="KeyDeck" className="grid flex-none grid-cols-2 divide-x divide-line-subtle py-1">

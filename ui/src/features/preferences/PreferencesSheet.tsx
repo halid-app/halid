@@ -5,7 +5,7 @@ import { COARSE } from '../../keys/keymap';
 import { overlayScopes } from '../../keys/scopes';
 import { IDS } from '../../store/dom';
 import { SheetDialog } from '../app/SheetDialog';
-import { ControlPanels } from '../controls/DetailControls';
+import { ControlSections } from '../controls/DetailControls';
 
 /** A focused control's keys, as Edit's sidebar has them, and Esc's. */
 const HINTS: HintSpec[] = [
@@ -34,7 +34,7 @@ export function PreferencesSheet() {
       className="w-170"
     >
       <div className="min-h-0 overflow-auto px-5.5 pt-4 pb-5">
-        <ControlPanels rows={rows} labelWidth="basis-36" />
+        <ControlSections rows={rows} labelWidth="basis-36" />
       </div>
     </SheetDialog>
   );

@@ -6,7 +6,7 @@ import { KeyDeck } from './KeyDeck';
 import { ScopeTag } from './ScopeTag';
 import { TemplateField } from './TemplateField';
 import { hideTip } from '../../store/tip';
-import { Button, ButtonKey, KeyText, Panel } from '../../ui';
+import { Button, ButtonKey, KeyText, Section } from '../../ui';
 import { tipOn } from '../app/LabelTip';
 
 const TONES = {
@@ -123,8 +123,8 @@ export function DetailControls({
 
 type Group = Extract<Row, { type: 'group' }>;
 
-/** Preferences: each group a panel of its own, as on a machine's setup; Tab and the arrows still go through them all. */
-export function ControlPanels({
+/** Preferences: each group under its heading; Tab and the arrows still go through them all. */
+export function ControlSections({
   rows,
   labelWidth,
   className,
@@ -133,19 +133,24 @@ export function ControlPanels({
   labelWidth: LabelWidth;
   className?: string;
 }) {
-  const panels: { head: Group | null; rows: Row[] }[] = [];
+  const sections: { head: Group | null; rows: Row[] }[] = [];
   for (const row of rows) {
-    if (row.type === 'group' || !panels.length) panels.push({ head: row.type === 'group' ? row : null, rows: [] });
-    if (row.type !== 'group') panels[panels.length - 1].rows.push(row);
+    if (row.type === 'group' || !sections.length) sections.push({ head: row.type === 'group' ? row : null, rows: [] });
+    if (row.type !== 'group') sections[sections.length - 1].rows.push(row);
   }
   return (
-    <div data-component="ControlPanels" data-ctl-panel className={cn('flex flex-col gap-3', className)}>
-      {panels.map(({ head, rows }, i) => (
-        <Panel key={head?.key ?? i} data-component="ControlPanel" title={head && <KeyText text={head.text} />}>
+    <div data-component="ControlSections" data-ctl-panel className={cn('flex flex-col gap-6', className)}>
+      {sections.map(({ head, rows }, i) => (
+        <Section
+          key={head?.key ?? i}
+          data-component="ControlSection"
+          title={head && <KeyText text={head.text} />}
+          className="gap-2"
+        >
           {rows.map((row) => (
             <RowView key={row.key} row={row} first={false} labelWidth={labelWidth} />
           ))}
-        </Panel>
+        </Section>
       ))}
     </div>
   );
