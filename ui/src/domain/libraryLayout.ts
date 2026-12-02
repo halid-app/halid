@@ -199,8 +199,8 @@ export function scrollToTop(layout: LibraryLayout, from: number, height: number,
 }
 
 /** A roll's frames cut into sleeve rows, padded so short rows keep their width. */
-export function sleeveRows(frames: readonly FrameSummary[], per: number) {
-  const rows: { frames: { f: FrameSummary; i: number }[]; pads: number }[] = [];
+export function sleeveRows<T = FrameSummary>(frames: readonly T[], per: number) {
+  const rows: { frames: { f: T; i: number }[]; pads: number }[] = [];
   for (let k = 0; k < frames.length; k += per) {
     const chunk = frames.slice(k, k + per).map((f, j) => ({ f, i: k + j }));
     rows.push({ frames: chunk, pads: per - chunk.length });

@@ -1,27 +1,13 @@
 import { runCommand } from '../../commands';
-import { Button, SprocketBand } from '../../ui';
+import { Button, EmptyStrip } from '../../ui';
 
 export function EmptyLibrary() {
-  const perf = (
-    <SprocketBand pitch={17.5} height={14} holeHeight={7} colour="var(--color-perforation-empty)" offset={0} />
-  );
   return (
     <div
       data-screen-label="Empty library"
       className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-5.5 overflow-auto p-10"
     >
-      <div className="w-105 max-w-[80vw] bg-film-base px-2.5">
-        {perf}
-        <div className="flex gap-2.5">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="aspect-[1.5] flex-1 border border-dashed border-selected" />
-          ))}
-        </div>
-        {perf}
-        <div className="flex h-4.5 items-center font-mono text-badge font-medium tracking-[.12em] text-edge">
-          ▸ 00 00A ▸ 01 01A
-        </div>
-      </div>
+      <EmptyStrip className="w-105 max-w-[80vw]" />
       <div className="flex flex-col items-center gap-2 text-center">
         <div className="text-sheet-title font-medium">No rolls yet</div>
         <div className="max-w-105 leading-normal text-pretty text-fg-secondary">
