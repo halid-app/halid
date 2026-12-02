@@ -187,7 +187,7 @@ settings: FolderSettings, };
 
 export type Effect = { "type": "write", doc: DocRef, } | { "type": "dropPreviews", scan: ScanId, folder: string, files: Array<string>, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "readScan", scan: ScanId, folder: string, unreadable: StateProblem | null, } | { "type": "lookFor", folders: Array<ScanToLoad>, } | { "type": "checkDestination", folder: string, } | { "type": "saveAll" } | { "type": "keepThumbs", scans: Array<ScanId>, } | { "type": "analyse", scan: ScanId, variant: VariantId, rev: number, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, } | { "type": "frameFiles", scan: ScanId, folder: string, frames: Array<ScanFrame>, } | { "type": "checkFlats", flats: Array<string>, } | { "type": "findFlats", flats: Array<FlatBeside>, } | { "type": "checkImportFlat", flat: string, folder: string, rev: number, } | { "type": "readFolder", path: string, rev: number, files: Array<string>, } | { "type": "stopReadingFolder" } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "writeKeyMap", path: string, overrides: Array<KeyOverride>, } | { "type": "readKeyMap", path: string, } | { "type": "sampleNeutral", job: SampleJob, region: Crop, apply: boolean, } | { "type": "sampleBase", job: SampleJob, region: Crop, apply: boolean, } | { "type": "readRelink", scan: ScanId, chosen: string, others: Array<ScanToLoad>, } | { "type": "checkFolders", folders: Array<FolderToCheck>, } | { "type": "saveAgain", scans: Array<ScanId>, } | { "type": "listFolder", path: string, } | { "type": "peekEarlier", scan: ScanId, folder: string, name: string, } | { "type": "bringBack", scan: ScanId, folder: string, name: string, } | { "type": "swapBack", folder: string, own: string | null, name: string, } | { "type": "readImport", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, settings: SettingsChoice | null, } | { "type": "startOver", scan: ScanId, folder: string, } | { "type": "readCamera", raw: string, } | { "type": "readEarlier", folder: string, } | { "type": "setAside", folder: string, name: string, } | { "type": "showFolder", rev: number, } | { "type": "export", job: ExportJob, } | { "type": "cancelExport", job: number, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, unreadable: Array<UnreadableScan>, customStocks: Array<Stock>, setups: Array<SetupView>, flats: Array<FlatCheck>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem | null, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<SetupView>, } | { "type": "recipes", recipes: Array<Recipe>, byStock: { [key in string]: string }, } | { "type": "exportPresets", presets: Array<ExportPreset>, changed: boolean, } | { "type": "flats", flats: Array<FlatCheck>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, done: boolean, } | { "type": "folderReading", reading: FolderReading | null, } | { "type": "folderListed", listing: FolderListing | null, } | { "type": "import", import: ImportView, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "variantNotDeleted", scan: ScanId, variant: VariantId, problem: SaveProblem, } | { "type": "scanKeptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "suggested", suggestion: Suggestion, } | { "type": "taught", frame: number, frames: number, } | { "type": "previewMode", mode: PreviewMode, } | { "type": "clipboard", copied: Copied, } | { "type": "keyMap", overrides: Array<KeyOverride>, } | { "type": "exports", jobs: Array<JobView>, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, unreadable: Array<UnreadableScan>, customStocks: Array<Stock>, setups: Array<SetupView>, flats: Array<FlatCheck>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem | null, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<SetupView>, } | { "type": "recipes", recipes: Array<Recipe>, byStock: { [key in string]: string }, } | { "type": "exportPresets", presets: Array<ExportPreset>, changed: boolean, } | { "type": "flats", flats: Array<FlatCheck>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, done: boolean, } | { "type": "folderReading", reading: FolderReading | null, } | { "type": "folderListed", listing: FolderListing | null, } | { "type": "import", import: ImportView, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, verdict: Verdict, } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "variantNotDeleted", scan: ScanId, variant: VariantId, problem: SaveProblem, } | { "type": "scanKeptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "suggested", suggestion: Suggestion, } | { "type": "taught", frame: number, frames: number, } | { "type": "previewMode", mode: PreviewMode, } | { "type": "clipboard", copied: Copied, } | { "type": "keyMap", overrides: Array<KeyOverride>, } | { "type": "exports", jobs: Array<JobView>, };
 
 export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 
@@ -549,6 +549,10 @@ steps: LabCorrection,
  * Bumped on every change, so previews know when to update (§9.4).
  */
 rev: number, canUndo: boolean, canRedo: boolean, stats: RenderStats | null, 
+/**
+ * What its latest render's tone says, and the steps to try in the user's convention.
+ */
+verdict: Verdict | null, 
 /**
  * Where its overlays sit in the UI's views, once a render has said its capture's size.
  */
@@ -958,6 +962,11 @@ export type RecipesFile = { schemaVersion: number, recipes: Array<Recipe>,
  */
 byStock: { [key in string]: string }, };
 
+/**
+ * A step to try, in the user's convention (FR-LAB-05): the UI names its key from the key map.
+ */
+export type Remedy = { control: LabControl, direction: Direction, effect: StepEffect, };
+
 export type RemoveTarget = { "type": "roll", roll: RollId, } | { "type": "scan", scan: ScanId, };
 
 export type RenderFrame = { frame: FrameId, 
@@ -1275,6 +1284,8 @@ invertDensity: boolean,
  */
 invertColor: boolean, };
 
+export type StepEffect = "lighter" | "darker" | "lessContrast";
+
 /**
  * A roll's copy, so its scan folders still describe themselves in another library (§9.6).
  */
@@ -1338,6 +1349,11 @@ name: string, kind: TokenKind, };
 export type TokenValue = { token: Token, value: string, };
 
 /**
+ * In the order they're checked: the first that holds is the verdict.
+ */
+export type Tone = "shadowsClipping" | "highlightsClipping" | "dark" | "bright" | "balanced";
+
+/**
  * Percent, 100 to 200 (NFR-ACC-01).
  */
 export type UiScale = number;
@@ -1393,6 +1409,16 @@ export type VariantView = { scan: ScanId, meta: VariantMeta, base: BaseSettings,
  * Its copy of the recipe it uses (FR-ADJ-06), which the header names.
  */
 recipe: Recipe | null, };
+
+export type Verdict = { tone: Tone, 
+/**
+ * Each end clips: the histogram's pips.
+ */
+clipsLow: boolean, clipsHigh: boolean, 
+/**
+ * The likeliest first; none when balanced.
+ */
+remedies: Array<Remedy>, };
 
 /**
  * How the frame view is turned and flipped: a box drawn in it is in its coordinates.

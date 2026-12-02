@@ -10,6 +10,7 @@ use halid_core::Levels;
 use super::{not_found, Core, Lesson, Rendering, Result, SampleJob, Stage, Tx};
 use crate::contract::*;
 use crate::preview;
+use crate::verdict::Verdict;
 
 impl Core {
     pub(crate) fn sample_job(&self, frame: &FrameId) -> Result<SampleJob> {
@@ -339,7 +340,13 @@ impl Core {
             if new_capture || recovered {
                 self.show_frames(scan, variant, std::slice::from_ref(&frame), tx);
             }
-            tx.events.push(Event::FrameRendered { frame, rev, stats });
+            let verdict = Verdict::of(&stats, &self.prefs.steps);
+            tx.events.push(Event::FrameRendered {
+                frame,
+                rev,
+                stats,
+                verdict,
+            });
         }
     }
 

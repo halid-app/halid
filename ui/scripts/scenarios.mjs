@@ -57,6 +57,14 @@ const SCENARIOS = [
   { name: 'edit-undo-accept', jump: '07', app: true, steps: [{ key: 'Enter' }, { key: 'Control+KeyZ' }] },
   { name: 'edit-levels-tab', jump: '07', steps: [{ key: 'Digit3' }] },
   { name: 'edit-surround-mid', jump: '07', steps: [{ key: 'KeyB' }, { key: 'KeyB' }] },
+  // The exposure hint under the EV, by key; then the sidebar hidden, its readout under the picture.
+  { name: 'edit-exposure-hint', jump: '07', app: true, steps: [1, 2, 3].map(() => ({ key: 'Shift+KeyW' })) },
+  {
+    name: 'edit-sidebar-hidden',
+    jump: '07',
+    app: true,
+    steps: [{ key: 'Control+KeyB', toast: 'Sidebar hidden' }],
+  },
   { name: 'bw-edit', jump: '13', steps: [{ key: 'KeyZ' }] },
   {
     name: 'library-filter',

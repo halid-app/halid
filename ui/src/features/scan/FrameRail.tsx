@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import type { FilmType, FrameId } from '../../backend/contract.gen';
-import { assess, histogramData } from '../../domain/exposure';
+import { assess } from '../../domain/exposure';
 import { checkCrop, stateLabel } from '../../domain/states';
 import { correctionsText } from '../../domain/steps';
 import { cn } from '../../lib/cn';
@@ -34,8 +34,9 @@ const FrameCaption = memo(function FrameCaption({
   const frame = useFrame(id);
   const offline = useData((d) => !!d.open?.offline);
   const stats = frame?.stats;
+  const tone = frame?.verdict;
   // Not rendered yet: no verdict to give.
-  const verdict = useMemo(() => (stats ? assess(histogramData(stats)) : null), [stats]);
+  const verdict = useMemo(() => (stats && tone ? assess(stats, tone) : null), [stats, tone]);
   if (!frame) return null;
   // Its tile shows the camera's negative until the conversion comes (FR-IMP-03); one that can't come says why in its notes.
   const converting = !stats && !offline && !frame.missing && !frame.problem;

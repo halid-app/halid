@@ -249,13 +249,15 @@ test('exposure: Overview edge print and captions, and the live Edit readout', as
   await expect(active).toContainText('D+2 M−1');
   await expect(active).toHaveAttribute('title', 'Frame 16 · CORRECTED · Balanced · −0.3 EV · D+2 M−1');
 
-  // Edit: the readout follows the corrections. ×4 darker tips it into "Looks dark".
+  // Edit: the readout follows the corrections. ×4 darker tips it into "Looks dark", and the line under it names the key back.
   await page.keyboard.press('z');
   const readout = page.locator('[data-component="ExposureReadout"]');
+  const hint = page.locator('[data-component="ExposureHint"]');
   await expect(readout).toContainText('EV−0.3Balanced');
+  await expect(hint).toHaveText('No clipping');
   await page.keyboard.press('Shift+KeyW');
   await expect(readout).toContainText('Looks dark');
-  await expect(readout).toHaveAttribute('title', 'Mean tone below middle grey');
+  await expect(hint).toHaveText('Try S (lighter)');
 });
 
 test('a step’s undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing and say to press Z (FR-LAB-20)', async ({

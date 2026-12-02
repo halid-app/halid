@@ -172,7 +172,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
   - **Single:** one frame, as large as the window allows.
 - Every frame has the same place on the strip, at its format's shape. A frame whose output has that shape (within 2%) fills its place. A frame with another shape, such as one turned to portrait or cropped square, shows whole, as large as fits, with the film either side (or above and below). The thumbnails in the library, on the roll page and in the sleeves follow the same rule, taking their shape from the thumbnail itself once it has loaded.
 - `←` / `→` move by frame in both views. In Review, `↑` / `↓` move to the previous or next strip in Overview, and by a page of frames in Strip and Single. `N` goes to the next frame not yet accepted or skipped, round the end of the roll, and `Alt+N` to the next one marked CHECK CROP (FR-GEO-01).
-- The **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print. It is never marked with a colored border around the image (§10). Every key that acts on a frame acts on it.
+- In Review, the **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print, and a thin neutral line clear of the picture. It is never marked with a colored border around the image (§10). Edit shows it alone on the surround, with no film round it: the surround sits right next to the picture there, for judging colour, and the frame panel names the frame. Every key that acts on a frame acts on it.
 - Each frame shows:
   - The **frame number**, as edge print.
   - Its **non-zero corrections**, for example `D+2 M−1`: in the edge print in Overview, and in the caption in Strip and Single.
@@ -180,14 +180,15 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
 - A slim **header** shows the roll, stock, scan, variant, film type, levels mode (its tip says what Roll and Frame mean), the variant's recipe when it has one (FR-ADJ-06), a *No flat-field* badge when there's no flat, and progress: "14/35 accepted · 1 skipped", the accepted of the frames not skipped, and "35 accepted · 1 skipped" once every frame is accepted or skipped. With too little room, the scan's details shorten first, then its badges fold into one (*2 NOTES*) whose tip lists them, and only then does the roll's name shorten.
 - **Review's bottom bar** holds:
   - The active frame's number and state.
-  - **A small RGB histogram** of the active frame, with clipping indicators at both ends, and an **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try.
+  - **A small RGB histogram** of the active frame, with clipping indicators at both ends, and an **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try: "Try lighter in Edit (Z)", since Review changes no frame.
+  - **The exposure verdict** is the core's, from a render's statistics: shadows clipping, highlights clipping, looks dark, looks bright, or balanced, checked in that order (the thresholds are in `halid-state`'s `verdict.rs`). Each but balanced comes with the steps to try, the likeliest first: lighter for shadows clipping or looking dark, darker for highlights clipping or looking bright, and less contrast too when an end clips. The core gives each step in the user's sign convention (FR-LAB-05). In Edit the hint names each step by its key in the key map in use ("Try S (lighter) or D (less contrast)").
   - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the frames on show outlined (the strip in Overview, the page in Strip and Single), what accept strip takes. Under it, which strip or page that is, and a legend drawn with the ticks themselves.
   - The export button.
 - **Edit's sidebar** (§10.2), on the right of the frame, holds:
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
   - An RGB histogram.
-  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout, the roll navigator, and the accept, previous, skip and auto buttons.
-- Both views end in a **key-hint line**, and each hint can be clicked.
+  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout with its hint on a line of its own, the roll navigator, and the Accept, Prev steps (`=`), Skip and Reset (`Backspace`) buttons, each named in full in its tooltip by its command.
+- Both views end in a **key-hint line**, and each hint can be clicked; `\` (before) is held, so its hint isn't. Edit's names undo and leaves `Tab` out where it has no controls to go to: on the Lab tab, whose steps are keys, and with the sidebar hidden.
 
 ### 5.2 Step corrections
 
@@ -228,7 +229,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its sidebar holds the six steps' readout, the histogram, and the frame panel with the roll navigator. In both, the active frame is marked on the film edge, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
+| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its sidebar holds the six steps' readout, the histogram, and the frame panel with the roll navigator. Review marks the active frame on the film edge; Edit shows it alone on the surround, which must sit next to the picture for judging colour, and names it in the frame panel. In both, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
 | FR-LAB-02 | Each frame shows its frame number (file order) as edge print, a step readout and its state (Auto / Corrected / Accepted / Skipped). | P0 |
 | FR-LAB-03 | D, C, M, Y, K and S step corrections apply to the active frame as integer offsets from the auto result. They are made in Edit; in Review the correction keys only say to press `Z`. Each step is undoable. | P0 |
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives coarse steps, ×4 by default (×2, ×8 or ×10 in Preferences), and step sizes are configurable in Preferences. | P0 |
@@ -242,7 +243,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-12 | An export guard lists frames that aren't accepted and offers to export accepted only, export all, or cancel. | P0 |
 | FR-LAB-13 | On B&W rolls only D and K are active. The C, M, Y and S keys do nothing, and their readouts are greyed out. | P0 |
 | FR-LAB-14 | Accept strip (`Shift+Enter`) accepts every frame on show that isn't skipped, as one change, and moves on to the next ones: the strip in Overview, the page in Strip, the frame in Single (§5.3). | P1 |
-| FR-LAB-15 | A reference frame can be pinned and shown next to the strip, for matching. | P1 |
+| FR-LAB-15 | A reference frame can be pinned and shown next to the strip, for matching ([#596](https://github.com/halid-app/halid/issues/596)). | P1 |
 | FR-LAB-16 | The frame number is read from the film's edge print (DX/frame numbers). | P2 |
 | FR-LAB-17 | Hardware controllers (MIDI, Stream Deck and similar) map to the same action IDs as the keyboard. | P2 |
 | FR-LAB-18 | **Pick neutral:** sample a region of the frame that should be grey, and the app sets the C/M/Y steps that make it neutral, keeping the frame's density. It is off on B&W rolls. It replaces FR-ADJ-02's neutral picker. | P0 |
@@ -303,7 +304,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 |---|---|---|
 | FR-CONV-01 | C-41 and B&W conversion modes (§8). | P0 |
 | FR-CONV-02 | The film base is sampled automatically from the unexposed rebate of each frame. The roll base is the per-channel median of those samples.<br>• **Each frame's base is the roll's at its own scan exposure,** for a roll the scanning camera exposed frame by frame (FR-IMP-10). Each capture's exposure time, f-number and ISO speed are read from its EXIF, each in stops from the roll's (that setting's median over the frames). A frame scanned brighter has a brighter base by as much, and its sample is brought to the roll's exposure before the median. A setting a capture doesn't record counts as the roll's.<br>• **A roll scanned at one exposure** keeps one base for every frame, to the bit.<br>• **From EXIF, not from each frame's rebate** (§14.1). | P0 |
-| FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, the leader included. The film base shows only outside the crop, so sampling uncrops the view to the whole capture, shown as the negative, and a sample is used only from the rebate. | P0 |
+| FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, the leader included. The film base shows only outside the crop, so sampling uncrops the view to the whole capture, shown as the negative, and a sample is used only from the rebate: off it, the mode bar says to move it onto the rebate. | P0 |
 | FR-CONV-04 | A frame can override the roll base, for example for a frame from a different roll. | P1 |
 | FR-CONV-05 | B&W source channel: luminance (the default), R, G or B, set on the roll page. | P1 |
 
@@ -459,7 +460,7 @@ The app is keyboard-first (NFR-KEY-01). Each shortcut triggers an **action ID**,
 | **−** | `S` | `D` | `F` | | `J` | `K` | `L` |
 
 - Hold `Shift` with any of these for coarse steps: ×4 by default (FR-LAB-04).
-- In Edit, `J`, `K` and `L` are colour keys, `H` flips the frame and `Shift+H` the whole scan. In Review, `h`, `j`, `k` and `l` move, like the arrow keys, and the correction keys only say to press `Z`.
+- In Edit, `J`, `K` and `L` are colour keys, `H` flips the frame and `Shift+H` the whole scan, and `G` (grey) picks neutral (FR-LAB-18). In Review, `h`, `j`, `k` and `l` move, like the arrow keys, and the correction keys only say to press `Z`.
 
 ### 7.3 Numpad preset
 
@@ -481,7 +482,7 @@ The contexts are **Review** (the scanning view, §5.1), **Edit** (the detail vie
 - **No key has two meanings within the same context.** In Edit's modes, `Enter` applies and `Esc` cancels; `Enter` never accepts the frame there, and the correction keys are off.
 - **Moving is the same everywhere.** A list that isn't typed into moves with `↑` / `↓` or `j` / `k`, and a strip or a set of pages with `←` / `→` or `h` / `l`. In Edit, `h`, `j`, `k` and `l` aren't moves: they are the correction block's and the flip's (§7.2).
 - In Review and Edit, `N` goes to the next frame still to decide (not accepted or skipped), and `Alt+N` to the next marked CHECK CROP, round the end of the roll, in both presets. When there is none, the status says so.
-- **In Review, no key changes a frame** (FR-LAB-20). The correction keys, `Backspace`, `Ctrl+Backspace`, `=`, `Ctrl+Shift+Enter`, `Ctrl+Shift+V` and Paste only show a reminder that changes are made in Edit (`Z`, §5.1). Undo and redo take back only an accept or a skip. Copy works in Review and Edit.
+- **In Review, no key changes a frame** (FR-LAB-20). The correction keys, `Backspace`, `Ctrl+Backspace`, `=`, `G`, `Ctrl+Shift+Enter`, `Ctrl+Shift+V` and Paste only show a reminder that changes are made in Edit (`Z`, §5.1). Undo and redo take back only an accept or a skip. Copy works in Review and Edit.
 - **A key belongs to its context.** Where a key is bound, it means that binding's command and nothing else: when the command can't run (there is nothing to undo, no rolls to move through), nothing happens, and the key doesn't reach the context around it.
 - In Edit, undo and redo (`Ctrl+Z` / `Ctrl+Shift+Z`) act on the active frame's own history, or, right after an accept or skip moved on, on that decision (FR-LAB-11); in Edit's modes, on the mode's own steps (§10.2), and only while there is a step to undo or redo; in Review, on an accept or a skip alone (FR-LAB-20). On the library, the sleeve page and the roll page they act on the library's: a deleted variant comes back (§9.3). The import and the dialogs have none.
 - **Deleting and removing ask first:** a variant, or a roll or a scan taken out of the library, in a dialog; a recipe or an export preset, with a second `Backspace`.
@@ -718,7 +719,8 @@ flowchart LR
   - `folder_listed { listing }`: the folder to import, summed up (`scan_folder`), with the scan date it suggests and the answers its settings take, the main one first; none once a new import lets it go
   - `import { import }`: the import being set up (`change_import`): its scan setup as chosen, the setup's name, the flat-field suggested and the one it uses, the film's side, the files it makes frames of, and its flat-field's check once it's in
   - `import_progress { scan_id, total, read, detected, rendered, failed, check, done }`: an import's progress by stage (FR-IMP-04): of its frames, how many were read (their proxies made or found in the cache), found on their captures (`check` lists those detection was unsure of, FR-GEO-01) and rendered. The files that couldn't be read (`failed`) count in every stage. The import is done once every frame is read: the roll opens, and its frames are found and rendered as they're used (FR-IMP-04). It's reported until every frame is rendered.
-  - `frame_rendered`, `roll_stats_updated`
+  - `frame_rendered`: a frame's render statistics and the exposure verdict on them; a frame's latest comes with it in `frame_updated` too
+  - `roll_stats_updated`
   - `exports`: every export job, with its title, destination and settings, its state (running, waiting, done, done with failures, cancelled), the frame being written, and its counts: written, kept both, skipped, replaced, and failed, with the reasons (FR-EXP-05)
   - `save_failed { doc, problem }`: a document couldn't be saved (its file, a newer version's file there, or its folder gone); the change stays in memory, and the shell tries again when everything is saved
   - `restored { files }`: files that were damaged came back from their `.bak` (NFR-REL-02); the UI says so, and that the latest change may be missing
@@ -970,7 +972,7 @@ These wireframes show structure only. The design itself is being done in Claude 
 - **One accent: orange,** used sparingly: keyboard focus, the active-frame marker, primary actions, and values that differ from their default (non-zero steps, for example).
 - **No orange touching the photos.** No orange borders, glows or fills around or behind a frame.
   - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
-  - The active frame is marked on the film edge instead, or with a thin neutral line.
+  - The active frame is marked on the film edge instead, with a thin neutral line a few pixels clear of the picture (Review). Edit shows the frame alone on the surround (§5.1).
   - Anything drawn on a photo (a crop box, handles, corners, sample rectangles, clipping patterns) is neutral white with a dark outline.
   - The one exception to "photos and orange": small colour-hint dots on the Lab tab's step buttons, which show which way each key moves the colour (cyan or red, and so on). They sit in the sidebar only, never next to a photo, and are hidden on B&W rolls.
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
@@ -1047,10 +1049,10 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 +--------------------------------------------------------------------------------------------+
 ```
 
-- **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it.
+- **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it. Hidden, its readouts stay on a line under the light table, on the surround and never on the picture: the frame's number, state, steps, EV and verdict, in the neutral white of the marks drawn on a photo.
 - **Top to bottom:** the histogram (on the Levels tab, the density with the black and white points drawn on it); the tabs, with a dot on each that has changes and, under them, the open tab's changes in short ("LV Locked  BK +0.03"); the tab's controls; and the frame panel.
 - **Tabs,** on keys `1`–`5`:
-  - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
+  - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (`G`, FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
   - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
   - **Levels:** this frame's auto levels, Auto or Locked; the clip points for all frames; and the black and white points by hand (FR-LVL-03, -04, FR-ADJ-03).
   - **Frame:** the corners, detected or placed, and, placed, whether the frame is the frame reference for the frames to check (FR-GEO-11); perspective; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).

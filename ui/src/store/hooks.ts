@@ -67,9 +67,9 @@ export function useActive() {
 export function useActiveHistogram() {
   const frame = useFrame(useActive().id);
   const stats = frame?.stats;
+  const verdict = frame?.verdict;
   return useMemo(() => {
-    if (!stats) return { hist: EMPTY_HISTOGRAM, verdict: NOT_RENDERED, rendered: false };
-    const hist = histogramData(stats);
-    return { hist, verdict: assess(hist), rendered: true };
-  }, [stats]);
+    if (!stats || !verdict) return { hist: EMPTY_HISTOGRAM, verdict: NOT_RENDERED, rendered: false };
+    return { hist: histogramData(stats, verdict), verdict: assess(stats, verdict), rendered: true };
+  }, [stats, verdict]);
 }

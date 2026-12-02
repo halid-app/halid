@@ -25,6 +25,7 @@ use crate::jobs::{ExportJob, FrameOutcome, JobId, JobView};
 use crate::query::{LibraryQuery, LibraryView};
 use crate::suggest::NameField;
 use crate::template::{NamePreview, TokenSpec};
+use crate::verdict::Verdict;
 
 #[cfg(feature = "ts")]
 use ts_rs::TS;
@@ -2052,6 +2053,7 @@ pub enum Event {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         rev: u64,
         stats: RenderStats,
+        verdict: Verdict,
     },
     /// The change stays in memory, and the shell tries again with the next change (FR-DATA-03).
     SaveFailed {
@@ -2175,6 +2177,8 @@ pub struct FrameView {
     pub can_undo: bool,
     pub can_redo: bool,
     pub stats: Option<RenderStats>,
+    /// What its latest render's tone says, and the steps to try in the user's convention.
+    pub verdict: Option<Verdict>,
     /// Where its overlays sit in the UI's views, once a render has said its capture's size.
     pub layout: Option<FrameLayout>,
     /// Its stage 5 density as a digest: GPU previews fetch it again when it changes (§9.4).

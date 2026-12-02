@@ -46,9 +46,9 @@ export const frameCommands = defineCommands({
     run: () => void s().applyRemaining(),
   },
   'frame.skip': { title: 'Skip / unskip frame', run: () => s().skip() },
-  'frame.copyPrevious': { title: "Copy previous frame's steps", run: () => s().copyPrev() },
-  'frame.reset': { title: 'Reset frame to auto', run: () => s().reset() },
-  'frame.resetCorrections': { title: 'Reset all but geometry', run: () => s().resetCorrections() },
+  'frame.copyPrevious': { title: "Copy previous frame's steps", run: () => void s().copyPrev() },
+  'frame.reset': { title: 'Reset frame to auto', run: () => void s().reset() },
+  'frame.resetCorrections': { title: 'Reset all but geometry', run: () => void s().resetCorrections() },
   // FR-ROLL-01, -02: Copy and Paste are the clipboard's keys (keys/clipboard.ts).
   'frame.copySettings': { title: 'Copy the frame’s settings', run: () => void s().copySettings() },
   'frame.paste': { title: 'Paste settings', run: () => void s().pasteSettings() },

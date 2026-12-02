@@ -198,7 +198,7 @@ From SPEC.md §10, *Visual direction*:
 - **One accent: orange,** used sparingly: keyboard focus, the active-frame marker, primary actions, and values that differ from their default (non-zero steps, for example).
 - **No orange touching the photos.** No orange borders, glows or fills around or behind a frame.
   - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
-  - The active frame is marked on the film edge instead, or with a thin neutral line.
+  - The active frame is marked on the film edge instead, with a thin neutral line a few pixels clear of the picture (Review). Edit shows the frame alone on the surround (§5.1).
   - Anything drawn on a photo (a crop box, handles, corners, sample rectangles, clipping patterns) is neutral white with a dark outline.
   - The one exception to "photos and orange": small colour-hint dots on the Lab tab's step buttons, which show which way each key moves the colour (cyan or red, and so on). They sit in the sidebar only, never next to a photo, and are hidden on B&W rolls.
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
@@ -274,7 +274,7 @@ Each step is a `text-<step>` utility that sets its size and, where it has them, 
 
 Spacing is Tailwind’s 4px scale, whose steps `0.5`, `1`, `1.5`, `2`, `3`, `4`, `5`, `6`, `8`, `10` are the design’s. Fixed sizes are spacing utilities of their own (`h-header`, `w-sidebar-default`):
 
-- **Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default …:** `header` 44px, `top-bar` 48px, `control` 28px, `control-l` 32px, `keycap` 18px, `deck-a` 214px, `deck-b` 246px, `hint-line` 32px, `deck-levels` 272px, `mode-bar` 44px, `slider-track` 2px, `slider-thumb-w` 5px, `slider-thumb-h` 14px, `slider-value-field` 64px, `loupe` 176px, `zoom-navigator-max` 150px, `sidebar-default` 380px, `sidebar-min` 320px, `sidebar-max` 560px, `tab` 24px, `step-button` 24px, `step-value` 19px, `tooltip-w` 240px, `form-label` 96px, `fact-label` 88px
+- **Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default …:** `header` 44px, `top-bar` 48px, `control` 28px, `control-l` 32px, `keycap` 18px, `deck-a` 214px, `deck-b` 246px, `hint-line` 32px, `deck-levels` 272px, `mode-bar` 44px, `frame-line` 28px, `slider-track` 2px, `slider-thumb-w` 5px, `slider-thumb-h` 14px, `slider-value-field` 64px, `loupe` 176px, `zoom-navigator-max` 150px, `sidebar-default` 380px, `sidebar-min` 320px, `sidebar-max` 560px, `tab` 24px, `step-button` 24px, `step-value` 19px, `tooltip-w` 240px, `form-label` 96px, `fact-label` 88px
 - **Export sizes: w-export-dialog, w-queue-panel, w-export-toast, w-indicator-bar, w-export-label:** `export-dialog` 580px, `queue-panel` 540px, `export-toast` 460px, `indicator-bar` 72px, `export-label` 104px, `queue-offset` 44px
 
 ## Elevation & Depth
@@ -302,7 +302,7 @@ The shared components are in ui/src/ui, each with the design handoff’s `data-c
 ## Do's and Don'ts
 
 - Accent never touches a photo: no orange borders, glows or fills around or behind a frame.
-- Active frame is marked in the edge print (▲ + frame number in accent), never with a frame border.
+- Active frame is marked in the edge print (▲ + frame number in accent) and by a thin neutral line a few pixels clear of the picture, never with a coloured border. Edit shows the frame alone on the surround.
 - States are always text: AUTO, CORRECTED, ACCEPTED, SKIPPED.
 - Non-zero step values use accent; zero uses text.primary (large) or #8a8a87 (small); inactive B&W channels use text.disabled.
 - Histograms are neutral grey per channel (parade or stacked) — no RGB hues.

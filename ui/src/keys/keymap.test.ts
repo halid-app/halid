@@ -83,6 +83,8 @@ describe('hint lines match the handoff', () => {
       '⇧',
       '↵',
       'Space',
+      'Ctrl Z',
+      '\\',
       'Tab',
       'C',
       '⇧C',
@@ -95,6 +97,10 @@ describe('hint lines match the handoff', () => {
       'Z',
       '?',
     ]);
+  });
+
+  it('Edit leaves Tab out where it has no controls to go to: the Lab tab, the sidebar hidden', () => {
+    expect(keysOf(scanHints(true, 'grid', null, false))).not.toContain('Tab');
   });
 
   it('a sampler', () => {
@@ -121,8 +127,10 @@ describe('hint lines match the handoff', () => {
   it('clicking a hint runs its command', () => {
     const accept = scanHints(false, 'grid').find((h) => h.t === 'accept');
     const tabs = scanHints(true, 'grid').find((h) => h.t === 'tabs');
+    const before = scanHints(true, 'grid').find((h) => h.t === 'hold: before');
     expect(accept?.onClick).toBeTypeOf('function');
     expect(tabs?.onClick).toBeUndefined();
+    expect(before?.onClick).toBeUndefined();
   });
 
   it("scope decides: the library's letters, the sleeve's arrows", () => {
@@ -174,6 +182,7 @@ describe('shortcut sheet', () => {
       [['⇧'], 'Hold with any of the above: ×4 steps'],
       [['⌫'], 'Reset frame to auto'],
       [['='], "Copy previous frame's steps"],
+      [['G'], 'Pick neutral…'],
     ]);
     expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame  ·  in Edit, then the next']);
     expect(accept.rows.slice(1)).toEqual(V6_SHEET[1].rows.slice(1));
@@ -202,7 +211,7 @@ describe('Numpad hint lines', () => {
       '⇧',
       'Num Enter ↵',
       'Space',
-      'Tab',
+      'Ctrl Z',
     ]);
     expect(keysOf(scanHints(false, 'grid')).slice(2, 7)).toEqual(['Num Enter ↵', 'Space', '⇧↵', 'X', 'Z']);
   });
@@ -222,6 +231,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['⇧'], 'Hold with any of the above: ×4 steps'],
       [['⌫'], 'Reset frame to auto'],
       [['='], "Copy previous frame's steps"],
+      [['G'], 'Pick neutral…'],
     ],
   },
   {

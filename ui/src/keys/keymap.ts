@@ -102,6 +102,8 @@ const FRAME_EDITS: readonly Binding[] = [
   bind('edit', '=', 'frame.copyPrevious'),
   bind('edit', 'Backspace', 'frame.reset'),
   bind('edit', 'Ctrl+Backspace', 'frame.resetCorrections'),
+  // G for grey: C, M and Y from a patch that should be neutral (FR-LAB-18).
+  bind('edit', 'G', 'edit.pickNeutral'),
   bind('edit', 'Ctrl+Shift+V', 'frame.pasteChoose'),
   // The frame's own history (FR-LAB-11). The library and the roll page undo theirs.
   bind('edit', 'Ctrl+Z', 'frame.undo'),

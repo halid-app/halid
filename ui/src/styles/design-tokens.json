@@ -267,6 +267,7 @@
     "hintLine": 32,
     "deckLevels": 272,
     "modeBar": 44,
+    "frameLine": 28,
     "slider": {
       "track": 2,
       "thumbW": 5,
@@ -334,7 +335,7 @@
   },
   "rules": [
     "Accent never touches a photo: no orange borders, glows or fills around or behind a frame.",
-    "Active frame is marked in the edge print (▲ + frame number in accent), never with a frame border.",
+    "Active frame is marked in the edge print (▲ + frame number in accent) and by a thin neutral line a few pixels clear of the picture, never with a coloured border. Edit shows the frame alone on the surround.",
     "States are always text: AUTO, CORRECTED, ACCEPTED, SKIPPED.",
     "Non-zero step values use accent; zero uses text.primary (large) or #8a8a87 (small); inactive B&W channels use text.disabled.",
     "Histograms are neutral grey per channel (parade or stacked) — no RGB hues.",

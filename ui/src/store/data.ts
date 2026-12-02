@@ -249,7 +249,7 @@ function apply(s: DataState, e: Event): DataState {
       const f = s.frames[e.frame];
       // A render of an older revision: the frame has changed since.
       if (!f || f.rev > e.rev) return s;
-      return { ...s, frames: { ...s.frames, [e.frame]: { ...f, stats: e.stats } } };
+      return { ...s, frames: { ...s.frames, [e.frame]: { ...f, stats: e.stats, verdict: e.verdict } } };
     }
   }
 }

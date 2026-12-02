@@ -487,6 +487,16 @@ fn stats(ev: f32) -> RenderStats {
     }
 }
 
+/// What `stats` says near middle grey: nothing to try.
+fn balanced() -> verdict::Verdict {
+    verdict::Verdict {
+        tone: verdict::Tone::Balanced,
+        clips_low: false,
+        clips_high: false,
+        remedies: Vec::new(),
+    }
+}
+
 /// Each frame's own flip on top of the scan's mirror (FR-GEO-03).
 fn shown_flipped(core: &mut Core) -> Vec<bool> {
     let out = command(core, Command::Snapshot);
