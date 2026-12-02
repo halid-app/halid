@@ -48,7 +48,9 @@ type Opened = Partial<
 >;
 
 export interface NavHost
-  extends SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number }, Opened>, OverlayHost<never, Opened> {
+  extends
+    SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number; toastMsg: string | null }, Opened>,
+    OverlayHost<never, Opened> {
   reportCursor(): void;
   /** The scan opened, and its setup was edited since: ask about it (FR-LENS-02). */
   offerNewerSetup(scan: ScanId, newer: NewerSetup): void;
@@ -111,8 +113,12 @@ export function navActions(host: NavHost): NavActions {
       { type: 'openScan', scan: ref.scan, variant: ref.variant },
       { offline: OFFLINE.review, notLoaded: OFFLINE.review },
     );
-    // A scan whose settings are damaged shows its roll page instead, where it can start over.
-    if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && host.state().screen !== 'roll') openRoll(id);
+    // A scan whose settings are damaged shows its roll page instead, where it can start over: why is said there.
+    if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && host.state().screen !== 'roll') {
+      const why = host.state().toastMsg;
+      openRoll(id);
+      if (why) host.toast(why);
+    }
     const open = data().open;
     if (!reply || !open) return;
     const n = open.frameIds.length;
