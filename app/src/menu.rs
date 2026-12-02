@@ -1,5 +1,7 @@
 //! The native menu (macOS only), built from `app/menu.json`, whose `$comment` says why.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
@@ -54,7 +56,11 @@ pub const QUIT: &str = "quit";
 pub const UI: &str = "menu";
 
 impl Item {
-    fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
+    fn build<R: Runtime>(
+        self,
+        app: &AppHandle<R>,
+        labels: &BTreeMap<String, String>,
+    ) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
         let name = &app.package_info().name;
         match self {
             Item::Quit => {
@@ -64,8 +70,12 @@ impl Item {
             Item::Native(native) => native
                 .build(app)
                 .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>),
-            Item::Ui(ui) => MenuItem::with_id(app, self.name(), ui.label(name), true, None::<&str>)
-                .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>),
+            Item::Ui(_) => {
+                let label = labels.get(&self.name()).map_or("", String::as_str);
+                let label = label.replace("{app}", name);
+                MenuItem::with_id(app, self.name(), label, true, None::<&str>)
+                    .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
+            }
         }
     }
 
@@ -105,20 +115,6 @@ impl Native {
     }
 }
 
-impl UiItem {
-    fn label(self, app_name: &str) -> String {
-        match self {
-            UiItem::CheckUpdates => "Check for Updates…".into(),
-            UiItem::Help => format!("{app_name} Help"),
-            UiItem::Guide => "Flat-Field Guide".into(),
-            UiItem::Shortcuts => "Keyboard Shortcuts".into(),
-            UiItem::Welcome => "Welcome".into(),
-            UiItem::WhatsNew => format!("What’s New in {app_name}"),
-            UiItem::Report => "Report a Problem…".into(),
-        }
-    }
-}
-
 pub fn is_ui(id: &str) -> bool {
     let spec = spec();
     spec.app
@@ -135,6 +131,8 @@ struct MenuSpec {
     edit: Vec<Item>,
     window: Vec<Item>,
     help: Vec<Item>,
+    /// The UI's items' names; `{app}` is the app's.
+    labels: BTreeMap<String, String>,
 }
 
 fn spec() -> MenuSpec {
@@ -150,7 +148,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let submenu = |title: &str, items: &[Item]| -> tauri::Result<Submenu<R>> {
         let built = items
             .iter()
-            .map(|item| item.build(app))
+            .map(|item| item.build(app, &spec.labels))
             .collect::<tauri::Result<Vec<_>>>()?;
         let refs: Vec<&dyn IsMenuItem<R>> = built.iter().map(|item| item.as_ref()).collect();
         Submenu::with_items(app, title, true, &refs)
@@ -170,8 +168,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
 
     /// muda's predefined accelerators, and Quit's, in the key map's notation (Ctrl means Cmd).
@@ -214,6 +210,19 @@ mod tests {
             spec.help.first(),
             Some(&Item::Ui(UiItem::Help)),
             "a UI item by its name"
+        );
+        let mut ui: Vec<String> = spec
+            .app
+            .iter()
+            .chain(&spec.help)
+            .filter(|item| item.is_ui())
+            .map(|item| item.name())
+            .collect();
+        ui.sort();
+        assert_eq!(
+            spec.labels.keys().cloned().collect::<Vec<_>>(),
+            ui,
+            "a label for each of the UI's items, and only for them"
         );
         assert!(
             is_ui("help")

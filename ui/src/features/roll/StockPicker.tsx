@@ -28,7 +28,7 @@ function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
       className="flex flex-col gap-3 p-3"
     >
       <SectionLabel>NEW CUSTOM STOCK</SectionLabel>
-      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-control">
+      <div className="grid grid-cols-[--spacing(16)_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-control">
         <span className="text-fg-tertiary">Name</span>
         <TextField
           ref={name}
@@ -145,7 +145,7 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
                   )}
                 >
                   <span className={cn('text-body', e6 ? 'text-fg-tertiary' : 'text-fg')}>{st.name}</span>
-                  <span className="font-mono text-meta text-fg-muted">
+                  <span className="font-mono text-meta text-fg-tertiary">
                     {PROCESS_LABELS[st.process]}
                     {st.iso !== undefined && <> · ISO {st.iso}</>}
                   </span>

@@ -75,6 +75,8 @@ export function shortcutSheet(): SheetGroup[] {
         titled('strip.accept'),
         titled('frame.applyToRemaining'),
         row(['frame.skip'], 'Skip / unskip frame  ·  in Edit, a skip goes to the next'),
+        titled('frame.nextUndecided'),
+        titled('frame.nextCheckCrop'),
         row(['frame.previous', 'frame.next'], 'Previous / next frame', { family: 'named' }),
         row(['strip.previous', 'strip.next'], 'Previous / next strip  ·  roll in library', { family: 'named' }),
         row(['frame.first', 'frame.last'], 'First / last frame'),
@@ -88,7 +90,7 @@ export function shortcutSheet(): SheetGroup[] {
         }),
         titled('view.toggleEdit'),
         titled('view.before'),
-        row(['shortcuts.toggle'], 'This sheet'),
+        titled('shortcuts.toggle'),
         row(['nav.back'], 'Close overlay, otherwise previous page'),
       ],
     },
@@ -99,8 +101,10 @@ export function shortcutSheet(): SheetGroup[] {
         titled('nav.library'),
         row(['export.open'], 'Export'),
         row(['import.open'], 'Import'),
-        // The frame's history in Edit, the library's on its pages: the same keys.
-        row(['frame.undo', 'frame.redo'], 'Undo / redo'),
+        // The frame's history in Edit, its accepts and skips in Review, the library's on its pages: the same keys.
+        row(['frame.undo', 'frame.redo'], 'Undo / redo  ·  in Review, an accept or skip', {
+          also: ['review.undo', 'review.redo'],
+        }),
         titled('library.search', { family: 'ctrl' }),
         row(['roll.setPick'], 'Set as pick (roll page)'),
       ],
@@ -269,6 +273,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['select.previous', 'select.next'], 'Select the frames either side too'),
         row(['select.previousStrip', 'select.nextStrip'], 'By a strip'),
         row(['select.first', 'select.last'], 'To the first or last frame'),
+        row(['frame.accept', 'frame.toggleAccept', 'frame.skip'], 'Accept, toggle or skip them all, as one change'),
         titled('select.clear'),
       ],
     },

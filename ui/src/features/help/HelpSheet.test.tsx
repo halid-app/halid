@@ -52,7 +52,7 @@ describe('Help', () => {
   it('shows the licences the app is bundled with', async () => {
     await library();
     await press('F1');
-    await choose('Third-party licences');
+    await choose('Licences');
     await press('Enter');
     expect(s().overlay).toBe('licences');
     await settle();

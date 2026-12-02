@@ -39,6 +39,7 @@ import { useInnerSize } from '../lib/size';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { useLibList } from '../store/hooks';
+import { StatusLine } from '../features/app/StatusLine';
 
 /** Where each view was scrolled to, kept while the library is away. */
 const scrolledTo: Record<LibView, number> = { strips: 0, sleeve: 0 };
@@ -167,7 +168,9 @@ export function LibraryPage() {
           {!isEmpty && filtersShown && <FilterBar />}
         </>
       }
-      footer={<KeyHintLine help={helpHint()} hints={resolveHints(hints, SCREEN_SCOPES.library)} />}
+      footer={
+        <KeyHintLine help={helpHint()} hints={resolveHints(hints, SCREEN_SCOPES.library)} status={<StatusLine />} />
+      }
     >
       {isEmpty ? (
         <EmptyLibrary />

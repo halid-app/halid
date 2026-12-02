@@ -140,22 +140,17 @@ describe('Review', () => {
     expect(s().active).toBe(18);
   });
 
-  it('changes no frame: undo, redo, ⌫, =, carrying steps on and pasting point to Edit (FR-LAB-20)', async () => {
+  it('changes no frame: ⌫, =, carrying steps on and pasting point to Edit, and undo takes back only decisions (FR-LAB-20)', async () => {
     await openCineStill('detail');
     await press('KeyW'); // D+3, a change to undo
     await press('KeyZ');
     expect(s().screen).toBe('scan');
     const edits = () => d().open!.frameIds.map((id) => d().frames[id].edit);
     const before = edits();
-    for (const key of [
-      'Ctrl+KeyZ',
-      'Ctrl+Shift+KeyZ',
-      'Backspace',
-      'Ctrl+Backspace',
-      'Equal',
-      'Ctrl+Shift+Enter',
-      'Ctrl+Shift+KeyV',
-    ]) {
+    await press('Ctrl+KeyZ');
+    expect(edits()).toEqual(before);
+    expect(s().toastMsg).toBe('Review undoes only accepts and skips — press Z to undo in Edit');
+    for (const key of ['Backspace', 'Ctrl+Backspace', 'Equal', 'Ctrl+Shift+Enter', 'Ctrl+Shift+KeyV']) {
       useApp.setState({ toastMsg: null });
       await press(key);
       expect(edits(), key).toEqual(before);
@@ -345,14 +340,42 @@ describe('Edit', () => {
     await openCineStill('detail');
     await press('KeyW');
     await press('Enter');
-    // Accepting moved on: undo is the frame's own, so back to it first.
     expect(s().active).toBe(16);
+    // Right after the accept moved on, Ctrl Z takes it back, on the frame it was made on, and goes back there.
+    await press('Ctrl+KeyZ');
+    expect([s().active, frame(15).edit.state, s().toastMsg]).toEqual([15, 'corrected', 'Undid accept on frame 16']);
+    // Then the frame's own history.
+    await press('Ctrl+KeyZ');
+    expect([frame(15).edit.lab.d, s().toastMsg]).toEqual([2, 'Undid D+1 on frame 16']);
+    await press('Ctrl+Shift+KeyZ');
+    expect([frame(15).edit.lab.d, s().toastMsg]).toEqual([3, 'Redid D+1 on frame 16']);
+    await press('Ctrl+Shift+KeyZ');
+    await press('Ctrl+Shift+KeyZ');
+    expect([frame(15).edit.state, s().toastMsg]).toEqual(['accepted', 'Nothing to redo on frame 16']);
+  });
+
+  it('a skip that moved on is taken back from the next frame, its own changes left (FR-LAB-11)', async () => {
+    await openCineStill('detail');
+    await press('ArrowRight');
+    await press('KeyW'); // frame 17's own change
+    await press('ArrowLeft');
+    await press('KeyX');
+    expect(s().active).toBe(16);
+    await press('Ctrl+KeyZ');
+    expect([s().active, frame(15).edit.state, frame(16).edit.lab.d, s().toastMsg]).toEqual([
+      15,
+      'corrected',
+      frame(16).edit.lab.d,
+      'Undid skip on frame 16',
+    ]);
+    // From another frame, it's that frame's own undo; back where the skip left the cursor, it's the skip again.
+    await press('KeyX');
+    await press('ArrowRight');
+    await press('Ctrl+KeyZ');
+    expect([frame(15).edit.state, s().toastMsg]).toEqual(['skipped', 'Nothing to undo on frame 18']);
     await press('ArrowLeft');
     await press('Ctrl+KeyZ');
-    await press('Ctrl+KeyZ');
-    expect(frame(15).edit).toMatchObject({ state: 'corrected', lab: { d: 2 } });
-    await press('Ctrl+Shift+KeyZ');
-    expect(frame(15).edit).toMatchObject({ state: 'corrected', lab: { d: 3 } });
+    expect([s().active, frame(15).edit.state, s().toastMsg]).toEqual([15, 'corrected', 'Undid skip on frame 16']);
   });
 
   it('a run of one control’s steps undoes as one: a key held, or pressed again within a second', async () => {
@@ -392,6 +415,22 @@ describe('Edit', () => {
     await press('ArrowLeft');
     await press('Ctrl+KeyZ');
     expect([frame(15).edit.lab.d, frame(16).edit.lab.d]).toEqual([2, -1]);
+  });
+
+  it('in Review, Ctrl Z takes back a strip accept and goes back to where it was made', async () => {
+    await openCineStill();
+    await press('Shift+Enter');
+    expect(s().active).toBe(18);
+    await press('Ctrl+KeyZ');
+    expect(states().slice(12, 18)).toEqual(['accepted', 'accepted', 'accepted', 'corrected', 'auto', 'auto']);
+    expect([s().active, s().toastMsg]).toEqual([15, 'Undid accept on frames 16–18']);
+    await press('Ctrl+Shift+KeyZ');
+    expect(states().slice(12, 18)).toEqual(Array(6).fill('accepted'));
+    // An accept in Review stays on its frame, and Ctrl Z there takes it back.
+    s().go(19);
+    await press('Space');
+    await press('Ctrl+KeyZ');
+    expect([frame(19).edit.state, s().toastMsg]).toEqual(['auto', 'Undid accept on frame 20']);
   });
 
   it('a strip accept in Review undoes in Edit as one change, from any frame it changed', async () => {

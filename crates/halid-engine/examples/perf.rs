@@ -164,6 +164,7 @@ fn main() {
                 coarse: false,
                 run: None,
             },
+            moves_to: None,
         });
         let rev = events
             .lock()
@@ -245,6 +246,7 @@ fn main() {
     let act = |action: Action| Command::ApplyAction {
         frame: frame.clone(),
         action,
+        moves_to: None,
     };
     let control = |control: Control, up: bool| {
         act(Action::Control {
@@ -277,6 +279,7 @@ fn main() {
                 coarse: true,
                 run: None,
             },
+            moves_to: None,
         });
     }
     let crop = |i: usize| halid_core::geometry::Crop {

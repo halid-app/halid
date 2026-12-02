@@ -1,5 +1,6 @@
 import { helpHint } from '../keys/hints';
 import { KeyHintLine, ScreenLayout } from '../ui';
+import { StatusLine } from '../features/app/StatusLine';
 import { EditSidebar } from '../features/scan/EditSidebar';
 import { FrameLine } from '../features/scan/FrameLine';
 import { LightTable } from '../features/scan/LightTable';
@@ -20,7 +21,13 @@ function EditHints() {
   // The hints follow the step convention and the Shift multiplier.
   useData((d) => d.preferences);
   return (
-    <KeyHintLine buttons help={helpHint()} hints={scanHints(true, 'grid', mode, controls)} className="gap-1.5 px-4.5" />
+    <KeyHintLine
+      buttons
+      help={helpHint()}
+      hints={scanHints(true, 'grid', mode, controls)}
+      status={<StatusLine />}
+      className="gap-1.5 px-4.5"
+    />
   );
 }
 

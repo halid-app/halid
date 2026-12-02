@@ -217,6 +217,7 @@ fn act(core: &mut Core, frame: u32, action: Action) -> Output {
         Command::ApplyAction {
             frame: FrameId::for_index(frame),
             action,
+            moves_to: None,
         },
     )
 }

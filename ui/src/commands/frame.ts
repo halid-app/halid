@@ -1,4 +1,4 @@
-// Review accepts, skips and moves; a change to a frame's settings, or an undo, is Edit's alone (FR-LAB-20).
+// Review accepts, skips, moves and takes those back; any other change to a frame is Edit's alone (FR-LAB-20).
 import type { LabControl, PasteGroup } from '../backend/contract.gen';
 import { correctionCommand, STEP_KEYS, STEP_NAMES, type CorrectionId } from '../domain/steps';
 import { keyLabel } from '../keys/describe';
@@ -40,7 +40,7 @@ export const frameCommands = defineCommands({
   },
   'frame.accept': { title: 'Accept frame', run: () => s().accept() },
   'frame.toggleAccept': { title: 'Toggle accepted', run: () => s().toggleAccept() },
-  'strip.accept': { title: 'Accept strip, go to next strip', run: () => void s().acceptStrip() },
+  'strip.accept': { title: 'Accept the frames on show, go to the next', run: () => void s().acceptStrip() },
   'frame.applyToRemaining': {
     title: 'Apply steps to remaining frames',
     run: () => void s().applyRemaining(),
@@ -58,13 +58,17 @@ export const frameCommands = defineCommands({
     run: (a: { group: PasteGroup }) => s().togglePasteGroup(a.group),
   },
   'paste.confirm': { title: 'Paste', run: () => void s().pasteSettings(s().pasteChoice ?? undefined) },
-  // Each frame has its own history (FR-LAB-11).
+  // Each frame has its own history (FR-LAB-11); right after an accept or skip moved on, that comes first.
   'frame.undo': { title: 'Undo on this frame', run: () => void s().undo() },
   'frame.redo': { title: 'Redo on this frame', run: () => void s().redo() },
+  'review.undo': { title: 'Undo accept or skip', run: () => void s().undo('decision') },
+  'review.redo': { title: 'Redo accept or skip', run: () => void s().redo('decision') },
   'frame.previous': { title: 'Previous frame', run: () => s().go(s().active - 1) },
   'frame.next': { title: 'Next frame', run: () => s().go(s().active + 1) },
   'frame.first': { title: 'First frame', run: () => s().go(0) },
   'frame.last': { title: 'Last frame', run: () => s().go(Number.MAX_SAFE_INTEGER) },
+  'frame.nextUndecided': { title: 'Next frame not accepted or skipped', run: () => s().goNext('undecided') },
+  'frame.nextCheckCrop': { title: 'Next frame marked CHECK CROP', run: () => s().goNext('checkCrop') },
   'strip.previous': { title: 'Previous strip', run: () => s().strip(-1) },
   'strip.next': { title: 'Next strip', run: () => s().strip(1) },
 

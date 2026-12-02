@@ -130,7 +130,7 @@ export function ModeBar() {
           variant={x.primary ? 'primary' : 'outline'}
           size="28"
           disabled={x.disabled}
-          className="gap-2 text-small disabled:opacity-40"
+          className="gap-2 text-small"
           onClick={() => runRef(x.command)}
         >
           {x.label}

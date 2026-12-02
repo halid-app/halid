@@ -14,7 +14,7 @@ import { showDay, showTime, toIso } from '../../domain/dates';
 import { flatWarningText, setupLine, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
-import { keyLabel } from '../../keys/describe';
+import { key, keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { baseName, parentOf } from '../../lib/paths';
 import { useApp } from '../../store/app';
@@ -24,6 +24,7 @@ import { errorText } from '../../store/messages';
 import {
   Badge,
   Button,
+  ButtonKey,
   CopyableText,
   Frame,
   ProgressBar,
@@ -33,6 +34,7 @@ import {
   TextField,
   FormGrid,
   FormLabel,
+  KeyText,
   RadioCards,
 } from '../../ui';
 import { DateRangeField } from '../roll/DateRangeField';
@@ -93,7 +95,7 @@ export function FolderStep() {
       <Title>Choose a folder of RAW files</Title>
       <div className="flex gap-2.5">
         <div
-          className={`relative flex h-8.5 flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-control ${shown ? 'text-fg' : 'text-fg-faint'}`}
+          className={`relative flex h-8.5 flex-1 items-center gap-3 overflow-hidden rounded-control border border-line bg-field px-3 font-mono text-control ${shown ? 'text-fg' : 'text-fg-tertiary'}`}
         >
           <span className="min-w-0 flex-1 truncate">
             {shown ? <CopyableText>{shown}</CopyableText> : 'No folder chosen'}
@@ -101,14 +103,15 @@ export function FolderStep() {
           {reading && <ReadingFolder reading={reading} />}
         </div>
         <Button className="h-8.5 px-3.5" onClick={() => runCommand('import.chooseFolder')}>
-          {`${shown ? 'Choose another folder…' : 'Choose folder…'}  ${keyLabel('import.chooseFolder')}`}
+          {shown ? 'Choose another folder…' : 'Choose folder…'}
+          <ButtonKey>{keyLabel('import.chooseFolder')}</ButtonKey>
         </Button>
       </div>
       <BesideFolders folder={folder} />
       {l && (
         // The folder summed up, dimmed while the next is read.
         <div className={cn('flex flex-col gap-4.5', reading && 'opacity-40')}>
-          <div className="grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-control border border-line-card p-4 text-control">
+          <div className="grid grid-cols-[--spacing(40)_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-control border border-line-card p-4 text-control">
             {summary.map(([k, v]) => (
               <span key={k} className="contents">
                 <span className="text-fg-tertiary">{k}</span>
@@ -164,9 +167,17 @@ function BesideFolders({ folder }: { folder: ImportFolder }) {
       )}
     >
       {f &&
-        (command === 'import.previousFolder'
-          ? `${keyLabel(command)}  ${baseName(f.path)}`
-          : `${baseName(f.path)}  ${keyLabel(command)}`)}
+        (command === 'import.previousFolder' ? (
+          <>
+            <ButtonKey className="mr-2">{keyLabel(command)}</ButtonKey>
+            {baseName(f.path)}
+          </>
+        ) : (
+          <>
+            {baseName(f.path)}
+            <ButtonKey className="ml-2">{keyLabel(command)}</ButtonKey>
+          </>
+        ))}
     </button>
   );
   return (
@@ -265,7 +276,7 @@ function RecipeChoice({ imp }: { imp: ImportState }) {
             </option>
           ))}
         </Select>
-        <span className="truncate text-small text-fg-muted">
+        <span className="truncate text-small text-fg-tertiary">
           {recipe
             ? `${recipeSteps(recipe, 'c41', convention)}${imp.recipe === 'stock' ? ' · last used with this stock' : ''}`
             : 'Optional · standing Lab steps under every frame’s own'}
@@ -319,7 +330,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
               onFrom={(from) => impSet({ from })}
               onTo={(to) => impSet({ to })}
             >
-              <span className="text-small text-fg-muted">Optional</span>
+              <span className="text-small text-fg-tertiary">Optional</span>
             </DateRangeField>
             <FormLabel>Camera</FormLabel>
             <SuggestField
@@ -349,7 +360,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
             className="w-35"
             aria-label="Scan date"
           />
-          <span className="text-small text-fg-muted">From the files' capture time</span>
+          <span className="text-small text-fg-tertiary">From the files' capture time</span>
         </div>
       </FormGrid>
       {sameDay.length > 0 && (
@@ -454,7 +465,7 @@ function SetupName({ name, unnamed }: { name: string; unnamed: string }) {
         void changeImport({ setup: e.target.value });
       }}
       aria-label="Setup"
-      className="placeholder:text-fg-muted"
+      className="placeholder:text-fg-tertiary"
     />
   );
 }
@@ -554,7 +565,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
       <div className="flex items-baseline gap-2.5 pt-1.5">
         <SectionLabel>FILM SIDE TO THE CAMERA</SectionLabel>
         <span className="text-small text-fg-tertiary">
-          The frames come out as shown. {keyLabel('import.flipSide')} picks the other side.
+          <KeyText text={['The frames come out as shown. ', key('import.flipSide'), ' picks the other side.']} />
         </span>
       </div>
       {listing && (
@@ -640,7 +651,7 @@ function ImportStages({
   return (
     <div
       data-component="ImportStages"
-      className="grid grid-cols-[170px_minmax(0,1fr)_56px] items-center gap-x-3.5 gap-y-2 text-control"
+      className="grid grid-cols-[--spacing(42.5)_minmax(0,1fr)_--spacing(14)] items-center gap-x-3.5 gap-y-2 text-control"
     >
       {stages.map(([label, n, note]) => (
         <Fragment key={label}>

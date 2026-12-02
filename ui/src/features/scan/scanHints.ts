@@ -1,5 +1,6 @@
 import type { LabControl } from '../../backend/contract.gen';
 import { resizes } from '../../commands/mode';
+import { REVIEW_PAGES } from '../../domain/ranges';
 import { FAR } from '../../domain/region';
 import { correctionCommand, STEP_GROUPS } from '../../domain/steps';
 import type { ReviewMode } from '../../domain/types';
@@ -84,18 +85,28 @@ const mode = (kind: ModeKind): HintSpec[] => {
   }
 };
 
-const review = (mode: ReviewMode): HintSpec[] => [
-  { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
-  { keys: ['strip.previous', 'strip.next'], label: mode === 'grid' ? 'strip' : 'page', run: 'strip.next' },
-  act('frame.accept', 'accept'),
-  act('frame.toggleAccept', 'toggle accept'),
-  act('strip.accept', 'accept strip'),
-  act('frame.skip', 'skip'),
-  act('view.toggleEdit', 'edit'),
-  act('review.cycleLayout', 'layout'),
-  act('view.cycleSurround', 'surround'),
-  act('shortcuts.toggle', 'keys'),
-];
+// With several frames selected, accept, toggle and skip take them all (FR-ROLL-03).
+const review = (mode: ReviewMode, selected: number): HintSpec[] => {
+  const all = selected > 1 ? ` ${selected}` : '';
+  return [
+    { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
+    { keys: ['strip.previous', 'strip.next'], label: mode === 'grid' ? 'strip' : 'page', run: 'strip.next' },
+    act('frame.accept', `accept${all}`),
+    act('frame.toggleAccept', selected > 1 ? `toggle${all}` : 'toggle accept'),
+    act('strip.accept', REVIEW_PAGES[mode].accept),
+    act('frame.skip', `skip${all}`),
+    ...(selected > 1 ? [act('select.clear', 'one frame')] : []),
+    act('view.toggleEdit', 'edit'),
+    act('frame.nextUndecided', 'next to decide'),
+    act('review.cycleLayout', 'layout'),
+    act('view.cycleSurround', 'surround'),
+    ...(selected > 1
+      ? []
+      : [{ keys: ['select.previous', 'select.next'], label: 'select', run: 'select.next' } as const]),
+    { keys: ['view.before'], label: 'hold: before' },
+    act('shortcuts.toggle', 'keys'),
+  ];
+};
 
 /** The clickable key-hint line under Review and Edit: it doubles as the toolbar. */
 export const scanHints = (
@@ -103,9 +114,10 @@ export const scanHints = (
   reviewMode: ReviewMode,
   open: ModeKind | null = null,
   controls = true,
+  selected = 1,
 ): KeyHint[] =>
   open && detail
     ? resolveHints(mode(open), ['mode'])
     : detail
       ? resolveHints(edit(controls), SCREEN_SCOPES.detail)
-      : resolveHints(review(reviewMode), SCREEN_SCOPES.scan);
+      : resolveHints(review(reviewMode, selected), SCREEN_SCOPES.scan);

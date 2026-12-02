@@ -1,0 +1,311 @@
+---
+name: "Halid"
+description: "Convert camera-scanned film negatives, a whole roll at a time"
+colors:
+  black: "#000000"
+  white: "#ffffff"
+  app: "#0b0b0b"
+  panel: "#111111"
+  raised: "#141414"
+  hover: "#1e1e1e"
+  selected: "#2a2a2a"
+  field: "#0f0f0f"
+  line-subtle: "#1d1d1d"
+  line: "#2e2e2e"
+  line-strong: "#3a3a3a"
+  line-emphasis: "#6a6a68"
+  fg: "#e6e6e3"
+  fg-secondary: "#a3a3a0"
+  fg-tertiary: "#8f8f8c"
+  fg-muted: "#72726f"
+  fg-faint: "#62625f"
+  fg-disabled: "#3a3a39"
+  accent: "oklch(0.74 0.16 58)"
+  accent-ink: "#1a0d00"
+  film-base: "#050505"
+  film-perforation: "#2b2b2b"
+  edge: "oklch(0.60 0.09 60)"
+  surround-black: "#000000"
+  surround-dark: "#262626"
+  surround-mid: "#767676"
+  state-auto-fg: "#8f8f8c"
+  state-auto-bg: "transparent"
+  state-auto-border: "#3a3a3a"
+  state-corrected-fg: "#e6e6e3"
+  state-corrected-bg: "transparent"
+  state-corrected-border: "#7a7a78"
+  state-accepted-fg: "#0b0b0b"
+  state-accepted-bg: "#d9d9d6"
+  state-accepted-border: "#d9d9d6"
+  state-skipped-fg: "#72726f"
+  state-skipped-bg: "transparent"
+  state-skipped-border: "#3a3a3a"
+  on-photo: "#f2f2f2"
+  on-photo-outline: "rgba(0,0,0,0.7)"
+  crop-dim: "rgba(0,0,0,0.6)"
+  thirds: "rgba(255,255,255,0.45)"
+  region-fill: "rgba(255,255,255,0.08)"
+  capture-holder: "#060606"
+  capture-rebate-c41-negative: "#d98a4b"
+  capture-rebate-bwnegative: "#d4cec2"
+  capture-sprocket-light: "#f4f1ea"
+  capture-edge-print-negative: "#6e2c0d"
+  hint-cyan: "oklch(0.72 0.11 215)"
+  hint-red: "oklch(0.66 0.11 25)"
+  hint-magenta: "oklch(0.72 0.11 345)"
+  hint-green: "oklch(0.66 0.11 145)"
+  hint-yellow: "oklch(0.72 0.11 95)"
+  hint-blue: "oklch(0.66 0.11 262)"
+  scope-tag: "#c9c9c6"
+  scope-tag-border: "#5a5a58"
+  tooltip-bg: "#161616"
+  tooltip-border: "#3a3a3a"
+  tooltip-underline: "#5a5a58"
+  frame-panel: "#0d0d0d"
+  blocked: "#6a6a68"
+  job-selected: "#161616"
+  progress-fill: "#a3a3a0"
+  progress-track: "#242424"
+  fg-soft: "#cfcfcc"
+  cap: "#c9c9c6"
+  step-zero: "#8a8a87"
+  highlight: "#d9d9d6"
+  inactive: "#333332"
+  cap-inactive: "#454544"
+  out-of-month: "#3f3f3d"
+  tick-auto: "#62625f"
+  well: "#101010"
+  well-line: "#1f1f1f"
+  row-hover: "#161616"
+  row-selected: "#171717"
+  press: "#1a1a1a"
+  toast: "#181818"
+  line-card: "#242424"
+  line-page: "#262626"
+  line-popover: "#343434"
+  line-sheet: "#222222"
+  line-badge: "#4a4a48"
+  perforation-empty: "#1e1e1e"
+typography:
+  readout-xl:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "44px"
+    fontWeight: 500
+    lineHeight: 1
+  readout-l:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "30px"
+    fontWeight: 500
+    lineHeight: 1
+  title:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "20px"
+    fontWeight: 500
+  heading:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 600
+  body:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 400
+  small:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 400
+  label:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "10.5px"
+    fontWeight: 600
+    letterSpacing: "0.16em"
+  badge:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "9.5px"
+    fontWeight: 600
+    letterSpacing: "0.08em"
+  edge-print:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "10px"
+    fontWeight: 500
+    letterSpacing: "0.08em"
+  keycap:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "10.5px"
+    fontWeight: 500
+  readout-m:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "22px"
+  readout-s:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "18px"
+  sheet-title:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "17px"
+  dialog-title:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "16px"
+  subheading:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "14px"
+  control:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "12.5px"
+  meta:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "11.5px"
+  caption:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "11px"
+  hint:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "10.5px"
+  micro:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "10px"
+  mini:
+    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
+    fontSize: "9px"
+  tag:
+    fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
+    fontSize: "8.5px"
+rounded:
+  badge: "2px"
+  control: "3px"
+  dialog: "4px"
+  hairline: "1px"
+spacing:
+  "0.5": "2px"
+  "1": "4px"
+  "1.5": "6px"
+  "2": "8px"
+  "3": "12px"
+  "4": "16px"
+  "5": "20px"
+  "6": "24px"
+  "8": "32px"
+  "10": "40px"
+---
+
+<!-- Generated by ui/scripts/gen-tokens.mjs from ui/src/styles (design-tokens.json, index.css) and SPEC.md §10. Do not edit: change those and run `just tokens`. -->
+
+# Design System: Halid
+
+## Overview
+
+From SPEC.md §10, *Visual direction*:
+
+- **Black and monochrome.** Near-black backgrounds, with greys for text, lines and inactive controls. The only color on screen is the photos and one accent.
+- **One accent: orange,** used sparingly: keyboard focus, the active-frame marker, primary actions, and values that differ from their default (non-zero steps, for example).
+- **No orange touching the photos.** No orange borders, glows or fills around or behind a frame.
+  - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
+  - The active frame is marked on the film edge instead, or with a thin neutral line.
+  - Anything drawn on a photo (a crop box, handles, corners, sample rectangles, clipping patterns) is neutral white with a dark outline.
+  - The one exception to "photos and orange": small colour-hint dots on the Lab tab's step buttons, which show which way each key moves the colour (cyan or red, and so on). They sit in the sidebar only, never next to a photo, and are hidden on B&W rolls.
+- **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
+- **Film is the visual language.**
+  - Frames sit in black film strips: sprocket holes on 35mm, a plain edge on 120.
+  - Edge print (frame numbers such as `12` and `12A`, and the stock name) is in a muted orange, like real edge markings.
+  - Restrained, not skeuomorphic.
+- **Type.** Tabular or monospace figures for step readouts, dates and counts. States are always written as text (AUTO, CORRECTED, ACCEPTED, SKIPPED), never shown by color alone (NFR-ACC-01).
+- **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
+- **Display (NFR-ACC-01).**
+  - The theme is Auto, Standard or High contrast. Auto is high contrast while the system asks for more contrast.
+  - In the standard theme, every text a reader needs (names, values, notes, key hints, readouts) is 4.5:1 or more, as WCAG AA asks. Small caps labels are 3:1 or more, and so are marks that are seen but not read: a separator, an outline, the roll navigator's ticks.
+  - High contrast has a black ground, brighter lines, every text grey at 7:1 or more, and a 2 px focus ring. What touches a photo doesn't change: the surrounds, the marks drawn on it, and the negative's own colours.
+  - The UI's scale is 100% to 200%, in steps of 25, and it is the webview's zoom. No key changes it.
+  - Every page is made to fit 960×500 CSS pixels: a 1920×1080 screen at 200%, less the system's bars. The window's minimum is that size at the UI's scale.
+  - Where a bar runs out of room, its key hints or its labels drop from the end, whole. Its actions stay.
+- **The key-hint line** runs along the bottom of every page: Help (`F1`, FR-HELP-03) first, then the page's keys, then the status line, then the exports' progress (§10.6).
+  - **The status line** holds the last message, like a lab scanner's status display: a refusal and why, an error, or a short confirmation. It stays until the next message replaces it, or the page changes, as a message is about the page it was said on.
+  - It keeps its place, at least a quarter of the line, and the page's hints give way to it. A message too long for it is cut off, and shows whole as a tip when it's hovered or reached with `Tab`.
+  - It shows over a dialog's dimmed backdrop, so what a dialog says is read there too.
+  - A message that tells the person to do something names its key from the key map.
+  - **Toasts** are only for events that carry an action, a finished export with *Show what failed* (§10.6).
+
+## Colors
+
+Each colour is a Tailwind utility of the same name (`bg-app`, `text-fg-muted`, `border-line-strong`); Tailwind’s own palette is removed. The high-contrast theme (ui/src/styles/high-contrast.json) gives the same names brighter values, so code names a colour, never its value.
+
+- **Black and white:** `black`, `white`
+- **Backgrounds: bg-app, bg-panel, bg-raised, bg-hover, bg-selected, bg-field:** `app`, `panel`, `raised`, `hover`, `selected`, `field`
+- **Lines: border-line-subtle, border-line, border-line-strong, border-line-emphasis:** `line-subtle`, `line`, `line-strong`, `line-emphasis`
+- **Text: text-fg, text-fg-secondary … text-fg-disabled:** `fg`, `fg-secondary`, `fg-tertiary`, `fg-muted`, `fg-faint`, `fg-disabled`
+- **Accent (focus, active-frame marker, primary actions, non-default values):** `accent`, `accent-ink`
+- **Film:** `film-base`, `film-perforation`, `edge`
+- **Surround (the background behind photos):** `surround-black`, `surround-dark`, `surround-mid`
+- **Frame states:** `state-auto-fg`, `state-auto-bg`, `state-auto-border`, `state-corrected-fg`, `state-corrected-bg`, `state-corrected-border`, `state-accepted-fg`, `state-accepted-bg`, `state-accepted-border`, `state-skipped-fg`, `state-skipped-bg`, `state-skipped-border`
+- **On a photo: crop box, handles, corners, sample rectangles (neutral, never orange):** `on-photo`, `on-photo-outline`, `crop-dim`, `thirds`, `region-fill`
+- **The capture as a negative: holder, rebate, sprocket light, edge print:** `capture-holder`, `capture-rebate-c41-negative`, `capture-rebate-bwnegative`, `capture-sprocket-light`, `capture-edge-print-negative`
+- **Colour hints: the dots on the Lab buttons (never next to a photo):** `hint-cyan`, `hint-red`, `hint-magenta`, `hint-green`, `hint-yellow`, `hint-blue`
+- **Scope tags (ALL), tooltips, the frame panel:** `scope-tag`, `scope-tag-border`, `tooltip-bg`, `tooltip-border`, `tooltip-underline`, `frame-panel`
+- **Export (v7): the blocked box, the chosen job in the queue, progress bars:** `blocked`, `job-selected`, `progress-fill`, `progress-track`
+- **Greys outside design-tokens.json, in index.css:** `fg-soft` (unselected roll names, sheet rows), `cap` (key-cap glyphs (not `keycap`: that name is a type size)), `step-zero` (a zero step in a small readout), `highlight` (active-frame outline, ACCEPTED fill, picked dates), `inactive` (B&W C/M/Y in the large readout), `cap-inactive`, `out-of-month`, `tick-auto` (roll navigator: AUTO tick, 3:1 as a graphic), `well` (histogram wells, offline banner), `well-line`, `row-hover`, `row-selected`, `press` (button hover, active caption cell), `toast`, `line-card`, `line-page`, `line-popover`, `line-sheet`, `line-badge` (a setup's flat-field badge), `perforation-empty`
+
+## Typography
+
+Sans: 'IBM Plex Sans', system-ui, sans-serif (`font-sans`). Mono: 'IBM Plex Mono', ui-monospace, monospace (`font-mono`). Figures: `tabular-nums`.
+
+Each step is a `text-<step>` utility that sets its size and, where it has them, its weight, line height and letter spacing. Tailwind’s own sizes are removed.
+
+- `readout-xl`: mono
+- `readout-l`: mono
+- `title`: sans
+- `heading`: sans
+- `body`: sans
+- `small`: sans
+- `label`: mono, uppercase
+- `badge`: mono
+- `edge-print`: mono
+- `keycap`: mono
+- `readout-m`: mono. Not in the handoff: the screens use it for the frame number in Review and Edit; its size only.
+- `readout-s`: mono. Not in the handoff: the screens use it for the exposure readout's value; its size only.
+- `sheet-title`: sans. Not in the handoff: the screens use it for the titles of the sheets (Help, Preferences, Keyboard …) and the empty library's heading; its size only.
+- `dialog-title`: sans. Not in the handoff: the screens use it for the titles of dialogs, and the versions in What’s new; its size only.
+- `subheading`: sans. Not in the handoff: the screens use it for a radio card’s title, the palette’s field, a roll’s name in the library, a change’s heading in What’s new; its size only.
+- `control`: sans. Not in the handoff: the screens use it for buttons, fields and form rows, and the text of dialogs, sheets and toasts; its size only.
+- `meta`: sans. Not in the handoff: the screens use it for key hint lines, small buttons and segments, and the notes and readouts beside a value; its size only.
+- `caption`: mono. Not in the handoff: the screens use it for the smallest buttons and segments, and counts and numbers in lists; its size only.
+- `hint`: mono. Not in the handoff: the screens use it for hints in a line of text, and small readouts beside a value; its size only.
+- `micro`: mono. Not in the handoff: the screens use it for small labels and readouts that aren’t the edge print; its size only.
+- `mini`: sans. Not in the handoff: the screens use it for the smallest badges, and the edge print in the strip view; its size only.
+- `tag`: mono. Not in the handoff: the screens use it for the ALL tag (scopeTag); its size only.
+
+## Layout
+
+Spacing is Tailwind’s 4px scale, whose steps `0.5`, `1`, `1.5`, `2`, `3`, `4`, `5`, `6`, `8`, `10` are the design’s. Fixed sizes are spacing utilities of their own (`h-header`, `w-sidebar-default`):
+
+- **Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default …:** `header` 44px, `top-bar` 48px, `control` 28px, `control-l` 32px, `keycap` 18px, `deck-a` 214px, `deck-b` 246px, `hint-line` 32px, `deck-levels` 272px, `mode-bar` 44px, `slider-track` 2px, `slider-thumb-w` 5px, `slider-thumb-h` 14px, `slider-value-field` 64px, `loupe` 176px, `zoom-navigator-max` 150px, `sidebar-default` 380px, `sidebar-min` 320px, `sidebar-max` 560px, `tab` 24px, `step-button` 24px, `step-value` 19px, `tooltip-w` 240px, `form-label` 96px, `fact-label` 88px
+- **Export sizes: w-export-dialog, w-queue-panel, w-export-toast, w-indicator-bar, w-export-label:** `export-dialog` 580px, `queue-panel` 540px, `export-toast` 460px, `indicator-bar` 72px, `export-label` 104px, `queue-offset` 44px
+
+## Elevation & Depth
+
+Each shadow is a `shadow-<name>` utility:
+
+- `popover`: `0 12px 32px rgba(0,0,0,.6)`
+- `toast`: `0 8px 24px rgba(0,0,0,.5)`
+- `palette`: `0 20px 50px rgba(0,0,0,.7)`
+- `panel`: `0 18px 44px rgba(0,0,0,.65)`
+
+## Shapes
+
+Each radius is a `rounded-<name>` utility: `badge`, `control`, `dialog`, `hairline`.
+
+## Components
+
+The shared components are in ui/src/ui, each with the design handoff’s `data-component` name. A frame’s state is a badge, its colours `state-<state>-fg`, `-bg` and `-border`:
+
+- `AUTO`: a solid border
+- `CORRECTED`: a solid border
+- `ACCEPTED`: a solid border
+- `SKIPPED`: a dashed border, line-through
+
+## Do's and Don'ts
+
+- Accent never touches a photo: no orange borders, glows or fills around or behind a frame.
+- Active frame is marked in the edge print (▲ + frame number in accent), never with a frame border.
+- States are always text: AUTO, CORRECTED, ACCEPTED, SKIPPED.
+- Non-zero step values use accent; zero uses text.primary (large) or #8a8a87 (small); inactive B&W channels use text.disabled.
+- Histograms are neutral grey per channel (parade or stacked) — no RGB hues.
+- Everything drawn on a photo (crop box, handles, corners, sample rectangles, clipping patterns, zoom viewport) is neutral #f2f2f2 with a dark outline — never orange.
+- Controls that change every frame of the variant carry an ALL tag and sit under an ALL FRAMES group heading.
+- Clipping is shown by pattern, not colour: diagonal stripes = highlights, dots = shadows.

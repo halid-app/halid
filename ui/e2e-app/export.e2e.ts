@@ -43,7 +43,9 @@ describe('export, end to end', function () {
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
     // Review accepts in place: frames 1–3 accepted, frame 4 skipped.
     await press('Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'KeyX');
-    await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('3/36 accepted'));
+    await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(
+      expect.stringContaining('3/35 accepted · 1 skipped'),
+    );
   });
 
   after(async () => {

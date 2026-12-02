@@ -1,7 +1,7 @@
 import { memo, useCallback, useState } from 'react';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
-import { acceptedText } from '../../domain/states';
+import { progressText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { Badge, Button, SelectionMarker } from '../../ui';
@@ -85,7 +85,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           </button>
           <span className="min-w-0 flex-[0_1_auto] truncate text-small text-fg-tertiary tabular-nums">{info.meta}</span>
           {roll.notes.trim() && (
-            <span data-component="NoteLine" className="max-w-90 min-w-0 truncate text-small text-fg-muted italic">
+            <span data-component="NoteLine" className="max-w-90 min-w-0 truncate text-small text-fg-tertiary italic">
               {note}
             </span>
           )}
@@ -106,7 +106,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           )}
           <div className="flex-1" />
           <span className="font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
-            {acceptedText(frames.map((f) => f.state))}
+            {progressText(frames.map((f) => f.state))}
           </span>
         </div>
       </div>

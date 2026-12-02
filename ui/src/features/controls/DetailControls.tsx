@@ -4,25 +4,9 @@ import { cn } from '../../lib/cn';
 import { DeckControl } from './DeckControl';
 import { ScopeTag } from './ScopeTag';
 import { TemplateField } from './TemplateField';
-import { hideTip, showTip } from '../../store/tip';
-import { Button } from '../../ui';
-
-/** A button's tip, under it, as a label's (`LabelTip`). */
-const tipOn = (tip: string | undefined) =>
-  tip
-    ? {
-        onMouseEnter: (e: { currentTarget: HTMLElement }) => showTipAt(e.currentTarget, tip),
-        onFocus: (e: { currentTarget: HTMLElement }) =>
-          e.currentTarget.matches(':focus-visible') && showTipAt(e.currentTarget, tip),
-        onMouseLeave: hideTip,
-        onBlur: hideTip,
-      }
-    : {};
-
-const showTipAt = (el: HTMLElement, text: string) => {
-  const r = el.getBoundingClientRect();
-  showTip({ text, at: { left: r.left, top: r.top, bottom: r.bottom } });
-};
+import { hideTip } from '../../store/tip';
+import { Button, ButtonKey, KeyText } from '../../ui';
+import { tipOn } from '../app/LabelTip';
 
 const TONES = {
   accent: 'text-accent',
@@ -44,7 +28,9 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
             !first && 'pt-1.5',
           )}
         >
-          <span className="whitespace-nowrap">{row.text}</span>
+          <span className="whitespace-nowrap">
+            <KeyText text={row.text} />
+          </span>
           <span className="h-px flex-1 bg-line-subtle" />
         </div>
       );
@@ -58,12 +44,12 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
           </span>
           <span
             className={cn(
-              'min-w-0 flex-[1_1_200px] text-pretty',
+              'min-w-0 flex-[1_1_--spacing(50)] text-pretty',
               row.wrap ? 'text-small leading-[1.45]' : 'font-mono text-meta leading-[normal] font-medium',
               TONES[row.tone],
             )}
           >
-            {row.text}
+            <KeyText text={row.text} />
           </span>
         </div>
       );
@@ -77,7 +63,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
           <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
             {row.label}
           </span>
-          <span title={row.path} className="min-w-0 flex-[1_1_200px] truncate font-mono text-meta text-fg-soft">
+          <span title={row.path} className="min-w-0 flex-[1_1_--spacing(50)] truncate font-mono text-meta text-fg-soft">
             {middleCut(row.path, 30)}
             {row.warning && <span className="text-fg"> · {row.warning}</span>}
           </span>
@@ -87,7 +73,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
       return (
         <div className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5">
           <span style={{ flex: `0 0 ${labelWidth}px` }} />
-          <div className="flex flex-[1_1_200px] flex-wrap gap-1.5">
+          <div className="flex flex-[1_1_--spacing(50)] flex-wrap gap-1.5">
             {row.buttons.map((b) => (
               <Button
                 key={b.id}
@@ -103,7 +89,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
                 className="focus:focus-ring"
               >
                 {b.label}
-                <span className="font-mono text-keycap font-medium text-fg-tertiary">{b.keys}</span>
+                {b.keys && <ButtonKey>{b.keys}</ButtonKey>}
                 {b.all && <ScopeTag />}
               </Button>
             ))}

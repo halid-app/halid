@@ -49,7 +49,9 @@ describe('the keyboard test', function () {
     await press('KeyW', 'Ctrl+KeyZ', 'Ctrl+Shift+KeyZ');
     // Review: accept the strip (frames 1–6), and on to the next.
     await press('KeyZ', 'Shift+Enter');
-    await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('5/36 accepted'));
+    await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(
+      expect.stringContaining('5/35 accepted · 1 skipped'),
+    );
 
     const saved = await waitForSave(
       folder,

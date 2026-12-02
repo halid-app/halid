@@ -5,6 +5,7 @@ import { useWindowSize } from '../../hooks/useWindowSize';
 import { useApp } from '../../store/app';
 import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
 import { BeforeBadge } from '../../ui';
+import { OfflineBanner } from './OfflineBanner';
 import { ReviewStrip } from './ReviewStrip';
 
 const GAP = 10;
@@ -25,8 +26,6 @@ function useScrollActiveStrip(scroller: React.RefObject<HTMLDivElement | null>, 
   }, [scroller, strip, scan]);
 }
 
-const { locate } = useApp.getState();
-
 /** Review, Overview layout: every strip stacked, each with its caption rail. */
 export function ReviewGrid() {
   const roll = useCurRoll();
@@ -40,7 +39,8 @@ export function ReviewGrid() {
   const per = open?.framesPerStrip ?? F.per;
   useScrollActiveStrip(scroller, Math.floor(active / per), open?.scan.id ?? '');
   if (!open || !roll) return null;
-  const fw = Math.max(80, Math.floor(Math.min((W - 96 - GAP * (per - 1)) / per, 230 * F.ar, 300)));
+  // No floor: a strip of 12 half-frames fits the narrowest window (§10) rather than scroll sideways.
+  const fw = Math.floor(Math.min((W - 96 - GAP * (per - 1)) / per, 230 * F.ar, 300));
   const fh = Math.round(fw / F.ar);
   const strips: number[] = [];
   for (let k = 0; k < open.frameIds.length; k += per) strips.push(k);
@@ -56,20 +56,7 @@ export function ReviewGrid() {
       style={{ background: SURROUNDS[surround].bg }}
     >
       {before && <BeforeBadge shows={before} className="sticky top-3 left-4 z-2 -mb-5 w-max" />}
-      {open.offline && (
-        <div className="flex justify-center pt-3">
-          <div className="flex h-7.5 items-center gap-3 rounded-control border border-line-strong bg-app pr-1.5 pl-3 text-small text-fg-secondary">
-            Drive not connected — cached thumbnails, review disabled
-            <button
-              type="button"
-              onClick={() => void locate(roll.id)}
-              className="h-5.5 rounded-control border border-line-strong px-2.5 text-meta text-fg"
-            >
-              Locate…
-            </button>
-          </div>
-        </div>
-      )}
+      <OfflineBanner />
       <div className="flex flex-col items-center gap-7 px-6 pt-7 pb-10">
         {strips.map((k, st) => (
           <div key={st} data-strip-row={st} data-component="ReviewStrip">
