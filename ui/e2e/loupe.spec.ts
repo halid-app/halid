@@ -1,4 +1,4 @@
-// The frame corners' loupe (§10.2) never covers a corner's handle or the SIDEBAR button.
+// The frame corners' loupe (§10.2) never covers a corner's handle.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
@@ -15,17 +15,14 @@ const covered = (page: Page) =>
     const l = loupe.getBoundingClientRect();
     const r = l.width / 2;
     const [cx, cy] = [l.x + r, l.y + r];
-    const sidebar = [...document.querySelectorAll('button')].filter((b) => b.textContent?.startsWith('SIDEBAR'));
-    const kept = [
-      ...handles.map((el, i) => [`handle ${i}`, el] as const),
-      ...sidebar.map((el) => ['the SIDEBAR button', el] as const),
-    ];
-    return kept.flatMap(([name, el]) => {
-      const b = el.getBoundingClientRect();
-      const dx = Math.max(b.x - cx, 0, cx - b.x - b.width);
-      const dy = Math.max(b.y - cy, 0, cy - b.y - b.height);
-      return Math.hypot(dx, dy) < r ? [name] : [];
-    });
+    return handles
+      .map((el, i) => [`handle ${i}`, el] as const)
+      .flatMap(([name, el]) => {
+        const b = el.getBoundingClientRect();
+        const dx = Math.max(b.x - cx, 0, cx - b.x - b.width);
+        const dy = Math.max(b.y - cy, 0, cy - b.y - b.height);
+        return Math.hypot(dx, dy) < r ? [name] : [];
+      });
   });
 
 const centre = async (page: Page, i: number) => {

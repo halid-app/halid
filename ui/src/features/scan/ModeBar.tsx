@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { runRef, type CommandId } from '../../commands';
 import { SURFACES } from '../../domain/controls';
 import { cropReadout } from '../../domain/crop';
@@ -102,8 +103,8 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
   }
 }
 
-/** ↵ applies, never accepting the frame. */
-export function ModeBar() {
+/** ↵ applies, never accepting the frame. `zoomSlot`: where Pick neutral's zoom shows. */
+export function ModeBar({ zoomSlot }: { zoomSlot: Ref<HTMLDivElement> }) {
   const mode = useApp((s) => s.mode);
   const frame = useFrame(useActive().id);
   if (!mode) return null;
@@ -111,7 +112,7 @@ export function ModeBar() {
   return (
     <div
       data-component="ModeBar"
-      className="flex h-mode-bar min-w-0 flex-none items-center gap-3.5 overflow-hidden border-t border-line-subtle bg-app px-6 whitespace-nowrap"
+      className="@container flex h-mode-bar min-w-0 flex-none items-center gap-3.5 overflow-hidden border-t border-line-subtle bg-app px-6 whitespace-nowrap"
     >
       {/* What it's working on gives way first, whole, from its end: the actions always fit. */}
       <div className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-4 overflow-hidden">
@@ -124,6 +125,7 @@ export function ModeBar() {
         </span>
         {b.warn && <span className="min-w-0 truncate text-small text-fg">{b.warn}</span>}
       </div>
+      <div ref={zoomSlot} className="flex flex-none font-mono text-small font-medium text-on-photo empty:hidden" />
       {b.buttons.map((x) => (
         <Button
           key={x.label}

@@ -1,7 +1,7 @@
 import type { FilmType, LabControl, LabCorrection } from '../../backend/contract.gen';
 import { isInactive, signed, STEP_EFFECTS, STEP_GROUPS, STEP_NAMES, turnedRound } from '../../domain/steps';
 import { cn } from '../../lib/cn';
-import { Button, StepKey } from '../../ui';
+import { Button, ButtonKey, StepKey } from '../../ui';
 
 interface StepsProps {
   film: FilmType;
@@ -61,37 +61,48 @@ function StepColumn({
   );
 }
 
-const panel = 'flex min-w-0 flex-col gap-1.25 rounded-control border border-line-card px-2 pt-1.5 pb-2';
-const heading = 'font-mono text-badge font-semibold tracking-[.12em] text-fg-muted';
+const panel = 'relative flex min-w-0 flex-col gap-1.25 rounded-control border border-line-card px-2 pt-3 pb-2';
+/** A panel's heading, set in its top edge. */
+const legend =
+  'absolute -top-1.5 left-1.5 bg-app px-1 font-mono text-badge leading-3 font-semibold tracking-[.12em] text-fg-muted';
 const columns = 'grid min-w-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-2';
 
 interface StepReadoutLargeProps extends StepsProps {
   onPickNeutral: () => void;
   onResetColour: () => void;
+  /** Their keys, when they have one. */
+  pickNeutralKey: string;
+  resetColourKey: string;
 }
 
 /** Edit's Lab tab: TONE (D, K, S) and COLOUR (C, M, Y) in two panels, as the keys sit. */
-export function StepReadoutLarge({ onPickNeutral, onResetColour, ...props }: StepReadoutLargeProps) {
+export function StepReadoutLarge({
+  onPickNeutral,
+  onResetColour,
+  pickNeutralKey,
+  resetColourKey,
+  ...props
+}: StepReadoutLargeProps) {
   const bw = props.film === 'bw';
   const column = (k: LabControl) => <StepColumn key={k} k={k} value={props.steps[k]} {...props} />;
+  const action = (label: string, key: string, title: string, run: () => void) => (
+    <Button size="20" disabled={bw} title={title} onClick={run}>
+      {label}
+      {key && <ButtonKey>{key}</ButtonKey>}
+    </Button>
+  );
   return (
-    <div data-component="StepReadoutLarge" className="flex min-w-0 flex-col gap-2">
+    <div data-component="StepReadoutLarge" className="flex min-w-0 flex-col gap-4">
       <div className={panel}>
-        <span className={heading}>TONE</span>
+        <span className={legend}>TONE</span>
         <div className={columns}>{STEP_GROUPS.tone.map(column)}</div>
       </div>
       <div className={panel}>
-        <div className="flex min-w-0 items-center gap-2">
-          <span className={heading}>COLOUR</span>
-          <span className="flex-1" />
-          <div className="flex gap-1">
-            <Button size="20" disabled={bw} title="Sets C M Y from a grey patch" onClick={onPickNeutral}>
-              Pick neutral…
-            </Button>
-            <Button size="20" disabled={bw} title="C M Y back to 0" onClick={onResetColour}>
-              Reset colour
-            </Button>
-          </div>
+        <span className={legend}>COLOUR</span>
+        {/* Set in the edge too, on the right: the panel's own actions. */}
+        <div className="absolute -top-2.5 right-1.5 flex gap-1 bg-app px-1">
+          {action('Pick neutral…', pickNeutralKey, 'Sets C M Y from a grey patch', onPickNeutral)}
+          {action('Reset colour', resetColourKey, 'C M Y back to 0', onResetColour)}
         </div>
         <div className={columns}>{STEP_GROUPS.colour.map(column)}</div>
       </div>

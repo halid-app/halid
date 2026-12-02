@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { helpHint } from '../keys/hints';
 import { KeyHintLine, ScreenLayout } from '../ui';
 import { StatusLine } from '../features/app/StatusLine';
@@ -33,6 +34,8 @@ function EditHints() {
 
 /** Review (the scanning view) and Edit (`Z`), sharing one header. */
 export function ScanPage() {
+  // The line under the light table, which the zoom's readout is drawn into.
+  const [zoomSlot, setZoomSlot] = useState<HTMLDivElement | null>(null);
   const bw = useData((d) => d.open?.variant.meta.filmType === 'bw');
   const detail = useApp((s) => s.screen === 'detail');
   const grid = useApp((s) => s.reviewMode === 'grid');
@@ -42,9 +45,9 @@ export function ScanPage() {
       {detail ? (
         <div className="flex min-h-0 flex-1">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <LightTable />
-            <ModeBar />
-            <FrameLine />
+            <LightTable zoomSlot={zoomSlot} />
+            <ModeBar zoomSlot={setZoomSlot} />
+            <FrameLine zoomSlot={setZoomSlot} />
           </div>
           <EditSidebar />
         </div>

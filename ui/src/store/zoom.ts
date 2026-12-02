@@ -13,18 +13,16 @@ interface TableState {
   mode: unknown;
 }
 
-/** What sits under the light table: a mode's bar, or with the sidebar hidden, the frame's line (§10.2). */
-export const underTable = (s: TableState): 'mode' | 'frame' | null =>
-  s.mode ? 'mode' : s.sidebar.hidden ? 'frame' : null;
+/** What sits under the light table: a mode's bar, or else the frame's line (§10.2). */
+export const underTable = (s: Pick<TableState, 'mode'>): 'mode' | 'frame' => (s.mode ? 'mode' : 'frame');
 
 const UNDER = { mode: modeBar, frame: frameLine } as const;
 
 /** The light table's size: the window less the header, hint line, sidebar and what's under it. */
 export function tableSize(s: TableState, win: Size = { w: window.innerWidth, h: window.innerHeight }): Size {
-  const under = underTable(s);
   return {
     w: Math.max(100, win.w - (s.sidebar.hidden ? 0 : s.sidebar.width)),
-    h: Math.max(100, win.h - header - hintLine - (under ? UNDER[under] : 0)),
+    h: Math.max(100, win.h - header - hintLine - UNDER[underTable(s)]),
   };
 }
 

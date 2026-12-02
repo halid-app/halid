@@ -172,7 +172,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
   - **Single:** one frame, as large as the window allows.
 - Every frame has the same place on the strip, at its format's shape. A frame whose output has that shape (within 2%) fills its place. A frame with another shape, such as one turned to portrait or cropped square, shows whole, as large as fits, with the film either side (or above and below). The thumbnails in the library, on the roll page and in the sleeves follow the same rule, taking their shape from the thumbnail itself once it has loaded.
 - `←` / `→` move by frame in both views. In Review, `↑` / `↓` move to the previous or next strip in Overview, and by a page of frames in Strip and Single. `N` goes to the next frame not yet accepted or skipped, round the end of the roll, and `Alt+N` to the next one marked CHECK CROP (FR-GEO-01).
-- In Review, the **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print, and a thin neutral line clear of the picture. It is never marked with a colored border around the image (§10). Edit shows it alone on the surround, with no film round it: the surround sits right next to the picture there, for judging colour, and the frame panel names the frame. Every key that acts on a frame acts on it.
+- In Review, the **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print, and a thin neutral line clear of the picture. It is never marked with a colored border around the image (§10). Edit shows it alone on the surround, with no film round it: the surround sits right next to the picture there, for judging colour, and the line under it names the frame. Every key that acts on a frame acts on it.
 - Each frame shows:
   - The **frame number**, as edge print.
   - Its **non-zero corrections**, for example `D+2 M−1`: in the edge print in Overview, and in the caption in Strip and Single.
@@ -184,10 +184,11 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
   - **The exposure verdict** is the core's, from a render's statistics: shadows clipping, highlights clipping, looks dark, looks bright, or balanced, checked in that order (the thresholds are in `halid-state`'s `verdict.rs`). Each but balanced comes with the steps to try, the likeliest first: lighter for shadows clipping or looking dark, darker for highlights clipping or looking bright, and less contrast too when an end clips. The core gives each step in the user's sign convention (FR-LAB-05). In Edit the hint names each step by its key in the key map in use ("Try S (lighter) or D (less contrast)").
   - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the frames on show outlined (the strip in Overview, the page in Strip and Single), what accept strip takes. Under it, which strip or page that is, and a legend drawn with the ticks themselves.
   - The export button.
+- **Edit's frame line**, under the frame on its surround, is Edit's readout: the frame's number and state, how many frames are selected (FR-ROLL-03), its notes (CHECK CROP and the like), the exposure readout and its steps, then the hint, and at its end the zoom (§10.2).
 - **Edit's sidebar** (§10.2), on the right of the frame, holds:
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
   - An RGB histogram.
-  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout with its hint on a line of its own, the roll navigator, and the Accept, Prev steps (`=`), Skip and Reset (`Backspace`) buttons, each named in full in its tooltip by its command.
+  - A frame panel, pinned at the bottom: the roll navigator, and the Accept, Prev steps (`=`), Skip and Reset (`Backspace`) buttons, each named in full in its tooltip by its command.
 - Both views end in a **key-hint line**, and each hint can be clicked; `\` (before) is held, so its hint isn't. Edit's names undo and leaves `Tab` out where it has no controls to go to: on the Lab tab, whose steps are keys, and with the sidebar hidden.
 
 ### 5.2 Step corrections
@@ -229,7 +230,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its sidebar holds the six steps' readout, the histogram, and the frame panel with the roll navigator. Review marks the active frame on the film edge; Edit shows it alone on the surround, which must sit next to the picture for judging colour, and names it in the frame panel. In both, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
+| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, with its readout on a line under it, and its sidebar holds the six steps' readout, the histogram, and the frame panel with the roll navigator. Review marks the active frame on the film edge; Edit shows it alone on the surround, which must sit next to the picture for judging colour, and names it on the line under it. In both, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
 | FR-LAB-02 | Each frame shows its frame number (file order) as edge print, a step readout and its state (Auto / Corrected / Accepted / Skipped). | P0 |
 | FR-LAB-03 | D, C, M, Y, K and S step corrections apply to the active frame as integer offsets from the auto result. They are made in Edit; in Review the correction keys only say to press `Z`. Each step is undoable. | P0 |
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives coarse steps, ×4 by default (×2, ×8 or ×10 in Preferences), and step sizes are configurable in Preferences. | P0 |
@@ -345,7 +346,7 @@ The app is a converter, not an editor (§2): the Lab steps are its only tone and
 |---|---|---|
 | FR-ROLL-01 | Copy and paste settings between frames (`Ctrl+C` / `Ctrl+V`): the Lab steps, the levels, and straighten, rotate and flip. The crop and the frame's corners are never pasted: each frame sits in its own place on the film. | P0 |
 | FR-ROLL-02 | Paste only chosen groups (`Ctrl+Shift+V`): the Lab steps, the levels, or straighten, rotate and flip. The choice is kept for the next `Ctrl+V`. | P1 |
-| FR-ROLL-03 | **Select several frames** in Review: `Shift+←`/`→` extends the selection from the active frame by a frame, `Shift+↑`/`↓` by a strip, and `Shift+Home`/`End` to the roll's first or last frame. A move without `Shift`, or `Esc`, leaves one frame selected. With several selected, accept, toggle accept and skip act on all of them as one change (§5.3), a paste (FR-ROLL-01, -02) goes to every one of them, and *Sync selection* copies the active frame's settings, in the groups a paste takes, to the others; either is one change (FR-LAB-11). Both are made in Edit (FR-LAB-20): the selection stays when `Z` goes there, and Edit's frame panel says how many are selected. Export's selection is this one (FR-EXP-03). | P1 |
+| FR-ROLL-03 | **Select several frames** in Review: `Shift+←`/`→` extends the selection from the active frame by a frame, `Shift+↑`/`↓` by a strip, and `Shift+Home`/`End` to the roll's first or last frame. A move without `Shift`, or `Esc`, leaves one frame selected. With several selected, accept, toggle accept and skip act on all of them as one change (§5.3), a paste (FR-ROLL-01, -02) goes to every one of them, and *Sync selection* copies the active frame's settings, in the groups a paste takes, to the others; either is one change (FR-LAB-11). Both are made in Edit (FR-LAB-20): the selection stays when `Z` goes there, and Edit's frame line says how many are selected. Export's selection is this one (FR-EXP-03). | P1 |
 
 ### 6.8 Viewing
 
@@ -1038,22 +1039,22 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 +------------------------------------------------------------------+-------------------------+
 |                                                                  | histogram  R  G  B      |
 |                                                                  |  .:|||::.  .:||:.  .:|. |
-|              frame 14, as large as the window allows             | Lab Base Levels Frame Ex|
+|              frame 14, as large as the window allows             |[1 LAB][2 BASE][3 LEV]...|
 |              (fit / 100% / zoom, before/after)                   | TONE       COLOUR       |
 |                                                                  |  D  K  S    C  M  Y     |
 |                                                                  |  0  0 +2   +1  0  0     |
 |                                                                  | (or the tab's controls) |
 |                                                                  +-------------------------+
-|                                                                  | Frame 14 · CORRECTED    |
-|                                                                  | EV −0.3  roll navigator |
-|                                                                  | Accept  Prev  Skip  Auto|
+|                                                                  | roll navigator          |
+| FRAME 14 · CORRECTED · EV −0.3 Balanced · K+2 C+1    FIT · 41%   | Accept  Prev  Skip  Auto|
 +------------------------------------------------------------------+-------------------------+
 | key-hint line                                                                              |
 +--------------------------------------------------------------------------------------------+
 ```
 
-- **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it. Hidden, its readouts stay on a line under the light table, on the surround and never on the picture: the frame's number, state, steps, EV and verdict, in the neutral white of the marks drawn on a photo.
-- **Top to bottom:** the histogram (on the Levels tab, the density with the black and white points drawn on it); the tabs, with a dot on each that has changes and, under them, the open tab's changes in short ("LV Locked  BK +0.03"); the tab's controls; and the frame panel.
+- **The frame line** runs under the light table, on the surround and never on the picture, in the neutral white of the marks drawn on a photo. It is Edit's readout: the frame's number and state, how many frames are selected, its notes (RAW MISSING, CHECK CROP, CORNERS PLACED), its EV and verdict, its steps, and what to try. Where the line runs out of room, these drop from the end, whole. At its end are the zoom and the zoom's keys, which give way first in a narrow line, and, with the sidebar hidden, the key that shows it. A mode's bar takes the line's place, and in Pick neutral the zoom moves into it.
+- **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it.
+- **Top to bottom:** the histogram (on the Levels tab, the density with the black and white points drawn on it); the tabs, a row of keys, each with its digit, the open one lit and a dot on each that has changes, and under them the open tab's changes in short ("LV Locked  BK +0.03"), which stay in sight while the tab's controls scroll; the tab's controls, each group a panel with its heading set in its edge; and the frame panel.
 - **Tabs,** on keys `1`–`5`:
   - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (`G`, FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
   - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
@@ -1068,7 +1069,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
     - It keeps its spot while that stays free, so a drag moves it only when a handle comes under it, and never back and forth. Where no spot is free, it is smaller (176, then 132, then 88 px) and grows back only once a larger one is well clear; with room for none, it isn't shown.
   - **Sampling a region** (the base eyedropper, Pick neutral): the arrows move the rectangle, `Alt+arrow` grows it and `Alt+Shift+arrow` shrinks it. `Ctrl+=` / `Ctrl+−` zoom. In the eyedropper, `N` shows the negative or the converted image.
   - **Undo in a mode:** `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo the mode's own steps, newest first, back to where it opened. A step is a drag of the mouse, a run of one key (held, or pressed again within a second, as in FR-LAB-11), or `Backspace`. In crop mode a run of straightening is one too: it applies at once, so the frame's own undo takes it back, by the run, so never a change made in the sidebar since; that one stays, and the step goes. How the view shows (`N`, the zoom) isn't a step. `Enter` applies the result as one change, which `Ctrl+Z` in Edit undoes; the frame's changes from before the mode are undone there, not in the mode.
-- **The frame panel** is pinned at the bottom of the sidebar on every tab.
+- **The frame panel** is pinned at the bottom of the sidebar on every tab: the roll navigator, its strip in its tip, and the frame's actions.
 - **Focus.** `Tab` moves focus into the controls, and `Esc` sends it back to the image.
 
 ### 10.3 Library

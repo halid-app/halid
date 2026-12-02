@@ -26,7 +26,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   // In Edit, accepting moves on to the next frame (FR-LAB-06).
   await page.keyboard.press('Enter');
   await expect(header(page)).toContainText('15/35 accepted · 1 skipped');
-  await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME17');
+  await expect(page.locator('[data-component="FrameLine"]')).toContainText('FRAME 17');
   for (let i = 0; i < 20; i++) await page.keyboard.press('Enter');
   await expect(header(page)).toContainText('35 accepted · 1 skipped');
 
@@ -245,11 +245,11 @@ test('exposure: Overview edge print and captions, and the live Edit readout', as
   await expect(active).toContainText('D+2 M−1');
   await expect(active).toHaveAttribute('title', 'Frame 16 · CORRECTED · Balanced · −0.3 EV · D+2 M−1');
 
-  // Edit: the readout follows the corrections. ×4 darker tips it into "Looks dark", and the line under it names the key back.
+  // Edit: the readout under the picture follows the corrections. ×4 darker tips it into "Looks dark", and it names the key back.
   await page.keyboard.press('z');
   const readout = page.locator('[data-component="ExposureReadout"]');
   const hint = page.locator('[data-component="ExposureHint"]');
-  await expect(readout).toContainText('EV−0.3Balanced');
+  await expect(readout).toContainText('EV −0.3 Balanced');
   await expect(hint).toHaveText('No clipping');
   await page.keyboard.press('Shift+KeyW');
   await expect(readout).toContainText('Looks dark');
@@ -293,8 +293,8 @@ test('Ctrl Z right after Enter takes back that accept, on the frame it was made 
   const status = page.locator('[data-component="StatusLine"]');
   await page.keyboard.press('z');
   await page.keyboard.press('Enter');
-  await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME17');
+  await expect(page.locator('[data-component="FrameLine"]')).toContainText('FRAME 17');
   await page.keyboard.press('Control+KeyZ');
   await expect(status).toHaveText('Undid accept on frame 16');
-  await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME16');
+  await expect(page.locator('[data-component="FrameLine"]')).toContainText('FRAME 16');
 });

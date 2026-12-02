@@ -23,13 +23,18 @@ const FOUND = {
   leader: 'found fogged leader on this frame',
 } as const satisfies Record<Blank, string>;
 
-/** Always written out as text; a frame the analysis skipped says what it found (FR-LAB-19). */
-export function StateBadge({ edit, className }: { edit: Pick<FrameEdit, 'state' | 'skipBy'>; className?: string }) {
+/** A frame the analysis skipped says what it found (FR-LAB-19). */
+export function stateTip(edit: Pick<FrameEdit, 'state' | 'skipBy'>) {
   const by = edit.state === 'skipped' && typeof edit.skipBy === 'object' ? edit.skipBy.app : null;
+  return by ? `The analysis ${FOUND[by]} and skipped it. ${keyLabel('frame.skip')} brings it back.` : undefined;
+}
+
+/** Always written out as text. */
+export function StateBadge({ edit, className }: { edit: Pick<FrameEdit, 'state' | 'skipBy'>; className?: string }) {
   return (
     <span
       data-component="StateBadge"
-      title={by ? `The analysis ${FOUND[by]} and skipped it. ${keyLabel('frame.skip')} brings it back.` : undefined}
+      title={stateTip(edit)}
       className={cn(stateBadge({ state: edit.state }), className)}
     >
       {stateLabel(edit)}

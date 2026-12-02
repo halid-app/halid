@@ -5,9 +5,9 @@ import { backend } from '../../backend';
 import { useData } from '../../store/data';
 import { frame, openEdit, press, s, settle } from '../../test/edit';
 
-const readout = () => document.querySelector('[data-component="ZoomControl"] span')?.textContent;
+const readout = () => document.querySelector('[data-component="ZoomControl"] [data-part="zoom"]')?.textContent;
 const navigator = () => document.querySelector('[data-component="ZoomNavigator"]');
-const loadText = () => document.querySelector('[data-component="ZoomControl"] span:last-child')?.textContent;
+const loadText = () => document.querySelector('[data-component="ZoomControl"] [data-part="load"]')?.textContent ?? '';
 const output = () => frame().layout!.outputSize;
 
 /** Hold a key down (no key up), as `\` is held. */
