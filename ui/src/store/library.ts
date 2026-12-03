@@ -9,6 +9,8 @@ export interface LibraryState {
   /** The filter row asked for (`f`); it shows anyway while a filter is on. */
   libFilters: boolean;
   libSel: number;
+  /** The frame `h` `l` marked on a roll's strip, which `o` opens; opening a scan uses it up (#591). */
+  libFrame: { roll: RollId; index: number } | null;
   /** Counts the jumps to a roll (a month's first): each puts it at the top of the view. */
   libJumps: number;
   /** The library list's inner width: how many sleeve pages fit across. */
@@ -21,6 +23,7 @@ export const initialLibrary = (): LibraryState => ({
   libView: 'strips',
   libFilters: false,
   libSel: 0,
+  libFrame: null,
   libJumps: 0,
   libWidth: typeof window === 'undefined' ? 1440 : window.innerWidth,
   sleeveOpen: null,
@@ -32,6 +35,7 @@ export interface LibraryActions {
   toggleLibFilters(): void;
   /** With `jump`, the roll goes to the top of the view, not just into it. */
   setLibSel(i: number, jump?: boolean): void;
+  markLibFrame(roll: RollId, index: number): void;
   setLibWidth(width: number): void;
   setSort(s: Sort): void;
   setSearch(q: string): void;
@@ -61,6 +65,9 @@ export function libraryActions(host: LibraryHost): LibraryActions {
     },
     setLibSel(libSel, jump = false) {
       host.set(jump ? { libSel, libJumps: host.state().libJumps + 1 } : { libSel });
+    },
+    markLibFrame(roll, index) {
+      host.set({ libFrame: { roll, index } });
     },
     setLibWidth(libWidth) {
       if (libWidth !== host.state().libWidth) host.set({ libWidth });

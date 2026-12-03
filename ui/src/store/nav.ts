@@ -47,7 +47,7 @@ export interface NavActions {
 type Opened = Partial<
   NavState &
     SelectionState &
-    Pick<LibraryState, 'sleeveOpen'> &
+    Pick<LibraryState, 'sleeveOpen' | 'libFrame'> &
     Pick<RollState, 'rowSel' | 'shotMode'> & { active: number; before: boolean; imp: ImportState }
 >;
 
@@ -137,6 +137,7 @@ export function navActions(host: NavHost): NavActions {
       active: clampIndex(frame ?? open.variant.strip.activeFrame - 1, n),
       selection: null,
       sleeveOpen: null,
+      libFrame: null,
       before: false,
     });
     if (frame !== undefined) host.reportCursor();

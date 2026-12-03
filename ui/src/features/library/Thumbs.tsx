@@ -15,6 +15,7 @@ interface ThumbProps {
   lazy?: boolean;
   /** False while a list flings past: a neutral frame, nothing loaded. */
   still?: boolean;
+  active?: boolean;
   className?: string;
   onClick?: (index: number) => void;
 }
@@ -30,6 +31,7 @@ export const Thumb = memo(function Thumb({
   height,
   lazy,
   still = true,
+  active,
   className,
   onClick,
 }: ThumbProps) {
@@ -42,6 +44,7 @@ export const Thumb = memo(function Thumb({
     <StripFrame
       picture={picture}
       dim={frame.state === 'skipped'}
+      active={active}
       {...place}
       lazy={lazy}
       className={className}
@@ -69,6 +72,8 @@ interface ThumbStripProps {
   edgeRight?: (f: FrameSummary) => string;
   /** False while a list flings past: neutral frames, nothing loaded. */
   still?: boolean;
+  /** Its marked frame, as Review marks its active one. */
+  active?: number;
   className?: string;
   onFrameClick?: (index: number) => void;
 }
@@ -83,6 +88,7 @@ export const ThumbStrip = memo(function ThumbStrip({
   gap,
   edgeRight,
   still = true,
+  active,
   className,
   onFrameClick,
 }: ThumbStripProps) {
@@ -103,10 +109,13 @@ export const ThumbStrip = memo(function ThumbStrip({
           height={height}
           lazy
           still={still}
+          active={i === active}
           onClick={onFrameClick}
         />
       )}
-      label={(i) => <EdgeLabel n={frames[i].index} width={width} right={edgeRight?.(frames[i])} />}
+      label={(i) => (
+        <EdgeLabel n={frames[i].index} width={width} right={edgeRight?.(frames[i])} active={i === active} />
+      )}
     />
   );
 });
