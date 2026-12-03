@@ -300,3 +300,29 @@ test('Ctrl Z right after Enter takes back that accept, on the frame it was made 
   await expect(status).toHaveText('Undid accept on frame 16');
   await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME16');
 });
+
+test('closing a dialog gives focus back to where it was; one opened in its place keeps its own (§7.4)', async ({
+  page,
+}) => {
+  // Export from Review's Export button: Esc, and the button has focus again.
+  await page.keyboard.press('o');
+  const exportButton = bar(page).getByRole('button', { name: /Export/ });
+  await exportButton.focus();
+  await page.keyboard.press('Control+KeyE');
+  await expect(page.locator('#dlg-export')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(exportButton).toBeFocused();
+
+  // Preferences, then Keys in its place: Keys keeps its list, and focus comes back only once both have closed.
+  await page.keyboard.press('Control+BracketLeft');
+  await page.keyboard.press('Control+BracketLeft');
+  const roll = page.getByRole('button', { name: 'CineStill 400D · Sep 2026' });
+  await roll.focus();
+  await page.keyboard.press('Control+Comma');
+  await page.getByRole('button', { name: 'Change keys…' }).click();
+  await expect(page.locator('#dlg-keymap')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-component="PreferencesSheet"] [data-ctl]').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(roll).toBeFocused();
+});

@@ -43,6 +43,9 @@ type OwnProps = ShellProps & { overlay?: never; open: boolean; onClose: () => vo
 
 const primary: Partial<Record<OverlayId, string>> = IDS.dialogPrimary;
 
+/** Where focus was before the first of the dialogs on show opened: it goes back there once they have all closed. */
+let returnTo: HTMLElement | null = null;
+
 /** Radix's own Esc handling is off: Esc belongs to the key map, whose dialog scope closes it. */
 export function DialogShell(props: OverlayProps | OwnProps) {
   const {
@@ -86,10 +89,23 @@ export function DialogShell(props: OverlayProps | OwnProps) {
             onEscapeKeyDown={(e) => e.preventDefault()}
             onOpenAutoFocus={(e) => {
               e.preventDefault();
+              // Over another dialog, or in place of one (focus is on the body by then), the first one's is kept.
+              const was = document.activeElement;
+              if (was instanceof HTMLElement && was !== document.body && !was.closest('[data-dlg]')) returnTo = was;
               const inside =
                 focusSelector && e.currentTarget instanceof Element && e.currentTarget.querySelector(focusSelector);
               (inside instanceof HTMLElement ? inside : document.getElementById(focusId))?.focus();
               // A tip is for focus the person moves, not the focus a dialog gives itself.
+              hideTip();
+            }}
+            // Radix gives focus back only to a Dialog.Trigger, and overlays open from the store (SPEC §7.4).
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              // One opened in its place keeps its own.
+              if (document.querySelector('[data-dlg]')) return;
+              const to = returnTo;
+              returnTo = null;
+              if (to?.isConnected) to.focus({ preventScroll: true });
               hideTip();
             }}
             className={cn('max-h-full text-body text-fg outline-none', className)}
