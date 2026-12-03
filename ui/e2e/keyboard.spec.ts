@@ -74,6 +74,25 @@ test('Esc goes back through the pages visited, closing a dialog first', async ({
   await expect(page.locator('[data-screen-label="Library"]')).toBeVisible();
 });
 
+test('in the library, the focused roll is the selected one: Tab to a roll, then j and k move both', async ({
+  page,
+}) => {
+  const focused = () =>
+    page.evaluate(() => document.activeElement?.closest('[data-roll-row]')?.getAttribute('data-roll-row') ?? null);
+  const selected = page.locator('[data-roll-row][aria-current="true"]');
+  await expect(selected).toHaveAttribute('data-roll-row', '0');
+  for (let i = 0; i < 30 && (await focused()) !== '1'; i++) await tab(page);
+  expect(await focused()).toBe('1');
+  await expect(selected).toHaveAttribute('data-roll-row', '1');
+  await page.keyboard.press('j');
+  await expect(selected).toHaveAttribute('data-roll-row', '2');
+  expect(await focused()).toBe('2');
+  await page.keyboard.press('k');
+  await page.keyboard.press('k');
+  await expect(selected).toHaveAttribute('data-roll-row', '0');
+  expect(await focused()).toBe('0');
+});
+
 test('Tab goes round a dialog’s buttons, both ways, and stays inside', async ({ page, browserName }) => {
   test.skip(
     browserName === 'webkit',
