@@ -7,10 +7,11 @@ import { REVIEW_MODE_KEYS, REVIEW_MODES, SURROUND_KEYS, type Screen } from '../d
 import { runnable } from '../keys/dispatcher';
 import type { Binding } from '../keys/keymap';
 import { stateScopes, type Scope } from '../keys/scopes';
+import { referenceLabel } from '../controls/sidebar';
 import { clampIndex } from '../lib/lists';
 import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
-import { preferences, rollOnShow, useData, type DataState } from '../store/data';
+import { frameAt, preferences, rollOnShow, useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
 import { commandKeywords, commandTitle, isEnabled, releaseOf, type ArgsOf, type CommandId } from './index';
 
@@ -104,6 +105,8 @@ export interface PaletteContext {
   runnable: readonly Binding[];
   runs: (command: CommandId, args: unknown) => boolean;
   prefs: Preferences;
+  /** The frame open in Edit is the roll's frame reference (FR-GEO-11). */
+  teaches: boolean;
 }
 
 export function paletteItems(ctx: PaletteContext): PaletteItem[] {
@@ -127,7 +130,7 @@ function keyed(runnable: readonly Binding[]): PaletteItem[] {
 }
 
 /** The entries listed by hand: what has no key here, and each argument a command takes. */
-function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteContext): Listed[] {
+function listed({ rolls, roll: r, offline, values, months, prefs, teaches }: PaletteContext): Listed[] {
   // Review's and Edit's; Edit's alone, as a frame changes only there (FR-LAB-20).
   const onScan = ['scan'] as const;
   const inEdit = ['edit'] as const;
@@ -146,10 +149,12 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
     item('Help', 'help.report'),
     item('Help', 'app.copyDiagnostics'),
     item('Help', 'help.licences'),
+    item('Help', 'updates.check'),
     item('Go', 'nav.up'),
     item('Go', 'setups.open'),
     item('Go', 'recipes.open'),
     item('Go', 'presets.open'),
+    item('Go', 'presets.save'),
     item('Go', 'presets.saveAs'),
     item('Go', 'app.quit'),
     item('Frame', 'recipes.save', { in: onScan }),
@@ -213,6 +218,13 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
     item('Frame', 'edit.pickNeutral', { in: inEdit }),
     item('Frame', 'edit.sampleBase', { in: inEdit }),
     item('Frame', 'edit.resetColour', { in: inEdit }),
+    item('Frame', 'edit.detectAgain', { in: inEdit }),
+    item('Frame', 'edit.resetCrop', { in: inEdit }),
+    item('Frame', 'frame.teachRoll', { label: referenceLabel(teaches), args: { teach: !teaches }, in: inEdit }),
+    // The setup step's: the flat-field the check found fault with, and the import's setup (FR-IMP-06).
+    item('Import', 'import.chooseFlatFile', { in: ['import'] }),
+    item('Import', 'import.withoutFlat', { in: ['import'] }),
+    item('Import', 'setups.import', { in: ['import'] }),
     // A mode keeps the sidebar's key.
     item('Frame', 'edit.toggleSidebar', { in: ['edit', 'mode'] }),
     item('Preferences', 'prefs.open'),
@@ -240,6 +252,9 @@ function listed({ rolls, roll: r, offline, values, months, prefs }: PaletteConte
           item('This roll', 'roll.remove', { label: `Remove ${r.name} from library…`, args: { id: r.id } }),
           item('This roll', 'roll.bringBack'),
           item('This roll', 'roll.locateFlat'),
+          // A damaged scan's (NFR-REL-02).
+          item('This roll', 'roll.startOver'),
+          item('This roll', 'roll.revealSettings'),
           ...(offline
             ? [item('This roll', 'roll.locate', { label: `Locate ${r.name}’s folder…`, args: { id: r.id } })]
             : []),
@@ -257,9 +272,12 @@ export function filterPalette(all: PaletteItem[], q: string, screen: Screen): Pa
   return all.filter((c) => ctx.includes(c.group)).sort((x, y) => ctx.indexOf(x.group) - ctx.indexOf(y.group));
 }
 
-type PaletteData = Pick<DataState, 'rolls' | 'order' | 'view' | 'preferences'>;
+type PaletteData = Pick<DataState, 'rolls' | 'order' | 'view' | 'preferences' | 'open' | 'frames'>;
 
-type PaletteFor = Pick<AppState, 'rollId' | 'libSel' | 'screen' | 'mode' | 'sleeveOpen' | 'selection' | 'query'>;
+type PaletteFor = Pick<
+  AppState,
+  'rollId' | 'libSel' | 'screen' | 'mode' | 'sleeveOpen' | 'selection' | 'query' | 'active'
+>;
 
 export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
   const roll = rollOnShow(d, st);
@@ -275,6 +293,7 @@ export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
     runnable: runnable(scopes),
     runs: isEnabled,
     prefs: preferences(d),
+    teaches: !!d.frames[frameAt(d, st.active) ?? '']?.edit.geometry.teaches,
   };
 }
 

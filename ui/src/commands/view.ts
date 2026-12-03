@@ -4,6 +4,7 @@ import type { DetailTab, ReviewMode, Surround } from '../domain/types';
 import { keyLabel } from '../keys/describe';
 import { useApp } from '../store/app';
 import { halfPage } from '../store/scroll';
+import { controlStops } from './controls';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -15,10 +16,10 @@ const cycle = (control: 'rotate' | 'flip', direction: Direction) =>
 /** How far Alt+arrows pan, in pixels: a step, and with Shift. */
 const PAN = { near: 120, far: 400 };
 
-const sidebarControls = () =>
-  [...document.querySelectorAll<HTMLElement>('[data-component="EditSidebar"] [data-ctl]')].filter(
-    (el) => el.tabIndex >= 0,
-  );
+const sidebarControls = () => {
+  const round = document.querySelector('[data-component="EditSidebar"] [data-ctl-panel]');
+  return round ? controlStops(round) : [];
+};
 
 export const viewCommands = defineCommands({
   'view.halfPageDown': { title: 'Scroll half a page down', run: () => halfPage(1) },
@@ -38,7 +39,7 @@ export const viewCommands = defineCommands({
   },
   'edit.tab': { title: 'Edit tab', run: (a: { tab: DetailTab }) => s().setDetailTab(a.tab) },
   'edit.toggleSidebar': { title: 'Hide / show the sidebar', run: () => s().toggleSidebar() },
-  // Tab from the image goes into the sidebar's controls, when the tab has any.
+  // Edit's Tab is a console: from the image into the open tab's controls, Lab's steps too, and round them.
   'edit.focusControls': {
     title: 'Into the sidebar’s controls',
     enabled: () => !s().sidebar.hidden && sidebarControls().length > 0,

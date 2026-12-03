@@ -1,10 +1,11 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { runCommand } from '../../commands';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
 import { progressText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { keyLabel } from '../../keys/describe';
+import { useKeymap } from '../../keys/keymap';
 import { useApp } from '../../store/app';
 import { Badge, Button, ButtonKey, SelectionMarker } from '../../ui';
 import { EdgeFades, useOutOfView } from './EdgeFades';
@@ -14,6 +15,8 @@ interface LibraryRollRowProps {
   row: LibraryRoll;
   idx: number;
   selected: boolean;
+  /** The frame `h` `l` marked on its strip, which `o` opens. */
+  marked?: number;
   /** Just under its month's heading: the layout gives it less room above. */
   headed?: boolean;
   /** False while the list flings past: its thumbnails wait. */
@@ -24,9 +27,11 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   row,
   idx,
   selected,
+  marked,
   headed = false,
   still = true,
 }: LibraryRollRowProps) {
+  useKeymap();
   const { setLibSel, openScan } = useApp.getState();
   const { roll, frames, offline, info, format: F } = row;
   // Its pick.
@@ -36,12 +41,20 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   const parts = stripRowParts({ format: F, tight: info.tight, headed });
   const note = roll.notes.split('\n')[0];
   const [out, watchStrip] = useOutOfView();
+  const name = useRef<HTMLButtonElement>(null);
+  // The focused roll is the selected one: a key that moves the selection takes focus along from another roll.
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (selected && focused !== name.current && focused?.closest('[data-component="LibraryRollRow"]'))
+      name.current?.focus({ preventScroll: true });
+  }, [selected]);
   return (
     <div
       data-roll-row={idx}
       data-component="LibraryRollRow"
       aria-current={selected || undefined}
       onClick={() => setLibSel(idx)}
+      onFocus={() => setLibSel(idx)}
       style={{ paddingTop: parts.gap, paddingBottom: parts.below }}
     >
       {/* The line's words on one baseline, in the middle of its height: the selection's background is even round them. */}
@@ -53,6 +66,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           <SelectionMarker on={selected} />
           {/* A long name shortens, after the details: the progress and Locate… stay. */}
           <button
+            ref={name}
             type="button"
             title={roll.name}
             onClick={(e) => {
@@ -116,6 +130,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
               gap={thumb.gap}
               still={still}
               className="align-top"
+              active={marked}
               onFrameClick={(i) => void openScan(roll.id, i)}
             />
           )}

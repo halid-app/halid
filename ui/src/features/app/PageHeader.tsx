@@ -14,9 +14,11 @@ export function PageHeader({ back, component, children }: { back?: string; compo
       data-component={component}
       className="flex h-header flex-none items-stretch overflow-hidden border-b border-line-subtle pr-3 text-control whitespace-nowrap text-fg-secondary"
     >
+      {/* A header's buttons are clicked; their keys do the rest (SPEC FR-KEY-10). */}
       {back && (
         <button
           type="button"
+          tabIndex={-1}
           title={`${back} (${keyLabel('nav.up')})`}
           onClick={() => runCommand('nav.up')}
           className="w-9 flex-none text-heading font-normal text-fg-secondary hover:text-fg focus-visible:focus-ring"
@@ -28,6 +30,7 @@ export function PageHeader({ back, component, children }: { back?: string; compo
       <div className="flex flex-none items-center pl-3">
         <button
           type="button"
+          tabIndex={-1}
           title={commandTitle('shortcuts.toggle')}
           onClick={() => runCommand('shortcuts.toggle')}
           className="size-6 font-mono text-small text-fg-tertiary hover:text-fg focus-visible:focus-ring"

@@ -29,6 +29,7 @@ export function KeyHintLine({ help, hints, mode, status, className }: KeyHintLin
       {/* Never dropped: a narrow window loses the page's hints first. */}
       <button
         type="button"
+        tabIndex={-1}
         title="Help"
         data-part="help"
         onClick={help.onClick}
@@ -40,9 +41,11 @@ export function KeyHintLine({ help, hints, mode, status, className }: KeyHintLin
       {/* A narrow window drops hints from the end, whole: what doesn't fit wraps out of sight. */}
       <div className="flex h-6 min-w-0 flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden">
         {hints.map((h) => (
+          // Clicked, never a Tab stop, as its key is on it (SPEC FR-KEY-10).
           <button
             key={h.k + h.t}
             type="button"
+            tabIndex={-1}
             title={h.t}
             onClick={h.onClick}
             className={cn(

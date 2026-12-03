@@ -63,6 +63,7 @@ export function LibraryPage() {
   const view = useData((d) => d.view);
   const libView = useApp((s) => s.libView);
   const libSel = useApp((s) => s.libSel);
+  const libFrame = useApp((s) => s.libFrame);
   const jumps = useApp((s) => s.libJumps);
   const query = useApp((s) => s.query);
   const sort = query.sort;
@@ -166,7 +167,7 @@ export function LibraryPage() {
           {
             keys: ['library.left', 'library.right'],
             family: 'letter',
-            label: libView === 'sleeve' ? 'page' : 'scroll',
+            label: libView === 'sleeve' ? 'page' : 'frame',
           },
           { keys: ['library.first', 'library.last'], label: 'top / end' },
           ...(months && months.length > 1
@@ -227,6 +228,7 @@ export function LibraryPage() {
                   row={rows[first]}
                   idx={first}
                   selected={first === sel}
+                  marked={first === sel && libFrame?.roll === rows[first].roll.id ? libFrame.index : undefined}
                   headed={layout.bands[b - 1]?.month != null}
                   still={still}
                 />

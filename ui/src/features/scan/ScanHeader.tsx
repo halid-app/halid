@@ -151,6 +151,7 @@ export function ScanHeader() {
               // What it means, and how to shoot one: the guide (FR-IMP-06).
               <button
                 type="button"
+                tabIndex={-1}
                 data-part="no-flat"
                 title={tip}
                 onClick={() => runCommand('guide.open')}
@@ -196,6 +197,7 @@ export function ScanHeader() {
       <Readout label="View" keyName={keyLabel('view.toggleEdit', SCREEN_SCOPES[view])} part="view">
         <MenuValue
           label="View"
+          tabIndex={-1}
           value={view}
           options={VIEWS}
           onChange={(v) => runCommand(v === 'detail' ? 'edit.open' : 'review.open')}
@@ -210,6 +212,7 @@ export function ScanHeader() {
         >
           <MenuValue
             label="Review layout"
+            tabIndex={-1}
             value={reviewMode}
             options={LAYOUTS}
             onChange={(layout) => runCommand('review.setLayout', { layout })}
@@ -224,6 +227,7 @@ export function ScanHeader() {
       >
         <MenuValue
           label="Surround"
+          tabIndex={-1}
           value={surround}
           options={SURROUND_OPTIONS}
           onChange={(value) => runCommand('view.setSurround', { which: detail ? 'edit' : 'review', value })}

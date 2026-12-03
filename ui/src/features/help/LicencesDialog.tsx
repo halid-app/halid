@@ -18,7 +18,9 @@ export function LicencesDialog() {
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
       <div
         id={IDS.dialogPrimary.licences}
-        tabIndex={-1}
+        tabIndex={0}
+        role="region"
+        aria-label="Licences"
         className="min-h-0 flex-1 overflow-auto px-5.5 py-4 outline-none"
       >
         {notices === undefined ? (

@@ -3,7 +3,7 @@ import type { Filters, RollId, Sort } from '../backend/contract.gen';
 import { SORT_KEYS } from '../domain/library';
 import { sleeveColumns } from '../domain/libraryLayout';
 import { libraryMonths, monthOf } from '../domain/months';
-import { isOffline } from '../domain/rolls';
+import { isOffline, scansOf, variantOf } from '../domain/rolls';
 import type { LibView } from '../domain/types';
 import { clampIndex, cycle } from '../lib/lists';
 import { useApp } from '../store/app';
@@ -35,10 +35,33 @@ const monthStep = (direction: 1 | -1) => {
   if (ms[back]) jump(ms[back].first);
 };
 
-/** h/l: the previous or next page in sleeves; in strips, scroll the selected roll's strip. */
+/** The frame marked on the selected roll's strip, if any. */
+const markedFrame = () => {
+  const f = s().libFrame;
+  return f?.roll === selected().id ? f.index : undefined;
+};
+
+/** Scrolls a roll's strip so its frame `i` and a frame's width beside it are in view, clear of the edge fades. */
+function showFrame(roll: RollId, i: number) {
+  const strip = document.querySelector<HTMLElement>(`[data-strip="${roll}"]`);
+  const frame = strip?.querySelectorAll('[data-component="StripFrame"]')[i];
+  if (!strip || !frame) return;
+  const [view, f] = [strip.getBoundingClientRect(), frame.getBoundingClientRect()];
+  if (f.left - f.width < view.left) strip.scrollLeft -= view.left - f.left + f.width;
+  else if (f.right + f.width > view.right) strip.scrollLeft += f.right + f.width - view.right;
+}
+
+/** h/l: the previous or next page in sleeves; in strips, the frame marked on the selected roll's strip (#591). */
 const horizontal = (direction: 1 | -1) => {
-  if (s().libView === 'sleeve') select(s().libSel + direction);
-  else document.querySelector(`[data-strip="${selected().id}"]`)?.scrollBy({ left: direction * 420 });
+  if (s().libView === 'sleeve') return select(s().libSel + direction);
+  const roll = selected();
+  const d = useData.getState();
+  const n = variantOf(scansOf(roll, d.setups, d.flats), roll.pick).scan?.frames.length ?? 0;
+  if (!n) return;
+  // Unmarked, either key marks the first frame.
+  const index = clampIndex((markedFrame() ?? -1) + direction, n);
+  s().markLibFrame(roll.id, index);
+  showFrame(roll.id, index);
 };
 
 /** Page through rolls while the full-size sleeve is open. */
@@ -76,8 +99,8 @@ export const libraryCommands = defineCommands({
   'library.toggleFilters': { title: 'Show or hide the filters', run: () => (toLibrary(), s().toggleLibFilters()) },
   'library.down': { title: 'Next roll', enabled: hasRolls, run: () => vertical(1) },
   'library.up': { title: 'Previous roll', enabled: hasRolls, run: () => vertical(-1) },
-  'library.left': { title: 'Scroll strip left / previous page', enabled: hasRolls, run: () => horizontal(-1) },
-  'library.right': { title: 'Scroll strip right / next page', enabled: hasRolls, run: () => horizontal(1) },
+  'library.left': { title: 'Previous frame / previous page', enabled: hasRolls, run: () => horizontal(-1) },
+  'library.right': { title: 'Next frame / next page', enabled: hasRolls, run: () => horizontal(1) },
   'library.previousMonth': { title: 'Previous month', enabled: hasMonths, run: () => monthStep(-1) },
   'library.nextMonth': { title: 'Next month', enabled: hasMonths, run: () => monthStep(1) },
   'library.goToMonth': {
@@ -96,7 +119,11 @@ export const libraryCommands = defineCommands({
     run: () => s().setLibView(s().libView === 'sleeve' ? 'strips' : 'sleeve'),
   },
   'library.openRoll': { title: 'Open roll page', enabled: hasRolls, run: () => s().openRoll(selected().id) },
-  'library.openScan': { title: 'Open scanning', enabled: hasRolls, run: () => void s().openScan(selected().id) },
+  'library.openScan': {
+    title: 'Open scanning',
+    enabled: hasRolls,
+    run: () => void s().openScan(selected().id, markedFrame()),
+  },
   'library.openSleeve': { title: 'Sleeve page', enabled: hasRolls, run: () => s().openSleeve(selected().id) },
   'library.locate': {
     title: 'Locate folder…',

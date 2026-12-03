@@ -41,7 +41,7 @@ export function HelpSheet() {
       </div>
       <div
         id={IDS.dialogPrimary.help}
-        tabIndex={-1}
+        tabIndex={0}
         role="listbox"
         aria-label="Help"
         aria-activedescendant={`help-${hi}`}

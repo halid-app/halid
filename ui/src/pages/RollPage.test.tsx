@@ -84,6 +84,18 @@ describe('the roll page', () => {
     expect(hints()).toContain('Tabnext field');
   });
 
+  it('Tab leaves Conversion for the rest of the page: it doesn’t go round', async () => {
+    await portra();
+    await press('KeyC');
+    const last = [...document.querySelectorAll<HTMLElement>('[data-component="RollConversion"] [data-ctl]')].at(-1)!;
+    act(() => last.focus());
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true });
+    act(() => void last.dispatchEvent(tab));
+    // The browser's Tab moves on from it.
+    expect(tab.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(last);
+  });
+
   it('Export takes the selected variant, as Open does (FR-VER-03)', async () => {
     await portra();
     await press('KeyJ'); // warm

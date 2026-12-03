@@ -28,6 +28,7 @@ import { clampIndex, cycle } from '../lib/lists';
 import { keyLabel } from '../keys/describe';
 import { frameAt, openStates, rollOnShow, useData, type OnShow } from './data';
 import { errorText, undoable } from './messages';
+import { hideFocusTip } from './tip';
 import {
   exportActions,
   initialExport,
@@ -368,6 +369,8 @@ export const useApp = create<Store>()((set, get) => {
 
     toast(msg) {
       set({ toastMsg: msg });
+      // The newest word wins the status line, over a focused control's tip.
+      hideFocusTip();
     },
 
     ...navActions({ ...host, reportCursor, offerNewerSetup: (scan, newer) => get().offerNewerSetup(scan, newer) }),

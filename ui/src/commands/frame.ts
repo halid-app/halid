@@ -8,10 +8,10 @@ import { defineCommands, type CommandSpec } from './define';
 
 const s = () => useApp.getState();
 const selecting = () => !!s().selection;
-const placed = () => {
+const geometry = () => {
   const d = useData.getState();
   const id = d.open?.frameIds[s().active];
-  return (id && d.frames[id]?.edit.geometry.corners?.origin) === 'placed';
+  return id ? d.frames[id]?.edit.geometry : undefined;
 };
 
 type Coarse = { coarse?: boolean } | undefined;
@@ -92,11 +92,15 @@ export const frameCommands = defineCommands({
     enabled: selecting,
     run: () => void s().applyGeometry('selection'),
   },
-  // FR-GEO-11: the frame's placed corners for the frames detection wasn't sure of.
+  // FR-GEO-11: the frame's placed corners for the frames detection wasn't sure of; `teach: false` stops it.
   'frame.teachRoll': {
-    title: 'Use as frame reference',
-    enabled: placed,
-    run: () => void s().teachRoll(),
+    title: 'Use as frame reference, or stop',
+    keywords: ['teach the roll'],
+    enabled: () => geometry()?.corners?.origin === 'placed',
+    // The core's teach_roll turns it on or off.
+    run: (a: { teach: boolean }) => {
+      if (a.teach !== !!geometry()?.teaches) void s().teachRoll();
+    },
   },
   'geometry.toRoll': {
     title: 'Crop and rotation to every frame',
