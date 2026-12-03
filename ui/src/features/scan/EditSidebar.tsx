@@ -6,7 +6,8 @@ import { stripInfo } from '../../domain/ranges';
 import { recipeSteps } from '../../domain/recipes';
 import { correctionCommand } from '../../domain/steps';
 import type { DetailTab } from '../../domain/types';
-import { keyLabel } from '../../keys/describe';
+import { bindingsFor, keyLabel } from '../../keys/describe';
+import { stateScopes, type Scope } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
 import { useApp } from '../../store/app';
@@ -211,6 +212,8 @@ function SidebarFrame() {
   const states = useOpenStates();
   // Selected in Review, changed here: a paste or Sync selection goes to them all (FR-ROLL-03).
   const { hist, verdict, rendered } = useActiveHistogram();
+  // A button is live where its key is: in a mode, ↵ and ⌫ are the mode's.
+  const scopes = useApp((s) => stateScopes(s).join(' ')).split(' ') as Scope[];
   if (!open || !frame) return null;
   const per = open.framesPerStrip;
   const corners = frame.edit.geometry.corners?.origin;
@@ -244,6 +247,7 @@ function SidebarFrame() {
             variant={primary ? 'primary' : 'outline'}
             size="30"
             title={commandTitle(command)}
+            disabled={!bindingsFor([command], { scopes }).length}
             className={cn('px-0', primary ? 'text-small' : 'text-meta')}
             onClick={() => runCommand(command)}
           >

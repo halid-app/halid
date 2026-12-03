@@ -214,6 +214,23 @@ describe('the samplers', () => {
   });
 });
 
+describe('the frame panel', () => {
+  const live = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('[data-component="SidebarFrame"] button')].map(
+      (b) => `${b.textContent?.split(' ')[0]} ${b.disabled ? 'off' : 'on'}`,
+    );
+
+  it('its buttons wait while a mode is open, whose ↵ and ⌫ they name (#626)', async () => {
+    await openEdit();
+    expect(live()).toEqual(['Accept on', 'Prev on', 'Skip on', 'Reset on']);
+    await press('KeyC');
+    expect(s().mode?.kind).toBe('crop');
+    expect(live()).toEqual(['Accept off', 'Prev off', 'Skip off', 'Reset off']);
+    await press('Escape');
+    expect(live()).toEqual(['Accept on', 'Prev on', 'Skip on', 'Reset on']);
+  });
+});
+
 describe('the Preferences sheet', () => {
   it('Ctrl , opens it on its first control, with the same keys; Esc closes it', async () => {
     await openEdit();
