@@ -478,7 +478,7 @@ This lets one hand do everything, like a dedicated correction keypad.
 
 ### 7.4 The default map
 
-Every key is a binding in the key map, `ui/src/keys/keymap.ts`: in a context, a key runs a command. The shortcut overlay (`?`, FR-KEY-03) shows them all for the key map in use, and the command palette (FR-KEY-09) shows each command's. Copy and Paste aren't bindings: they are the clipboard's keys, which on macOS are the native menu's (`app/menu.json`). Quit's `Ctrl+Q` and Preferences' `Ctrl+,` are the menu's on macOS too (*Quit*, *Preferences…*), and bindings as well, for Windows and Linux, which have no menu bar; the menu and the binding run the same command. This section keeps the rules the map follows.
+Every key is a binding in the key map, `ui/src/keys/keymap.ts`: in a context, a key runs a command. The shortcut overlay (`?`, FR-KEY-03) shows them all for the key map in use, and the command palette (FR-KEY-09) shows each command's. Copy and Paste aren't bindings: they are the clipboard's keys, which on macOS are the native menu's (`app/menu.json`). Quit's `Ctrl+Q`, Preferences' `Ctrl+,` and Help's `Ctrl+?` (`⌘?`) are the menu's on macOS too (*Quit*, *Preferences…*, *Halid Help*), and bindings as well, for Windows and Linux, which have no menu bar; the menu and the binding run the same command. Help's key on the hint line is `⌘?` on macOS and `F1` elsewhere, and each platform keeps the other one working. This section keeps the rules the map follows.
 
 The contexts are **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**. Edit's modes (§10.2), the sleeve page, the dialogs, the pickers and a focused control have keys of their own.
 
