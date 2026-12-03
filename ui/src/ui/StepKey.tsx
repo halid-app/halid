@@ -21,10 +21,12 @@ interface StepKeyProps {
   changed?: boolean;
   title?: string;
   onClick?: () => void;
+  /** Its `data-ctl`: one of Edit's sidebar's controls, with their keys (commands/controls.ts). */
+  control?: string;
 }
 
 /** A correction key as Edit's Lab tab draws it: which way it moves the picture, + or −, and its key; a button when it steps. */
-export function StepKey({ k, up, more, cap, lead = 'sign', off, changed, title, onClick }: StepKeyProps) {
+export function StepKey({ k, up, more, cap, lead = 'sign', off, changed, title, onClick, control }: StepKeyProps) {
   const face = FACES[lead];
   const className = cn(
     'flex h-step-button w-full max-w-19 items-center justify-center gap-1.5 rounded-control border border-b-2 border-line-strong bg-raised',
@@ -39,7 +41,14 @@ export function StepKey({ k, up, more, cap, lead = 'sign', off, changed, title, 
     </>
   );
   return onClick ? (
-    <button type="button" title={title} onClick={onClick} className={className}>
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      data-ctl={control}
+      data-key-scope={control && 'controls'}
+      className={className}
+    >
       {inner}
     </button>
   ) : (
