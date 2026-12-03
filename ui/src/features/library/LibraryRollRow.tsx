@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { runCommand } from '../../commands';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
@@ -36,12 +36,20 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   const parts = stripRowParts({ format: F, tight: info.tight, headed });
   const note = roll.notes.split('\n')[0];
   const [out, watchStrip] = useOutOfView();
+  const name = useRef<HTMLButtonElement>(null);
+  // The focused roll is the selected one: a key that moves the selection takes focus along from another roll.
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (selected && focused !== name.current && focused?.closest('[data-component="LibraryRollRow"]'))
+      name.current?.focus({ preventScroll: true });
+  }, [selected]);
   return (
     <div
       data-roll-row={idx}
       data-component="LibraryRollRow"
       aria-current={selected || undefined}
       onClick={() => setLibSel(idx)}
+      onFocus={() => setLibSel(idx)}
       style={{ paddingTop: parts.gap, paddingBottom: parts.below }}
     >
       {/* The line's words on one baseline, in the middle of its height: the selection's background is even round them. */}
@@ -53,6 +61,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           <SelectionMarker on={selected} />
           {/* A long name shortens, after the details: the progress and Locate… stay. */}
           <button
+            ref={name}
             type="button"
             title={roll.name}
             onClick={(e) => {
