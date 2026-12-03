@@ -77,7 +77,8 @@ export function DateRangeField({ target, from, to, single = false, onFrom, onTo,
       data-key-scope={open ? 'dateField' : undefined}
       className="relative flex flex-wrap items-center gap-2.5"
     >
-      <div className="flex h-8 items-center rounded-control border border-line bg-field">
+      {/* Its focus shows on the box, as a text field's does: an empty date's placeholder doesn't take the accent. */}
+      <div className="flex h-8 items-center rounded-control border border-line bg-field focus-within:border-accent">
         {input('from', from, onFrom, 'Start date')}
         {!single && (
           <>
