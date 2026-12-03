@@ -118,6 +118,8 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
       {open && (
         <div
           role={picker.custom ? 'group' : 'listbox'}
+          // Not a Tab stop (Chromium makes a scroller one): the search field keeps focus, and ↑ ↓ move through it.
+          tabIndex={-1}
           className="absolute inset-x-0 top-9 z-30 overflow-auto rounded-control border border-line-popover bg-raised shadow-popover"
           style={{ maxHeight }}
           // Except in a text field, a click keeps focus: WebKit focuses nothing for a button, so it would leave the picker.

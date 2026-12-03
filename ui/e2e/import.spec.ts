@@ -1,6 +1,7 @@
-// FR-IMP-09, FR-IMP-10 and FR-DATA-08 in the browser build, on the mock picker's sample folders.
+// FR-IMP-01's Format, FR-IMP-09, FR-IMP-10 and FR-DATA-08 in the browser build, on the mock picker's sample folders.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { tab } from './tab';
 
 const dialog = (page: Page) => page.locator('[data-component="FolderSettingsDialog"]');
 const step = (page: Page) => page.locator('[data-component="Stepper"] [aria-current="step"]');
@@ -123,4 +124,22 @@ test('a roll scanned at different exposures says so on the folder step, and impo
   // A warning, not a block: imported, from the folder step as a repeat roll is (FR-IMP-11).
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /Open roll/ })).toBeVisible();
+});
+
+test('the metadata step’s Format is one Tab stop, and the arrows move it (FR-IMP-01)', async ({ page }) => {
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-component="FolderContents"] [data-component="Frame"]')).not.toHaveCount(0);
+  await page.keyboard.press('KeyU');
+  await page.keyboard.press('Backspace');
+  await expect(step(page)).toContainText('Metadata');
+  const format = page.locator('[data-choice="format"]');
+  const pressed = format.locator('[aria-pressed="true"]');
+  await format.focus();
+  const was = await pressed.textContent();
+  await page.keyboard.press('ArrowRight');
+  await expect(pressed).not.toHaveText(was!);
+  await tab(page);
+  expect(await page.evaluate(() => document.activeElement?.closest('[data-choice="format"]'))).toBeNull();
+  await expect(page.locator('input:focus')).toHaveCount(1);
 });

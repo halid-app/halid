@@ -120,8 +120,9 @@ impl UiItem {
     fn accelerator(self) -> Option<&'static str> {
         match self {
             UiItem::Settings => Some("CmdOrCtrl+,"),
+            // ⌘?: Tauri's accelerators name keys, not characters, so the menu writes it ⇧⌘/.
+            UiItem::Help => Some("CmdOrCtrl+Shift+/"),
             UiItem::CheckUpdates
-            | UiItem::Help
             | UiItem::Guide
             | UiItem::Shortcuts
             | UiItem::Welcome
@@ -207,6 +208,7 @@ mod tests {
                 | Native::Fullscreen => None,
             },
             Item::Ui(UiItem::Settings) => Some("Ctrl+,"),
+            Item::Ui(UiItem::Help) => Some("Ctrl+?"),
             Item::Ui(_) => None,
         }
     }

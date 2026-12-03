@@ -13,7 +13,9 @@ const FOCUS_SCOPES = [
   'controls',
   'controlOptions',
   'controlLeave',
+  // A button reached with Tab: `buttonLeave` is its Esc.
   'button',
+  'buttonLeave',
   'librarySearch',
   'keymapSearch',
   'customStock',
@@ -106,6 +108,7 @@ const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
   selection: (st) => !!st.selection,
   controlOptions: (st) => !modeOpen(st),
   controlLeave: (st) => !modeOpen(st) && !st.overlay,
+  buttonLeave: (st) => !modeOpen(st) && !st.overlay,
 };
 
 const inPlay = (st: StateFor) => (s: Scope) => IN_PLAY[s]?.(st) ?? true;
@@ -129,8 +132,9 @@ function focusScopes(target: EventTarget | null): Scope[] {
         if (isScope(s)) for (const t of [s, ...(BROUGHT[s] ?? [])]) if (!out.includes(t)) out.push(t);
   }
   if (isTextEntry(target)) out.push('textInput');
-  // A button reached with Tab keeps its own Enter and Space.
-  else if (target instanceof HTMLButtonElement && target.matches(':focus-visible')) out.unshift('button');
+  // A button reached with Tab keeps its own Enter and Space, and Esc lets go of it before it goes back.
+  else if (target instanceof HTMLButtonElement && target.matches(':focus-visible'))
+    out.unshift('button', 'buttonLeave');
   return out;
 }
 

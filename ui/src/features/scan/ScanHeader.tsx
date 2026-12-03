@@ -122,8 +122,10 @@ export function ScanHeader() {
       data-component="ScanHeader"
       className="flex h-header flex-none items-stretch overflow-hidden border-b border-line-subtle pr-3 text-control whitespace-nowrap text-fg-secondary"
     >
+      {/* A header's buttons are clicked; their keys do the rest (SPEC FR-KEY-10). */}
       <button
         type="button"
+        tabIndex={-1}
         title={`Back (${keyLabel('nav.up')})`}
         onClick={() => runCommand('nav.up')}
         className="w-9 flex-none text-heading font-normal text-fg-secondary hover:text-fg"
@@ -156,6 +158,7 @@ export function ScanHeader() {
               // What it means, and how to shoot one: the guide (FR-IMP-06).
               <button
                 type="button"
+                tabIndex={-1}
                 data-part="no-flat"
                 title={tip}
                 onClick={() => runCommand('guide.open')}
@@ -242,6 +245,7 @@ export function ScanHeader() {
       <div className="flex flex-none items-center border-l border-line pl-3">
         <button
           type="button"
+          tabIndex={-1}
           title={commandTitle('shortcuts.toggle')}
           onClick={() => runCommand('shortcuts.toggle')}
           className="size-6 rounded-control border border-line-strong font-mono text-small text-fg-secondary hover:text-fg"

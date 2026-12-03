@@ -53,7 +53,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   );
 });
 
-test('Esc goes back through the pages visited; dialogs trap focus', async ({ page }) => {
+test('Esc goes back through the pages visited, closing a dialog first', async ({ page }) => {
   await page.keyboard.press('j'); // Portra: its scan has two variants
   await page.keyboard.press('Enter'); // roll page
   await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
@@ -66,15 +66,31 @@ test('Esc goes back through the pages visited; dialogs trap focus', async ({ pag
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
 
-  // Delete-variant dialog: focus on the main button, Tab stays inside.
+  // Delete-variant dialog: focus on the main button.
   await page.keyboard.press('Backspace');
-  await expect(page.locator('#dlg-delvar')).toBeFocused();
-  await tab(page);
-  await tab(page);
   await expect(page.locator('#dlg-delvar')).toBeFocused();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-screen-label="Library"]')).toBeVisible();
+});
+
+test('Tab goes round a dialog’s buttons, both ways, and stays inside', async ({ page, browserName }) => {
+  test.skip(
+    browserName === 'webkit',
+    'Radix’s focus trap ignores ⌥Tab, the Tab that reaches buttons here (e2e/tab.ts)',
+  );
+  await page.keyboard.press('j');
+  await page.keyboard.press('Enter'); // roll page
+  await page.keyboard.press('Backspace'); // Delete variant: Cancel, then the main button
+  const main = page.locator('#dlg-delvar');
+  const cancel = page.getByRole('dialog').getByRole('button', { name: /Cancel/ });
+  await expect(main).toBeFocused();
+  await tab(page);
+  await expect(cancel).toBeFocused();
+  await tab(page);
+  await expect(main).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(cancel).toBeFocused();
 });
 
 test('an input method keeps the ↵ that confirms a word: a variant renamed in Japanese (FR-KEY-05)', async ({
@@ -219,6 +235,20 @@ test('a key changed in Keys works at once, and the sheet shows it (FR-KEY-06)', 
   ).toHaveCount(1);
 });
 
+test('a new key preset keeps the focus on Key preset, the sheet where it was (#631)', async ({ page }) => {
+  await page.keyboard.press('Control+Comma');
+  const preset = page.locator('[data-ctl="keyPreset"]');
+  await preset.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(preset).toContainText('Numpad');
+  await expect(preset.locator('[aria-pressed="true"]')).toHaveText('Numpad');
+  await expect(preset).toBeFocused();
+  // ↑ again stops at the last choice: the theme stays as it was.
+  const theme = await page.locator('[data-ctl="theme"] [aria-pressed="true"]').textContent();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('[data-ctl="theme"] [aria-pressed="true"]')).toHaveText(theme!);
+});
+
 test('date picker: keys move the cursor, picking the start moves to the end', async ({ page }) => {
   await page.keyboard.press('j');
   await page.keyboard.press('Enter'); // Portra roll page
@@ -299,4 +329,30 @@ test('Ctrl Z right after Enter takes back that accept, on the frame it was made 
   await page.keyboard.press('Control+KeyZ');
   await expect(status).toHaveText('Undid accept on frame 16');
   await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME16');
+});
+
+test('closing a dialog gives focus back to where it was; one opened in its place keeps its own (§7.4)', async ({
+  page,
+}) => {
+  // Export from Review's Export button: Esc, and the button has focus again.
+  await page.keyboard.press('o');
+  const exportButton = bar(page).getByRole('button', { name: /Export/ });
+  await exportButton.focus();
+  await page.keyboard.press('Control+KeyE');
+  await expect(page.locator('#dlg-export')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(exportButton).toBeFocused();
+
+  // Preferences, then Keys in its place: Keys keeps its list, and focus comes back only once both have closed.
+  await page.keyboard.press('Control+BracketLeft');
+  await page.keyboard.press('Control+BracketLeft');
+  const roll = page.getByRole('button', { name: 'CineStill 400D · Sep 2026' });
+  await roll.focus();
+  await page.keyboard.press('Control+Comma');
+  await page.getByRole('button', { name: 'Change keys…' }).click();
+  await expect(page.locator('#dlg-keymap')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-component="PreferencesSheet"] [data-ctl]').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(roll).toBeFocused();
 });

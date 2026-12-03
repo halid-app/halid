@@ -7,7 +7,7 @@ letter, so the correction block sits in the same place on QWERTY, AZERTY and QWE
   key.
 - `:` or `Ctrl+K` opens the **command palette**: every command that applies where you are, found by typing part of
   its name, with its key. It also reaches what has no key, such as *Locate…*, the scan setups or the recipes.
-- `F1` opens Help.
+- `F1` opens Help; on a Mac, `⌘?`.
 - Every page ends in a line of key hints; each can be clicked.
 
 ## The two presets

@@ -7,6 +7,7 @@ import { shown } from '../../backend/latency';
 import { boxPixels, pictureBox } from '../../domain/shape';
 import { correctionsText } from '../../domain/steps';
 import { keyLabel } from '../../keys/describe';
+import { useKeymap } from '../../keys/keymap';
 import { useShallow } from 'zustand/react/shallow';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
@@ -54,6 +55,7 @@ interface TileProps {
 }
 
 const Tile = memo(function Tile({ id, index, active, before, width, height }: TileProps) {
+  useKeymap();
   const frame = useFrame(id);
   const scan = useData((d) => d.open?.scan.id);
   const variant = useData((d) => d.open?.variant.meta.id);

@@ -148,7 +148,7 @@ Halid can tell you when there's a new version: it asks the first time you open i
 
 ## Help and feedback
 
-- **In the app,** `F1` opens Help: the keys, the flat-field guide and the welcome.
+- **In the app,** `⌘?` on a Mac (`F1` on Windows and Linux) opens Help: the keys, the flat-field guide and the welcome.
 - **Found a bug?** *Help → Report a problem* starts an issue for you, with the details that help us fix it. Or
   [open an issue](https://github.com/halid-app/halid/issues/new/choose) yourself.
 - **Your camera's files don't open?** [Tell us which camera](https://github.com/halid-app/halid/issues/new?template=raw_coverage.yml),
