@@ -51,11 +51,14 @@ describe('the status line', () => {
     expect(document.querySelector('[data-component="InfoTipPopover"]')).toBeNull();
   });
 
-  it('says the tip of the control keyboard focus is on, until focus leaves its row', () => {
+  it('says the tip of the control keyboard focus is on, until focus leaves its row', async () => {
     const { rerender } = render(
       <>
         <div {...labelTipOnFocus('Sets how dense the shadows print')}>
           <button type="button">Shadows</button>
+        </div>
+        <div {...labelTipOnFocus('Sets how bright the highlights print')}>
+          <button type="button">Highlights</button>
         </div>
         <button type="button">Next</button>
         <StatusLine />
@@ -64,6 +67,11 @@ describe('the status line', () => {
     act(() => screen.getByRole('button', { name: 'Shadows' }).focus());
     expect(document.querySelector('[data-component="FocusTip"]')?.textContent).toBe('Sets how dense the shadows print');
     expect(document.querySelector('[data-component="InfoTipPopover"]')).toBeNull();
+    // Straight on to the next control's tip.
+    act(() => screen.getByRole('button', { name: 'Highlights' }).focus());
+    expect(document.querySelector('[data-component="FocusTip"]')?.textContent).toBe(
+      'Sets how bright the highlights print',
+    );
     act(() => screen.getByRole('button', { name: 'Next' }).focus());
     expect(document.querySelector('[data-component="FocusTip"]')).toBeNull();
     // A message said meanwhile takes the line.
@@ -71,12 +79,12 @@ describe('the status line', () => {
     act(() => s().toast('Nothing to export'));
     expect(document.querySelector('[data-component="FocusTip"]')).toBeNull();
     expect(document.querySelector('[data-component="StatusLine"]')?.textContent).toBe('Nothing to export');
-    // Its row taken away with focus still in it, as when a dialog closes: no blur comes.
+    // Its row taken away with focus still in it, as when the page changes: no blur comes.
     act(() => screen.getByRole('button', { name: 'Next' }).focus());
     act(() => screen.getByRole('button', { name: 'Shadows' }).focus());
     expect(document.querySelector('[data-component="FocusTip"]')).not.toBeNull();
-    rerender(<StatusLine />);
+    await act(async () => rerender(<StatusLine />));
     expect(document.querySelector('[data-component="FocusTip"]')).toBeNull();
-    act(() => useTip.setState({ focusTip: null }));
+    expect(useTip.getState().focusTip).toBeNull();
   });
 });

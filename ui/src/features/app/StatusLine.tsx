@@ -1,4 +1,5 @@
 import { useEffect, type FocusEvent, type MouseEvent } from 'react';
+import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { hideFocusTip, hideTip, showTip, useTip } from '../../store/tip';
 import { ExportIndicator } from '../export/ExportIndicator';
@@ -15,23 +16,23 @@ function tipIfCut(e: FocusEvent<HTMLElement> | MouseEvent<HTMLElement>) {
 export function StatusLine() {
   const text = useApp((s) => s.toastMsg);
   const focusTip = useTip((s) => s.focusTip);
-  // A row taken away with focus in it (a dialog closed) sends no blur.
+  // A row taken away with focus in it (a closed dialog, another sidebar tab, another page) sends no blur.
   useEffect(() => {
     if (!focusTip) return;
-    const left = (e: globalThis.FocusEvent) =>
-      (e.target instanceof Node && focusTip.on.contains(e.target)) || hideFocusTip();
-    document.addEventListener('focusin', left);
-    return () => document.removeEventListener('focusin', left);
+    const check = () => focusTip.on.isConnected || hideFocusTip();
+    const gone = new MutationObserver(check);
+    gone.observe(document.body, { childList: true, subtree: true });
+    check();
+    return () => gone.disconnect();
   }, [focusTip]);
-  const overlay = useApp((s) => s.overlay);
-  // Gone with its row: checked once React has removed it, and again when a dialog opens or closes.
-  useEffect(() => {
-    if (focusTip && !focusTip.on.isConnected) hideFocusTip();
-  }, [focusTip, overlay]);
   const tip = focusTip?.on.isConnected ? focusTip.text : null;
   return (
     <>
-      <div data-component="StatusLine" role="status" className="flex min-w-1/4 flex-1 basis-0 justify-end">
+      <div
+        data-component="StatusLine"
+        role="status"
+        className={cn('flex min-w-1/4 flex-1 basis-0 justify-end', tip && 'min-w-2/3')}
+      >
         {/* Above the dialogs' backdrop: what a dialog says is read here too. */}
         {/* A button so Tab reaches it: it does nothing but show the message whole. */}
         {tip ? (
