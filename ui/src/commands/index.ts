@@ -77,6 +77,8 @@ export const runFromKey = (id: CommandId, args: unknown, repeat: boolean) => exe
 export const runRef = (ref: CommandRef) =>
   typeof ref === 'string' ? execute(ref, undefined) : execute(ref.command, ref.args);
 
+export const commandIds = () => Object.keys((commands ??= table())) as CommandId[];
+
 export const commandTitle = (id: CommandId) => spec(id).title;
 export const commandKeywords = (id: CommandId) => spec(id).keywords ?? [];
 export const releaseOf = (id: CommandId) => spec(id).release;
