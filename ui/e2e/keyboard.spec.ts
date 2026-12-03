@@ -219,6 +219,20 @@ test('a key changed in Keys works at once, and the sheet shows it (FR-KEY-06)', 
   ).toHaveCount(1);
 });
 
+test('a new key preset keeps the focus on Key preset, the sheet where it was (#631)', async ({ page }) => {
+  await page.keyboard.press('Control+Comma');
+  const preset = page.locator('[data-ctl="keyPreset"]');
+  await preset.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(preset).toContainText('Numpad');
+  await expect(preset.locator('[aria-pressed="true"]')).toHaveText('Numpad');
+  await expect(preset).toBeFocused();
+  // ↑ again stops at the last choice: the theme stays as it was.
+  const theme = await page.locator('[data-ctl="theme"] [aria-pressed="true"]').textContent();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('[data-ctl="theme"] [aria-pressed="true"]')).toHaveText(theme!);
+});
+
 test('date picker: keys move the cursor, picking the start moves to the end', async ({ page }) => {
   await page.keyboard.press('j');
   await page.keyboard.press('Enter'); // Portra roll page

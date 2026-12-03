@@ -511,3 +511,6 @@ export function activeKeymap(): readonly Binding[] {
     made = { name, overrides, keymap: keymapFor(name, overrides) };
   return made.keymap;
 }
+
+/** For a component that shows keys: it renders again, in place, when the preset or a key changes. */
+export const useKeymap = () => useData(() => activeKeymap());
