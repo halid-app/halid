@@ -18,8 +18,9 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
   const filters = useApp((s) => s.libFilters);
   const n = useApp((s) => activeFilterCount(s.query.filters));
   const setSearch = useApp.getState().setSearch;
+  // A header's buttons are clicked; their keys do the rest. Sort and the search are its inputs (SPEC FR-KEY-10).
   const importButton = (
-    <Button variant="primary" className="px-3.5" onClick={() => runCommand('import.open')}>
+    <Button variant="primary" tabIndex={-1} className="px-3.5" onClick={() => runCommand('import.open')}>
       Import
       <ButtonKey>{keyLabel('import.open')}</ButtonKey>
     </Button>
@@ -47,6 +48,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
         value={libView}
         onChange={(view) => runCommand('library.setView', { view })}
         aria-label="Library view"
+        keyed
       />
       <div className="flex items-center gap-2 text-small text-fg-tertiary">
         <span className="@max-6xl:hidden">Sort</span>
@@ -82,6 +84,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
         size="26"
         variant={filters || n ? 'outline' : 'quiet'}
         aria-pressed={filters || n > 0}
+        tabIndex={-1}
         onClick={() => runCommand('library.toggleFilters')}
       >
         Filter

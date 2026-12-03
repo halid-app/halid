@@ -20,6 +20,8 @@ export function Stepper({ steps, current, onStep, reach, holds = current }: Step
       <button
         key={label}
         type="button"
+        // Continue and Back have keys: the rail is for the mouse (SPEC FR-KEY-10).
+        tabIndex={-1}
         aria-current={i === current ? 'step' : undefined}
         disabled={!reachable && i !== current}
         onClick={() => reachable && onStep(i)}
