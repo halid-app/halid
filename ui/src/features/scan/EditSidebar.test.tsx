@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { backend } from '../../backend';
 import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
+import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import type { SamplingMode } from '../../store/mode';
 import {
@@ -290,6 +291,26 @@ describe('the Preferences sheet', () => {
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.05);
     await press('Escape');
     expect(s().overlay).toBeNull();
+  });
+
+  it('a new key preset keeps the focus on Key preset, and the keys on show follow it (#631)', async () => {
+    await openEdit();
+    const accept = () =>
+      [...document.querySelectorAll('[data-component="SidebarFrame"] button')].find((b) =>
+        b.textContent?.startsWith('Accept'),
+      )!.textContent;
+    expect(accept()).toBe(`Accept ${keyLabel('frame.accept')}`);
+    const letters = accept();
+    await press('Ctrl+Comma');
+    const preset = document.querySelector<HTMLElement>('[data-ctl="keyPreset"]')!;
+    act(() => preset.focus());
+    await press('ArrowUp');
+    expect(d().preferences!.keys).toBe('numpad');
+    // The same element, not one mounted again: the sheet's open focus didn't run again.
+    expect(document.activeElement).toBe(preset);
+    expect(document.querySelector('[data-ctl="keyPreset"]')).toBe(preset);
+    expect(accept()).toBe(`Accept ${keyLabel('frame.accept')}`);
+    expect(accept()).not.toBe(letters);
   });
 
   it('sets the theme and the UI’s scale with the same keys (NFR-ACC-01)', async () => {
