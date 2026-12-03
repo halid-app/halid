@@ -7,7 +7,7 @@ import { useApp } from '../../store/app';
 import { isSingleDay } from '../../store/roll';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, Segmented, SectionLabel, TextArea, TextField, FormGrid, FormLabel } from '../../ui';
+import { Button, GroupHeading, Segmented, TextArea, TextField, FormGrid, FormLabel } from '../../ui';
 import { DateRangeField } from './DateRangeField';
 import { StockPicker } from './StockPicker';
 import { SuggestField } from './SuggestField';
@@ -34,7 +34,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
   const notes = useDraft(roll.notes, (notes) => set({ notes }));
   return (
     <div data-component="RollMetadataForm" className="flex flex-col gap-4">
-      <SectionLabel>ROLL</SectionLabel>
+      <GroupHeading text="ROLL" />
       <FormGrid>
         <FormLabel>Name</FormLabel>
         <TextField id={IDS.rollName} {...name.field} placeholder="e.g. Harbour" className="font-medium" />

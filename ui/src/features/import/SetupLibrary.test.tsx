@@ -196,7 +196,7 @@ describe('a scan’s setup on the roll page', () => {
     await press('Enter');
     const card = () => [...document.querySelectorAll('[data-component="ScanCard"]')][1].textContent!;
     expect(card()).toContain('FLAT-FIELD MISSING');
-    await click('Locate…');
+    await click('Locate flat-field…');
     expect(copyOf('pt-1').flatField).toBe(PICKED_FLATS[0]);
     expect(card()).not.toContain('MISSING');
     expect(s().toastMsg).toMatch(/^Found flat_2026-10-02\.NEF — Scan 1 relinked\. Underexposed/);

@@ -10,7 +10,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Badge, Button, ButtonKey, SectionLabel, SelectionMarker } from '../../ui';
+import { Badge, Button, ButtonKey, GroupHeading, SelectionMarker } from '../../ui';
 
 const FLAT_BADGE = { flat: 'FLAT-FIELD', missing: 'FLAT-FIELD MISSING', none: 'NO FLAT-FIELD' } as const;
 
@@ -45,6 +45,7 @@ function BringBackButtons({ sc }: { sc: ScanInfo }) {
     <Button
       key={s.name}
       size="22"
+      variant="ghost"
       data-component="EarlierSettings"
       onClick={() => onScan(sc, () => runCommand('roll.bringBack', { name: s.name }))}
     >
@@ -65,62 +66,46 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
   const removes = roll.scans.length < 2 ? 'Remove roll…' : 'Remove scan…';
   return (
     <div data-component="ScanList" className="flex flex-col gap-3.5">
-      <SectionLabel>SCANS</SectionLabel>
+      <GroupHeading text="SCANS" />
       {scans.map((sc) => {
         const n = sc.frames.length;
         return (
-          <div
-            key={sc.id}
-            data-component="ScanCard"
-            className={cn('rounded-control border', rowSel?.scan === sc.id ? 'border-line-strong' : 'border-line-card')}
-          >
-            <div className="flex flex-wrap items-baseline gap-3 border-b border-line-subtle px-3.5 pt-3 pb-2.5">
-              <span className="font-semibold">{sc.name}</span>
+          <div key={sc.id} data-component="ScanCard" className="flex flex-col pt-1">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3.5">
+              <span className="font-semibold text-fg">{sc.name}</span>
               <span className="font-mono text-small text-fg-secondary">{sc.date}</span>
-              {sc.setup && (
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-control text-fg-soft">{sc.setup.name}</span>
-                  <span className="text-meta text-fg-tertiary">
-                    {[sc.setup.lens, magnificationText(sc.setup.magnification), sc.setup.mirrored && 'mirrored']
-                      .filter(Boolean)
-                      .join(' · ')}
-                    {sc.removed && ' · its setup was removed from the library: the scan keeps its own copy'}
-                  </span>
-                </span>
-              )}
               <div className="flex-1" />
-              {offline[sc.id] && (
-                <Badge tone="bright" size="inline">
-                  OFFLINE
-                </Badge>
-              )}
-              {unreadable[sc.id] && (
-                <Badge tone="bright" size="inline">
-                  UNREADABLE
-                </Badge>
-              )}
-              <Badge
-                tone={sc.flat === 'missing' ? 'bright' : 'info'}
-                size="inline"
-                className={sc.flat === 'flat' ? 'text-fg-tertiary' : sc.flat === 'none' ? 'text-fg' : undefined}
-              >
-                {FLAT_BADGE[sc.flat]}
-              </Badge>
-              {sc.flat === 'missing' && (
-                <Button size="22" onClick={scanCommand(sc, 'roll.locateFlat')}>
-                  Locate…
-                </Button>
-              )}
-              <span className="font-mono text-small text-fg-tertiary">{n} frames</span>
-              <div className="flex basis-full gap-1.5 pt-0.5">
-                <Button size="22" onClick={scanCommand(sc, 'roll.changeSetup')}>
-                  Change setup… <ButtonKey>{keyLabel('roll.changeSetup')}</ButtonKey>
-                </Button>
-                <BringBackButtons sc={sc} />
-                <Button size="22" variant="quiet" onClick={scanCommand(sc, 'roll.removeScan')}>
-                  {removes} <ButtonKey>{keyLabel('roll.removeScan')}</ButtonKey>
-                </Button>
+              {offline[sc.id] && <Badge>OFFLINE</Badge>}
+              {unreadable[sc.id] && <Badge>UNREADABLE</Badge>}
+              {sc.flat !== 'flat' && <Badge>{FLAT_BADGE[sc.flat]}</Badge>}
+              <span className="font-mono text-small text-fg-tertiary">
+                {sc.flat === 'flat' && 'flat-field · '}
+                {n} frames
+              </span>
+            </div>
+            {sc.setup && (
+              <div className="px-3.5 pt-1 text-meta text-fg-tertiary">
+                <span className="text-fg-soft">{sc.setup.name}</span>
+                {' · '}
+                {[sc.setup.lens, magnificationText(sc.setup.magnification), sc.setup.mirrored && 'mirrored']
+                  .filter(Boolean)
+                  .join(' · ')}
+                {sc.removed && ' · its setup was removed from the library: the scan keeps its own copy'}
               </div>
+            )}
+            <div className="flex flex-wrap items-center gap-1 px-2 pt-1 pb-1.5">
+              <Button size="22" variant="ghost" onClick={scanCommand(sc, 'roll.changeSetup')}>
+                Change setup… <ButtonKey>{keyLabel('roll.changeSetup')}</ButtonKey>
+              </Button>
+              {sc.flat === 'missing' && (
+                <Button size="22" variant="ghost" onClick={scanCommand(sc, 'roll.locateFlat')}>
+                  Locate flat-field…
+                </Button>
+              )}
+              <BringBackButtons sc={sc} />
+              <Button size="22" variant="text" onClick={scanCommand(sc, 'roll.removeScan')}>
+                {removes} <ButtonKey>{keyLabel('roll.removeScan')}</ButtonKey>
+              </Button>
             </div>
             {sc.variants.map((v) => {
               const ref = { scan: sc.id, variant: v.id };
@@ -135,7 +120,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                     setTimeout(open, 0);
                   }}
                   className={cn(
-                    'grid cursor-pointer grid-cols-[--spacing(3.5)_minmax(0,1fr)_--spacing(13)_auto] items-center gap-2.5 px-3.5 py-2 hover:bg-row-hover',
+                    'grid cursor-pointer grid-cols-[--spacing(3.5)_minmax(0,1fr)_--spacing(13)_auto] items-center gap-2.5 border-t border-line-subtle px-3.5 py-2 hover:bg-row-hover',
                     selected ? 'bg-row-selected' : 'bg-transparent',
                   )}
                 >
@@ -157,7 +142,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                   )}
                   <span>
                     {isPick && (
-                      <Badge tone="solid" size="inline">
+                      <Badge tone="info" size="sm">
                         PICK
                       </Badge>
                     )}
@@ -172,7 +157,9 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
         );
       })}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => runCommand('roll.newScan')}>New scan…</Button>
+        <Button onClick={() => runCommand('roll.newScan')}>
+          New scan… <ButtonKey>{keyLabel('roll.newScan')}</ButtonKey>
+        </Button>
         <Button onClick={() => runCommand('roll.newVariantFromAuto')}>
           New from auto <ButtonKey>{keyLabel('roll.newVariantFromAuto')}</ButtonKey>
         </Button>

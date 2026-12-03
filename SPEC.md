@@ -1131,7 +1131,8 @@ The page leads with pictures, as a lab scanner's order screen leads with the fra
 
 The Conversion section sits under the strip and names the variant it changes ("CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES"): its process, its B&W source channel (on B&W rolls, with a line on what each does), whether its auto levels come from the whole roll or each frame, and its recipe. E-6 is shown, not offered. An offline scan's settings are in its folder: the section says so. `C` goes into it, and `Esc` comes back out.
 
-- **The scans' cards** say what each scan is made with, its flat-field, and when its folder is offline or its settings can't be read; each variant row says how far it is ("12/34 accepted · 2 skipped", of the frames not skipped). The banner names every scan with a problem, not only the first.
+- **The scans** are groups, not boxed cards. Each scan's line says its name, its date, its problems (OFFLINE, UNREADABLE, NO FLAT-FIELD, FLAT-FIELD MISSING) and its frames. Under it are what it's made with and its buttons (*Change setup…*, *Bring back…*, *Remove scan…*), without borders, then its variants. Each variant row says how far it is ("12/34 accepted · 2 skipped", of the frames not skipped). The banner names every scan with a problem, not only the first.
+- **The page's headings** (the strip's, ROLL and SCANS) are Edit's group headings, with a rule after them. PICK is an outline badge, so it isn't read as a frame's ACCEPTED.
 - **Variants:** `N` adds one from auto, `Ctrl+⇧+D` duplicates the selected one (in Review, the one on show, and goes on with the copy), and `R` or `F2` renames it in place (`↵` keeps the name, `Esc` doesn't). `⌫` deletes the selected one, after asking, and `Ctrl+Z` brings it back.
 - **Remove scan…** (`⇧⌫`) asks first: nothing is deleted, and if the scan holds the pick, the dialog names the variant that takes it. On a roll with one scan the button says *Remove roll…*, as that is what it does.
 - **The key-hint line** follows focus: the page's keys, or the focused field's, list's or control's while one has them. *Format* is one Tab stop, changed with `↑` `↓`.
@@ -1147,7 +1148,7 @@ The Conversion section sits under the strip and names the variant it changes ("C
 | [ the selected variant's frames, as a strip ................................. ]            |
 +----------------------------------------------+---------------------------------------------+
 | CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES   | SCANS                                       |
-| Process     [C-41] B&W  E-6                  |  Scan 2 · 2 Sep 2026 · LED panel  FLAT-FIELD|
+| Process     [C-41] B&W  E-6                  |  Scan 2 · 2 Sep 2026 · LED panel  flat-field|
 | Auto levels [Whole roll] Each frame          |    neutral  PICK   36 accepted              |
 | Recipe      [None]                           |  > warm            12/34 accepted · 2 skip. |
 |                                              |  Scan 1 · 21 Aug 2026 · light box  OFFLINE  |

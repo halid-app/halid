@@ -1,5 +1,5 @@
 import { runCommand } from '../commands';
-import { Badge, Button, ButtonKey, SectionLabel, KeyHintLine, Note, Readout, ScreenLayout } from '../ui';
+import { Badge, Button, ButtonKey, GroupHeading, KeyHintLine, Note, Readout, ScreenLayout } from '../ui';
 import { ThumbStrip } from '../features/library/Thumbs';
 import { HeaderActions, OfflineBanner, PageHeader, UnreadableBanner } from '../features/app/PageHeader';
 import { StatusLine } from '../features/app/StatusLine';
@@ -111,16 +111,13 @@ export function RollPage() {
     >
       <div className="flex-1 overflow-auto">
         <section data-component="VariantStrip" className="px-6 pt-5">
-          <div className="flex items-baseline gap-3 pb-3">
-            <SectionLabel>
-              {sel.scan?.name.toUpperCase()} · {sel.variant?.name.toUpperCase()}
-            </SectionLabel>
+          <GroupHeading text={`${sel.scan?.name} · ${sel.variant?.name}`.toUpperCase()} className="pb-3">
             {isPick && (
-              <Badge tone="solid" size="inline">
+              <Badge tone="info" size="sm">
                 PICK
               </Badge>
             )}
-          </div>
+          </GroupHeading>
           {sel.scan && sel.variant && (
             // Not a Tab stop (Chromium makes a scroller one): it only shows the variant's frames.
             <div tabIndex={-1} className="overflow-x-auto pb-2">

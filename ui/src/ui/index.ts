@@ -15,7 +15,7 @@ export { MenuValue } from './MenuValue';
 export { RadioCards } from './RadioCard';
 export { Readout } from './Readout';
 export { ScreenLayout } from './ScreenLayout';
-export { Section } from './Section';
+export { GroupHeading, Section } from './Section';
 export { Segmented } from './Segmented';
 export { Slider } from './Slider';
 export { SprocketBand } from './SprocketBand';

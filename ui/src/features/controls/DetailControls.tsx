@@ -1,5 +1,4 @@
 import type { NoteTone, Row } from '../../controls/rows';
-import type { Keyed } from '../../keys/describe';
 import { middleCut } from '../../domain/template';
 import { cn } from '../../lib/cn';
 import { DeckControl, type LabelWidth } from './DeckControl';
@@ -7,7 +6,7 @@ import { KeyDeck } from './KeyDeck';
 import { ScopeTag } from './ScopeTag';
 import { TemplateField } from './TemplateField';
 import { hideTip } from '../../store/tip';
-import { Button, ButtonKey, KeyText, Section } from '../../ui';
+import { Button, ButtonKey, GroupHeading, KeyText, Section } from '../../ui';
 import { tipOn } from '../app/LabelTip';
 
 const TONES = {
@@ -17,33 +16,6 @@ const TONES = {
   secondary: 'text-fg-secondary',
   tertiary: 'text-fg-tertiary',
 } as const satisfies Record<NoteTone, string>;
-
-/** A group's heading, a rule after it: the tabs' groups, and the Lab tab's TONE and COLOUR. */
-export function GroupHeading({
-  text,
-  all = false,
-  className,
-}: {
-  text: string | Keyed;
-  all?: boolean;
-  className?: string;
-}) {
-  return (
-    <div
-      data-component="ControlGroup"
-      className={cn(
-        'flex min-w-0 flex-none items-center gap-2.5 font-mono text-badge font-semibold tracking-[.12em]',
-        all ? 'text-scope-tag' : 'text-fg-muted',
-        className,
-      )}
-    >
-      <span className="whitespace-nowrap">
-        <KeyText text={text} />
-      </span>
-      <span className="h-px flex-1 bg-line-subtle" />
-    </div>
-  );
-}
 
 function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWidth: LabelWidth }) {
   switch (row.type) {

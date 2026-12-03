@@ -1,8 +1,7 @@
 import type { FilmType, LabControl, LabCorrection } from '../../backend/contract.gen';
 import { isInactive, signed, STEP_EFFECTS, STEP_GROUPS, STEP_NAMES, turnedRound } from '../../domain/steps';
 import { cn } from '../../lib/cn';
-import { Button, ButtonKey, StepKey } from '../../ui';
-import { GroupHeading } from '../controls/DetailControls';
+import { Button, ButtonKey, GroupHeading, StepKey } from '../../ui';
 
 interface StepsProps {
   film: FilmType;
