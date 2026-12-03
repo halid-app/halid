@@ -70,4 +70,6 @@ export const viewCommands = defineCommands({
   'edit.flip': { title: 'Flip horizontal', run: () => cycle('flip', 'increase') },
   // For a roll loaded the other way (FR-GEO-03): the frames flipped by hand keep how they look.
   'edit.flipScan': { title: 'Flip the whole scan', run: () => void s().flipScan() },
+  // For a roll loaded upside down (FR-GEO-12): every frame turns, its own turns on top.
+  'edit.turnScan': { title: 'Turn the whole scan 180°', run: () => void s().turnScan() },
 });

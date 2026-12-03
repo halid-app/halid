@@ -334,6 +334,10 @@ pub enum Command {
     FlipScan {
         frame: FrameId,
     },
+    /// "Turn the whole scan 180°" (FR-GEO-12): every frame turns, its own turns kept.
+    TurnScan {
+        frame: FrameId,
+    },
     Undo {
         frame: FrameId,
         #[cfg_attr(feature = "ts", ts(optional))]

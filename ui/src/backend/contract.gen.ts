@@ -92,7 +92,7 @@ movesTo?: FrameId, } | { "type": "copySettings", frame: FrameId, } | { "type": "
  * The frame the cursor moves on to with it, as accept strip does: an undo there takes it
  * back, while nothing has changed since (FR-LAB-11).
  */
-movesTo?: FrameId, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "fitCorners", frame: FrameId, corners: [[number, number], [number, number], [number, number], [number, number]], hold: CornersHold, how: CornersFit, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "undo", frame: FrameId, only?: Only, } | { "type": "redo", frame: FrameId, only?: Only, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "retryJob", job: number, } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
+movesTo?: FrameId, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "fitCorners", frame: FrameId, corners: [[number, number], [number, number], [number, number], [number, number]], hold: CornersHold, how: CornersFit, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "turnScan", frame: FrameId, } | { "type": "undo", frame: FrameId, only?: Only, } | { "type": "redo", frame: FrameId, only?: Only, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "retryJob", job: number, } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
 
 /**
  * Why a command was refused; the UI words the message.
@@ -1118,6 +1118,10 @@ scanSetupId: string | null,
  */
 setup: ScanSetup | null, 
 /**
+ * Loaded upside down: every frame turns a half turn (FR-GEO-12).
+ */
+upsideDown?: boolean, 
+/**
  * In file order.
  */
 frames: Array<ScanFrame>, };
@@ -1172,7 +1176,11 @@ aspect: number | null,
 /**
  * Captures mirror the film, so outputs flip back; left out when off, keeping digests (§9.4).
  */
-mirrored?: boolean, };
+mirrored?: boolean, 
+/**
+ * Captures turned a half turn, so outputs turn back, under the frame's own turns (FR-GEO-12).
+ */
+upsideDown?: boolean, };
 
 /**
  * Its `id` is random, as a scan's is, because it travels with their folders (§9.6).

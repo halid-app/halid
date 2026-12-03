@@ -275,6 +275,7 @@ mod tests {
             k1: 0.0,
             aspect: Some(1.5),
             mirrored: false,
+            upside_down: false,
         },
     };
     const CTX: Context = Context {

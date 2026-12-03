@@ -377,3 +377,51 @@ fn a_cancelled_export_keeps_what_it_wrote_and_leaves_no_temporary_file() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(files(&out), written);
 }
+
+#[test]
+fn a_scan_turned_180_exports_every_frame_turned_and_turned_back_as_it_was() {
+    let (root, app) = start();
+    let folder = roll(&root.path().join("scans/upside-down"), 2, 192, 128);
+    let scan = app.imported(&folder, Process::C41);
+    // Each export into a folder of its own, its frames in frame order.
+    let exported = |n: u32| -> Vec<halid_io::Tiff16> {
+        assert_eq!(app.finished(app.export(&scan, ExportOffer::All)).written, 2);
+        let kept = root.path().join(format!("export-{n}"));
+        std::fs::rename(folder.join("export"), &kept).unwrap();
+        files(&kept)
+            .iter()
+            .map(|f| halid_io::read_tiff16(&kept.join(f)).unwrap())
+            .collect()
+    };
+    let turn = || {
+        app.ok(Command::TurnScan {
+            frame: FrameId::for_index(1),
+        })
+    };
+    let pixels = |t: &halid_io::Tiff16| -> Vec<Vec<u16>> {
+        t.samples.chunks(3).map(<[u16]>::to_vec).collect()
+    };
+    let plain = exported(1);
+    turn();
+    let turned = exported(2);
+    for (p, t) in plain.iter().zip(&turned) {
+        assert_eq!(
+            (t.layout.width, t.layout.height),
+            (p.layout.width, p.layout.height)
+        );
+        assert_ne!(t.samples, p.samples);
+        let mut back = pixels(t);
+        back.reverse();
+        assert_eq!(
+            back,
+            pixels(p),
+            "a half turn: every pixel where its opposite was"
+        );
+    }
+    turn();
+    let again = exported(3);
+    assert!(plain
+        .iter()
+        .zip(&again)
+        .all(|(p, a)| p.samples == a.samples));
+}

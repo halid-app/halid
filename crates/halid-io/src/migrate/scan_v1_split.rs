@@ -96,6 +96,7 @@ pub(crate) fn split(v1: RollFileV1, ids: &mut dyn IdSource) -> (ScanFile, Varian
         scan_date: None,
         scan_setup_id: info.scan_setup_id,
         setup: None,
+        upside_down: false,
         frames: frames
             .iter()
             .map(|f| ScanFrame {

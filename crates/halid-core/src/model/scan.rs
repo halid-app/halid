@@ -72,6 +72,10 @@ pub struct Scan {
     /// What the scan renders with: editing the library's setup never changes it (FR-LENS-02).
     #[serde(default)]
     pub setup: Option<ScanSetup>,
+    /// Loaded upside down: every frame turns a half turn (FR-GEO-12).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub upside_down: bool,
     /// In file order.
     pub frames: Vec<ScanFrame>,
 }
@@ -87,6 +91,7 @@ impl Scan {
             scan_date: None,
             scan_setup_id: None,
             setup: None,
+            upside_down: false,
             frames: numbered(files),
         }
     }
@@ -96,6 +101,7 @@ impl Scan {
         ScanOptics {
             k1: setup.map_or(0.0, |s| s.k1),
             mirrored: setup.is_some_and(|s| s.mirrored),
+            upside_down: self.upside_down,
             aspect: format.aspect(),
         }
     }

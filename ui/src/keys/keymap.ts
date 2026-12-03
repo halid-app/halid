@@ -391,6 +391,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('edit', ']', 'edit.rotateRight'),
   bind('edit', 'H', 'edit.flip'),
   bind('edit', 'Shift+H', 'edit.flipScan'),
+  bind('edit', 'Shift+]', 'edit.turnScan'),
   bind('edit', 'Ctrl+B', 'edit.toggleSidebar'),
 
   bind('mode', 'Enter', 'mode.apply'),

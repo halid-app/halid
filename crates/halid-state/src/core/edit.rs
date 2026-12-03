@@ -31,6 +31,14 @@ fn flipped_by_hand(v: &Variant) -> usize {
     v.frames.values().filter(|e| e.geometry.flip).count()
 }
 
+pub(super) fn flip(e: &mut FrameEdit) {
+    e.geometry.flip = !e.geometry.flip;
+}
+
+fn half_turn(e: &mut FrameEdit) {
+    e.geometry.rotate90 = (e.geometry.rotate90 + 2).rem_euclid(4);
+}
+
 impl Core {
     pub(super) fn open_variant(
         &mut self,
@@ -497,13 +505,12 @@ impl Core {
         let (scan, docs, v) = self.editing()?;
         docs.frame(frame)?;
         let (scan, open) = (scan.clone(), v.meta.id.clone());
-        self.turn_frames(&scan, |_| true, tx);
+        self.turn_frames(&scan, |_| true, flip, tx);
         let docs = self.docs.get_mut(&scan).expect("open");
         let copy = docs.file.scan.setup.get_or_insert_with(ScanSetup::default);
         copy.mirrored = !copy.mirrored;
         let (mirrored, edits) = (copy.mirrored, copy.edits);
         let used = docs.file.scan.scan_setup_id.clone();
-        let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         // A setup edit, which other scans ask about (FR-LENS-02); this one, if current, has it.
         if let Some(setup) = self
@@ -522,47 +529,90 @@ impl Core {
             }
             self.setups_changed(tx);
         }
-        let mut changed = 0;
-        for variant in &variants {
-            let v = self
-                .docs
-                .get(&scan)
-                .and_then(|d| d.variant(variant))
-                .expect("listed above");
-            let changes: Vec<(FrameId, FrameEdit)> = v
-                .frames
-                .iter()
-                .filter(|(_, e)| e.geometry.flip)
-                .map(|(id, e)| {
+        let changed = self.change_every_variant(
+            &scan,
+            &open,
+            frame,
+            |e| {
+                e.geometry.flip.then(|| {
                     let mut e = e.clone();
                     e.geometry.flip = false;
-                    (id.clone(), e)
+                    e
                 })
-                .collect();
-            let record = v
-                .frame(frame)
-                .map_or(Record::Not, |e| Record::From((frame.clone(), e.clone())));
-            let n = self.change_frames(&scan, variant, changes, record, tx);
-            if *variant == open {
-                changed = n;
-            }
-        }
+            },
+            tx,
+        );
         // Every frame's look has the scan's optics in it: all render again.
         self.render_scan_again(&scan, tx);
         Ok(Reply::Changed { frames: changed })
     }
 
-    /// A frame `keep` picks looks as it did; the others turn with the mirror (FR-GEO-03).
+    /// The whole scan turned 180° (FR-GEO-12): first in its new terms, then every frame turns.
+    pub(super) fn turn_scan(&mut self, frame: &FrameId, tx: &mut Tx) -> Result<Reply> {
+        let (scan, docs, v) = self.editing()?;
+        docs.frame(frame)?;
+        let (scan, open) = (scan.clone(), v.meta.id.clone());
+        self.turn_frames(&scan, |_| true, half_turn, tx);
+        let docs = self.docs.get_mut(&scan).expect("open");
+        docs.file.scan.upside_down = !docs.file.scan.upside_down;
+        tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+        let turned = |e: &FrameEdit| {
+            let mut e = e.clone();
+            half_turn(&mut e);
+            Some(e)
+        };
+        let changed = self.change_every_variant(&scan, &open, frame, turned, tx);
+        Ok(Reply::Changed { frames: changed })
+    }
+
+    /// Each variant's frames as `change` gives them, one change made from `frame`; the open one's count.
+    fn change_every_variant(
+        &mut self,
+        scan: &ScanId,
+        open: &VariantId,
+        frame: &FrameId,
+        change: impl Fn(&FrameEdit) -> Option<FrameEdit>,
+        tx: &mut Tx,
+    ) -> u32 {
+        let variants: Vec<VariantId> = self.docs[scan]
+            .variants
+            .iter()
+            .map(|v| v.meta.id.clone())
+            .collect();
+        let mut changed = 0;
+        for variant in &variants {
+            let v = self
+                .docs
+                .get(scan)
+                .and_then(|d| d.variant(variant))
+                .expect("listed above");
+            let changes: Vec<(FrameId, FrameEdit)> = v
+                .frames
+                .iter()
+                .filter_map(|(id, e)| Some((id.clone(), change(e)?)))
+                .collect();
+            let record = v
+                .frame(frame)
+                .map_or(Record::Not, |e| Record::From((frame.clone(), e.clone())));
+            let n = self.change_frames(scan, variant, changes, record, tx);
+            if variant == open {
+                changed = n;
+            }
+        }
+        changed
+    }
+
+    /// The frames `keep` picks, in every variant and its history, put in the scan's new terms.
     pub(super) fn turn_frames(
         &mut self,
         scan: &ScanId,
         keep: impl Fn(&FrameEdit) -> bool,
+        turn: impl Fn(&mut FrameEdit),
         tx: &mut Tx,
     ) {
         let Some(docs) = self.docs.get_mut(scan) else {
             return;
         };
-        let flip = |e: &mut FrameEdit| e.geometry.flip = !e.geometry.flip;
         for v in &mut docs.variants {
             let kept: BTreeSet<FrameId> = v
                 .frames
@@ -576,9 +626,9 @@ impl Core {
             v.frames
                 .iter_mut()
                 .filter(|(id, _)| kept.contains(*id))
-                .for_each(|(_, e)| flip(e));
+                .for_each(|(_, e)| turn(e));
             if let Some(session) = docs.sessions.get_mut(&v.meta.id) {
-                session.history.rebase(|id| kept.contains(id), flip);
+                session.history.rebase(|id| kept.contains(id), &turn);
             }
             tx.dirty.insert(DocRef::Variant {
                 scan: scan.clone(),

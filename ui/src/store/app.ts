@@ -184,6 +184,8 @@ export interface Actions
   teachRoll(): Promise<void>;
   /** Flip the whole scan (FR-GEO-03): every frame but those flipped by hand. */
   flipScan(): Promise<void>;
+  /** Turn the whole scan 180° (FR-GEO-12): every frame, its own turns on top. */
+  turnScan(): Promise<void>;
   /** The crop back to the detected frame's largest. */
   resetCrop(): void;
   /** Fine-tune on, or off: off puts the points back. */
@@ -553,6 +555,12 @@ export const useApp = create<Store>()((set, get) => {
           ? `The whole scan is flipped, and new scans with ${kept.name} start that way`
           : 'The whole scan is flipped',
       );
+    },
+    async turnScan() {
+      const frame = activeFrame(get());
+      if (!frame) return;
+      const reply = await send({ type: 'turnScan', frame });
+      if (reply?.type === 'changed') get().toast('The whole scan is turned 180°');
     },
     resetCrop() {
       void act({ type: 'resetCrop' });

@@ -212,6 +212,10 @@ pub struct ScanOptics {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub mirrored: bool,
+    /// Captures turned a half turn, so outputs turn back, under the frame's own turns (FR-GEO-12).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub upside_down: bool,
 }
 
 /// How much of the straightened frame an image shows (§9.4 views).
@@ -597,7 +601,7 @@ impl Geometry {
             aspect: if landscape { long } else { 1.0 / long },
             crop: Rect::default(),
             turn: ViewTurn {
-                rotate90: self.rotate90,
+                rotate90: (self.rotate90 + if optics.upside_down { 2 } else { 0 }).rem_euclid(4),
                 flip,
             },
         };
@@ -1417,6 +1421,7 @@ mod tests {
         k1: 0.0,
         aspect: None,
         mirrored: false,
+        upside_down: false,
     };
 
     fn run(g: &Geometry, img: &RgbImage, scale: f32) -> (RgbImage, Mask) {
@@ -1961,6 +1966,82 @@ mod tests {
             flipped.layout(None, None).turn,
             ViewTurn {
                 rotate90: 1,
+                flip: false
+            }
+        );
+    }
+
+    #[test]
+    fn an_upside_down_scan_turns_every_frame_a_half_turn_and_never_moves_the_crop() {
+        let img = gradient(8, 6);
+        let with = |g: &Geometry, optics| {
+            apply(
+                &Stage3::cropped(g, optics),
+                &img,
+                &Mask::none(img.width, img.height),
+                1.0,
+            )
+            .0
+            .data
+        };
+        for r in 0..4 {
+            for (flip, mirrored) in [(false, false), (true, false), (false, true), (true, true)] {
+                let g = Geometry {
+                    rotate90: r,
+                    flip,
+                    ..Default::default()
+                };
+                let half = Geometry {
+                    rotate90: r + 2,
+                    ..g.clone()
+                };
+                let optics = ScanOptics { mirrored, ..NONE };
+                assert_eq!(
+                    with(
+                        &g,
+                        ScanOptics {
+                            upside_down: true,
+                            ..optics
+                        }
+                    ),
+                    with(&half, optics),
+                    "rot {r}, flip {flip}, mirrored {mirrored}: the scan's half turn is the frame's"
+                );
+            }
+        }
+        let upside_down = ScanOptics {
+            upside_down: true,
+            ..NONE
+        };
+        assert_eq!(
+            with(&Geometry::default(), upside_down),
+            rotate90(&img, 2).data
+        );
+        let g = Geometry {
+            corners: Some(Geometry::placed_rect(100.0, 50.0, 2900.0, 1950.0)),
+            crop: Some(Crop {
+                x: 0.1,
+                y: 0.2,
+                w: 0.4,
+                h: 0.4,
+            }),
+            straighten: 1.5,
+            rotate90: 1,
+            ..Default::default()
+        };
+        let (plain, turned) = (
+            g.resolve([3000.0, 2000.0], NONE),
+            g.resolve([3000.0, 2000.0], upside_down),
+        );
+        assert_eq!(turned.crop(), plain.crop());
+        assert_eq!(
+            turned.layout(None, None).corners,
+            plain.layout(None, None).corners
+        );
+        assert_eq!(
+            turned.layout(None, None).turn,
+            ViewTurn {
+                rotate90: 3,
                 flip: false
             }
         );
