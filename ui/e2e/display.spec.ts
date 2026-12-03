@@ -68,6 +68,27 @@ for (const theme of ['standard', 'high'] as const) {
   });
 }
 
+test('an empty date field shows its focus on its box (#600)', async ({ page }) => {
+  // The import's metadata step, a new roll's: its dates empty.
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-component="FolderContents"] [data-component="Frame"]')).not.toHaveCount(0);
+  await page.keyboard.press('KeyU');
+  await page.keyboard.press('Backspace');
+  const start = page.getByPlaceholder('Start date');
+  await expect(start).toHaveValue('');
+  await start.focus();
+  const border = await start.evaluate((el) => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--color-accent)';
+    document.body.append(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    return getComputedStyle(el.parentElement!).borderTopColor === accent;
+  });
+  expect(border).toBe(true);
+});
+
 /** Elements cut part-way by the window or a box that clips them; a scroller's content is fine. */
 const cut = (page: Page) =>
   page.evaluate(() => {

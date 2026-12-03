@@ -5,6 +5,7 @@ import type { LibraryRoll } from '../../domain/rolls';
 import { progressText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { keyLabel } from '../../keys/describe';
+import { useKeymap } from '../../keys/keymap';
 import { useApp } from '../../store/app';
 import { Badge, Button, ButtonKey, SelectionMarker } from '../../ui';
 import { EdgeFades, useOutOfView } from './EdgeFades';
@@ -27,6 +28,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   headed = false,
   still = true,
 }: LibraryRollRowProps) {
+  useKeymap();
   const { setLibSel, openScan } = useApp.getState();
   const { roll, frames, offline, info, format: F } = row;
   // Its pick.

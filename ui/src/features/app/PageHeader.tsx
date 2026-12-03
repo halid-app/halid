@@ -14,8 +14,12 @@ interface PageHeaderProps {
 
 export function PageHeader({ backLabel, backKey, onBack, title, children }: PageHeaderProps) {
   return (
-    <div className="flex h-top-bar flex-none items-center gap-3.5 border-b border-line-subtle pr-6 pl-3">
-      <Button variant="ghost" onClick={onBack} className="px-2.5">
+    <div
+      data-component="PageHeader"
+      className="flex h-top-bar flex-none items-center gap-3.5 border-b border-line-subtle pr-6 pl-3"
+    >
+      {/* A header's buttons are clicked; their keys do the rest (SPEC FR-KEY-10). */}
+      <Button variant="ghost" tabIndex={-1} onClick={onBack} className="px-2.5">
         ‹ {backLabel}
         {backKey && <span className="font-mono text-hint text-fg-tertiary">{backKey}</span>}
       </Button>

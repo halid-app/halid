@@ -64,6 +64,9 @@ const CORNERS = {
 const TEACHES = 'PLACED by hand · frame reference';
 const REFERENCE_TIP =
   'Places the roll’s other frames marked CHECK CROP at this frame’s size. They stay marked, for you to check. Frames Halid was sure of, and those you placed or accepted, keep theirs.';
+/** The Frame tab's button and the palette's entry: what pressing it does. */
+export const referenceLabel = (teaches: boolean) =>
+  teaches ? 'Stop using as frame reference' : 'Use as frame reference';
 const STOP_REFERENCE_TIP = 'The roll’s frames marked CHECK CROP go back to where Halid found them.';
 
 function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[] {
@@ -225,7 +228,7 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
                 buttons: [
                   {
                     id: 'teachRoll',
-                    label: teaches ? 'Stop using as frame reference' : 'Use as frame reference',
+                    label: referenceLabel(teaches),
                     tip: teaches ? STOP_REFERENCE_TIP : REFERENCE_TIP,
                     run: act.teachRoll,
                   },

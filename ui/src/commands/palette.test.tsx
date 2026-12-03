@@ -3,14 +3,15 @@ import { act, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { createMockBackend } from '../backend/mock';
+import { REVEAL } from '../domain/exportJobs';
 import { keyLabel } from '../keys/describe';
 import { resolve } from '../keys/dispatcher';
-import { activeKeymap } from '../keys/keymap';
+import { activeKeymap, KEYMAPS } from '../keys/keymap';
 import { stateScopes } from '../keys/scopes';
 import { libraryRolls } from '../store/data';
 import { startSession } from '../store/session';
 import { d, openEdit, press, s, settle } from '../test/edit';
-import { commandTitle, isEnabled, releaseOf, runCommand } from './index';
+import { commandIds, commandTitle, isEnabled, releaseOf, runCommand } from './index';
 import { filterPalette, itemKey, paletteContext, paletteItems } from './palette';
 
 const NOT_OFFERED = new Set([
@@ -230,10 +231,11 @@ describe('a command has one name', () => {
     render(<App />);
     await settle();
     const first = (q: string) => filterPalette(items(), q, 'library')[0]?.command;
-    expect([first('keyboard'), first('shortcut sheet'), first('third-party')]).toEqual([
+    expect([first('keyboard'), first('shortcut sheet'), first('third-party'), first('setups')]).toEqual([
       'shortcuts.toggle',
       'shortcuts.toggle',
       'help.licences',
+      'setups.open',
     ]);
   });
 
@@ -252,13 +254,67 @@ describe('a command has one name', () => {
   });
 });
 
+describe('the palette reaches what has no key (FR-KEY-09)', () => {
+  /** A dialog's own buttons, which Tab reaches inside it, and Copy and Paste, which are the clipboard's keys. */
+  const ELSEWHERE = new Set([
+    'export.fix',
+    'relink.importInstead',
+    'importSettings.keep',
+    'importSettings.openRoll',
+    'keymap.resetAll',
+    'frame.copySettings',
+    'frame.paste',
+  ]);
+  const first = (q: string) => filterPalette(items(), q, s().screen)[0];
+
+  it('lists every command with no key, wherever it would run', async () => {
+    render(<App />);
+    await settle();
+    const keyed = new Set(Object.values(KEYMAPS).flatMap((keymap) => keymap.map((b) => b.command)));
+    const ctx = paletteContext(s(), d());
+    const anywhere = [...ctx.scopes, 'scan', 'edit', 'mode', 'review', 'import'] as const;
+    const listed = new Set(
+      paletteItems({ ...ctx, offline: true, scopes: anywhere, runs: () => true }).map((i) => i.command),
+    );
+    expect(commandIds().filter((c) => !keyed.has(c) && !listed.has(c) && !ELSEWHERE.has(c))).toEqual([]);
+  });
+
+  it('in Edit, the Frame tab’s buttons by their words, Use as frame reference saying what it will do', async () => {
+    await openEdit();
+    expect([first('detect')?.command, first('reset to detected')?.command]).toEqual([
+      'edit.detectAgain',
+      'edit.resetCrop',
+    ]);
+    // Only a frame whose corners were placed by hand teaches.
+    expect(first('teach')).toBeUndefined();
+    await press('Shift+KeyC');
+    await press('ArrowRight');
+    await press('Enter');
+    expect(first('teach')?.label).toBe('Use as frame reference');
+    await act(async () => void runCommand('frame.teachRoll', first('teach')!.args as { teach: boolean }));
+    await settle();
+    expect(first('teach')?.label).toBe('Stop using as frame reference');
+    expect(refused()).toEqual([]);
+  });
+
+  it('on a damaged scan’s roll, its Start over… and its settings in the folder', async () => {
+    await startSession(() => createMockBackend({ damaged: true }));
+    render(<App />);
+    await settle();
+    expect(first('start over')).toBeUndefined();
+    s().openRoll('cs');
+    await settle();
+    expect([first('start over')?.command, first(REVEAL)?.command]).toEqual(['roll.startOver', 'roll.revealSettings']);
+  });
+});
+
 describe('with nothing typed', () => {
   const shown = () => filterPalette(items(), '', s().screen).map((i) => i.command);
 
   it('lists Preferences and Help last, on every page', async () => {
     render(<App />);
     await settle();
-    const ends = () => shown().slice(-9);
+    const ends = () => shown().slice(-10);
     const last = ['prefs.open', 'keymap.open', 'help.open', 'guide.open', 'help.report', 'app.copyDiagnostics'];
     expect(ends()).toEqual(expect.arrayContaining(last));
     s().openRoll('pt');

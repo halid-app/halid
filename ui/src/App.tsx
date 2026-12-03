@@ -1,4 +1,4 @@
-import { Fragment, useEffect } from 'react';
+import { useEffect } from 'react';
 import { CommandPalette } from './features/app/CommandPalette';
 import { InfoTipPopover } from './features/app/LabelTip';
 import { QuitDialog } from './features/app/QuitDialog';
@@ -32,20 +32,21 @@ import { RecipeLibrary } from './features/scan/RecipeLibrary';
 import { listenForClipboard } from './keys/clipboard';
 import { listenForContextMenu } from './keys/contextMenu';
 import { listenForKeys } from './keys/dispatcher';
+import { useKeymap } from './keys/keymap';
 import { ImportPage } from './pages/ImportPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { RollPage } from './pages/RollPage';
 import { ScanPage } from './pages/ScanPage';
 import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
-import { preferences, useData } from './store/data';
+import { useData } from './store/data';
 
 export function App() {
   const screen = useApp((s) => s.screen);
   // Removing every roll leaves nothing for the roll dialogs to show.
   const hasRolls = useData((d) => d.order.length > 0);
-  // Key labels come from the key map as components render: a new preset renders them all again.
-  const keys = useData((d) => preferences(d).keys);
+  // Key labels come from the key map as components render: a new preset or key renders them all again, focus kept.
+  useKeymap();
   useEffect(() => listenForKeys(), []);
   useEffect(() => listenForClipboard(), []);
   useEffect(() => listenForContextMenu(), []);
@@ -53,7 +54,7 @@ export function App() {
   if (failure) return <FailurePage failure={failure} keys />;
 
   return (
-    <Fragment key={keys}>
+    <>
       <div data-component="AppShell" className="absolute inset-0 bg-app font-sans text-body text-fg">
         {screen === 'library' && <LibraryPage />}
         {screen === 'roll' && <RollPage />}
@@ -96,6 +97,6 @@ export function App() {
       <UpdateDialog />
       <ExportToast />
       <InfoTipPopover />
-    </Fragment>
+    </>
   );
 }

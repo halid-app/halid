@@ -84,6 +84,9 @@ export async function focusControl(id: string) {
   expect(focused()).toBe(id);
 }
 
+/** Focus a control where Tab is the browser's, which jsdom doesn't move: a dialog's, a page's. */
+export const focusOn = (id: string) => act(() => document.querySelector<HTMLElement>(`[data-ctl="${id}"]`)!.focus());
+
 /** The clock held still, so keys pressed one after another are one run however slow the machine; `later` ends a run. */
 export function holdClock() {
   let now = Date.now();

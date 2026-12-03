@@ -15,7 +15,7 @@ function selectedScan() {
 }
 
 export const setupCommands = defineCommands({
-  'setups.open': { title: 'Scan-setup library', run: () => s().openSetups(null) },
+  'setups.open': { title: 'Scan-setup library', keywords: ['scan setups'], run: () => s().openSetups(null) },
   'setups.import': { title: 'Choose the import’s setup…', run: () => s().openSetups('import') },
   'setups.up': { title: 'Previous setup', run: () => s().moveSetup(-1) },
   'setups.down': { title: 'Next setup', run: () => s().moveSetup(1) },

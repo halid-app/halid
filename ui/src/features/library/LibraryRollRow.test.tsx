@@ -2,6 +2,8 @@
 import { act, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
+import { keyLabel } from '../../keys/describe';
+import { useData } from '../../store/data';
 import { d, press, s, settle } from '../../test/edit';
 
 const row = (name: string) =>
@@ -21,6 +23,24 @@ describe('a roll in the library', () => {
     expect(tx.textContent).toContain('OFFLINE');
     expect(tx.textContent).toContain('folder not found · cached thumbnails');
     expect(tx.querySelectorAll('[data-component="Frame"]')).toHaveLength(36);
+  });
+
+  it('names its keys as the key map has them, a key changed in Keys too', async () => {
+    render(<App />);
+    await settle();
+    await press('Shift+KeyG');
+    await press('KeyK'); // Tri-X, offline: Locate… says its key
+    const locate = () =>
+      [...row('Tri-X · Jun 2026').querySelectorAll('button')].find((b) => b.textContent?.startsWith('Locate'))!
+        .textContent;
+    expect(locate()).toBe(`Locate…${keyLabel('library.locate')}`);
+    act(() =>
+      useData.setState({
+        keymap: [{ preset: 'letters', scope: 'library', command: 'library.locate', keys: ['Shift+O'] }],
+      }),
+    );
+    expect(locate()).toBe(`Locate…${keyLabel('library.locate')}`);
+    expect(locate()).toContain('O');
   });
 });
 
@@ -50,8 +70,9 @@ describe('the focused roll is the selected roll', () => {
   it('leaves the focus where it is when it isn’t on a roll', async () => {
     render(<App />);
     await settle();
+    const before = document.activeElement;
     await press('KeyJ');
     expect(s().libSel).toBe(1);
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).toBe(before);
   });
 });
