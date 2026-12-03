@@ -146,9 +146,8 @@
   --shadow-palette: 0 20px 50px rgba(0,0,0,.7);
   --shadow-panel: 0 18px 44px rgba(0,0,0,.65);
 
-  /* Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default … */
+  /* Fixed sizes: h-header, h-control, h-keycap, h-hint-line, w-sidebar-default … */
   --spacing-header: 44px;
-  --spacing-top-bar: 48px;
   --spacing-control: 28px;
   --spacing-control-l: 32px;
   --spacing-keycap: 18px;

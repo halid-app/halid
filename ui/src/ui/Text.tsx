@@ -34,8 +34,14 @@ export function SelectionMarker({ on, className }: { on: boolean; className?: st
   );
 }
 
-export function VDivider({ className }: { className?: string }) {
-  return <span aria-hidden className={cn('h-4.5 w-px flex-none bg-selected', className)} />;
+/** A header's note (NO FLAT-FIELD, OFFLINE): plain caps, no box. */
+export function Note({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span
+      className={cn('flex-none font-mono text-badge font-semibold tracking-[.08em] text-fg', className)}
+      {...props}
+    />
+  );
 }
 
 /** Shown while `\` is held. */

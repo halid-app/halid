@@ -158,15 +158,15 @@ describe('Review’s clicks run commands', () => {
     expect([useApp.getState().screen, useApp.getState().active]).toEqual(['detail', 3]);
   });
 
-  it('the header’s switches: the layout and the surround step on, the view goes to Edit', async () => {
+  it('the header’s menus: a layout, a surround and the view chosen from each', async () => {
     await useApp.getState().openScan('cs', 15);
     const { container } = render(<ScanHeader />);
-    const click = (part: string) => fireEvent.click(container.querySelector(`[data-part="${part}"]`)!);
-    const before = useApp.getState().surroundReview;
-    await act(async () => void click('layout'));
-    await act(async () => void click('surround'));
-    await act(async () => void click('view'));
+    const choose = (part: string, value: string) =>
+      fireEvent.change(container.querySelector(`[data-part="${part}"] select`)!, { target: { value } });
+    await act(async () => void choose('layout', 'strip'));
+    await act(async () => void choose('surround', 'mid'));
+    await act(async () => void choose('view', 'detail'));
     const { reviewMode, surroundReview, screen } = useApp.getState();
-    expect([reviewMode, surroundReview === before, screen]).toEqual(['strip', false, 'detail']);
+    expect([reviewMode, surroundReview, screen]).toEqual(['strip', 'mid', 'detail']);
   });
 });

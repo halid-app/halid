@@ -116,7 +116,7 @@ for (const [k, v] of Object.entries(t.radius)) add(`radius-${k}`, px(v));
 group('Shadows: shadow-popover, shadow-toast, shadow-palette, shadow-panel');
 for (const [k, v] of Object.entries(t.shadow)) add(`shadow-${kebab(k)}`, v);
 
-group('Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default …');
+group('Fixed sizes: h-header, h-control, h-keycap, h-hint-line, w-sidebar-default …');
 for (const [k, v] of Object.entries(t.size)) {
   if (typeof v === 'object') for (const [k2, v2] of Object.entries(v)) add(`spacing-${kebab(k)}-${kebab(k2)}`, px(v2));
   else add(`spacing-${kebab(k)}`, px(v));

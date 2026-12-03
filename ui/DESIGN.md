@@ -207,6 +207,10 @@ From SPEC.md §10, *Visual direction*:
   - Edge print (frame numbers such as `12` and `12A`, the stock name, and Review's corrections on the edge) is in a muted orange, like real edge markings. Only the active frame's marker and number there are in the accent.
   - Restrained, not skeuomorphic.
 - **Type.** Tabular or monospace figures for step readouts, dates and counts. States are always written as text (AUTO, CORRECTED, ACCEPTED, SKIPPED), never shown by color alone (NFR-ACC-01).
+- **Headers are readouts, the same on every page.** A small caps label over each value, set apart by space alone: no lines between them, no boxes round keys or notes.
+  - A key is a plain letter beside its label (*Sort S*), and a setting is a menu: its value, then ▾.
+  - Notes that need attention are plain caps (NO FLAT-FIELD, OFFLINE).
+  - Back is a `‹` first, the shortcut sheet's `?` last, and the header's buttons have no border, except the orange primary.
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
 - **Display (NFR-ACC-01).**
   - The theme is Auto, Standard or High contrast. Auto is high contrast while the system asks for more contrast.
@@ -274,7 +278,7 @@ Each step is a `text-<step>` utility that sets its size and, where it has them, 
 
 Spacing is Tailwind’s 4px scale, whose steps `0.5`, `1`, `1.5`, `2`, `3`, `4`, `5`, `6`, `8`, `10` are the design’s. Fixed sizes are spacing utilities of their own (`h-header`, `w-sidebar-default`):
 
-- **Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default …:** `header` 44px, `top-bar` 48px, `control` 28px, `control-l` 32px, `keycap` 18px, `deck-a` 214px, `deck-b` 246px, `hint-line` 32px, `deck-levels` 272px, `mode-bar` 44px, `frame-line` 28px, `slider-track` 2px, `slider-thumb-w` 5px, `slider-thumb-h` 14px, `slider-value-field` 64px, `loupe` 176px, `zoom-navigator-max` 150px, `sidebar-default` 380px, `sidebar-min` 320px, `sidebar-max` 560px, `tab` 24px, `step-button` 24px, `step-value` 19px, `tooltip-w` 240px, `form-label` 96px, `fact-label` 88px
+- **Fixed sizes: h-header, h-control, h-keycap, h-hint-line, w-sidebar-default …:** `header` 44px, `control` 28px, `control-l` 32px, `keycap` 18px, `deck-a` 214px, `deck-b` 246px, `hint-line` 32px, `deck-levels` 272px, `mode-bar` 44px, `frame-line` 28px, `slider-track` 2px, `slider-thumb-w` 5px, `slider-thumb-h` 14px, `slider-value-field` 64px, `loupe` 176px, `zoom-navigator-max` 150px, `sidebar-default` 380px, `sidebar-min` 320px, `sidebar-max` 560px, `tab` 24px, `step-button` 24px, `step-value` 19px, `tooltip-w` 240px, `form-label` 96px, `fact-label` 88px
 - **Export sizes: w-export-dialog, w-queue-panel, w-export-toast, w-indicator-bar, w-export-label:** `export-dialog` 580px, `queue-panel` 540px, `export-toast` 460px, `indicator-bar` 72px, `export-label` 104px, `queue-offset` 44px
 
 ## Elevation & Depth

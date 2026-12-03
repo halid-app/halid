@@ -1,30 +1,47 @@
 import type { ReactNode } from 'react';
 import type { StateProblem } from '../../backend/contract.gen';
+import { commandTitle, runCommand } from '../../commands';
 import { REVEAL } from '../../domain/exportJobs';
+import { keyLabel } from '../../keys/describe';
+import { cn } from '../../lib/cn';
 import { stateProblemText } from '../../store/messages';
-import { Button, CopyableText, VDivider } from '../../ui';
+import { Button, CopyableText } from '../../ui';
 
-interface PageHeaderProps {
-  backLabel: string;
-  backKey?: string;
-  onBack: () => void;
-  title: ReactNode;
-  children?: ReactNode;
-}
-
-export function PageHeader({ backLabel, backKey, onBack, title, children }: PageHeaderProps) {
+/** Every page's header: back, the page's readouts, `?` at the end; no lines between them, no boxes (§10). */
+export function PageHeader({ back, component, children }: { back?: string; component?: string; children: ReactNode }) {
   return (
-    <div className="flex h-top-bar flex-none items-center gap-3.5 border-b border-line-subtle pr-6 pl-3">
-      <Button variant="ghost" onClick={onBack} className="px-2.5">
-        ‹ {backLabel}
-        {backKey && <span className="font-mono text-hint text-fg-tertiary">{backKey}</span>}
-      </Button>
-      <VDivider />
-      {title}
-      <div className="flex-1" />
+    <div
+      data-component={component}
+      className="flex h-header flex-none items-stretch overflow-hidden border-b border-line-subtle pr-3 text-control whitespace-nowrap text-fg-secondary"
+    >
+      {back && (
+        <button
+          type="button"
+          title={`${back} (${keyLabel('nav.up')})`}
+          onClick={() => runCommand('nav.up')}
+          className="w-9 flex-none text-heading font-normal text-fg-secondary hover:text-fg focus-visible:focus-ring"
+        >
+          ‹
+        </button>
+      )}
       {children}
+      <div className="flex flex-none items-center pl-3">
+        <button
+          type="button"
+          title={commandTitle('shortcuts.toggle')}
+          onClick={() => runCommand('shortcuts.toggle')}
+          className="size-6 font-mono text-small text-fg-tertiary hover:text-fg focus-visible:focus-ring"
+        >
+          {keyLabel('shortcuts.toggle')}
+        </button>
+      </div>
     </div>
   );
+}
+
+/** The header's buttons, after its readouts. */
+export function HeaderActions({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex flex-none items-center gap-2 px-3', className)}>{children}</div>;
 }
 
 function Banner({

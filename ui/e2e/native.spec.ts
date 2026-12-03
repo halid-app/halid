@@ -56,7 +56,7 @@ test('a text field keeps its caret and selection', async ({ page }) => {
   expect(await range()).toEqual([0, 6]);
   const box = (await search.boundingBox())!;
   await page.keyboard.press('End');
-  await drag(page, [box.x + 4, box.y + box.height / 2], [box.width - 8, 0]);
+  await drag(page, [box.x + 1, box.y + box.height / 2], [box.width - 2, 0]);
   expect(await range()).toEqual([0, 10]);
   await page.keyboard.type('hp5');
   await expect(search).toHaveValue('hp5');

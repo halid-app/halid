@@ -260,6 +260,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
     t: 'VIEW',
     rows: [
       [['V'], 'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)'],
+      // Not in the handoff: the library's sort got a key in the style unification.
+      [['S'], 'Library sort: shot date → scan date → stock → name'],
       [['Z'], 'Review ↔ edit frame'],
       [['\\'], 'Hold: show before image'],
       // Its command's title, its name everywhere, for the handoff's "This sheet".
