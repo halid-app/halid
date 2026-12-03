@@ -14,6 +14,8 @@ interface LibraryRollRowProps {
   row: LibraryRoll;
   idx: number;
   selected: boolean;
+  /** The frame `h` `l` marked on its strip, which `o` opens. */
+  marked?: number;
   /** Just under its month's heading: the layout gives it less room above. */
   headed?: boolean;
   /** False while the list flings past: its thumbnails wait. */
@@ -24,6 +26,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   row,
   idx,
   selected,
+  marked,
   headed = false,
   still = true,
 }: LibraryRollRowProps) {
@@ -116,6 +119,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
               gap={thumb.gap}
               still={still}
               className="align-top"
+              active={marked}
               onFrameClick={(i) => void openScan(roll.id, i)}
             />
           )}

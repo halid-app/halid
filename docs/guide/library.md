@@ -4,7 +4,8 @@ Halid opens to the library: every roll you've imported, newest first. It **point
 are**: it never moves, copies or deletes a RAW file, and removing a roll or a scan from the library leaves the files
 alone.
 
-- `↑` `↓` (or `k` `j`) choose a roll, `Enter` opens its **roll page**, and `o` opens it straight in Review.
+- `↑` `↓` (or `k` `j`) choose a roll, `Enter` opens its **roll page**, and `o` opens it straight in Review, where you
+  left it. To open another frame, mark it first: in the strips view, `←` `→` (or `h` `l`) move along the roll.
 - `V` switches between **strips**, each roll as a strip of film, and **sleeves**, each roll as a binder page.
   `Space` opens a roll's sleeve page full size.
 - `/` searches by name, stock and notes. The bar above the rolls sorts them (by shot date, scan date, stock or name)

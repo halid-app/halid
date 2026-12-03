@@ -1076,7 +1076,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 ### 10.3 Library
 
-The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (`h` `l` on the selected roll, a sideways swipe or Shift and the wheel on any), and rolls stack vertically.
+The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (a sideways swipe or Shift and the wheel on any), and rolls stack vertically. On the selected roll, `h` `l` (`←` `→`) mark a frame, ▲ and its number in the accent as Review marks its frame, and the strip follows it; the first press marks the first frame. `o` opens Review at the marked frame, or where the roll was left when none is marked; opening a scan clears the mark.
 
 - **The top bar** counts the rolls and their frames ("1,200 rolls · 10,800 frames"), and while a search or a filter leaves some out, says so ("2 of 6 rolls · 48 frames"). As it narrows it drops, whole and in this order, the *Sort* label, the count and the search field's key.
 - **The filter bar**, under the header, is one line that scrolls sideways when it doesn't fit, fading out at the edge that runs on. Clear comes first, after FILTER: greyed out with no filters and no search, otherwise with the filters' count in the accent ("Clear 2"); it clears the search too.
