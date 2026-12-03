@@ -31,7 +31,7 @@ interface SegmentedProps<T extends string> extends VariantProps<typeof option> {
   'aria-label'?: string;
   /** A setting's control: focusable as one, with the `controls` scope's keys; its options aren't Tab stops. */
   control?: { id: string; disabled?: boolean };
-  /** Switched by a key of its own (the export dialog's scope): its options aren't Tab stops either. */
+  /** Switched by keys of its own (the export dialog's scope, the import's Format): its options aren't Tab stops either. */
   keyed?: boolean;
 }
 

@@ -126,6 +126,36 @@ describe('the metadata step', () => {
   });
 });
 
+describe('the metadata step’s Format', () => {
+  it('is one Tab stop: the arrows move it, round its ends, and ↵ goes on', async () => {
+    await importing(true);
+    await press('Enter');
+    await press('Enter');
+    await press('Enter');
+    expect(s().imp.step).toBe('metadata');
+    const group = document.querySelector<HTMLElement>('[data-choice="format"]')!;
+    expect(group.tabIndex).toBe(0);
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .every((b) => b.tabIndex === -1),
+    ).toBe(true);
+    const options = within(group).getAllByRole('button');
+    const pressed = () => options.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(pressed()).toBe(0);
+    act(() => group.focus());
+    await press('ArrowRight');
+    expect(pressed()).toBe(1);
+    await press('ArrowUp');
+    await press('ArrowUp');
+    expect(pressed()).toBe(options.length - 1);
+    const chosen = s().imp.format;
+    await press('Enter');
+    expect(s().imp.step).toBe('setup');
+    expect(s().imp.format).toBe(chosen);
+  });
+});
+
 describe('the setup step’s choices', () => {
   it('the arrows move the focused group, and only it', async () => {
     await importing();

@@ -346,14 +346,25 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
             <StockPicker target="import" stock={imp.stock} maxHeight={300} />
             <FormLabel>Format</FormLabel>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-              <Segmented
-                size="lg"
-                options={formatOptions()}
-                value={format}
-                onChange={(format) => impSet({ format })}
-                className="max-w-full flex-wrap"
+              {/* One Tab stop, the arrows moving its choice, as the import's radio groups are (FR-IMP-01). */}
+              <div
+                role="radiogroup"
                 aria-label="Format"
-              />
+                tabIndex={0}
+                data-key-scope="importChoice"
+                data-choice="format"
+                className="max-w-full rounded-control focus:focus-ring"
+              >
+                <Segmented
+                  keyed
+                  size="lg"
+                  options={formatOptions()}
+                  value={format}
+                  onChange={(format) => impSet({ format })}
+                  className="flex-wrap"
+                  aria-label="Format"
+                />
+              </div>
               {imp.format === null && <FormatFrom />}
             </div>
             <FormLabel>Shot</FormLabel>

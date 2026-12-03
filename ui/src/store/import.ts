@@ -18,7 +18,7 @@ import type {
 import { dayForm, showDay, toIso, unreadDay } from '../domain/dates';
 import { stockRecipe } from '../domain/recipes';
 import { rowOf } from '../domain/rolls';
-import { isNamed, type NamedFormat } from '../domain/formats';
+import { formatOptions, isNamed, type NamedFormat } from '../domain/formats';
 import type { Screen } from '../domain/types';
 import { cycle } from '../lib/lists';
 import { useData, type DataState, type ImportFolder } from './data';
@@ -37,16 +37,19 @@ export const IMPORT_CHOICES = {
   flat: ['suggested', 'file', 'none'] satisfies FlatChoice[],
 } as const;
 
-type Choice = keyof typeof IMPORT_CHOICES;
+type StepChoice = keyof typeof IMPORT_CHOICES;
 
-const isChoice = (s: string | null | undefined): s is Choice => !!s && s in IMPORT_CHOICES;
+/** What the arrows move while its group has focus: a step's choice, or the metadata's Format. */
+type Choice = StepChoice | 'format';
+
+const isChoice = (s: string | null | undefined): s is Choice => !!s && (s in IMPORT_CHOICES || s === 'format');
 
 /** A scan of an existing roll needs one; with no flat-field found, the first card would be a second "none". */
-export function choiceOptions<C extends Choice>(
+export function choiceOptions<C extends StepChoice>(
   choice: C,
   d: Pick<DataState, 'order' | 'importView'>,
 ): readonly (typeof IMPORT_CHOICES)[C][number][] {
-  const all: readonly (typeof IMPORT_CHOICES)[Choice][number][] = IMPORT_CHOICES[choice];
+  const all: readonly (typeof IMPORT_CHOICES)[StepChoice][number][] = IMPORT_CHOICES[choice];
   const offered = (o: (typeof all)[number]) =>
     (o !== 'existing' || d.order.length > 0) && (o !== 'suggested' || !!d.importView?.suggested);
   return all.filter(offered) as (typeof IMPORT_CHOICES)[C][number][];
@@ -62,7 +65,7 @@ interface ImportStep {
   readonly id: string;
   /** Its name on the step rail. */
   readonly label: string;
-  readonly choice?: Choice;
+  readonly choice?: StepChoice;
 }
 
 export const IMPORT_STEPS = [
@@ -176,7 +179,7 @@ export function importProgress(imp: ImportState, imports: DataState['imports']) 
   };
 }
 
-export function stepChoice(imp: ImportState): Choice | null {
+export function stepChoice(imp: ImportState): StepChoice | null {
   const step: ImportStep = IMPORT_STEPS[stepIndex(imp.step)];
   return step.choice ?? null;
 }
@@ -487,6 +490,14 @@ export function importActions(host: ImportHost): ImportActions {
           return void changeImport({ mirrored: cycle(IMPORT_CHOICES.side, view()?.mirrored ?? false, by) });
         case 'flat':
           return void changeImport({ flat: cycle(choiceOptions('flat', data()), shownFlat(view()), by) });
+        case 'format':
+          return impSet({
+            format: cycle(
+              formatOptions().map((o) => o.value),
+              importFormat(im, view()),
+              by,
+            ),
+          });
         case null:
           return;
       }
