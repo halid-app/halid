@@ -7,6 +7,7 @@ import { DETAIL_TABS } from '../domain/types';
 import type { ArgsTuple, CommandId } from '../commands';
 import { preferences, useData } from '../store/data';
 import { parseKeys, sameChord, withModifier, type KeySequence, type Modifier } from './chord';
+import { isMac } from './platform';
 import type { Scope } from './scopes';
 
 export interface Action {
@@ -132,6 +133,12 @@ const REVIEW: readonly Binding[] = [
   bind('selection', 'Esc', 'select.clear'),
   bind('review', 'V', 'review.cycleLayout'),
 ];
+
+/** Help: the Mac's ⌘? (its F1 needs Fn there), F1 elsewhere; the other key works too (FR-HELP-03). */
+function helpKeys(): Binding[] {
+  const [shown, other] = isMac() ? ['Ctrl+?', 'F1'] : ['F1', 'Ctrl+?'];
+  return [bind('global', shown, 'help.open'), quiet(bind('global', other, 'help.open'))];
+}
 
 /** All but Review's and the correction block's, the preset's frame keys first so hints show them. */
 const source = (frameKeys: Binding[]): readonly Binding[] => [
@@ -424,7 +431,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('global', 'Ctrl+Q', 'app.quit'),
   bind('global', 'Ctrl+I', 'import.open'),
   bind('global', 'Ctrl+,', 'prefs.open'),
-  bind('global', 'F1', 'help.open'),
+  ...helpKeys(),
   bind('global', 'Tab', 'focus.next'),
   bind('global', 'Shift+Tab', 'focus.previous'),
   bind('global', 'Ctrl+D', 'view.halfPageDown'),
@@ -502,12 +509,14 @@ export const NUMPAD = keymapFor('numpad');
 /** The presets as they ship. */
 export const KEYMAPS = { letters: LETTERS, numpad: NUMPAD } as const satisfies Record<KeyPreset, readonly Binding[]>;
 
-let made: { name: KeyPreset; overrides: readonly KeyOverride[]; keymap: readonly Binding[] } | null = null;
+let made: { name: KeyPreset; overrides: readonly KeyOverride[]; mac: boolean; keymap: readonly Binding[] } | null =
+  null;
 
 export function activeKeymap(): readonly Binding[] {
   const name = preferences().keys;
   const overrides = useData.getState().keymap;
-  if (made?.name !== name || made.overrides !== overrides)
-    made = { name, overrides, keymap: keymapFor(name, overrides) };
+  const mac = isMac();
+  if (made?.name !== name || made.overrides !== overrides || made.mac !== mac)
+    made = { name, overrides, mac, keymap: keymapFor(name, overrides) };
   return made.keymap;
 }
