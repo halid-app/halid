@@ -9,19 +9,17 @@ interface KeyHintLineProps {
   hints: KeyHint[];
   /** "SCANS" / "EDITING" on the roll page. */
   mode?: string;
-  /** Render every hint as a button, even those without an action: clicked, never a Tab stop, as its key is on it (SPEC FR-KEY-10). */
-  buttons?: boolean;
   /** The app's status at the line's end: the last message, the exports. */
   status: ReactNode;
   className?: string;
 }
 
-export function KeyHintLine({ help, hints, mode, buttons = false, status, className }: KeyHintLineProps) {
+export function KeyHintLine({ help, hints, mode, status, className }: KeyHintLineProps) {
   return (
     <div
       data-component="KeyHintLine"
       className={cn(
-        'flex h-hint-line flex-none items-center gap-4 overflow-hidden border-t border-line-subtle px-6 whitespace-nowrap',
+        'flex h-hint-line flex-none items-center gap-1.5 overflow-hidden border-t border-line-subtle px-4.5 whitespace-nowrap',
         className,
       )}
     >
@@ -42,33 +40,24 @@ export function KeyHintLine({ help, hints, mode, buttons = false, status, classN
       </button>
       {/* A narrow window drops hints from the end, whole: what doesn't fit wraps out of sight. */}
       <div className="flex h-6 min-w-0 flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden">
-        {hints.map((h) =>
-          buttons ? (
-            <button
-              key={h.k + h.t}
-              type="button"
-              tabIndex={-1}
-              title={h.t}
-              onClick={h.onClick}
-              className={cn(
-                'flex h-6 items-center gap-1.5 rounded-control px-1.5 text-meta hover:bg-row-hover hover:text-fg',
-                h.strong ? 'text-fg-secondary' : 'text-fg-tertiary',
-                h.onClick ? 'cursor-pointer' : 'cursor-default',
-              )}
-            >
-              <KeyCap>{h.k}</KeyCap>
-              {h.t}
-            </button>
-          ) : (
-            <span
-              key={h.k + h.t}
-              className={cn('flex items-center gap-1.5 text-meta', h.strong ? 'text-fg-secondary' : 'text-fg-tertiary')}
-            >
-              <KeyCap>{h.k}</KeyCap>
-              {h.t}
-            </span>
-          ),
-        )}
+        {hints.map((h) => (
+          // Clicked, never a Tab stop, as its key is on it (SPEC FR-KEY-10).
+          <button
+            key={h.k + h.t}
+            type="button"
+            tabIndex={-1}
+            title={h.t}
+            onClick={h.onClick}
+            className={cn(
+              'flex h-6 items-center gap-1.5 rounded-control px-1.5 text-meta hover:bg-row-hover hover:text-fg',
+              h.strong ? 'text-fg-secondary' : 'text-fg-tertiary',
+              h.onClick ? 'cursor-pointer' : 'cursor-default',
+            )}
+          >
+            <KeyCap>{h.k}</KeyCap>
+            {h.t}
+          </button>
+        ))}
       </div>
       {status}
     </div>

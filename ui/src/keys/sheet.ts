@@ -88,6 +88,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['review.cycleLayout'], 'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)', {
           also: ['library.toggleView'],
         }),
+        row(['library.cycleSort'], 'Library sort: shot date → scan date → stock → name'),
         titled('view.toggleEdit'),
         titled('view.before'),
         titled('shortcuts.toggle'),

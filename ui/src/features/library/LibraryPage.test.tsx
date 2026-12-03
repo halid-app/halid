@@ -16,6 +16,19 @@ describe('the library', () => {
     expect(count()).toBe('1 of 6 rolls · 36 frames');
   });
 
+  it('S steps through the sorts, and the header’s Sort menu shows the one in use', async () => {
+    render(<App />);
+    await settle();
+    const sort = () => document.querySelector<HTMLSelectElement>('[data-part="sort"] select')!.value;
+    expect([s().query.sort, sort()]).toEqual(['shot', 'shot']);
+    await press('KeyS');
+    await press('KeyS');
+    expect([s().query.sort, sort()]).toEqual(['stock', 'stock']);
+    fireEvent.change(document.querySelector('[data-part="sort"] select')!, { target: { value: 'name' } });
+    await press('KeyS');
+    expect(s().query.sort).toBe('shot');
+  });
+
   it('with no roll matching, says what is filtering; Clear works for the search alone', async () => {
     render(<App />);
     await settle();

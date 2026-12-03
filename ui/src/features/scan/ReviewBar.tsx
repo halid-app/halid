@@ -10,11 +10,10 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { selectedCount } from '../../store/selection';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Badge, Button, ButtonKey, KeyHintLine } from '../../ui';
+import { Badge, Button, ButtonKey, KeyHintLine, Readout } from '../../ui';
 import { StatusLine } from '../app/StatusLine';
 import { ExposureVerdict, MiniHistogram } from './Histogram';
 import { FrameNotes } from './FrameNotes';
-import { Readout } from './Readout';
 import { StateBadge } from './StateBadge';
 import { correctionsText } from '../../domain/steps';
 import { EFFECTS, tryText } from '../../domain/exposure';
@@ -48,7 +47,7 @@ export function ReviewBar() {
         <Readout
           size="bar"
           label="Frame"
-          className="w-22 border-l-0 pl-6"
+          className="w-22 pl-6"
           valueClassName="gap-1 font-mono text-readout-m font-medium text-fg"
         >
           <span aria-hidden className="text-small text-accent">
@@ -131,11 +130,9 @@ export function ReviewBar() {
         </Readout>
       </div>
       <KeyHintLine
-        buttons
         help={helpHint()}
         hints={scanHints(false, reviewMode, null, true, selected)}
         status={<StatusLine />}
-        className="gap-1.5 px-4.5"
       />
     </div>
   );

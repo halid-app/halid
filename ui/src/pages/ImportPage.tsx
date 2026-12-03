@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { isEnabled, runCommand, type CommandRef } from '../commands';
-import { Button, ButtonKey, KeyHintLine, ScreenLayout } from '../ui';
+import { Button, ButtonKey, KeyHintLine, Readout, ScreenLayout } from '../ui';
 import {
   FolderStep,
   ImportSummary,
@@ -64,7 +64,7 @@ export function ImportPage() {
   const imp = useApp((s) => s.imp);
   const from = useApp((s) => s.from);
   const target = useRoll(imp.target);
-  const { back, impSet } = useApp.getState();
+  const { impSet } = useApp.getState();
   const finished = useData((d) => importProgress(imp, d.imports).finished);
   const folder = useData((d) => d.importFolder);
   const view = useData((d) => d.importView);
@@ -81,23 +81,19 @@ export function ImportPage() {
     <ScreenLayout
       label="Import"
       header={
-        <PageHeader
-          backLabel={from === 'roll' ? 'Roll' : 'Library'}
-          onBack={back}
-          title={
-            <span className="min-w-0 flex-1 truncate text-heading font-semibold">
-              {title}
-              {loaded && <span className="font-normal text-fg-tertiary"> · {baseName(loaded)}</span>}
-            </span>
-          }
-        >
-          <Stepper
-            steps={STEP_LABELS}
-            current={stepIndex(imp.step)}
-            reach={imp.step === 'progress' ? -1 : fast ? stepIndex('setup') : stepIndex(imp.step) - 1}
-            holds={fast ? stepIndex('setup') : undefined}
-            onStep={(i) => impSet({ step: IMPORT_STEPS[i].id })}
-          />
+        <PageHeader back={from === 'roll' ? 'Roll page' : 'Library'}>
+          <Readout label={title} className="flex-[0_1_auto] pl-1" valueClassName="font-semibold text-fg">
+            <span className="min-w-0 truncate">{loaded ? baseName(loaded) : 'No folder yet'}</span>
+          </Readout>
+          <div className="flex min-w-0 flex-1 items-center justify-end px-3">
+            <Stepper
+              steps={STEP_LABELS}
+              current={stepIndex(imp.step)}
+              reach={imp.step === 'progress' ? -1 : fast ? stepIndex('setup') : stepIndex(imp.step) - 1}
+              holds={fast ? stepIndex('setup') : undefined}
+              onStep={(i) => impSet({ step: IMPORT_STEPS[i].id })}
+            />
+          </div>
         </PageHeader>
       }
       footer={

@@ -1,10 +1,11 @@
 // Library and sleeve-page commands.
 import type { Filters, RollId, Sort } from '../backend/contract.gen';
+import { SORT_KEYS } from '../domain/library';
 import { sleeveColumns } from '../domain/libraryLayout';
 import { libraryMonths, monthOf } from '../domain/months';
 import { isOffline, scansOf, variantOf } from '../domain/rolls';
 import type { LibView } from '../domain/types';
-import { clampIndex } from '../lib/lists';
+import { clampIndex, cycle } from '../lib/lists';
 import { useApp } from '../store/app';
 import { libraryRolls, selectedRoll, useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
@@ -89,6 +90,10 @@ export const libraryCommands = defineCommands({
     run: (a: { view: LibView }) => (toLibrary(), s().setLibView(a.view)),
   },
   'library.setSort': { title: 'Sort library', run: (a: { sort: Sort }) => (toLibrary(), s().setSort(a.sort)) },
+  'library.cycleSort': {
+    title: 'Next sort',
+    run: () => s().setSort(cycle(SORT_KEYS, s().query.sort, 1)),
+  },
   'library.filter': { title: 'Filter library', run: (a: Partial<Filters>) => (toLibrary(), s().setFilter(a)) },
   'library.clearFilters': { title: 'Clear filters', run: () => (toLibrary(), s().clearFilters()) },
   'library.toggleFilters': { title: 'Show or hide the filters', run: () => (toLibrary(), s().toggleLibFilters()) },

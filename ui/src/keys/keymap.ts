@@ -304,6 +304,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('library', 'o', 'library.openScan'),
   bind('library', 'Space', 'library.openSleeve'),
   bind('library', 'V', 'library.toggleView'),
+  bind('library', 'S', 'library.cycleSort'),
   bind('library', 'f', 'library.toggleFilters'),
   bind('library', 'Shift+L', 'library.locate'),
   // As the roll page's ⇧⌫ takes a scan out of the library.

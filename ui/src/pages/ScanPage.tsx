@@ -20,15 +20,7 @@ function EditHints() {
   const controls = useApp((s) => !s.sidebar.hidden);
   // The hints follow the step convention and the Shift multiplier.
   useData((d) => d.preferences);
-  return (
-    <KeyHintLine
-      buttons
-      help={helpHint()}
-      hints={scanHints(true, 'grid', mode, controls)}
-      status={<StatusLine />}
-      className="gap-1.5 px-4.5"
-    />
-  );
+  return <KeyHintLine help={helpHint()} hints={scanHints(true, 'grid', mode, controls)} status={<StatusLine />} />;
 }
 
 /** Review (the scanning view) and Edit (`Z`), sharing one header. */

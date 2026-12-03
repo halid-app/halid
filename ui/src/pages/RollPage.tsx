@@ -1,7 +1,7 @@
 import { runCommand } from '../commands';
-import { Badge, Button, ButtonKey, SectionLabel, KeyHintLine, ScreenLayout } from '../ui';
+import { Badge, Button, ButtonKey, SectionLabel, KeyHintLine, Note, Readout, ScreenLayout } from '../ui';
 import { ThumbStrip } from '../features/library/Thumbs';
-import { OfflineBanner, PageHeader, UnreadableBanner } from '../features/app/PageHeader';
+import { HeaderActions, OfflineBanner, PageHeader, UnreadableBanner } from '../features/app/PageHeader';
 import { StatusLine } from '../features/app/StatusLine';
 import { RollConversion } from '../features/roll/RollConversion';
 import { RollMetadataForm } from '../features/roll/RollMetadataForm';
@@ -9,7 +9,8 @@ import { useRollHints } from '../features/roll/rollHints';
 import { ScanList } from '../features/roll/ScanList';
 import { fmt } from '../domain/formats';
 import { isOffline, sameVariant, summaryFrames, variantOf, type FrameSummary } from '../domain/rolls';
-import { progressText, STATE_LABELS } from '../domain/states';
+import { acceptedText, stateCounts, STATE_LABELS } from '../domain/states';
+import { shotText } from '../domain/dates';
 import { keyLabel } from '../keys/describe';
 import { helpHint } from '../keys/hints';
 import { useApp } from '../store/app';
@@ -43,23 +44,43 @@ export function RollPage() {
     <ScreenLayout
       label="Roll page"
       header={
-        <PageHeader
-          backLabel="Library"
-          backKey={keyLabel('nav.up')}
-          onBack={() => runCommand('nav.up')}
-          title={
+        <PageHeader back="Library">
+          <Readout
+            label="Roll"
+            title={roll.name}
+            className="flex-[0_1_auto] pl-1"
+            valueClassName="font-semibold text-fg"
+          >
+            <span className="min-w-0 truncate">{roll.name}</span>
+          </Readout>
+          <Readout label="Stock" className="max-lg:hidden">
+            {roll.stock?.name ?? 'No stock'}
+          </Readout>
+          <Readout label="Format">{F.label}</Readout>
+          <Readout label="Shot" className="max-xl:hidden">
+            {shotText(roll.shot) || '—'}
+          </Readout>
+          <Readout label="Notes" className="flex-[1_1_0]">
+            {offline ? <Note>OFFLINE</Note> : <span className="text-fg-faint">—</span>}
+          </Readout>
+          {sel.variant && (
             <>
-              <span className="min-w-0 truncate text-heading font-semibold">{roll.name}</span>
-              {offline && <Badge>OFFLINE</Badge>}
+              <Readout label="Accepted" part="accepted" valueClassName="font-mono font-medium text-fg tabular-nums">
+                {acceptedText(sel.variant.states, frames.length)}
+              </Readout>
+              <Readout label="Skipped" part="skipped" valueClassName="font-mono font-medium text-fg tabular-nums">
+                {stateCounts(sel.variant.states).skipped}
+              </Readout>
             </>
-          }
-        >
-          <Button tabIndex={-1} onClick={() => runCommand('export.open')}>
-            Export…
-          </Button>
-          <Button variant="primary" tabIndex={-1} className="px-3.5" onClick={() => runCommand('roll.openVariant')}>
-            Open {sel.scan?.name} · {sel.variant?.name} <ButtonKey>{keyLabel('roll.openVariant')}</ButtonKey>
-          </Button>
+          )}
+          <HeaderActions>
+            <Button variant="ghost" tabIndex={-1} onClick={() => runCommand('export.open')}>
+              Export… <ButtonKey>{keyLabel('export.open')}</ButtonKey>
+            </Button>
+            <Button variant="primary" tabIndex={-1} className="px-3.5" onClick={() => runCommand('roll.openVariant')}>
+              Open {sel.scan?.name} · {sel.variant?.name} <ButtonKey>{keyLabel('roll.openVariant')}</ButtonKey>
+            </Button>
+          </HeaderActions>
         </PageHeader>
       }
       banner={
@@ -85,13 +106,7 @@ export function RollPage() {
         )
       }
       footer={
-        <KeyHintLine
-          buttons
-          help={helpHint()}
-          mode={editing ? 'EDITING' : 'SCANS'}
-          hints={hints}
-          status={<StatusLine />}
-        />
+        <KeyHintLine help={helpHint()} mode={editing ? 'EDITING' : 'SCANS'} hints={hints} status={<StatusLine />} />
       }
     >
       <div className="flex-1 overflow-auto">
@@ -104,11 +119,6 @@ export function RollPage() {
               <Badge tone="solid" size="inline">
                 PICK
               </Badge>
-            )}
-            {sel.variant && (
-              <span className="font-mono text-small text-fg-secondary tabular-nums">
-                {progressText(sel.variant.states, frames.length)}
-              </span>
             )}
           </div>
           {sel.scan && sel.variant && (

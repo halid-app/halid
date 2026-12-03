@@ -177,7 +177,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
   - The **frame number**, as edge print.
   - Its **non-zero corrections**, for example `D+2 M−1`: in the edge print in Overview and Single, in the edge print's own colour (the accent stays off the film, §10), and in the caption in Strip.
   - Its **state** (*Auto*, *Corrected*, *Accepted* or *Skipped*) and its exposure in EV, in a caption under the frame, in Overview and Strip. Single has no caption, so its frame is larger: the bar says the one frame's state and EV. Until its conversion arrives, the frame shows the camera's preview (FR-IMP-03) and its caption says CONVERTING where the EV goes (in Single, the bar says *Not rendered yet*). A caption too narrow for all of it leaves out the EV first, then the notes, whole.
-- A slim **header** is a row of readouts, as on a scanner's status panel: a small label over each value, a hairline between them. They are the roll, stock, scan and variant, film type, levels mode (its tip says what Roll and Frame mean), the notes (the variant's recipe when it has one (FR-ADJ-06), a *No flat-field* badge when there's no flat, and the like), the view (Review or Edit), Review's layout, the surround, and progress: *Accepted* "14/35", the accepted of the frames not skipped, or "35" once every frame is accepted or skipped, and *Skipped*. The view, layout and surround readouts name their keys, and a click on one runs the same command as its key. With too little room, the scan's details drop first, whole (the levels mode, then the scan and the stock), then the notes fold into one (*2 NOTES*) whose tip lists them, and only then does the roll's name shorten.
+- A slim **header** is a row of readouts, as on a scanner's status panel: a small label over each value, space between them. They are the roll, stock, scan and variant, film type, levels mode (its tip says what Roll and Frame mean), the notes (the variant's recipe when it has one (FR-ADJ-06), *No flat-field* when there's no flat, and the like), the view (Review or Edit), Review's layout, the surround, and progress: *Accepted* "14/35", the accepted of the frames not skipped, or "35" once every frame is accepted or skipped, and *Skipped*. The view, layout and surround are menus: each names its key, which steps to the next value, and a click lists them. With too little room, the scan's details drop first, whole (the levels mode, then the scan and the stock), then the notes fold into one (*2 NOTES*) whose tip lists them, and only then does the roll's name shorten.
 - **Review's bottom bar** holds readouts, as the header does. Those up to the roll navigator keep their width, so what's read on every frame stays in place:
   - The active frame's number, state and notes (CHECK CROP among them in Single, where no caption says it), and how many frames are selected (FR-ROLL-03).
   - Its non-zero corrections, in full.
@@ -404,8 +404,8 @@ The app opens to the library: every roll the user has imported, with its metadat
 | FR-LIB-06 | Film camera, film lens and notes. A new roll's camera and lens start empty, and the ones on earlier rolls in the library are offered as you type, most recent first, at import and on the roll page; the lenses used with the camera typed come first, a name one letter off what's typed (from four letters) is offered after those that contain it, so a slip like "Leice" still finds "Leica M4-P", and anything else can be typed. Nothing about a new roll is made up: its stock and shot dates start empty too. Its format can't start empty, as it crops every frame (FR-LIB-04): it starts as the last roll's, the one added to the library last, or 35mm for the library's first, and until one is chosen the import says which ("From your last roll, Portra 400 · Aug 2026", or "Not chosen yet"), so it's a starting point the photographer sees, not a fact about the roll it made up. The roll name defaults to the stock plus the shot date (for example "Portra 400 · Aug 2026") and can be edited. | P1 |
 | FR-LIB-07 | **Strips view:** every roll as a horizontal film strip of its frames that scrolls sideways. Rolls stack vertically, newest first. A strip that runs past the view fades out at that edge. The selected roll's line is highlighted. | P0 |
 | FR-LIB-08 | **Sleeve view:** every roll as an archival sleeve page from a binder, with its strips laid out in rows (§5.1 lengths). Pages flow in a grid, each captioned with the roll's name, its shot dates and, when other rolls were shot the same day, its place among them ("2 of 2"). Opening a roll shows its page full size. `V` switches between strips and sleeves. | P0 |
-| FR-LIB-09 | Sort by shot date (the default), scan date, stock or name. | P0 |
-| FR-LIB-10 | Filter by stock, process and format (and status, camera and shot year), and search by name, stock, camera, lens and notes. A camera is one whatever its case, accents or spaces at the ends. The filters' row shows when asked for (`f`, or the Filter button, which counts the filters on) and while a filter is on. An empty library shows only Import: nothing to view, sort, search or filter yet. | P1 |
+| FR-LIB-09 | Sort by shot date (the default), scan date, stock or name. `S` steps through them, and the header's *Sort* lists them. | P0 |
+| FR-LIB-10 | Filter by stock, process and format (and status, camera and shot year), and search by name, stock, camera, lens and notes. A camera is one whatever its case, accents or spaces at the ends. The filters' row shows when asked for (`f`, or the header's *Filter*, which counts the filters on) and while a filter is on. An empty library's header shows only its name: there is nothing to lay out, sort, search or filter yet, and the page's own *Import a roll…* is the one to press. | P1 |
 | FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. It says only what the app knows, that the folder isn't found: a drive unplugged and a folder moved look the same. "Locate…" relinks a moved folder; Review has it too, on a banner over the frames in each layout. A scan back online, found again or relinked, is analysed again: frames that couldn't be read while it was gone are read then. | P0 |
 | FR-LIB-12 | **Portability.** Every scan folder carries its roll's ID and a copy of the roll's metadata, so adding folders to a new or rebuilt library restores the rolls and groups their scans. A flat-field file kept in the scan's folder goes with it, to another place or another computer (§9.6). | P0 |
 | FR-LIB-13 | **Roll page:** the selected variant first, its frames as a strip with its name, whether it's the pick and how far it is ("34 accepted · 2 skipped"), and under it its conversion settings (process, the B&W source channel, and auto levels from the whole roll or each frame), headed with its name; then its scans and their variants, each with how far it is and whether its scan is offline or can't be read, the roll's metadata form, and the actions from §6.12. Open and Export act on the selected variant. Two of the roll's details reach its frames too, as facts about the film rather than changes to a frame: a new format renders every frame with its crop at the new aspect (FR-LIB-04), each crop kept as it was set, so the old format gives them back; and a stock of another process moves the variants on the old one's film type to the new one's (FR-LIB-03, FR-IMP-05), and says how many moved. A frame's undo doesn't reach either. | P0 |
@@ -452,7 +452,7 @@ The app is keyboard-first (NFR-KEY-01). Each shortcut triggers an **action ID**,
 | FR-KEY-07 | Every detail-view control can be reached with `Tab` / `Shift+Tab`, which go round the open tab's controls, the Lab tab's step buttons included (§10.2). Elsewhere (the roll page's Conversion, Export's settings, Preferences, Welcome's keys) a control is one `Tab` stop among the page's or the dialog's, and `Tab` carries on past it. `↑` / `↓` adjust the focused control, and holding `Shift` gives coarse steps. They stop at its ends, as a slider's do: `↑` picks a choice's next option and `↓` the one before, never going round from the last to the first, so a stray `↓` never turns 100% into 200%; a toggle's options are its default, then the other. On a choice, `Enter` or `Space` picks the next option and `Shift+Enter` the previous one, and these go round. `Backspace` resets the control, and `Esc` sends focus back to the image. While a control has focus, the correction keys are ignored. | P0 |
 | FR-KEY-08 | Key hints use the viewer's real layout labels where the Keyboard Map API exists (WebView2 on Windows). Elsewhere a layout picker in settings chooses the labels. | P1 |
 | FR-KEY-09 | **The command palette** (`:` or `Ctrl+K`): every command that applies where you are and would run now (*Sync selection* only with several frames selected), found by typing part of its name or another word for it (*keyboard*, *shortcut sheet*), with its key from the key map. A command has one name, its title, in the palette, the menus and the shortcut sheet; an entry that carries a value says it (*Sort by shot date*, *Remove Harbour from library…*). It also reaches every command that has no key (Locate…, the setups, a surround, a roll by name, *Detect frame again*, a damaged scan's *Start over…*), except a dialog's own buttons, which Tab reaches inside it, and Copy and Paste, the clipboard's keys. With nothing typed it lists what the page offers, then Preferences and Help; when nothing matches, it says so. Its commands for a roll act on the roll on show: on the library, the selected one, as Export does. | P0 |
-| FR-KEY-10 | **`Tab` is for the view's inputs:** its text fields, choices, sliders and controls, and lists. The buttons of a page's header, the import's step rail and the key-hint line aren't `Tab` stops: they can be clicked, and what they do has a key or is in the command palette. An input in a header is one (the library's sort and search). A page opens with focus in its view, so its first `Tab` goes to the view's first input, not to the top of the window. Review has no inputs, so `Tab` has little to do there: its frames move with the arrows. A dialog's buttons are stops, as that's how *OK* and *Cancel* are reached. | P1 |
+| FR-KEY-10 | **`Tab` is for the view's inputs:** its text fields, choices, sliders and controls, and lists. The buttons of a page's header, its menus that a key steps through (the library's layout, Review's view, layout and surround), the import's step rail and the key-hint line aren't `Tab` stops: they can be clicked, and what they do has a key or is in the command palette. An input in a header is one (the library's sort and search). A page opens with focus in its view, so its first `Tab` goes to the view's first input, not to the top of the window. Review has no inputs, so `Tab` has little to do there: its frames move with the arrows. A dialog's buttons are stops, as that's how *OK* and *Cancel* are reached. | P1 |
 
 ### 7.2 Correction block (Letters preset, the default)
 
@@ -988,6 +988,10 @@ These wireframes show structure only. The design itself is being done in Claude 
   - Edge print (frame numbers such as `12` and `12A`, the stock name, and Review's corrections on the edge) is in a muted orange, like real edge markings. Only the active frame's marker and number there are in the accent.
   - Restrained, not skeuomorphic.
 - **Type.** Tabular or monospace figures for step readouts, dates and counts. States are always written as text (AUTO, CORRECTED, ACCEPTED, SKIPPED), never shown by color alone (NFR-ACC-01).
+- **Headers are readouts, the same on every page.** A small caps label over each value, set apart by space alone: no lines between them, no boxes round keys or notes.
+  - A key is a plain letter beside its label (*Sort S*), and a setting is a menu: its value, then ▾.
+  - Notes that need attention are plain caps (NO FLAT-FIELD, OFFLINE).
+  - Back is a `‹` first, the shortcut sheet's `?` last, and the header's buttons have no border, except the orange primary.
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
 - **Display (NFR-ACC-01).**
   - The theme is Auto, Standard or High contrast. Auto is high contrast while the system asks for more contrast.
@@ -1010,8 +1014,8 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 ```
 +--------------------------------------------------------------------------------------------+
-|  ROLL                  |STOCK     |SCAN       |PROCESS|NOTES     |VIEW Z|LAYOUT V|ACCEPTED |
-|‹ Portra 400 · Aug 2026 |Portra 400|2 · neutral|C-41   |NO FLAT   |Review|Overview|14/36    |
+|  ROLL                   STOCK      SCAN        PROCESS NOTES      VIEW Z LAYOUT V ACCEPTED |
+|‹ Portra 400 · Aug 2026  Portra 400 2 · neutral C-41    NO FLAT    Review Overview 14/36    |
 +--------------------------------------------------------------------------------------------+
 |  o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o |
 |   +----------+  +----------+  +----------+  +----------+  +----------+  +----------+       |
@@ -1040,7 +1044,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 ```
 +--------------------------------------------------------------------------------------------+
-| < Portra 400 · Aug 2026 | Scan 2 · neutral | C-41 | Levels: Roll        14/36 accepted     |
+| < Portra 400 · Aug 2026   Scan 2 · neutral   C-41   Levels: Roll        14/36 accepted     |
 +------------------------------------------------------------------+-------------------------+
 |                                                                  | histogram  R  G  B      |
 |                                                                  |  .:|||::.  .:||:.  .:|. |
@@ -1081,7 +1085,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (a sideways swipe or Shift and the wheel on any), and rolls stack vertically. On the selected roll, `h` `l` (`←` `→`) mark a frame, ▲ and its number in the accent as Review marks its frame, and the strip follows it; the first press marks the first frame. `o` opens Review at the marked frame, or where the roll was left when none is marked; opening a scan clears the mark.
 
-- **The top bar** counts the rolls and their frames ("1,200 rolls · 10,800 frames"), and while a search or a filter leaves some out, says so ("2 of 6 rolls · 48 frames"). As it narrows it drops, whole and in this order, the *Sort* label, the count and the search field's key.
+- **The header** is a row of readouts, as on every page: *Library* over the count of rolls and their frames ("1,200 rolls · 10,800 frames"; while a search or a filter leaves some out, "2 of 6 rolls · 48 frames"), then *Layout* (strips or sleeves, `V`), *Sort* (`S`), *Search* (`/`) and *Filter* (`f`), then *Import*. As the window narrows, the search field gives way first.
 - **The filter bar**, under the header, is one line that scrolls sideways when it doesn't fit, fading out at the edge that runs on. Clear comes first, after FILTER: greyed out with no filters and no search, otherwise with the filters' count in the accent ("Clear 2"); it clears the search too.
 - **No rolls match** says what is filtering (the search, and each filter on), above *Clear filters and search*.
 - A long roll name is shortened, on its row and its sleeve page's caption, so its progress and *Locate…* stay in view.
@@ -1092,7 +1096,8 @@ The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (a sideways 
 
 ```
 +--------------------------------------------------------------------------------------------+
-| LIBRARY   [Strips] Sleeves      Sort: shot date v      Search...             [Import]      |
+| LIBRARY            LAYOUT V    SORT S        SEARCH /              FILTER f             ?  |
+| 6 rolls · 168 fr.  Strips ▾    Shot date ▾   Names, stocks, ...    None ▾     Import ⌘I    |
 +--------------------------------------------------------------------------------------------+
 | Portra 400 · Aug 2026   Kodak Portra 400 · 35mm · 12-19 Aug 2026 · 2 scans · 36/36         |
 | o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o   |
@@ -1111,7 +1116,8 @@ The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per r
 
 ```
 +--------------------------------------------------------------------------------------------+
-| LIBRARY   Strips [Sleeves]      Sort: shot date v      Search...             [Import]      |
+| LIBRARY            LAYOUT V    SORT S        SEARCH /              FILTER f             ?  |
+| 6 rolls · 168 fr.  Sleeves ▾   Shot date ▾   Names, stocks, ...    None ▾     Import ⌘I    |
 +--------------------------------------------------------------------------------------------+
 |  +--------------------------+  +--------------------------+  +--------------------------+  |
 |  | [ 1][ 2][ 3][ 4][ 5][ 6] |  | [ 1 ][ 2 ][ 3 ]          |  | [ 1][ 2][ 3][ 4][ 5][ 6] |  |
@@ -1125,7 +1131,7 @@ The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per r
 
 ### 10.4 Roll page (FR-LIB-13)
 
-The page leads with pictures, as a lab scanner's order screen leads with the frames: the selected variant's strip comes first, above the fold at 960×500, with its name, a PICK badge when it's the pick, and how far it is. One variant is the page's subject: the strip, the Conversion section, *Open* and *Export…* all follow the selection, which starts on the pick (FR-VER-03).
+The page leads with pictures, as a lab scanner's order screen leads with the frames: the selected variant's strip comes first, above the fold at 960×500, with its name and a PICK badge when it's the pick. The header is a row of readouts, as on every page: the roll, its stock, format and shot dates, its notes (OFFLINE), and how far the selected variant is (*Accepted*, *Skipped*), then *Export…* and *Open*. One variant is the page's subject: the strip, the header's progress, the Conversion section, *Open* and *Export…* all follow the selection, which starts on the pick (FR-VER-03).
 
 The Conversion section sits under the strip and names the variant it changes ("CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES"): its process, its B&W source channel (on B&W rolls, with a line on what each does), whether its auto levels come from the whole roll or each frame, and its recipe. E-6 is shown, not offered. An offline scan's settings are in its folder: the section says so. `C` goes into it, and `Esc` comes back out.
 
@@ -1137,9 +1143,11 @@ The Conversion section sits under the strip and names the variant it changes ("C
 
 ```
 +--------------------------------------------------------------------------------------------+
-| < Library    Portra 400 · Aug 2026                     [Export...]  [Open Scan 2 · warm ↵] |
+|   ROLL                   STOCK             FORMAT  SHOT            ACCEPTED SKIPPED  ?     |
+| < Portra 400 · Aug 2026  Kodak Portra 400  35mm    12–19 Aug 2026  12/34    2              |
+|                                            Export... ⌘E   [Open Scan 2 · warm ↵]           |
 +--------------------------------------------------------------------------------------------+
-| SCAN 2 · WARM                                 12/34 accepted · 2 skipped                   |
+| SCAN 2 · WARM                                                                              |
 | [ the selected variant's frames, as a strip ................................. ]            |
 +----------------------------------------------+---------------------------------------------+
 | CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES   | SCANS                                       |

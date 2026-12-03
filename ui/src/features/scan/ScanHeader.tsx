@@ -1,19 +1,26 @@
-import { commandTitle, runCommand } from '../../commands';
+import { runCommand } from '../../commands';
 import { analysisProblem } from '../../domain/problems';
 import { recipeSteps } from '../../domain/recipes';
 import { acceptedText, stateCounts } from '../../domain/states';
 import { PROCESS_LABELS } from '../../domain/stocks';
-import { REVIEW_MODES, SURROUNDS } from '../../domain/types';
+import { REVIEW_MODE_KEYS, REVIEW_MODES, SURROUND_KEYS, SURROUNDS } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { SCREEN_SCOPES } from '../../keys/scopes';
 import { surroundOf, useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { useCurRoll, useOpen, useOpenStates, useScans } from '../../store/hooks';
-import { Badge } from '../../ui';
-import { Readout } from './Readout';
+import { MenuValue, Note, Readout } from '../../ui';
+import { PageHeader } from '../app/PageHeader';
 import { cn } from '../../lib/cn';
 import { useInnerSize } from '../../lib/size';
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+
+const VIEWS = [
+  { value: 'scan', label: 'Review' },
+  { value: 'detail', label: 'Edit' },
+] as const;
+const LAYOUTS = REVIEW_MODE_KEYS.map((k) => ({ value: k, label: REVIEW_MODES[k] }));
+const SURROUND_OPTIONS = SURROUND_KEYS.map((k) => ({ value: k, label: SURROUNDS[k].label }));
 
 const LEVELS = {
   roll: {
@@ -26,16 +33,15 @@ const LEVELS = {
   },
 } as const;
 
-/** A note beside the scan's name: a badge, or one of its own. */
+/** A note beside the scan's name: plain caps, or one of its own. */
 interface ScanNote {
   label: string;
   tip: string;
-  tone?: 'bright' | 'fallback';
   component?: string;
-  badge?: (tip: string, label: string) => ReactNode;
+  note?: (tip: string, label: string) => ReactNode;
 }
 
-/** The roll's name, the scan's details and its notes, as readouts. The details drop first, whole, as the window narrows; with no room for the notes, one "N NOTES" badge says them in its tip, and only then does the name shorten (§10). */
+/** The roll's name, the scan's details and its notes, as readouts. The details drop first, whole, as the window narrows; with no room for the notes, one "N NOTES" says them in its tip, and only then does the name shorten (§10). */
 function ScanTitle({
   name,
   details,
@@ -66,7 +72,7 @@ function ScanTitle({
       <Readout
         label="Roll"
         title={name}
-        className={cn('border-l-0 pl-1', fold && 'flex-[0_1_auto]')}
+        className={cn('pl-1', fold && 'flex-[0_1_auto]')}
         valueClassName="font-semibold text-fg"
       >
         <span className={cn(fold && 'min-w-0 truncate')}>{name}</span>
@@ -80,22 +86,22 @@ function ScanTitle({
       >
         {shown.length === 0 && <span className="text-fg-faint">—</span>}
         {!fold && shown.length > 0 && (
-          <div ref={row} className="flex w-max flex-none items-center gap-2">
+          <div ref={row} className="flex w-max flex-none items-center gap-3">
             {shown.map((n) =>
-              n.badge ? (
-                <Fragment key={n.label}>{n.badge(n.tip, n.label)}</Fragment>
+              n.note ? (
+                <Fragment key={n.label}>{n.note(n.tip, n.label)}</Fragment>
               ) : (
-                <Badge key={n.label} data-component={n.component} tone={n.tone} size="md" title={n.tip}>
+                <Note key={n.label} data-component={n.component} title={n.tip}>
                   {n.label}
-                </Badge>
+                </Note>
               ),
             )}
           </div>
         )}
         {fold && (
-          <Badge size="md" data-part="notes" title={shown.map((n) => `${n.label}: ${n.tip}`).join('\n')}>
+          <Note data-part="notes" title={shown.map((n) => `${n.label}: ${n.tip}`).join('\n')}>
             {shown.length} {shown.length > 1 ? 'NOTES' : 'NOTE'}
-          </Badge>
+          </Note>
         )}
       </Readout>
     </>
@@ -118,20 +124,7 @@ export function ScanHeader() {
   if (!roll || !open || !scan) return null;
   const view = detail ? 'detail' : 'scan';
   return (
-    <div
-      data-component="ScanHeader"
-      className="flex h-header flex-none items-stretch overflow-hidden border-b border-line-subtle pr-3 text-control whitespace-nowrap text-fg-secondary"
-    >
-      {/* A header's buttons are clicked; their keys do the rest (SPEC FR-KEY-10). */}
-      <button
-        type="button"
-        tabIndex={-1}
-        title={`Back (${keyLabel('nav.up')})`}
-        onClick={() => runCommand('nav.up')}
-        className="w-9 flex-none text-heading font-normal text-fg-secondary hover:text-fg"
-      >
-        ‹
-      </button>
+    <PageHeader back="Back" component="ScanHeader">
       <ScanTitle
         name={roll.name}
         details={
@@ -154,7 +147,7 @@ export function ScanHeader() {
           scan.flat === 'none' && {
             label: 'NO FLAT-FIELD',
             tip: 'This scan has no flat-field: the guide says why it helps, and how to shoot one',
-            badge: (tip: string) => (
+            note: (tip: string) => (
               // What it means, and how to shoot one: the guide (FR-IMP-06).
               <button
                 type="button"
@@ -162,11 +155,9 @@ export function ScanHeader() {
                 data-part="no-flat"
                 title={tip}
                 onClick={() => runCommand('guide.open')}
-                className="flex-none rounded-badge focus-visible:focus-ring"
+                className="flex-none focus-visible:focus-ring"
               >
-                <Badge size="md" className="cursor-pointer hover:border-fg">
-                  NO FLAT-FIELD
-                </Badge>
+                <Note className="cursor-pointer hover:underline">NO FLAT-FIELD</Note>
               </button>
             ),
           },
@@ -174,16 +165,15 @@ export function ScanHeader() {
             label: `RECIPE · ${open.variant.recipe.name}`,
             // Under every frame's steps (FR-ADJ-06): the readout shows only the frame's own.
             tip: `Recipe ${open.variant.recipe.name}: ${recipeSteps(open.variant.recipe, open.variant.meta.filmType, convention)}, under every frame’s own steps. Change it on the roll page.`,
-            badge: (tip: string, label: string) => (
-              <Badge data-part="recipe" tone="info" size="md" title={tip} className="max-w-50 min-w-0 overflow-hidden">
-                <span className="truncate">{label}</span>
-              </Badge>
+            note: (tip: string, label: string) => (
+              <Note data-part="recipe" title={tip} className="max-w-50 min-w-0 truncate">
+                {label}
+              </Note>
             ),
           },
           scan.flat === 'missing' && {
             label: 'FLAT-FIELD MISSING',
             tip: 'The flat-field file is missing: frames render without it. Locate it on the roll page.',
-            tone: 'bright' as const,
           },
           open.offline && {
             label: 'OFFLINE',
@@ -200,41 +190,48 @@ export function ScanHeader() {
           cpuFallback && {
             label: 'CPU PREVIEW',
             tip: 'The GPU self-test failed — previews render on the CPU and are slower. See Preferences.',
-            tone: 'fallback' as const,
             component: 'CpuPreviewBadge',
           },
         ]}
       />
-      <Readout
-        label="View"
-        keyName={keyLabel('view.toggleEdit', SCREEN_SCOPES[view])}
-        part="view"
-        title={commandTitle(detail ? 'review.open' : 'edit.open')}
-        onClick={() => runCommand(detail ? 'review.open' : 'edit.open')}
-      >
-        {detail ? 'Edit' : 'Review'}
+      <Readout label="View" keyName={keyLabel('view.toggleEdit', SCREEN_SCOPES[view])} part="view">
+        <MenuValue
+          label="View"
+          tabIndex={-1}
+          value={view}
+          options={VIEWS}
+          onChange={(v) => runCommand(v === 'detail' ? 'edit.open' : 'review.open')}
+        />
       </Readout>
       {!detail && (
         <Readout
           label="Layout"
           keyName={keyLabel('review.cycleLayout', SCREEN_SCOPES.scan)}
           part="layout"
-          title={commandTitle('review.cycleLayout')}
-          onClick={() => runCommand('review.cycleLayout')}
-          className="w-24"
+          className="w-27"
         >
-          {REVIEW_MODES[reviewMode]}
+          <MenuValue
+            label="Review layout"
+            tabIndex={-1}
+            value={reviewMode}
+            options={LAYOUTS}
+            onChange={(layout) => runCommand('review.setLayout', { layout })}
+          />
         </Readout>
       )}
       <Readout
         label="Surround"
         keyName={keyLabel('view.cycleSurround', SCREEN_SCOPES[view])}
         part="surround"
-        title={commandTitle('view.cycleSurround')}
-        onClick={() => runCommand('view.cycleSurround')}
-        className="w-23"
+        className="w-27"
       >
-        {SURROUNDS[surround].label}
+        <MenuValue
+          label="Surround"
+          tabIndex={-1}
+          value={surround}
+          options={SURROUND_OPTIONS}
+          onChange={(value) => runCommand('view.setSurround', { which: detail ? 'edit' : 'review', value })}
+        />
       </Readout>
       <Readout label="Accepted" part="accepted" valueClassName="font-mono font-medium text-fg tabular-nums">
         {acceptedText(states)}
@@ -242,17 +239,6 @@ export function ScanHeader() {
       <Readout label="Skipped" part="skipped" valueClassName="font-mono font-medium text-fg tabular-nums">
         {stateCounts(states).skipped}
       </Readout>
-      <div className="flex flex-none items-center border-l border-line pl-3">
-        <button
-          type="button"
-          tabIndex={-1}
-          title={commandTitle('shortcuts.toggle')}
-          onClick={() => runCommand('shortcuts.toggle')}
-          className="size-6 rounded-control border border-line-strong font-mono text-small text-fg-secondary hover:text-fg"
-        >
-          {keyLabel('shortcuts.toggle')}
-        </button>
-      </div>
-    </div>
+    </PageHeader>
   );
 }
