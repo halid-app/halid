@@ -390,6 +390,7 @@ fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState)
         state,
         settings,
         aside: None,
+        upside_down: false,
     })))
 }
 

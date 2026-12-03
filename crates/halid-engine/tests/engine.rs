@@ -108,6 +108,7 @@ fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
         setup: None,
         recipe: None,
         scan_date: None,
+        upside_down: false,
     }) {
         Reply::Imported { roll, scan } => (roll, scan),
         other => panic!("{other:?}"),
@@ -385,6 +386,7 @@ fn recipes_come_back_after_quitting_and_a_variant_keeps_its_copy() {
             setup: None,
             recipe: Some("LED panel".into()),
             scan_date: None,
+            upside_down: false,
         }) else {
             panic!()
         };
@@ -507,6 +509,7 @@ fn a_scan_removed_from_the_library_keeps_its_last_change() {
         setup: None,
         recipe: None,
         scan_date: None,
+        upside_down: false,
     });
     app.open(&scan, "default");
     app.act(1, STEP_D);
@@ -800,7 +803,8 @@ fn a_scan_folder_carries_its_roll_to_another_library() {
             },
             setup: None,
             recipe: None,
-            scan_date: None
+            scan_date: None,
+            upside_down: false,
         }),
         Err(CommandError::AlreadyInLibrary { scan: same_scan })
     );
@@ -1432,6 +1436,7 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
         setup: Some(setup),
         recipe: None,
         scan_date: None,
+        upside_down: false,
     }) else {
         panic!()
     };
@@ -1507,6 +1512,7 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
             setup: Some(setup),
             recipe: None,
             scan_date: None,
+            upside_down: false,
         }) else {
             panic!()
         };
@@ -1566,6 +1572,7 @@ fn scanned_on_another_computer(flat: &str, here: &Lab) -> PathBuf {
         setup: Some(setup),
         recipe: None,
         scan_date: None,
+        upside_down: false,
     });
     app.engine.shutdown();
     let arrived = here.root.join("Volumes").join("Photos").join("negatives 2");
@@ -1729,6 +1736,7 @@ fn a_folder_whose_state_cant_be_read_is_never_imported_over() {
             setup: None,
             recipe: None,
             scan_date: None,
+            upside_down: false,
         });
         match (name, refused) {
             (
@@ -1935,6 +1943,7 @@ fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
         setup: None,
         recipe: None,
         scan_date: None,
+        upside_down: false,
     };
     assert_eq!(
         app.send(import(None)),
@@ -2025,6 +2034,7 @@ fn a_damaged_folder_imports_as_new_with_start_over_and_a_newer_one_not_at_all() 
         setup: None,
         recipe: None,
         scan_date: None,
+        upside_down: false,
     };
     let listed = |folder: &Path| app.listing(folder).unwrap().settings;
     let (cut, _) = corrected_elsewhere(&lab, "cut");
@@ -2089,6 +2099,7 @@ fn a_start_over_the_import_refuses_leaves_the_settings_in_place() {
         setup: None,
         recipe: None,
         scan_date: None,
+        upside_down: false,
     });
     assert!(
         matches!(
@@ -2119,6 +2130,7 @@ fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
         setup: None,
         recipe: None,
         scan_date: None,
+        upside_down: false,
     };
     let Reply::Imported { scan: new, .. } = app.ok(import) else {
         panic!()

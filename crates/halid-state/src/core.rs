@@ -860,6 +860,7 @@ impl Core {
                 recipe,
                 scan_date,
                 settings,
+                upside_down,
             } => {
                 tx.effects.push(Effect::ReadImport {
                     path,
@@ -868,6 +869,7 @@ impl Core {
                     recipe,
                     scan_date,
                     settings,
+                    upside_down,
                 });
                 Ok(Reply::Pending)
             }

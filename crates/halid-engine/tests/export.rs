@@ -64,6 +64,7 @@ impl App {
             setup: None,
             recipe: None,
             scan_date: None,
+            upside_down: false,
         }) else {
             panic!()
         };

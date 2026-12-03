@@ -273,6 +273,7 @@ impl Session {
             setup: None,
             recipe: None,
             scan_date: None,
+            upside_down: false,
         })? {
             Ok(Reply::Imported { scan, .. }) => Ok(scan),
             Ok(other) => bail!("importing {}: {other:?}", folder.display()),

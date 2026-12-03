@@ -118,6 +118,7 @@ impl Shell {
         recipe: Option<String>,
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
+        upside_down: bool,
     ) {
         // The setup's flat-field too: the core leaves it out and puts the rest in frame order.
         let names = folder::names(&path);
@@ -136,6 +137,7 @@ impl Shell {
                 state: FolderState::Fresh,
                 settings,
                 aside: Some(found),
+                upside_down,
             })));
             return;
         }
@@ -157,6 +159,7 @@ impl Shell {
             state: read.state,
             settings,
             aside: None,
+            upside_down,
         })));
         if let (Some(scan), Some(at)) = (carried, read.kept_at) {
             self.answers.push(Fact::KeptAt { scan, at: Some(at) });
@@ -519,7 +522,16 @@ impl Shell {
                     recipe,
                     scan_date,
                     settings,
-                } => self.read_import(path, target, setup, recipe, scan_date, settings),
+                    upside_down,
+                } => self.read_import(
+                    path,
+                    target,
+                    setup,
+                    recipe,
+                    scan_date,
+                    settings,
+                    upside_down,
+                ),
                 Effect::ReadRelink {
                     scan,
                     chosen,

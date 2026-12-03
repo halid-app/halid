@@ -52,6 +52,7 @@ const STEP_HINTS: Record<StepId, HintSpec[]> = {
     show('import.chooseFolder', 'choose folder'),
     { keys: ['import.previousFolder', 'import.nextFolder'], family: 'named', label: 'folder beside it' },
     show('import.flipSide', 'other film side'),
+    show('import.turnUpsideDown', 'upside down'),
     show('import.changeSetup', 'change setup'),
   ],
   roll: [OPTIONS, BACK],

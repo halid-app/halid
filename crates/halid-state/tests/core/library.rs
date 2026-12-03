@@ -600,6 +600,7 @@ fn a_scan_removed_and_added_back_starts_afresh() {
         state,
         settings: Some(SettingsChoice::Keep),
         aside: None,
+        upside_down: false,
     };
     ok(core.handle(Input::Fact(Fact::Import(Box::new(import)))));
     ok(command(

@@ -54,11 +54,13 @@ impl Core {
             setup,
             recipe,
             scan_date,
+            upside_down,
             ..
         } = f;
         let scan_id = ScanId::generate(self.ids.as_mut());
         let setup = setup.and_then(|d| self.use_setup(d, tx));
-        let scan = new_scan(scan_id.clone(), &frames, scan_date, setup);
+        let mut scan = new_scan(scan_id.clone(), &frames, scan_date, setup);
+        scan.upside_down = upside_down;
         let entry = ScanEntry {
             id: scan_id.clone(),
             path,

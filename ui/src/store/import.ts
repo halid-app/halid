@@ -29,6 +29,8 @@ import type { useApp } from './app';
 
 /** The import's choices, each a radio group of a step, in the page's order: what j/k and the arrows move through. */
 export const IMPORT_CHOICES = {
+  /** Which way up the roll went in (FR-GEO-12): upside down, its scan starts turned 180°. */
+  turn: [false, true],
   /** A new roll, or a new scan of a roll the library has. */
   mode: ['new', 'existing'],
   /** The film's side to the camera (FR-GEO-03): the emulsion side's frames are flipped back. */
@@ -103,6 +105,8 @@ export interface ImportState {
   scanDate: string;
   /** The answer to Continue's question (FR-IMP-09), sent with the import. */
   settings: SettingsChoice | null;
+  /** The roll went in upside down (FR-GEO-12): this roll's alone, not the setup's. */
+  upsideDown: boolean;
   /** What the import made, once the backend has it; `adopted` when it came back with its own settings. */
   imported: { roll: RollId; scan: ScanId; adopted: boolean } | null;
 }
@@ -261,16 +265,17 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     to: '',
     scanDate: '',
     settings: null,
+    upsideDown: false,
     imported: null,
   };
 };
 
-/** A folder summed up suggests its scan date (FR-LIB-05) until one is typed, and asks about its settings again (FR-IMP-09). */
+/** A folder summed up suggests its scan date (FR-LIB-05) until one is typed, asks about its settings again (FR-IMP-09) and starts the right way up. */
 export function watchImport(app: typeof useApp) {
   useData.subscribe((d, prev) => {
     const l = d.importFolder.listing;
     if (!l || l === prev.importFolder.listing) return;
-    app.getState().impSet({ scanDate: showDay(l.scanDate), settings: null });
+    app.getState().impSet({ scanDate: showDay(l.scanDate), settings: null, upsideDown: false });
   });
 }
 
@@ -290,6 +295,8 @@ export interface ImportActions {
   chooseFlatFile(): Promise<void>;
   /** The film's other side to the camera (FR-GEO-03). */
   impFlipSide(): void;
+  /** The roll the other way up (FR-GEO-12). */
+  impTurn(): void;
   /** A folder dropped on the window starts an import (FR-IMP-01). */
   dropFolder(path: string): Promise<void>;
   impNext(): Promise<void>;
@@ -366,6 +373,7 @@ export function importActions(host: ImportHost): ImportActions {
       recipe: importRecipe(im, data()),
       scanDate: toIso(im.scanDate),
       settings: im.settings,
+      upsideDown: im.upsideDown,
     });
     // Refused: back where it was started, the folder step for a repeat roll.
     if (reply?.type !== 'imported') {
@@ -458,6 +466,9 @@ export function importActions(host: ImportHost): ImportActions {
     impFlipSide() {
       void changeImport({ mirrored: !view()?.mirrored });
     },
+    impTurn() {
+      impSet({ upsideDown: !host.state().imp.upsideDown });
+    },
     async dropFolder(path) {
       const s = host.state();
       if (s.screen === 'import' && s.imp.step === 'progress') {
@@ -488,6 +499,8 @@ export function importActions(host: ImportHost): ImportActions {
           return impSet({ mode: cycle(choiceOptions('mode', data()), im.mode, by) });
         case 'side':
           return void changeImport({ mirrored: cycle(IMPORT_CHOICES.side, view()?.mirrored ?? false, by) });
+        case 'turn':
+          return impSet({ upsideDown: cycle(IMPORT_CHOICES.turn, im.upsideDown, by) });
         case 'flat':
           return void changeImport({ flat: cycle(choiceOptions('flat', data()), shownFlat(view()), by) });
         case 'format':

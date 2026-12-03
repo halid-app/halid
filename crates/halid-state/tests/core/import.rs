@@ -225,6 +225,46 @@ fn an_import_says_which_side_of_the_film_faced_the_camera() {
     assert_eq!(setup_of(&core, &out), None);
 }
 
+/// A roll that went in upside down starts turned, as `Shift+]` turns one already imported (FR-GEO-12).
+#[test]
+fn an_import_says_the_roll_went_in_upside_down() {
+    let mut core = opened(1);
+    let asked = command(
+        &mut core,
+        Command::ImportScan {
+            path: "/scans/upside".into(),
+            target: ImportTarget::ExistingRoll { roll: ROLL.into() },
+            setup: None,
+            recipe: None,
+            scan_date: None,
+            settings: None,
+            upside_down: true,
+        },
+    );
+    assert!(asked.effects.iter().any(|e| matches!(
+        e,
+        Effect::ReadImport {
+            upside_down: true,
+            ..
+        }
+    )));
+    let upside_down = |core: &mut Core, turned| {
+        let Input::Fact(Fact::Import(mut f)) = folder(
+            "/scans/upside",
+            ImportTarget::ExistingRoll { roll: ROLL.into() },
+            2,
+            None,
+        ) else {
+            unreachable!()
+        };
+        f.upside_down = turned;
+        let out = ok(core.handle(Input::Fact(Fact::Import(f))));
+        scan_files(core, &out)[0].scan.upside_down
+    };
+    assert!(upside_down(&mut core, true));
+    assert!(!upside_down(&mut opened(1), false));
+}
+
 #[test]
 fn a_scan_keeps_a_copy_of_its_setup() {
     let mut core = opened(1);
