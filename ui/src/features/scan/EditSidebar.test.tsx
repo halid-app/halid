@@ -6,7 +6,19 @@ import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
 import type { SamplingMode } from '../../store/mode';
-import { d, focusControl, focused, frame, holdClock, openEdit, press, s, settle, variant } from '../../test/edit';
+import {
+  d,
+  focusControl,
+  focused,
+  focusOn,
+  frame,
+  holdClock,
+  openEdit,
+  press,
+  s,
+  settle,
+  variant,
+} from '../../test/edit';
 
 const sampler = () => s().mode as SamplingMode;
 
@@ -223,7 +235,7 @@ describe('the Preferences sheet', () => {
     expect(focused()).toBe('theme');
     await press('ArrowDown');
     expect(d().preferences!.theme).toBe('auto');
-    await focusControl('keyPreset');
+    await focusOn('keyPreset');
     // ↓ stops at the first choice: the preset stays, and nothing is said.
     await press('ArrowDown');
     expect(d().preferences!.keys).toBe('letters');
@@ -231,7 +243,7 @@ describe('the Preferences sheet', () => {
     await press('ArrowUp');
     expect(d().preferences!.keys).toBe('numpad');
     expect(s().toastMsg).toMatch(/^Numpad keys: Num 7 is \+D · Letters again in Preferences/);
-    await focusControl('stepDensity');
+    await focusOn('stepDensity');
     await press('ArrowUp');
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.055);
     await press('Backspace');
@@ -249,7 +261,7 @@ describe('the Preferences sheet', () => {
     await press('ArrowUp');
     expect(d().preferences!.theme).toBe('highContrast');
     expect(document.documentElement.dataset.contrast).toBe('high');
-    await focusControl('uiScale');
+    await focusOn('uiScale');
     await press('ArrowUp');
     expect(d().preferences!.uiScale).toBe(125);
     expect(recorded.scales.at(-1)).toBe(1.25);
@@ -259,7 +271,7 @@ describe('the Preferences sheet', () => {
     await openEdit();
     await press('Ctrl+Comma');
     expect(d().preferences!.skipBlanks).toBe(true);
-    await focusControl('skipBlanks');
+    await focusOn('skipBlanks');
     await press('ArrowUp');
     expect(d().preferences!.skipBlanks).toBe(false);
   });
