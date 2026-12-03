@@ -9,8 +9,7 @@ import {
   turnedRound,
 } from '../../domain/steps';
 import { cn } from '../../lib/cn';
-import { Button, ButtonKey, StepKey } from '../../ui';
-import { GroupHeading } from '../controls/DetailControls';
+import { Button, ButtonKey, GroupHeading, StepKey } from '../../ui';
 
 interface StepsProps {
   film: FilmType;
