@@ -74,7 +74,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
       <div className="flex-1" />
       {!empty && (
         <HeaderActions>
-          <Button variant="ghost" tabIndex={-1} onClick={() => runCommand('import.open')}>
+          <Button variant="primary" tabIndex={-1} className="px-3.5" onClick={() => runCommand('import.open')}>
             Import <ButtonKey>{keyLabel('import.open')}</ButtonKey>
           </Button>
         </HeaderActions>
