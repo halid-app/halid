@@ -105,7 +105,8 @@ function FullPage({ roll, meta, scan, variant, frames }: FullPageProps) {
           </Button>
         </div>
       </div>
-      <div ref={setArea} className="flex min-h-0 w-full flex-1 overflow-auto">
+      {/* Not a Tab stop (Chromium makes a scroller one): focus is on the page in it. */}
+      <div ref={setArea} tabIndex={-1} className="flex min-h-0 w-full flex-1 overflow-auto">
         <div
           id={IDS.sleevePage}
           tabIndex={0}
