@@ -3,6 +3,7 @@ import type { RollId, ScanId, SettingsAnswer } from '../backend/contract.gen';
 import { curRoll, useApp } from '../store/app';
 import { useData } from '../store/data';
 import { focusById, focusedChoice, IDS } from '../store/dom';
+import { REVEAL } from '../domain/exportJobs';
 import { besideFolder, fastImport, prevStep, settingsAnswers, stepChoice } from '../store/import';
 import { defineCommands } from './define';
 
@@ -80,6 +81,7 @@ export const rollCommands = defineCommands({
   'bringBack.confirm': { title: 'Bring back', run: () => void s().bringBack() },
   'roll.revealSettings': {
     title: 'Show the damaged settings in the folder',
+    keywords: [REVEAL],
     enabled: () => !!damagedScan(),
     run: () => {
       const scan = damagedScan();

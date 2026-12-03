@@ -72,3 +72,44 @@ describe('the library', () => {
     expect(document.querySelector('[data-component="SleeveOverlay"]')).toBeNull();
   });
 });
+
+describe('a frame on the selected strip, from the keyboard (#591)', () => {
+  const marked = () =>
+    [...document.querySelectorAll('[data-roll-row][aria-current] [data-component="EdgePrint"] span.text-accent')].map(
+      (el) => el.textContent,
+    );
+
+  it('h and l mark it, as Review marks its frame, and o opens Review there', async () => {
+    render(<App />);
+    await settle();
+    expect(marked()).toEqual([]);
+    // Unmarked, either key marks the first frame.
+    await press('KeyH');
+    expect(marked()).toEqual(['▲ 1']);
+    await press('KeyL');
+    await press('ArrowRight');
+    await press('KeyL');
+    await press('KeyH');
+    expect(marked()).toEqual(['▲ 3']);
+    const roll = s().libFrame?.roll;
+    await press('KeyO');
+    expect([s().screen, s().rollId, s().active]).toEqual(['scan', roll, 2]);
+    // Opening the scan used it up: o opens where the roll was left again.
+    expect(s().libFrame).toBeNull();
+  });
+
+  it('is the selected roll’s only: another roll has none, and o opens it where it was left', async () => {
+    render(<App />);
+    await settle();
+    await press('KeyJ');
+    await press('KeyL');
+    await press('KeyK');
+    expect(marked()).toEqual([]);
+    await press('KeyJ');
+    expect(marked()).toEqual(['▲ 1']);
+    await press('KeyK');
+    await press('KeyO');
+    // CineStill was left on frame 16.
+    expect([s().screen, s().rollId, s().active]).toEqual(['scan', 'cs', 15]);
+  });
+});

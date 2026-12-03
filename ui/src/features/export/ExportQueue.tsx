@@ -177,7 +177,13 @@ export function ExportQueue() {
       placement="corner"
       className="flex w-queue-panel max-w-full flex-col overflow-hidden rounded-dialog border border-line-popover bg-panel shadow-panel"
     >
-      <div id={IDS.dialogPrimary.queue} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+      <div
+        id={IDS.dialogPrimary.queue}
+        tabIndex={0}
+        role="region"
+        aria-label="Exports"
+        className="flex min-h-0 flex-1 flex-col outline-none"
+      >
         <div className="flex h-12 flex-none items-center gap-3 border-b border-line-sheet px-4">
           <span className="flex-none text-heading font-semibold">Exports</span>
           <span className="min-w-0 truncate font-mono text-meta whitespace-nowrap text-fg-tertiary tabular-nums">

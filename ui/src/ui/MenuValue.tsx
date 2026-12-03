@@ -7,11 +7,21 @@ interface MenuValueProps<T extends string> {
   value: T;
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
+  /** -1 for a menu its key already works: not a Tab stop (SPEC FR-KEY-10). */
+  tabIndex?: number;
   className?: string;
 }
 
 /** A setting's value that opens its choices: the value and ▾, no box; the system's menu lists them. */
-export function MenuValue<T extends string>({ label, title, value, options, onChange, className }: MenuValueProps<T>) {
+export function MenuValue<T extends string>({
+  label,
+  title,
+  value,
+  options,
+  onChange,
+  tabIndex,
+  className,
+}: MenuValueProps<T>) {
   return (
     <span
       className={cn('relative flex items-center gap-1.5 text-fg has-focus-visible:focus-ring', className)}
@@ -25,6 +35,7 @@ export function MenuValue<T extends string>({ label, title, value, options, onCh
       <select
         aria-label={label}
         title={title}
+        tabIndex={tabIndex}
         value={value}
         onChange={(e) => {
           const chosen = options.find((o) => o.value === e.target.value);

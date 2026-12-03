@@ -1,7 +1,7 @@
 # Halid user guide
 
 Halid converts camera scans of film negatives, a whole roll at a time. This guide follows a roll from import to
-export. In the app, `F1` opens Help and `?` lists the keys that work where you are.
+export. In the app, `F1` (on a Mac, `⌘?`) opens Help and `?` lists the keys that work where you are.
 
 Keys are written here as on Windows and Linux. On a Mac, `Ctrl` is `⌘` and `Alt` is `⌥`.
 

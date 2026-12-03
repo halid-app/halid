@@ -1,10 +1,12 @@
 // Pins the hint lines and the shortcut sheet to the v6 handoff's copy, and checks the key map for clashes.
 import { describe, expect, it } from 'vitest';
-import { formatKeys, sameChord } from './chord';
+import { formatKeys, parseKeys, sameChord } from './chord';
 import { keyLabel } from './describe';
+import { resolve } from './dispatcher';
 import { resolveHints } from './hints';
 import { actionOf, KEYMAPS, LETTERS } from './keymap';
 import { clashes } from './remap';
+import { writeKeysAsMac } from './platform';
 import { SCREEN_SCOPES } from './scopes';
 import { shortcutSheet } from './sheet';
 import { scanHints } from '../features/scan/scanHints';
@@ -54,6 +56,25 @@ describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
     expect(moves('days').map((b) => formatKeys(b.keys))).toEqual(['←', '→', '↑', '↓']);
     expect(moves('months').map((b) => formatKeys(b.keys))).toEqual(['PgUp', 'PgDn']);
     expect(formatKeys(date.find((b) => b.command === 'date.pick')!.keys)).toBe('↵');
+  });
+});
+
+describe('Help’s key (FR-HELP-03)', () => {
+  const opens = (keys: string) => {
+    const found = resolve([...parseKeys(keys)], ['global']);
+    return found?.kind === 'bound' && found.binding.command;
+  };
+
+  it('is ⌘? on macOS, where F1 needs Fn, and F1 elsewhere; either opens Help', () => {
+    expect(keyLabel('help.open')).toBe('F1');
+    writeKeysAsMac(true);
+    try {
+      expect(keyLabel('help.open')).toBe('⌘?');
+      expect([opens('Ctrl+?'), opens('F1')]).toEqual(['help.open', 'help.open']);
+    } finally {
+      writeKeysAsMac(false);
+    }
+    expect([opens('Ctrl+?'), opens('F1')]).toEqual(['help.open', 'help.open']);
   });
 });
 

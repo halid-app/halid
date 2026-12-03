@@ -57,14 +57,23 @@ for (const view of ['strips', 'sleeves'] as const) {
   });
 }
 
-test('a strip fades out at an edge it runs on past (FR-LIB-07)', async ({ page }) => {
+test('a strip fades out at an edge it runs on past, and follows the frame h and l mark (FR-LIB-07, #591)', async ({
+  page,
+}) => {
   const edge = (side: string) => roll(page, 0).locator(`[data-part="${side}"]`);
+  const marked = roll(page, 0).locator('[data-component="EdgePrint"] .text-accent');
   await expect(edge('after')).toBeVisible();
   await expect(edge('before')).toHaveCount(0);
   await page.keyboard.press('l');
+  await expect(marked).toHaveText('▲ 1');
+  await expect(edge('before')).toHaveCount(0);
+  for (let i = 0; i < 40; i++) await page.keyboard.press('l');
   await expect(edge('before')).toBeVisible();
-  for (let i = 0; i < 12; i++) await page.keyboard.press('l');
   await expect(edge('after')).toHaveCount(0);
+  await expect(marked).toBeInViewport();
+  for (let i = 0; i < 40; i++) await page.keyboard.press('h');
+  await expect(marked).toHaveText('▲ 1');
+  await expect(edge('before')).toHaveCount(0);
 });
 
 test('keys bring the selection into view, and it is there again on the way back', async ({ page }) => {

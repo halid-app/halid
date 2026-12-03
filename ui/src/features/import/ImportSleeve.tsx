@@ -132,7 +132,8 @@ function Sleeve({
   const pitch = (width - 2 * SIDE + GAP) / F.per / 8;
   const perfs = <SprocketBand pitch={pitch} height={PERFS} holeHeight={4} />;
   return (
-    <div ref={setArea} className="flex min-h-0 flex-1 overflow-auto" style={{ padding: PAD }}>
+    // Not a Tab stop (Chromium makes a scroller one): it only shows the roll.
+    <div ref={setArea} tabIndex={-1} className="flex min-h-0 flex-1 overflow-auto" style={{ padding: PAD }}>
       <div className={cn('m-auto flex-none', dim && 'opacity-40')} style={{ width }}>
         <div data-component={component} className="flex flex-col" style={{ gap: ROW_GAP }}>
           {rows.map((row, r) => (

@@ -21,6 +21,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
   const filters = useApp((s) => s.libFilters);
   const n = useApp((s) => activeFilterCount(s.query.filters));
   const setSearch = useApp.getState().setSearch;
+  // Sort and the search are the header's inputs, Tab stops; the rest is clicked or keyed (SPEC FR-KEY-10).
   return (
     <PageHeader component="TopBar">
       <Readout label="Library" className="pl-6" valueClassName="font-semibold text-fg tabular-nums">
@@ -31,6 +32,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
           <Readout label="Layout" keyName={keyLabel('library.toggleView')} part="layout">
             <MenuValue
               label="Library layout"
+              tabIndex={-1}
               value={libView}
               options={VIEWS}
               onChange={(view) => runCommand('library.setView', { view })}
@@ -72,7 +74,7 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
       <div className="flex-1" />
       {!empty && (
         <HeaderActions>
-          <Button variant="ghost" onClick={() => runCommand('import.open')}>
+          <Button variant="ghost" tabIndex={-1} onClick={() => runCommand('import.open')}>
             Import <ButtonKey>{keyLabel('import.open')}</ButtonKey>
           </Button>
         </HeaderActions>

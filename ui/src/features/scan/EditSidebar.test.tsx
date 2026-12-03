@@ -4,9 +4,22 @@ import { describe, expect, it } from 'vitest';
 import { backend } from '../../backend';
 import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
+import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import type { SamplingMode } from '../../store/mode';
-import { d, focusControl, focused, frame, holdClock, openEdit, press, s, settle, variant } from '../../test/edit';
+import {
+  d,
+  focusControl,
+  focused,
+  focusOn,
+  frame,
+  holdClock,
+  openEdit,
+  press,
+  s,
+  settle,
+  variant,
+} from '../../test/edit';
 
 const sampler = () => s().mode as SamplingMode;
 
@@ -28,6 +41,29 @@ describe('the sidebar’s controls', () => {
     // ⇧Tab goes back; Tab goes round.
     await press('Shift+Tab');
     expect(focused()).toBe('levels');
+  });
+
+  it('on Lab, Tab goes round its step buttons as round any tab’s controls; Esc gives the keys back', async () => {
+    await openEdit('Lab');
+    const was = frame().steps.d;
+    await press('Tab');
+    expect(focused()).toBe('lab.density.increase');
+    await press('Space');
+    expect(frame().steps.d).toBe(was + 1);
+    // The correction keys are off while a control has focus (FR-KEY-07).
+    await press('KeyW');
+    expect(frame().steps.d).toBe(was + 1);
+    await press('Tab');
+    expect(focused()).toBe('lab.density.decrease');
+    await press('Shift+Tab');
+    await press('Shift+Tab');
+    expect(focused()).toBe('saveRecipe');
+    await press('Tab');
+    expect(focused()).toBe('lab.density.increase');
+    await press('Escape');
+    expect(focused()).toBeNull();
+    await press('KeyW');
+    expect(frame().steps.d).toBe(was + 2);
   });
 
   it('↵ and Space pick the next option and ⇧↵ the previous: Lock takes the levels in use', async () => {
@@ -214,6 +250,23 @@ describe('the samplers', () => {
   });
 });
 
+describe('the frame panel', () => {
+  const live = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('[data-component="SidebarFrame"] button')].map(
+      (b) => `${b.textContent?.split(' ')[0]} ${b.disabled ? 'off' : 'on'}`,
+    );
+
+  it('its buttons wait while a mode is open, whose ↵ and ⌫ they name (#626)', async () => {
+    await openEdit();
+    expect(live()).toEqual(['Accept on', 'Prev on', 'Skip on', 'Reset on']);
+    await press('KeyC');
+    expect(s().mode?.kind).toBe('crop');
+    expect(live()).toEqual(['Accept off', 'Prev off', 'Skip off', 'Reset off']);
+    await press('Escape');
+    expect(live()).toEqual(['Accept on', 'Prev on', 'Skip on', 'Reset on']);
+  });
+});
+
 describe('the Preferences sheet', () => {
   it('Ctrl , opens it on its first control, with the same keys; Esc closes it', async () => {
     await openEdit();
@@ -223,7 +276,7 @@ describe('the Preferences sheet', () => {
     expect(focused()).toBe('theme');
     await press('ArrowDown');
     expect(d().preferences!.theme).toBe('auto');
-    await focusControl('keyPreset');
+    await focusOn('keyPreset');
     // ↓ stops at the first choice: the preset stays, and nothing is said.
     await press('ArrowDown');
     expect(d().preferences!.keys).toBe('letters');
@@ -231,13 +284,33 @@ describe('the Preferences sheet', () => {
     await press('ArrowUp');
     expect(d().preferences!.keys).toBe('numpad');
     expect(s().toastMsg).toMatch(/^Numpad keys: Num 7 is \+D · Letters again in Preferences/);
-    await focusControl('stepDensity');
+    await focusOn('stepDensity');
     await press('ArrowUp');
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.055);
     await press('Backspace');
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.05);
     await press('Escape');
     expect(s().overlay).toBeNull();
+  });
+
+  it('a new key preset keeps the focus on Key preset, and the keys on show follow it (#631)', async () => {
+    await openEdit();
+    const accept = () =>
+      [...document.querySelectorAll('[data-component="SidebarFrame"] button')].find((b) =>
+        b.textContent?.startsWith('Accept'),
+      )!.textContent;
+    expect(accept()).toBe(`Accept ${keyLabel('frame.accept')}`);
+    const letters = accept();
+    await press('Ctrl+Comma');
+    const preset = document.querySelector<HTMLElement>('[data-ctl="keyPreset"]')!;
+    act(() => preset.focus());
+    await press('ArrowUp');
+    expect(d().preferences!.keys).toBe('numpad');
+    // The same element, not one mounted again: the sheet's open focus didn't run again.
+    expect(document.activeElement).toBe(preset);
+    expect(document.querySelector('[data-ctl="keyPreset"]')).toBe(preset);
+    expect(accept()).toBe(`Accept ${keyLabel('frame.accept')}`);
+    expect(accept()).not.toBe(letters);
   });
 
   it('sets the theme and the UI’s scale with the same keys (NFR-ACC-01)', async () => {
@@ -249,7 +322,7 @@ describe('the Preferences sheet', () => {
     await press('ArrowUp');
     expect(d().preferences!.theme).toBe('highContrast');
     expect(document.documentElement.dataset.contrast).toBe('high');
-    await focusControl('uiScale');
+    await focusOn('uiScale');
     await press('ArrowUp');
     expect(d().preferences!.uiScale).toBe(125);
     expect(recorded.scales.at(-1)).toBe(1.25);
@@ -259,7 +332,7 @@ describe('the Preferences sheet', () => {
     await openEdit();
     await press('Ctrl+Comma');
     expect(d().preferences!.skipBlanks).toBe(true);
-    await focusControl('skipBlanks');
+    await focusOn('skipBlanks');
     await press('ArrowUp');
     expect(d().preferences!.skipBlanks).toBe(false);
   });

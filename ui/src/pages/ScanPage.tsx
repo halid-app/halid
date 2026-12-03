@@ -16,8 +16,8 @@ import { useData } from '../store/data';
 /** Edit's key-hint line, across the whole window: a mode's keys while one is open. */
 function EditHints() {
   const mode = useApp((s) => s.mode?.kind ?? null);
-  // Lab's steps are keys, not controls: Tab has nowhere to go there, nor with the sidebar hidden.
-  const controls = useApp((s) => !s.sidebar.hidden && s.detailTab !== 'Lab');
+  // With the sidebar hidden, Tab has no controls to go to.
+  const controls = useApp((s) => !s.sidebar.hidden);
   // The hints follow the step convention and the Shift multiplier.
   useData((d) => d.preferences);
   return <KeyHintLine help={helpHint()} hints={scanHints(true, 'grid', mode, controls)} status={<StatusLine />} />;

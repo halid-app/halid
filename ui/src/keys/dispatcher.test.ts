@@ -980,6 +980,34 @@ describe('dispatcher', () => {
     input.remove();
   });
 
+  it('Esc on a button reached with Tab lets go of it first; then it goes back', async () => {
+    s().openRoll('pt');
+    const button = document.body.appendChild(document.createElement('button'));
+    button.focus();
+    expect(pressOn(button, 'Escape', 'Escape')).toBe(true);
+    expect([document.activeElement, s().screen]).toEqual([document.body, 'roll']);
+    await press('Escape');
+    expect(s().screen).toBe('library');
+    button.remove();
+  });
+
+  it('in a dialog or a mode, Esc on a focused button closes it or cancels it', async () => {
+    s().openRoll('pt');
+    s().openOverlay('keys');
+    const button = document.body.appendChild(document.createElement('button'));
+    button.focus();
+    expect(pressOn(button, 'Escape', 'Escape')).toBe(true);
+    expect([s().overlay, s().screen]).toEqual([null, 'roll']);
+    await s().openScan('cs', 15);
+    useApp.setState({ screen: 'detail' });
+    runCommand('edit.crop');
+    expect(s().mode?.kind).toBe('crop');
+    button.focus();
+    expect(pressOn(button, 'Escape', 'Escape')).toBe(true);
+    expect(s().mode).toBeNull();
+    button.remove();
+  });
+
   // WebKit ends the composition before the keydown of the ↵ that confirms it: only keyCode 229 says so.
   it.each([{ isComposing: true }, { keyCode: 229 }])('an input method keeps its keys (%o)', (composing) => {
     s().openRoll('pt');

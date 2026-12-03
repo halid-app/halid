@@ -88,7 +88,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
   }
 }
 
-/** A panel of controls: Edit's sidebar tabs, the welcome's keys. */
+/** Rows of controls: Edit's sidebar tabs, the roll page's conversion, Export's settings, Welcome's keys. */
 export function DetailControls({
   rows,
   labelWidth = 'basis-form-label',
@@ -99,7 +99,7 @@ export function DetailControls({
   className?: string;
 }) {
   return (
-    <div data-component="DetailControls" data-ctl-panel className={cn('flex flex-col gap-2', className)}>
+    <div data-component="DetailControls" className={cn('flex flex-col gap-2', className)}>
       {rows.map((row, i) => (
         <RowView key={row.key} row={row} first={i === 0} labelWidth={labelWidth} />
       ))}
@@ -125,7 +125,7 @@ export function ControlSections({
     if (row.type !== 'group') sections[sections.length - 1].rows.push(row);
   }
   return (
-    <div data-component="ControlSections" data-ctl-panel className={cn('flex flex-col gap-6', className)}>
+    <div data-component="ControlSections" className={cn('flex flex-col gap-6', className)}>
       {sections.map(({ head, rows }, i) => (
         <Section
           key={head?.key ?? i}
