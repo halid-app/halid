@@ -14,7 +14,7 @@ interface ReadoutProps {
   /** The value's row: its layout, its type. */
   valueClassName?: string;
   valueRef?: Ref<HTMLDivElement>;
-  /** A switch: the whole field is its button, as its key runs the same command. */
+  /** A switch: the whole field is its button, as its key runs the same command, and no Tab stop. */
   onClick?: () => void;
   children: ReactNode;
 }
@@ -35,7 +35,7 @@ export function Readout({
   const Field = onClick ? 'button' : 'div';
   return (
     <Field
-      {...(onClick && { type: 'button' as const, onClick })}
+      {...(onClick && { type: 'button' as const, tabIndex: -1, onClick })}
       data-part={part}
       title={title}
       className={cn(

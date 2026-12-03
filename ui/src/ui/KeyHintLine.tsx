@@ -9,7 +9,7 @@ interface KeyHintLineProps {
   hints: KeyHint[];
   /** "SCANS" / "EDITING" on the roll page. */
   mode?: string;
-  /** Render every hint as a button, even those without an action. */
+  /** Render every hint as a button, even those without an action: clicked, never a Tab stop, as its key is on it (SPEC FR-KEY-10). */
   buttons?: boolean;
   /** The app's status at the line's end: the last message, the exports. */
   status: ReactNode;
@@ -31,6 +31,7 @@ export function KeyHintLine({ help, hints, mode, buttons = false, status, classN
       {/* Never dropped: a narrow window loses the page's hints first. */}
       <button
         type="button"
+        tabIndex={-1}
         title="Help"
         data-part="help"
         onClick={help.onClick}
@@ -46,6 +47,7 @@ export function KeyHintLine({ help, hints, mode, buttons = false, status, classN
             <button
               key={h.k + h.t}
               type="button"
+              tabIndex={-1}
               title={h.t}
               onClick={h.onClick}
               className={cn(

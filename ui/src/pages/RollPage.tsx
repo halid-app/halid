@@ -54,8 +54,10 @@ export function RollPage() {
             </>
           }
         >
-          <Button onClick={() => runCommand('export.open')}>Export…</Button>
-          <Button variant="primary" className="px-3.5" onClick={() => runCommand('roll.openVariant')}>
+          <Button tabIndex={-1} onClick={() => runCommand('export.open')}>
+            Export…
+          </Button>
+          <Button variant="primary" tabIndex={-1} className="px-3.5" onClick={() => runCommand('roll.openVariant')}>
             Open {sel.scan?.name} · {sel.variant?.name} <ButtonKey>{keyLabel('roll.openVariant')}</ButtonKey>
           </Button>
         </PageHeader>
