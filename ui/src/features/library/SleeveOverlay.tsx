@@ -108,7 +108,9 @@ function FullPage({ roll, meta, scan, variant, frames }: FullPageProps) {
       <div ref={setArea} className="flex min-h-0 w-full flex-1 overflow-auto">
         <div
           id={IDS.sleevePage}
-          tabIndex={-1}
+          tabIndex={0}
+          role="region"
+          aria-label="Sleeve page"
           data-component="SleevePage"
           data-size="full"
           className="pointer-events-auto m-auto flex max-w-full flex-col gap-2.5 border border-selected bg-raised p-3.5 outline-none"
