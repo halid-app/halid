@@ -22,6 +22,7 @@ type StripFrameProps = Place & {
   onDoubleClick?: MouseEventHandler;
   onShown?: (img: HTMLImageElement) => void;
   latestRender?: RenderStats | null;
+  placeholderClassName?: string;
 };
 
 export const StripFrame = memo(function StripFrame({
@@ -39,6 +40,7 @@ export const StripFrame = memo(function StripFrame({
   onDoubleClick,
   onShown,
   latestRender,
+  placeholderClassName,
 }: StripFrameProps) {
   const place = aspect === undefined ? { w: width, h: height } : { w: aspect, h: 1 };
   const latest = output ?? place;
@@ -69,6 +71,7 @@ export const StripFrame = memo(function StripFrame({
         className="absolute"
         style={at}
         latestRender={latestRender}
+        placeholderClassName={placeholderClassName}
         onShown={(img) => {
           const next = [img.naturalWidth, img.naturalHeight] as const;
           setDrawn((d) => (sameShape({ w: d[0], h: d[1] }, { w: next[0], h: next[1] }) ? d : next));

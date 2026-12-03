@@ -5,6 +5,7 @@ import { runCommand } from '../../commands';
 import { fmt } from '../../domain/formats';
 import { sleeveRows } from '../../domain/libraryLayout';
 import { findScan } from '../../domain/rolls';
+import { likeOutput } from '../../domain/shape';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { baseName, parentOf } from '../../lib/paths';
@@ -63,8 +64,8 @@ export function ImportSleeve({ imp }: { imp: ImportState }) {
           <Frame
             picture={finished ? previews.thumb(ref, variant.looks[i] ?? '') : previews.embedded(ref)}
             aspect={CAPTURE}
-            // The camera's are as captured; the converted frames come turned (FR-GEO-12).
-            className={cn('w-full', !finished && imp.upsideDown && 'rotate-180')}
+            // The camera's previews as the frames come out; the converted ones are already.
+            className={cn('w-full', !finished && likeOutput({ mirrored: view?.mirrored, upsideDown: imp.upsideDown }))}
           />
         ),
         edge: String(i + 1),
@@ -84,8 +85,7 @@ export function ImportSleeve({ imp }: { imp: ImportState }) {
             aspect={CAPTURE}
             lazy
             title={file}
-            // As the frames will come out: flipped back when the emulsion side faced the camera (FR-GEO-03), turned when upside down (FR-GEO-12).
-            className={cn('w-full', view?.mirrored && '-scale-x-100', imp.upsideDown && 'rotate-180')}
+            className={cn('w-full', likeOutput({ mirrored: view?.mirrored, upsideDown: imp.upsideDown }))}
           />
         ),
         edge: n < 0 ? 'FLAT-FIELD' : String(n + 1),
