@@ -38,7 +38,13 @@ export function ShortcutSheet() {
       // As tall while searched as it opened, so the field stays put under the typing.
       className="min-h-[min(--spacing(140),100%)] w-260"
     >
-      <div id={IDS.dialogPrimary.keys} tabIndex={-1} className="min-h-0 overflow-auto px-5.5 pt-4 pb-6 outline-none">
+      <div
+        id={IDS.dialogPrimary.keys}
+        tabIndex={0}
+        role="region"
+        aria-label="Shortcuts"
+        className="min-h-0 overflow-auto px-5.5 pt-4 pb-6 outline-none"
+      >
         {here.length > 0 && <Groups part="here" groups={here} />}
         {others.length > 0 && (
           <>

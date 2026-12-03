@@ -18,6 +18,8 @@ export default tseslint.config(
       'jsx-a11y/click-events-have-key-events': 'off',
       'jsx-a11y/no-static-element-interactions': 'off',
       'jsx-a11y/no-noninteractive-element-interactions': 'off',
+      // A dialog's text or page that scrolls takes focus and is a Tab stop, so Tab can go round from it: a named region.
+      'jsx-a11y/no-noninteractive-tabindex': ['error', { tags: [], roles: ['tabpanel', 'region'] }],
     },
   },
   // The mock data (src/mock) is the mock backend's: the UI sees only the backend interface.

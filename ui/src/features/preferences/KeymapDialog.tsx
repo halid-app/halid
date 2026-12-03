@@ -86,7 +86,7 @@ export function KeymapDialog() {
       <div
         ref={list}
         id={IDS.dialogPrimary.keymap}
-        tabIndex={-1}
+        tabIndex={0}
         role="listbox"
         aria-label="Actions and their keys"
         aria-activedescendant={groups.length ? `keyrow-${hi}` : undefined}

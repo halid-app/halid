@@ -37,7 +37,9 @@ export function WhatsNewDialog() {
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
       <div
         id={IDS.dialogPrimary.whatsNew}
-        tabIndex={-1}
+        tabIndex={0}
+        role="region"
+        aria-label="What’s new"
         className="min-h-0 overflow-auto px-5.5 pt-4 pb-6 outline-none"
       >
         {changelog === undefined ? (
