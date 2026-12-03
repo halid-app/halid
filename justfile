@@ -59,6 +59,18 @@ run:
 install: (app "--bundles" "app")
     bash install.sh --from target/release/bundle/macos/Halid.app
 
+# Builds the installer and runs it, once Halid has quit as its ✕ quits it
+[group('app')]
+[windows]
+install: (app "--bundles" "nsis")
+    node ui/scripts/install-build.mjs
+
+# Builds the AppImage and puts it in ~/Applications as Halid.AppImage (HALID_INSTALL_DIR for another folder)
+[group('app')]
+[linux]
+install: (app "--bundles" "appimage")
+    node ui/scripts/install-build.mjs
+
 # The UI in a browser, on the mock backend, on HALID_UI_PORT or the port given (5173 by default)
 [group('app')]
 [working-directory('ui')]
