@@ -42,6 +42,29 @@ describe('the sidebar’s controls', () => {
     expect(focused()).toBe('levels');
   });
 
+  it('on Lab, Tab goes round its step buttons as round any tab’s controls; Esc gives the keys back', async () => {
+    await openEdit('Lab');
+    const was = frame().steps.d;
+    await press('Tab');
+    expect(focused()).toBe('lab.density.increase');
+    await press('Space');
+    expect(frame().steps.d).toBe(was + 1);
+    // The correction keys are off while a control has focus (FR-KEY-07).
+    await press('KeyW');
+    expect(frame().steps.d).toBe(was + 1);
+    await press('Tab');
+    expect(focused()).toBe('lab.density.decrease');
+    await press('Shift+Tab');
+    await press('Shift+Tab');
+    expect(focused()).toBe('saveRecipe');
+    await press('Tab');
+    expect(focused()).toBe('lab.density.increase');
+    await press('Escape');
+    expect(focused()).toBeNull();
+    await press('KeyW');
+    expect(frame().steps.d).toBe(was + 2);
+  });
+
   it('↵ and Space pick the next option and ⇧↵ the previous: Lock takes the levels in use', async () => {
     await openEdit('Levels');
     const inUse = frame().stats!.levels;

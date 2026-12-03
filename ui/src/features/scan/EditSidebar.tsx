@@ -121,6 +121,8 @@ function LabRecipe() {
         size="20"
         title={commandTitle('recipes.save')}
         onClick={() => runCommand('recipes.save')}
+        data-ctl="saveRecipe"
+        data-key-scope="controls"
         className="focus-visible:focus-ring"
       >
         Save as recipe…

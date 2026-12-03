@@ -1,4 +1,4 @@
-// Tab goes round the controls only in Edit's sidebar; elsewhere it carries on through the page or the dialog (FR-KEY-07).
+// Tab goes round the open tab's controls only in Edit's sidebar; elsewhere it carries on through the page or the dialog (FR-KEY-07).
 import type { Locator, Page } from '@playwright/test';
 import { expect, LIBRARY, test } from './fixtures';
 import { tab } from './tab';
@@ -22,6 +22,29 @@ test('the roll page: Tab leaves Conversion for the rest of the page', async ({ p
   await tab(page);
   expect(await focusedIn(page, '[data-component="RollConversion"]')).toBe(false);
   await expect(page.locator('body')).not.toBeFocused();
+});
+
+test('Edit: Tab goes round the open tab’s controls, Lab’s step buttons too', async ({ page }) => {
+  const ctl = (id: string) => page.locator(`[data-ctl="${id}"]`);
+  await page.keyboard.press('o');
+  await page.keyboard.press('z');
+  await expect(page.locator('[data-component="EditSidebar"]')).toBeVisible();
+  // Edit's Tab is Halid's own, so plain Tab in WebKit too.
+  await page.keyboard.press('Tab');
+  await expect(ctl('lab.density.increase')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(ctl('lab.density.decrease')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(ctl('saveRecipe')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(ctl('lab.density.increase')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('body')).toBeFocused();
+  await expect(page.locator('[data-screen-label="Edit frame"]')).toBeVisible();
+  await page.keyboard.press('Digit3');
+  await page.keyboard.press('Tab');
+  await expect(ctl('levels')).toBeFocused();
 });
 
 test.describe('dialogs', () => {

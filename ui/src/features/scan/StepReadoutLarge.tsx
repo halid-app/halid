@@ -1,5 +1,13 @@
 import type { FilmType, LabControl, LabCorrection } from '../../backend/contract.gen';
-import { isInactive, signed, STEP_EFFECTS, STEP_GROUPS, STEP_NAMES, turnedRound } from '../../domain/steps';
+import {
+  correctionCommand,
+  isInactive,
+  signed,
+  STEP_EFFECTS,
+  STEP_GROUPS,
+  STEP_NAMES,
+  turnedRound,
+} from '../../domain/steps';
 import { cn } from '../../lib/cn';
 import { Button, ButtonKey, StepKey } from '../../ui';
 import { GroupHeading } from '../controls/DetailControls';
@@ -40,6 +48,7 @@ function StepColumn({
         cap={capOf(keyText)}
         title={`${STEP_NAMES[k]} ${up ? '+' : '−'} (${keyText}) · ${STEP_EFFECTS[k][more ? 0 : 1]}`}
         onClick={() => onStep(k, up ? 1 : -1)}
+        control={correctionCommand(k, up ? 1 : -1)}
       />
     );
   };
@@ -82,8 +91,8 @@ export function StepReadoutLarge({
 }: StepReadoutLargeProps) {
   const bw = props.film === 'bw';
   const column = (k: LabControl) => <StepColumn key={k} k={k} value={props.steps[k]} {...props} />;
-  const action = (label: string, key: string, title: string, run: () => void) => (
-    <Button size="20" disabled={bw} title={title} onClick={run}>
+  const action = (id: string, label: string, key: string, title: string, run: () => void) => (
+    <Button size="20" disabled={bw} title={title} onClick={run} data-ctl={id} data-key-scope="controls">
       {label}
       {key && <ButtonKey>{key}</ButtonKey>}
     </Button>
@@ -98,8 +107,8 @@ export function StepReadoutLarge({
         <div className="flex min-w-0 items-center gap-2.5">
           <GroupHeading text="COLOUR" className="flex-1" />
           <div className="flex gap-1">
-            {action('Pick neutral…', pickNeutralKey, 'Sets C M Y from a grey patch', onPickNeutral)}
-            {action('Reset colour', resetColourKey, 'C M Y back to 0', onResetColour)}
+            {action('pickNeutral', 'Pick neutral…', pickNeutralKey, 'Sets C M Y from a grey patch', onPickNeutral)}
+            {action('resetColour', 'Reset colour', resetColourKey, 'C M Y back to 0', onResetColour)}
           </div>
         </div>
         <div className={columns}>{STEP_GROUPS.colour.map(column)}</div>
