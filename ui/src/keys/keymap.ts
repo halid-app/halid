@@ -140,6 +140,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('textInput', 'Esc', 'focus.blur'),
   bind('button', 'Enter', 'native.activate'),
   bind('button', 'Space', 'native.activate'),
+  bind('buttonLeave', 'Esc', 'focus.blur'),
 
   // Edit's sidebar and the Preferences sheet (FR-KEY-05, -07).
   ...withCoarse(bind('controls', 'Up', 'control.increase')),
