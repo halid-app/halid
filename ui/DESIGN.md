@@ -219,6 +219,7 @@ From SPEC.md §10, *Visual direction*:
   - **The status line** holds the last message, like a lab scanner's status display: a refusal and why, an error, or a short confirmation. It stays until the next message replaces it, or the page changes, as a message is about the page it was said on.
   - It keeps its place, at least a quarter of the line, and the page's hints give way to it. A message too long for it is cut off, and shows whole as a tip when it's hovered or reached with `Tab`.
   - It shows over a dialog's dimmed backdrop, so what a dialog says is read there too.
+  - With keyboard focus on a control that has a tip, it says the tip, in two lines of small type, so the tip covers none of the controls `Tab` goes to next. It takes two thirds of the line then, and the page's hints give way. The tip goes when focus leaves the control, and a new message takes its place. The pointer on a label still shows the tip under it.
   - A message that tells the person to do something names its key from the key map.
   - **Toasts** are only for events that carry an action, a finished export with *Show what failed* (§10.6).
 

@@ -1,33 +1,33 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
-import { hideTip, showTip, useTip } from '../../store/tip';
+import { hideFocusTip, hideTip, showFocusTip, showTip, useTip } from '../../store/tip';
 
 const showAt = (el: Element, text: string) => {
   const r = el.getBoundingClientRect();
   showTip({ text, at: { left: r.left, top: r.top, bottom: r.bottom } });
 };
 
-/** A button's tip, under it: on hover, and on focus from the keyboard. */
+/** A button's tip: under it on hover; in the status line on focus from the keyboard, so Tab sees the next. */
 export const tipOn = (tip: string | undefined) =>
   tip
     ? {
         onMouseEnter: (e: { currentTarget: HTMLElement }) => showAt(e.currentTarget, tip),
         onFocus: (e: FocusEvent<HTMLElement>) =>
-          e.currentTarget.matches(':focus-visible') && showAt(e.currentTarget, tip),
+          e.currentTarget.matches(':focus-visible') && showFocusTip({ text: tip, on: e.currentTarget }),
         onMouseLeave: hideTip,
-        onBlur: hideTip,
+        onBlur: hideFocusTip,
       }
     : {};
 
-/** On a control's row: keyboard focus on the control shows its label's tip, as the pointer on the label does. */
+/** On a control's row: keyboard focus on the control says its label's tip in the status line. */
 export const labelTipOnFocus = (tip: string | undefined) =>
   tip
     ? {
         onFocus: (e: FocusEvent<HTMLElement>) => {
-          const label = e.currentTarget.querySelector('[data-component="LabelTip"]');
-          if (label && e.target instanceof Element && e.target.matches(':focus-visible')) showAt(label, tip);
+          if (e.target instanceof Element && e.target.matches(':focus-visible'))
+            showFocusTip({ text: tip, on: e.currentTarget });
         },
-        onBlur: hideTip,
+        onBlur: hideFocusTip,
       }
     : {};
 
