@@ -184,7 +184,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
           </span>
         )}
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-4.5 pt-2.5 pb-3">
+      <div data-ctl-panel className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-4.5 pt-2.5 pb-3">
         {tab === 'Lab' ? (
           <LabTab />
         ) : (

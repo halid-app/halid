@@ -52,7 +52,7 @@ function typeValue() {
   input?.select();
 }
 
-/** A control outside a panel (the roll page's format) is one Tab stop among the page's. */
+/** Edit's sidebar goes round (`data-ctl-panel`); elsewhere a control is one Tab stop among the page's or the dialog's. */
 function cycle(by: 1 | -1) {
   const here = document.activeElement?.closest('[data-ctl]');
   const panel = here?.closest('[data-ctl-panel]');
