@@ -13,6 +13,8 @@
   "ignoreDependencies": ["@wdio/local-runner", "@wdio/spec-reporter"],
   // macOS's own, for the updater's end-to-end test: copying an app, reading its version.
   "ignoreBinaries": ["ditto", "plutil"],
+  // Its WebdriverIO plugin would run the configs, which set up a scratch library: read as entries.
+  "webdriver-io": false,
   // A type a module exports and uses itself is part of what it says.
   "ignoreExportsUsedInFile": { "interface": true, "type": true }
 }
