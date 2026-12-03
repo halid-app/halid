@@ -53,7 +53,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   );
 });
 
-test('Esc goes back through the pages visited; dialogs trap focus', async ({ page }) => {
+test('Esc goes back through the pages visited, closing a dialog first', async ({ page }) => {
   await page.keyboard.press('j'); // Portra: its scan has two variants
   await page.keyboard.press('Enter'); // roll page
   await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
@@ -66,15 +66,31 @@ test('Esc goes back through the pages visited; dialogs trap focus', async ({ pag
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
 
-  // Delete-variant dialog: focus on the main button, Tab stays inside.
+  // Delete-variant dialog: focus on the main button.
   await page.keyboard.press('Backspace');
-  await expect(page.locator('#dlg-delvar')).toBeFocused();
-  await tab(page);
-  await tab(page);
   await expect(page.locator('#dlg-delvar')).toBeFocused();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-screen-label="Library"]')).toBeVisible();
+});
+
+test('Tab goes round a dialog’s buttons, both ways, and stays inside', async ({ page, browserName }) => {
+  test.skip(
+    browserName === 'webkit',
+    'Radix’s focus trap ignores ⌥Tab, the Tab that reaches buttons here (e2e/tab.ts)',
+  );
+  await page.keyboard.press('j');
+  await page.keyboard.press('Enter'); // roll page
+  await page.keyboard.press('Backspace'); // Delete variant: Cancel, then the main button
+  const main = page.locator('#dlg-delvar');
+  const cancel = page.getByRole('dialog').getByRole('button', { name: /Cancel/ });
+  await expect(main).toBeFocused();
+  await tab(page);
+  await expect(cancel).toBeFocused();
+  await tab(page);
+  await expect(main).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(cancel).toBeFocused();
 });
 
 test('an input method keeps the ↵ that confirms a word: a variant renamed in Japanese (FR-KEY-05)', async ({
