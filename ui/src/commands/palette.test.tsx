@@ -272,7 +272,7 @@ describe('the palette reaches what has no key (FR-KEY-09)', () => {
     await settle();
     const keyed = new Set(Object.values(KEYMAPS).flatMap((keymap) => keymap.map((b) => b.command)));
     const ctx = paletteContext(s(), d());
-    const anywhere = [...ctx.scopes, 'scan', 'edit', 'mode', 'review', 'import'] as const;
+    const anywhere = [...ctx.scopes, 'scan', 'edit', 'mode', 'review', 'import', 'importSetup'] as const;
     const listed = new Set(
       paletteItems({ ...ctx, offline: true, scopes: anywhere, runs: () => true }).map((i) => i.command),
     );
