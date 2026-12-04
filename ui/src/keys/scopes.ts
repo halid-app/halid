@@ -34,7 +34,10 @@ const FOCUS_SCOPES = [
   'palette',
 ] as const;
 
-/** `selection`: several frames selected in Review; `libraryPages`: where the library's undo acts (§7.4); `importTurn`: while the import asks which way up. */
+/** The import's, innermost first: `importTurn` while it asks which way up. */
+export const IMPORT_SCOPES = ['importTurn', 'import'] as const;
+
+/** `selection`: several frames selected in Review; `libraryPages`: where the library's undo acts (§7.4). */
 const STATE_SCOPES = [
   'failure',
   'dialog',
@@ -43,8 +46,7 @@ const STATE_SCOPES = [
   'library',
   'roll',
   'libraryPages',
-  'importTurn',
-  'import',
+  ...IMPORT_SCOPES,
   'selection',
   'scan',
   'review',
@@ -68,7 +70,7 @@ const isScope = (s: string): s is Scope => SCOPES.has(s);
 export const SCREEN_SCOPES = {
   library: ['library', 'libraryPages', 'global'],
   roll: ['roll', 'libraryPages', 'global'],
-  import: ['importTurn', 'import', 'global'],
+  import: [...IMPORT_SCOPES, 'global'],
   scan: ['selection', 'review', 'scan', 'global'],
   detail: ['edit', 'scan', 'global'],
 } as const satisfies Record<Screen, readonly Scope[]>;
