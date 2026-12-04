@@ -158,6 +158,23 @@ for (const [name, size] of [
   });
 }
 
+test('the roll page at 960×500 keeps the variant j k select in sight', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  await page.keyboard.press('KeyJ'); // Portra: Scan 2 (neutral, warm), Scan 1 (default)
+  await page.keyboard.press('Enter');
+  const selected = page.locator('[data-component="ScanList"] [aria-current="true"]');
+  for (const [key, name] of [
+    ['KeyJ', 'warm'],
+    ['KeyJ', 'default'],
+    ['KeyK', 'warm'],
+    ['KeyK', 'neutral'],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(selected).toContainText(name);
+    await expect(selected).toBeInViewport({ ratio: 1 });
+  }
+});
+
 /** A bar whose content runs past its edge: its overflow hides what doesn't fit. */
 const overflowing = (page: Page) =>
   page.evaluate(() =>

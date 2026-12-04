@@ -1,6 +1,6 @@
 // The roll page by keyboard (FR-LIB-13, FR-VER-01 to -04), on the mock backend.
 import { act, fireEvent, render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { d, focused, press, s, settle } from '../test/edit';
 
@@ -44,6 +44,16 @@ describe('the roll page', () => {
     expect(d().rollVariant?.meta.name).toBe('warm');
     expect(section()).toContain('CONVERSION · SCAN 2 · WARM · ALL 36 FRAMES');
     expect(section()).not.toContain('B&W made from');
+  });
+
+  it('j k bring the variant they select into sight; the page opens at its top', async () => {
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await portra();
+    expect(shown).not.toHaveBeenCalled();
+    await press('KeyJ'); // warm
+    expect(shown).toHaveBeenCalledOnce();
+    expect((shown.mock.contexts[0] as Element).textContent).toContain('warm');
+    shown.mockRestore();
   });
 
   it('a stock of another process reaches the variant on show, and says how many moved (FR-LIB-13)', async () => {
