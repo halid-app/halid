@@ -71,6 +71,13 @@ install: (app "--bundles" "nsis")
 install: (app "--bundles" "appimage")
     node ui/scripts/install-build.mjs
 
+# The newest Halid on this computer: pulls main, then installs it (`just install`); stops on another branch, or a main with commits of its own
+[group('app')]
+update:
+    test "$(git branch --show-current)" = main || { echo "just update installs main: switch to it first (git switch main)" >&2; exit 1; }
+    git pull --ff-only origin main
+    just install
+
 # The UI in a browser, on the mock backend, on HALID_UI_PORT or the port given (5173 by default)
 [group('app')]
 [working-directory('ui')]
