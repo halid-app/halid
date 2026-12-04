@@ -3,6 +3,7 @@ import { calendarGrid, formatDay, isSameDay, monthTitle } from '../../domain/dat
 import { dateKeys } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
+import { useDense } from '../../ui';
 import type { DatePickerState } from '../../store/pickers';
 
 interface DatePickerProps {
@@ -19,6 +20,7 @@ const today = () => {
 
 /** Focus stays in the text field, so typing still works: every control acts on mousedown and prevents the blur. */
 export function DatePicker({ dp, from, to, single }: DatePickerProps) {
+  const dense = useDense();
   const { dpMove, dpPick, dpSet } = useApp.getState();
   const keys = dateKeys();
   const now = today();
@@ -36,7 +38,11 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
     <div
       data-component="DatePicker"
       onMouseDown={(e) => e.preventDefault()}
-      className="absolute top-9.5 left-0 z-35 flex w-67 flex-col gap-2 rounded-control border border-line-popover bg-raised px-2.5 pt-2.5 pb-2 shadow-popover"
+      className={cn(
+        'absolute left-0 z-35 flex w-67 flex-col gap-2 rounded-control border border-line-popover bg-raised px-2.5 pt-2.5 pb-2 shadow-popover',
+        // Under the date box, the row's first line: its choices can wrap under it.
+        dense ? 'top-8' : 'top-9.5',
+      )}
     >
       <div className="flex items-center gap-1.5">
         <button
