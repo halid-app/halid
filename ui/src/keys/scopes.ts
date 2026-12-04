@@ -34,8 +34,8 @@ const FOCUS_SCOPES = [
   'palette',
 ] as const;
 
-/** The import's, innermost first: `importTurn` while it asks which way up. */
-export const IMPORT_SCOPES = ['importTurn', 'import'] as const;
+/** The import's, innermost first: `importFolder` on its folder step, `importTurn` while it asks which way up. */
+export const IMPORT_SCOPES = ['importFolder', 'importTurn', 'import'] as const;
 
 /** `selection`: several frames selected in Review; `libraryPages`: where the library's undo acts (§7.4). */
 const STATE_SCOPES = [
@@ -111,6 +111,7 @@ const BROUGHT: Partial<Record<Scope, readonly Scope[]>> = { controls: ['controlO
 
 const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
   selection: (st) => !!st.selection,
+  importFolder: (st) => st.imp.step === 'folder',
   importTurn: (st) => turnAsked(st.imp, useData.getState().importFolder.listing),
   controlOptions: (st) => !modeOpen(st),
   controlLeave: (st) => !modeOpen(st) && !st.overlay,

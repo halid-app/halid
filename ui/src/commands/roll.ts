@@ -117,19 +117,15 @@ export const rollCommands = defineCommands({
 
   'import.next': { title: 'Continue', run: () => void s().impNext() },
   // Another folder, once its contents show that it's not the roll (FR-IMP-01).
-  'import.chooseFolder': {
-    title: 'Choose a folder…',
-    enabled: () => s().imp.step === 'folder',
-    run: () => void s().chooseFolder(),
-  },
+  'import.chooseFolder': { title: 'Choose a folder…', run: () => void s().chooseFolder() },
   'import.previousFolder': {
     title: 'Previous folder',
-    enabled: () => s().imp.step === 'folder' && !!besideFolder(useData.getState().importFolder, -1),
+    enabled: () => !!besideFolder(useData.getState().importFolder, -1),
     run: () => s().stepFolder(-1),
   },
   'import.nextFolder': {
     title: 'Next folder',
-    enabled: () => s().imp.step === 'folder' && !!besideFolder(useData.getState().importFolder, 1),
+    enabled: () => !!besideFolder(useData.getState().importFolder, 1),
     run: () => s().stepFolder(1),
   },
   'import.back': {
