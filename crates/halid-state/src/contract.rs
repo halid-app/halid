@@ -2044,7 +2044,7 @@ pub enum Event {
         preferences: Preferences,
         controls: Values,
     },
-    /// By stage (FR-IMP-04); `done` once every frame is read, reported until every one renders.
+    /// By stage (FR-IMP-04); `done` once every frame is read, reported until every frame is through every stage.
     ImportProgress {
         scan: ScanId,
         total: u32,

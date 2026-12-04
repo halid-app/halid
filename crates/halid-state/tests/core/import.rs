@@ -495,6 +495,73 @@ fn an_imports_progress_moves_through_its_stages() {
     assert_eq!(rendered(&mut core, 3), None, "done");
 }
 
+/// Renders can land first (a scan brought back with its settings, files slow off a share): the
+/// reads and detections after them still count, and the import is done (#665).
+#[test]
+fn an_imports_progress_waits_for_every_stage_whichever_comes_first() {
+    let mut core = opened(1);
+    flats_found(&mut core, &[FLAT]);
+    let out = ok(import(
+        &mut core,
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        2,
+    ));
+    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else {
+        panic!()
+    };
+    let rev = analysis(&out);
+    let f = FrameId::for_index;
+    let progress = |out: Output| {
+        out.batch.events.into_iter().find_map(|e| match e {
+            Event::ImportProgress {
+                read,
+                detected,
+                rendered,
+                done,
+                ..
+            } => Some((read, detected, rendered, done)),
+            _ => None,
+        })
+    };
+    let mut fact = |fact: Fact| progress(core.handle(Input::Fact(fact)));
+    let rendered = |i| Fact::Rendered {
+        scan: scan.clone(),
+        variant: VariantId::first(),
+        frame: f(i),
+        rev: 1,
+        stats: stats(0.0),
+        capture: [600, 400],
+    };
+    let read = |i| Fact::FrameRead {
+        scan: scan.clone(),
+        frame: f(i),
+        problem: None,
+    };
+    let detected = |i| Fact::FrameDetected {
+        scan: scan.clone(),
+        variant: VariantId::first(),
+        rev,
+        frame: f(i),
+        corners: None,
+        edges: Default::default(),
+    };
+    assert_eq!(fact(rendered(1)), Some((0, 0, 1, false)));
+    assert_eq!(
+        fact(rendered(2)),
+        Some((0, 0, 2, false)),
+        "rendered, not read"
+    );
+    assert_eq!(fact(read(1)), Some((1, 0, 2, false)));
+    assert_eq!(
+        fact(read(2)),
+        Some((2, 0, 2, true)),
+        "done once every frame is read"
+    );
+    assert_eq!(fact(detected(1)), Some((2, 1, 2, true)));
+    assert_eq!(fact(detected(2)), Some((2, 2, 2, true)));
+    assert_eq!(fact(rendered(2)), None, "every stage over: no more reports");
+}
+
 #[test]
 fn importing_a_new_scan_of_a_roll_keeps_its_pick() {
     let mut core = opened(1);

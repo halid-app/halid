@@ -844,7 +844,7 @@ impl Importing {
         self.frames.contains(frame) && at.insert(frame.clone())
     }
 
-    /// Its progress, and whether reporting is over: every frame rendered.
+    /// Its progress, and whether reporting is over: every frame through every stage, in any order.
     fn progress(&self, scan: &ScanId) -> (Event, bool) {
         let count = |stage: &BTreeSet<FrameId>| {
             self.frames
@@ -852,22 +852,23 @@ impl Importing {
                 .filter(|f| stage.contains(*f) || self.unreadable.contains(*f))
                 .count() as u32
         };
-        let (total, read, rendered) = (
+        let (total, read, detected, rendered) = (
             self.frames.len() as u32,
             count(&self.read),
+            count(&self.detected),
             count(&self.rendered),
         );
         let event = Event::ImportProgress {
             scan: scan.clone(),
             total,
             read,
-            detected: count(&self.detected),
+            detected,
             rendered,
             failed: self.failed.clone(),
             check: self.check.iter().cloned().collect(),
             done: read == total,
         };
-        (event, rendered == total)
+        (event, [read, detected, rendered] == [total; 3])
     }
 }
 
