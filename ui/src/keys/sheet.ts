@@ -184,6 +184,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['edit.rotateLeft', 'edit.rotateRight'], 'Rotate 90° left / right'),
         row(['edit.flip'], 'Flip horizontally'),
         titled('edit.flipScan'),
+        titled('edit.turnScan'),
         titled('edit.toggleClipping'),
         row(['view.zoomIn', 'view.zoomOut'], 'Zoom in / out'),
         titled('view.zoomFit'),

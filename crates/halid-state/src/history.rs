@@ -203,7 +203,7 @@ impl History {
         }
     }
 
-    /// Recorded settings in other terms that change no look: a mirrored scan's flips (FR-GEO-03).
+    /// Recorded settings in other terms that change no look: a scan's mirror or half turn (FR-GEO-03, -12).
     pub fn rebase(&mut self, which: impl Fn(&FrameId) -> bool, f: impl Fn(&mut FrameEdit)) {
         let stacks = self
             .frames

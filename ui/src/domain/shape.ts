@@ -1,5 +1,10 @@
 // A frame's shape as drawn: in Edit's light table (FR-VIEW-03), and on a strip at its format's shape.
 import type { Crop } from '../backend/contract.gen';
+import { cn } from '../lib/cn';
+
+/** A camera's preview as the scan's frames come out: flipped back (FR-GEO-03), turned when upside down (FR-GEO-12). */
+export const likeOutput = (scan: { mirrored?: boolean; upsideDown?: boolean }) =>
+  cn(scan.mirrored && '-scale-x-100', scan.upsideDown && 'rotate-180');
 
 export interface Size {
   w: number;

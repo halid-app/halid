@@ -78,6 +78,25 @@ describe('Review tiles', () => {
     expect(Math.abs(left - (100 - width) / 2)).toBeLessThan(pixel);
   });
 
+  it('a frame not rendered yet shows the camera’s preview as the scan turns its captures (FR-GEO-03, -12)', async () => {
+    await useApp.getState().openScan('cs', 15);
+    await settle();
+    // An upside-down scan from a mirrored setup, frame 1 not rendered yet.
+    useData.setState((d) => ({
+      open: {
+        ...d.open!,
+        scan: { ...d.open!.scan, upsideDown: true, setup: { ...d.open!.scan.setup!, mirrored: true } },
+      },
+      frames: { ...d.frames, f001: { ...d.frames.f001, stats: null } },
+    }));
+    const { container } = render(<ReviewGrid />);
+    const under = (i: number) =>
+      container.querySelectorAll('[data-component="StripFrame"]')[i].querySelector('img')!.classList;
+    expect(['rotate-180', '-scale-x-100'].every((c) => under(0).contains(c))).toBe(true);
+    // Rendered, the tile under it already comes turned.
+    expect(['rotate-180', '-scale-x-100'].some((c) => under(1).contains(c))).toBe(false);
+  });
+
   it('in the Strip layout, asks for the next strip at its own size ahead of time', async () => {
     window.devicePixelRatio = 2;
     const frame = vi.spyOn(backend().previews, 'frame');

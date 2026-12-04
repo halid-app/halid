@@ -112,6 +112,7 @@ impl App {
             setup,
             recipe: None,
             scan_date: Some("2026-09-22".parse().unwrap()),
+            upside_down: false,
         }) {
             Reply::Imported { roll, scan } => (roll, scan),
             other => panic!("{other:?}"),

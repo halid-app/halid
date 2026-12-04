@@ -274,7 +274,7 @@ impl Core {
             return Ok(Reply::SetupChanges { changes });
         }
         if docs.file.scan.setup.as_ref().is_some_and(|s| s.mirrored) != setup.mirrored {
-            self.turn_frames(scan, |e| e.geometry.flip, tx);
+            self.turn_frames(scan, |e| e.geometry.flip, super::edit::flip, tx);
         }
         let docs = self.docs.get_mut(scan).expect("checked above");
         docs.file.scan.scan_setup_id = Some(setup.id.clone());

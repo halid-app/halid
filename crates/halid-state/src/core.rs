@@ -860,6 +860,7 @@ impl Core {
                 recipe,
                 scan_date,
                 settings,
+                upside_down,
             } => {
                 tx.effects.push(Effect::ReadImport {
                     path,
@@ -868,6 +869,7 @@ impl Core {
                     recipe,
                     scan_date,
                     settings,
+                    upside_down,
                 });
                 Ok(Reply::Pending)
             }
@@ -1049,6 +1051,7 @@ impl Core {
             } => self.apply_action(&frame, action, moves_to, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
             Command::FlipScan { frame } => self.flip_scan(&frame, tx),
+            Command::TurnScan { frame } => self.turn_scan(&frame, tx),
             Command::FitCrop {
                 frame,
                 crop,

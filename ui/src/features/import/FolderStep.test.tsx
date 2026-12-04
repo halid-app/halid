@@ -1,5 +1,5 @@
 // The import's folder step (FR-IMP-01) on the rendered app and the mock, whose picker finds its sample folders in turn.
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import { backend } from '../../backend';
@@ -103,6 +103,42 @@ describe('the import’s folder step', () => {
     await press('KeyF');
     expect(choose).toHaveBeenCalledTimes(2);
     expect(d().importFolder.listing?.path).toBe(PORTRA);
+  });
+});
+
+describe('a roll that went in upside down (FR-GEO-12)', () => {
+  const way = () =>
+    within(screen.getByRole('radiogroup', { name: 'Which way up' })).getByRole('radio', { checked: true }).textContent;
+  const turned = () => thumbnails().map((t) => t.classList.contains('rotate-180'));
+  const summary = () => document.querySelector('[data-part="import-summary"]')!.textContent;
+
+  it('is asked beside the folder’s frames, which turn with it, and the import starts the scan turned', async () => {
+    await press('Enter'); // the folder: a repeat roll, on one page
+    expect(way()).toContain('As scanned');
+    expect(thumbnails()).toHaveLength(37);
+    expect(turned().some(Boolean)).toBe(false);
+    await press('KeyT');
+    expect(way()).toContain('Upside down');
+    expect(turned().every(Boolean)).toBe(true);
+    expect(summary()).toContain('upside down');
+    // The film side's pictures, on the setup step, show it too.
+    await press('KeyU');
+    const pictures = [...document.querySelectorAll<HTMLElement>('[data-component="FilmSidePicture"]')];
+    expect(pictures.map((p) => p.dataset.turned)).toEqual(['true', 'true']);
+    const sent = vi.spyOn(backend(), 'call');
+    await press('Enter');
+    await settle();
+    expect(sent.mock.calls.find(([c]) => c.type === 'importScan')![0]).toMatchObject({ upsideDown: true });
+  });
+
+  it('is this roll’s answer: a folder beside it starts as scanned again', async () => {
+    await press('Enter');
+    await press('KeyT');
+    expect(way()).toContain('Upside down');
+    await press('ArrowRight');
+    await settle();
+    expect(way()).toContain('As scanned');
+    expect(turned().some(Boolean)).toBe(false);
   });
 });
 

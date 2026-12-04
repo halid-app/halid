@@ -595,3 +595,19 @@ describe('flipping the whole scan', () => {
     expect(shown()).toEqual([true, true, false]);
   });
 });
+
+describe('turning the whole scan', () => {
+  it('⇧] turns every frame 180° on top of its own turns; one undo takes it back', async () => {
+    await openEdit('Frame');
+    // Frames 16 to 18, as their views turn them (FR-GEO-12).
+    const shown = () => [15, 16, 17].map((i) => d().frames[d().open!.frameIds[i]].layout!.turn.rotate90);
+    await press('BracketRight');
+    expect(shown()).toEqual([1, 0, 0]);
+    await press('Shift+BracketRight');
+    expect(shown()).toEqual([3, 2, 2]);
+    expect(s().toastMsg).toBe('The whole scan is turned 180°');
+    expect(frame().edit.geometry.rotate90).toBe(1);
+    await press('Ctrl+KeyZ');
+    expect(shown()).toEqual([1, 0, 0]);
+  });
+});

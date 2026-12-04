@@ -143,6 +143,12 @@ export const rollCommands = defineCommands({
     enabled: () => s().imp.step === 'setup' || fast(),
     run: () => s().impFlipSide(),
   },
+  // Which way up the roll went in (FR-GEO-12), on the folder step beside its frames; Edit's ⇧] turns one imported.
+  'import.turnUpsideDown': {
+    title: 'Other way up: every frame turned 180°',
+    enabled: () => s().imp.step === 'folder' && !!listed(),
+    run: () => s().impTurn(),
+  },
   // FR-IMP-11: a repeat roll's setup is a line on the folder step; its step changes it.
   'import.changeSetup': {
     title: 'Change the import’s scan setup…',

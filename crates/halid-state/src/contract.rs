@@ -66,6 +66,10 @@ pub enum Command {
         recipe: Option<String>,
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
+        /// The roll went in upside down: the new scan starts turned 180° (FR-GEO-12).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        upside_down: bool,
     },
     /// Bring back the scan's earlier settings of `name` (FR-DATA-08); its own are set aside.
     BringBack {
@@ -332,6 +336,10 @@ pub enum Command {
     },
     /// "Flip the whole scan" (FR-GEO-03): frames flipped by hand keep their look.
     FlipScan {
+        frame: FrameId,
+    },
+    /// "Turn the whole scan 180°" (FR-GEO-12): every frame turns, its own turns kept.
+    TurnScan {
         frame: FrameId,
     },
     Undo {
@@ -1094,6 +1102,8 @@ pub struct FolderImport {
     pub settings: Option<SettingsChoice>,
     /// When starting over: set aside before the folder is imported as new, and `state` is fresh.
     pub aside: Option<FolderSettings>,
+    /// A new scan starts turned 180° (FR-GEO-12); one kept keeps its own.
+    pub upside_down: bool,
 }
 
 /// The person's answer, when an import asked (FR-IMP-09).
@@ -2496,6 +2506,7 @@ pub enum Effect {
         recipe: Option<String>,
         scan_date: Option<Date>,
         settings: Option<SettingsChoice>,
+        upside_down: bool,
     },
     /// [`Fact::StartingOver`] at once (NFR-REL-02).
     StartOver {

@@ -1724,6 +1724,96 @@ fn offers_flip(out: &Output) -> bool {
     })
 }
 
+/// Each frame's turns as its view shows them, the scan's half turn in them (FR-GEO-12).
+fn shown_turns(core: &mut Core) -> Vec<i32> {
+    for view in frame_views(core) {
+        ok(core.handle(Input::Fact(Fact::Rendered {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            frame: view.id,
+            rev: view.rev,
+            stats: stats(0.0),
+            capture: [6000, 4000],
+        })));
+    }
+    frame_views(core)
+        .iter()
+        .map(|f| f.layout.as_ref().expect("rendered").turn.rotate90)
+        .collect()
+}
+
+fn upside_down(core: &mut Core) -> bool {
+    let out = command(core, Command::Snapshot);
+    event_of(&out, |e| match e {
+        Event::ScanOpened { snapshot } => Some(snapshot.scan.upside_down),
+        _ => None,
+    })
+    .expect("a scan is open")
+}
+
+fn looks(out: &Output) -> Vec<(FrameId, String)> {
+    renders(out)
+        .iter()
+        .map(|r| (r.frame.clone(), r.look.clone()))
+        .collect()
+}
+
+#[test]
+fn turning_the_whole_scan_turns_every_frame_keeps_its_own_turns_and_undoes_as_one() {
+    let mut core = opened(3);
+    let f = FrameId::for_index;
+    // Frame 2 turned by hand, frame 3 flipped.
+    ok(act(&mut core, 2, control(Control::Rotate, cycle(true))));
+    ok(act(&mut core, 3, control(Control::Flip, cycle(true))));
+    let before = frames(&mut core);
+    assert_eq!(shown_turns(&mut core), [0, 1, 0]);
+    let out = ok(command(&mut core, Command::TurnScan { frame: f(1) }));
+    assert!(matches!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Changed { frames: 3 })
+    ));
+    assert!(writes(&out).contains(&DocRef::Scan { scan: SCAN.into() }));
+    assert_eq!(looks(&out).len(), 3, "every frame renders again");
+    assert!(upside_down(&mut core));
+    assert_eq!(
+        shown_turns(&mut core),
+        [2, 3, 2],
+        "every frame turns, on top of its own turns"
+    );
+    assert_eq!(shown_flipped(&mut core), [false, false, true]);
+    assert_eq!(
+        frames(&mut core),
+        before,
+        "each frame keeps its own turns, flip, crop, corners and state"
+    );
+    // One undo takes it back, from the frame it was made on; redo brings it again.
+    let undo = |frame| Command::Undo { frame, only: None };
+    ok(command(&mut core, undo(f(1))));
+    assert_eq!(shown_turns(&mut core), [0, 1, 0]);
+    ok(command(
+        &mut core,
+        Command::Redo {
+            frame: f(1),
+            only: None,
+        },
+    ));
+    assert_eq!(shown_turns(&mut core), [2, 3, 2]);
+    // Turned twice, it is exactly as it was, down to the renders.
+    ok(command(&mut core, Command::TurnScan { frame: f(2) }));
+    assert!(!upside_down(&mut core));
+    assert_eq!(frames(&mut core), before);
+    assert_eq!(shown_turns(&mut core), [0, 1, 0]);
+    let again = ok(command(&mut core, Command::TurnScan { frame: f(2) }));
+    assert_eq!(looks(&again), looks(&out));
+    // Each turn undoes, and then the turn by hand before them, in the new terms.
+    for _ in 0..3 {
+        ok(command(&mut core, undo(f(2))));
+    }
+    assert_eq!(shown_turns(&mut core), [0, 1, 0]);
+    ok(command(&mut core, undo(f(2))));
+    assert_eq!(shown_turns(&mut core), [0, 0, 0]);
+}
+
 #[test]
 fn flipping_the_whole_scan_keeps_the_frames_flipped_by_hand_and_undoes_as_one() {
     let mut core = opened(4);

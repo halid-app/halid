@@ -75,6 +75,7 @@ fn warped() -> (Geometry, ScanOptics) {
             k1: 0.01,
             aspect: Some(1.5),
             mirrored: false,
+            upside_down: false,
         },
     )
 }

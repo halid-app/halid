@@ -179,6 +179,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
               tenth of a stop. For the best result, scan in manual exposure, every frame at the same settings.
             </Notice>
           )}
+          <WayUp imp={imp} />
           {/* A repeat roll's metadata and setup: only its format is needed, and that is the last roll's. */}
           {fast && (
             <>
@@ -473,26 +474,59 @@ const FILM_SIDES = [
   { value: true, title: 'Emulsion side', sub: 'The matte side · frames flipped back' },
 ] as const;
 
+/** Which way up the roll went in (FR-GEO-12): this roll's alone, so not in the setup. */
+const WAYS_UP = [
+  { value: false, title: 'As scanned', sub: 'As the camera saw them' },
+  { value: true, title: 'Upside down', sub: 'Every frame turned 180°' },
+] as const;
+
+/** This scan's alone, so beside its frames, not in the setup; the sleeve turns with it. */
+function WayUp({ imp }: { imp: ImportState }) {
+  const impSet = useApp.getState().impSet;
+  return (
+    <div className="flex flex-col gap-2.5">
+      <Section label="WHICH WAY UP">For a roll that went in upside down. The next roll starts as scanned.</Section>
+      <div
+        className="flex flex-col gap-2.5"
+        role="radiogroup"
+        aria-label="Which way up"
+        data-key-scope="importChoice"
+        data-choice="turn"
+      >
+        <RadioCards
+          keyed
+          layout="inline"
+          options={WAYS_UP}
+          value={imp.upsideDown}
+          onChange={(upsideDown) => impSet({ upsideDown })}
+        />
+      </div>
+    </div>
+  );
+}
+
 /** The frame in the middle, as the first is often the leader, blank or fogged. */
 function FilmSidePicture({
   listing,
   frames,
   flipped,
+  turned,
 }: {
   listing: FolderListing;
   /** The files the import makes frames of. */
   frames: readonly string[];
   flipped: boolean;
+  turned: boolean;
 }) {
   const file = frames[Math.floor(frames.length / 2)];
   return (
-    <div data-component="FilmSidePicture" data-flipped={flipped} className="bg-film-base p-1.5">
+    <div data-component="FilmSidePicture" data-flipped={flipped} data-turned={turned} className="bg-film-base p-1.5">
       {file && (
         <Frame
           picture={backend().previews.listed(listing.path, file)}
           aspect={1.5}
           title={file}
-          className={cn('w-full', flipped && '-scale-x-100')}
+          className={cn('w-full', flipped && '-scale-x-100', turned && 'rotate-180')}
         />
       )}
     </div>
@@ -682,13 +716,21 @@ export function SetupStep({ imp }: { imp: ImportState }) {
             keyed
             options={FILM_SIDES.map((o) => ({
               ...o,
-              picture: <FilmSidePicture listing={listing} frames={view?.frames ?? []} flipped={o.value} />,
+              picture: (
+                <FilmSidePicture
+                  listing={listing}
+                  frames={view?.frames ?? []}
+                  flipped={o.value}
+                  turned={imp.upsideDown}
+                />
+              ),
             }))}
             value={view?.mirrored ?? false}
             onChange={(v) => void changeImport({ mirrored: v })}
           />
         </div>
       )}
+
       <Section label="FLAT-FIELD FRAME">
         Recommended: a shot of just the light, which evens out the corners of every frame.
       </Section>
@@ -746,7 +788,8 @@ export function ImportSummary({ imp }: { imp: ImportState }) {
         {frames} {frames === 1 ? 'frame' : 'frames'} → {as}
       </span>
       <span className="font-mono text-caption text-fg-secondary">
-        {mirrored ? 'Emulsion side' : 'Base side'} · {flat ? `flat ${baseName(flat)}` : 'no flat-field'}
+        {mirrored ? 'Emulsion side' : 'Base side'}
+        {imp.upsideDown && ' · upside down'} · {flat ? `flat ${baseName(flat)}` : 'no flat-field'}
       </span>
       <span className="text-fg-tertiary">
         Your RAW files aren’t changed: Halid keeps its work in a hidden .halid folder beside them.

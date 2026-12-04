@@ -713,12 +713,13 @@ mod tests {
     }
 
     #[test]
-    fn a_scan_that_isnt_mirrored_keeps_the_digests_it_had() {
+    fn a_scan_neither_mirrored_nor_upside_down_keeps_the_digests_it_had() {
         // Cached renders are named by digests of what optics serialised as before the mirror.
         let optics = ScanOptics {
             k1: 0.004,
             aspect: Some(1.5),
             mirrored: false,
+            upside_down: false,
         };
         assert_eq!(
             serde_json::to_string(&optics).unwrap(),
@@ -730,6 +731,15 @@ mod tests {
             mirrored,
             ScanOptics {
                 mirrored: true,
+                ..optics
+            }
+        );
+        let turned: ScanOptics =
+            serde_json::from_str(r#"{"k1":0.004,"aspect":1.5,"upsideDown":true}"#).unwrap();
+        assert_eq!(
+            turned,
+            ScanOptics {
+                upside_down: true,
                 ..optics
             }
         );

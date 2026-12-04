@@ -351,6 +351,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('import', 'h', 'import.previousFolder'),
   bind('import', 'l', 'import.nextFolder'),
   bind('import', 'S', 'import.flipSide'),
+  bind('import', 'T', 'import.turnUpsideDown'),
   bind('import', 'U', 'import.changeSetup'),
   bind('import', 'Up', 'import.choosePrevious'),
   bind('import', 'Down', 'import.chooseNext'),
@@ -391,6 +392,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('edit', ']', 'edit.rotateRight'),
   bind('edit', 'H', 'edit.flip'),
   bind('edit', 'Shift+H', 'edit.flipScan'),
+  bind('edit', 'Shift+]', 'edit.turnScan'),
   bind('edit', 'Ctrl+B', 'edit.toggleSidebar'),
 
   bind('mode', 'Enter', 'mode.apply'),

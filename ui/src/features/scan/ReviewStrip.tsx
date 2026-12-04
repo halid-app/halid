@@ -4,7 +4,7 @@ import type { BeforeShows, FilmType, FrameId } from '../../backend/contract.gen'
 import { backend } from '../../backend';
 import { runCommand } from '../../commands';
 import { shown } from '../../backend/latency';
-import { boxPixels, pictureBox } from '../../domain/shape';
+import { boxPixels, likeOutput, pictureBox } from '../../domain/shape';
 import { correctionsText } from '../../domain/steps';
 import { keyLabel } from '../../keys/describe';
 import { useKeymap } from '../../keys/keymap';
@@ -59,6 +59,8 @@ const Tile = memo(function Tile({ id, index, active, before, width, height }: Ti
   const frame = useFrame(id);
   const scan = useData((d) => d.open?.scan.id);
   const variant = useData((d) => d.open?.variant.meta.id);
+  const mirrored = useData((d) => !!d.open?.scan.setup?.mirrored);
+  const upsideDown = useData((d) => !!d.open?.scan.upsideDown);
   const n = frame?.index ?? index + 1;
   const rev = frame?.rev ?? 0;
   // Not rendered yet: the embedded preview stands in (FR-IMP-03).
@@ -91,6 +93,8 @@ const Tile = memo(function Tile({ id, index, active, before, width, height }: Ti
       onDoubleClick={() => editFrame(index)}
       onShown={() => shown(id, 'tile')}
       latestRender={frame?.stats}
+      // The camera's preview, standing in, as the scan turns its captures; a render has its own turns.
+      placeholderClassName={rendered ? undefined : likeOutput({ mirrored, upsideDown })}
     />
   );
 });

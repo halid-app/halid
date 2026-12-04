@@ -274,7 +274,7 @@ class MockShell implements Transport {
     // With Start over, its settings go to the core to set aside first (FR-IMP-09).
     readImport: {
       phase: 0,
-      run: ({ path, target, setup, recipe, scanDate, settings: answer }) => {
+      run: ({ path, target, setup, recipe, scanDate, settings: answer, upsideDown }) => {
         const sample = this.disk.sample(path);
         const folder = sample ? undefined : this.disk.read(path);
         // Every file, the setup's flat-field too: the core leaves it out.
@@ -289,6 +289,7 @@ class MockShell implements Transport {
           state,
           settings: answer,
           aside: null,
+          upsideDown,
         });
         const settings = this.disk.settings(path);
         if (answer === 'startOver' && settings) {
