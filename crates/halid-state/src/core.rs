@@ -1183,10 +1183,10 @@ impl Core {
                 }
                 Ok(Reply::Done)
             }
-            Fact::FlatsBeside { flats } => {
-                for FlatBeside { scan, beside, .. } in flats {
+            Fact::FlatsFound { flats } => {
+                for FlatFound { scan, at } in flats {
                     // A scan gone, or without a setup, since it was asked about: nothing to point.
-                    let _ = self.relink_flat(&scan, beside, tx);
+                    let _ = self.relink_flat(&scan, at, tx);
                 }
                 Ok(Reply::Done)
             }

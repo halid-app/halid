@@ -496,14 +496,23 @@ pub enum SampleProblem {
     EmptyRegion,
 }
 
-/// A flat-field file as its setup names it, and where it'd be beside the RAW files.
+/// A flat-field file as its setup names it, and where else it may be, likeliest first.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
-pub struct FlatBeside {
+pub struct FlatGuess {
     pub scan: ScanId,
     pub flat: PathBuf,
-    pub beside: PathBuf,
+    pub places: Vec<PathBuf>,
+}
+
+/// A scan's flat-field file found at one of its [`FlatGuess`]'s places.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FlatFound {
+    pub scan: ScanId,
+    pub at: PathBuf,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -817,9 +826,9 @@ pub enum Fact {
     FlatsChecked {
         flats: Vec<FlatCheck>,
     },
-    /// Found beside their RAW files, not where their setups say: the scans point to them now.
-    FlatsBeside {
-        flats: Vec<FlatBeside>,
+    /// Found near their RAW files, not where their setups say: the scans point to them now.
+    FlatsFound {
+        flats: Vec<FlatFound>,
     },
     /// The import's flat-field checked against its folder at `rev`.
     ImportFlatChecked {
@@ -2416,9 +2425,9 @@ pub enum Effect {
     CheckFlats {
         flats: Vec<PathBuf>,
     },
-    /// [`Fact::FlatsBeside`] after the batch; one that moved with the folder is there by name.
+    /// [`Fact::FlatsFound`] after the batch, for those not where their setups say: the first place each is.
     FindFlats {
-        flats: Vec<FlatBeside>,
+        flats: Vec<FlatGuess>,
     },
     /// [`Fact::ImportFlatChecked`]; its picture is kept for the setup step (`fc://flat`, §9.4).
     CheckImportFlat {

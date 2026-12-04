@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{saved_file_name, ScanId, ScanSetup};
+use halid_core::model::{ScanId, ScanSetup};
 
 use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
@@ -81,20 +81,23 @@ impl Core {
             .collect()
     }
 
-    /// Beside their RAW files, by the same name, in case they moved with the folder (FR-LENS-03).
+    /// In case they moved with the folder, or the share is mounted elsewhere here (FR-LENS-03).
     pub(super) fn find_flats(&self, tx: &mut Tx) {
-        let flats: Vec<FlatBeside> = self
+        let flats: Vec<FlatGuess> = self
             .docs
             .iter()
             .filter_map(|(scan, d)| {
                 let flat = d.flat_field()?;
-                let beside = self
-                    .folder(scan)?
-                    .join(saved_file_name(&flat.to_string_lossy()));
-                (beside != flat).then(|| FlatBeside {
+                let folder = self.folder(scan)?;
+                let places: Vec<PathBuf> =
+                    flat_places(&flat.to_string_lossy(), &folder.to_string_lossy())
+                        .into_iter()
+                        .filter(|p| *p != flat)
+                        .collect();
+                (!places.is_empty()).then(|| FlatGuess {
                     scan: scan.clone(),
                     flat,
-                    beside,
+                    places,
                 })
             })
             .collect();
@@ -411,6 +414,37 @@ impl Core {
     }
 }
 
+/// Beside the RAWs, then under each folder above them that the saved path names too, nearest first.
+fn flat_places(flat: &str, folder: &str) -> Vec<PathBuf> {
+    // Split by hand: `Path` takes another computer's path for one name.
+    let mut dirs: Vec<&str> = flat.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    let Some(name) = dirs.pop() else {
+        return Vec::new();
+    };
+    let folder = folder.trim_end_matches(['/', '\\']);
+    let sep = folder
+        .rfind(['/', '\\'])
+        .map_or(std::path::MAIN_SEPARATOR, |i| {
+            char::from(folder.as_bytes()[i])
+        });
+    let mut places = vec![format!("{folder}{sep}{name}")];
+    let mut above = folder;
+    while let Some((up, dir)) = above.rsplit_once(['/', '\\']) {
+        if let Some(i) = dirs.iter().rposition(|d| *d == dir) {
+            let mut place = above.to_owned();
+            for part in dirs[i + 1..].iter().chain([&name]) {
+                place.push(sep);
+                place.push_str(part);
+            }
+            if !places.contains(&place) {
+                places.push(place);
+            }
+        }
+        above = up;
+    }
+    places.into_iter().map(PathBuf::from).collect()
+}
+
 /// Its name, lens and magnification render nothing, so they aren't changes.
 fn rig_changes(copy: &ScanSetup, setup: &ScanSetup) -> Vec<SetupChange> {
     let mut changes = Vec::new();
@@ -428,4 +462,79 @@ fn rig_changes(copy: &ScanSetup, setup: &ScanSetup) -> Vec<SetupChange> {
         changes.push(SetupChange::Distortion);
     }
     changes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::flat_places;
+    use std::path::PathBuf;
+
+    fn places(flat: &str, folder: &str) -> Vec<PathBuf> {
+        flat_places(flat, folder)
+    }
+
+    #[test]
+    fn a_windows_flat_in_a_sibling_folder_is_guessed_from_a_mac_folder() {
+        assert_eq!(
+            places(
+                r"Z:\Photos\2026\2026-12-03\negatives\1\_1133386.RW2",
+                "/Volumes/JDrive/Photos/2026/2026-12-03/negatives/2"
+            ),
+            [
+                "/Volumes/JDrive/Photos/2026/2026-12-03/negatives/2/_1133386.RW2",
+                "/Volumes/JDrive/Photos/2026/2026-12-03/negatives/1/_1133386.RW2",
+            ]
+            .map(PathBuf::from)
+        );
+    }
+
+    #[test]
+    fn a_mac_flat_in_a_sibling_folder_is_guessed_from_a_windows_folder() {
+        assert_eq!(
+            places(
+                "/Volumes/JDrive/Photos/2026/2026-12-03/negatives/1/_1133386.RW2",
+                r"Z:\Photos\2026\2026-12-03\negatives\2"
+            ),
+            [
+                r"Z:\Photos\2026\2026-12-03\negatives\2\_1133386.RW2",
+                r"Z:\Photos\2026\2026-12-03\negatives\1\_1133386.RW2",
+            ]
+            .map(PathBuf::from)
+        );
+    }
+
+    #[test]
+    fn a_flat_in_a_parent_folder_or_under_one_is_guessed_nearest_first() {
+        assert_eq!(
+            places(
+                r"Z:\Photos\2026\flat.RW2",
+                "/mnt/nas/Photos/2026/negatives/2"
+            ),
+            [
+                "/mnt/nas/Photos/2026/negatives/2/flat.RW2",
+                "/mnt/nas/Photos/2026/flat.RW2",
+            ]
+            .map(PathBuf::from)
+        );
+        assert_eq!(
+            places(r"Z:\Photos\flats\flat.RW2", "/mnt/nas/Photos/2026/2"),
+            [
+                "/mnt/nas/Photos/2026/2/flat.RW2",
+                "/mnt/nas/Photos/flats/flat.RW2"
+            ]
+            .map(PathBuf::from)
+        );
+    }
+
+    #[test]
+    fn a_flat_on_a_share_with_no_folder_names_in_common_is_looked_for_only_beside_the_raws() {
+        assert_eq!(
+            places(
+                r"Y:\Flats\Nikon\flat.NEF",
+                "/Volumes/JDrive/Photos/negatives/2"
+            ),
+            [PathBuf::from("/Volumes/JDrive/Photos/negatives/2/flat.NEF")]
+        );
+        assert_eq!(places("", "/scans/a"), Vec::<PathBuf>::new());
+    }
 }
