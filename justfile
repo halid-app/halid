@@ -23,6 +23,11 @@ setup:
     cargo install --locked cargo-nextest
     cd ui && pnpm install --frozen-lockfile && pnpm exec playwright install webkit
 
+# For development: pulls main, then what `just setup` sets up, as it may have changed; nothing installed in Applications
+[group('setup')]
+sync: pull-main
+    just setup
+
 # The developer tool (golden images, detection checks, synthetic rolls), in target/release/halid
 [group('app')]
 build-cli:
@@ -71,12 +76,16 @@ install: (app "--bundles" "nsis")
 install: (app "--bundles" "appimage")
     node ui/scripts/install-build.mjs
 
-# The newest Halid on this computer: pulls main, then installs it (`just install`); stops on another branch, or a main with commits of its own
+# The newest Halid on this computer: pulls main, then installs it (`just install`)
 [group('app')]
-update:
-    test "$(git branch --show-current)" = main || { echo "just update installs main: switch to it first (git switch main)" >&2; exit 1; }
-    git pull --ff-only origin main
+update: pull-main
     just install
+
+# Main, fast-forward only: it stops on another branch, or a main with commits of its own
+[private]
+pull-main:
+    test "$(git branch --show-current)" = main || { echo "this pulls main: switch to it first (git switch main)" >&2; exit 1; }
+    git pull --ff-only origin main
 
 # The UI in a browser, on the mock backend, on HALID_UI_PORT or the port given (5173 by default)
 [group('app')]

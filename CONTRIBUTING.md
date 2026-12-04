@@ -14,7 +14,7 @@ has them:
 - `commit-msg` checks each commit message (below).
 - `pre-push` refuses pushes to `main`.
 
-Run `just setup` again whenever `.githooks/` changes.
+Run `just setup` again whenever `.githooks/` changes; `just sync` pulls main and does it.
 
 ## Issues, branches and pull requests
 
