@@ -2544,7 +2544,7 @@ pub enum Effect {
     Export {
         job: Box<ExportJob>,
     },
-    /// After the frames being written, which the shell still reports; the rest are cancelled.
+    /// The shell stops the frames being written and reports how each frame ended, those it never started as cancelled.
     CancelExport {
         job: JobId,
     },
