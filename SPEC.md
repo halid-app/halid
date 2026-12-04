@@ -185,11 +185,12 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
   - **A small RGB histogram** of the active frame, with clipping indicators at both ends. It is the first to go when the window is narrow, as the verdict says what it shows.
   - **The exposure verdict** is the core's, from a render's statistics: shadows clipping, highlights clipping, looks dark, looks bright, or balanced, checked in that order (the thresholds are in `halid-state`'s `verdict.rs`). Each but balanced comes with the steps to try, the likeliest first: lighter for shadows clipping or looking dark, darker for highlights clipping or looking bright, and less contrast too when an end clips. The core gives each step in the user's sign convention (FR-LAB-05). In Edit the hint names each step by its key in the key map in use ("Try S (lighter) or D (less contrast)").
   - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the frames on show outlined (the strip in Overview, the page in Strip and Single), what accept strip takes. Its label says which strip or page that is, with a legend drawn with the ticks themselves, which drops whole when there's no room for it.
-  - The export button.
+  - The export button: *Export…*, then an orange *Export 34*, the frames accepted, once every frame is accepted or skipped.
 - **Edit's sidebar** (§10.2), on the right of the frame, holds:
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
   - An RGB histogram.
   - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout with its hint on a line of its own, the roll navigator, and the Accept, Prev steps (`=`), Skip and Reset (`Backspace`) buttons, each named in full in its tooltip by its command.
+- **The end of a roll in Edit:** Edit has no export button in view, so a decision there that leaves no frame to decide says so on the status line, with the export key: "Every frame decided · ⌘E exports".
 - Both views end in a **key-hint line**, and each hint can be clicked; `\` (before) is held, so its hint isn't. Edit's names undo, and leaves `Tab` out with the sidebar hidden, where it has no controls to go to.
 
 ### 5.2 Step corrections

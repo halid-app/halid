@@ -19,7 +19,7 @@ import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { REVIEW_PAGES } from '../domain/ranges';
 import { continues, type Run } from '../domain/runs';
-import { LOOK_FOR, nextOpen, nextWhere } from '../domain/states';
+import { isDone, LOOK_FOR, nextOpen, nextWhere } from '../domain/states';
 import { correctionsText } from '../domain/steps';
 import { steppedText } from '../domain/undo';
 import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type Surround } from '../domain/types';
@@ -346,6 +346,14 @@ export const useApp = create<Store>()((set, get) => {
     if (!(await reply) && get().active === next) get().go(before.active);
   };
 
+  /** Edit has no export button in view, as Review has: a decision that leaves no frame to decide says so. */
+  const sayIfDone = async (decision: () => Promise<void>) => {
+    const was = isDone(openStates());
+    await decision();
+    if (!was && get().screen === 'detail' && isDone(openStates()))
+      get().toast(`Every frame decided · ${keyLabel('export.open')} exports`);
+  };
+
   /** The cursor goes to the frame it stepped from: a decision's, when it was taken back from the next. */
   const undoOrRedo = async (undo: boolean, only?: Only): Promise<void> => {
     const frame = activeFrame(get());
@@ -387,10 +395,10 @@ export const useApp = create<Store>()((set, get) => {
       lastStep = frame ? { id, at: now, run } : null;
     },
     accept() {
-      if (!decideSelected('accept')) void decided({ type: 'accept' }, true);
+      if (!decideSelected('accept')) void sayIfDone(() => decided({ type: 'accept' }, true));
     },
     toggleAccept() {
-      if (!decideSelected('toggleAccept')) void act({ type: 'toggleAccept' });
+      if (!decideSelected('toggleAccept')) void sayIfDone(async () => void (await act({ type: 'toggleAccept' })));
     },
     async acceptStrip() {
       const [first, size] = onShow(get());
@@ -450,7 +458,7 @@ export const useApp = create<Store>()((set, get) => {
       if (decideSelected('toggleSkip')) return;
       // Unskipping stays: the frame is open to work on.
       const id = activeFrame(get());
-      void decided({ type: 'toggleSkip' }, !!id && data().frames[id]?.edit.state !== 'skipped');
+      void sayIfDone(() => decided({ type: 'toggleSkip' }, !!id && data().frames[id]?.edit.state !== 'skipped'));
     },
     async reset() {
       const a = get().active;
