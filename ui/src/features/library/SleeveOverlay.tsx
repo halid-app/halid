@@ -4,6 +4,7 @@ import { fmt } from '../../domain/formats';
 import { shotText } from '../../domain/dates';
 import { sleeveRows } from '../../domain/libraryLayout';
 import { libraryRowInfo, type FrameSummary } from '../../domain/rolls';
+import { STATE_LABELS } from '../../domain/states';
 import { keyLabel } from '../../keys/describe';
 import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { runCommand } from '../../commands';
@@ -137,8 +138,9 @@ function FullPage({ roll, meta, scan, variant, frames }: FullPageProps) {
               </div>
               <div className="flex h-4 items-center gap-1.25">
                 {row.frames.map(({ f }) => (
-                  <span key={f.id} className="flex-1 font-mono text-badge font-medium text-edge">
+                  <span key={f.id} className="flex flex-1 justify-between font-mono text-badge font-medium text-edge">
                     {f.index}
+                    {f.state === 'skipped' && <span>{STATE_LABELS.skipped}</span>}
                   </span>
                 ))}
                 {Array.from({ length: row.pads }, (_, z) => (
