@@ -2323,9 +2323,15 @@ fn a_flat_field_found_beside_a_scans_raws_is_the_one_it_uses() {
         .find(|f| f.scan == scan)
         .expect("the scan imported");
     assert_eq!(this.flat, std::path::PathBuf::from("/old/disk/flat.NEF"));
-    assert_eq!(this.beside, std::path::PathBuf::from("/scans/new/flat.NEF"));
-    let out = ok(core.handle(Input::Fact(Fact::FlatsBeside {
-        flats: vec![this.clone()],
+    assert_eq!(
+        this.places,
+        ["/scans/new/flat.NEF"].map(std::path::PathBuf::from)
+    );
+    let out = ok(core.handle(Input::Fact(Fact::FlatsFound {
+        flats: vec![FlatFound {
+            scan: scan.clone(),
+            at: this.places[0].clone(),
+        }],
     })));
     assert!(writes(&out).contains(&DocRef::Scan { scan: scan.clone() }));
     let Some(Doc::Scan { file, .. }) = core.document(&DocRef::Scan { scan }) else {

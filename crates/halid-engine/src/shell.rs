@@ -8,9 +8,9 @@ use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, Core, Decision, DocRef, Effect, ExistingScan, Fact, FileProblem,
-    FlatBeside, FlatReport, FolderImport, FolderState, FoundFolder, FoundScan, ImportTarget, Input,
-    Outcome, Reply, Response, SampleProblem, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft,
-    StateProblem,
+    FlatFound, FlatGuess, FlatReport, FolderImport, FolderState, FoundFolder, FoundScan,
+    ImportTarget, Input, Outcome, Reply, Response, SampleProblem, SaveProblem, ScanToLoad,
+    SettingsChoice, SetupDraft, StateProblem,
 };
 
 use crate::autosave::Autosave;
@@ -37,7 +37,7 @@ pub struct Shell {
     /// Its thumbnails held while the core says whether to show it ([`Effect::ShowFolder`]).
     read: Option<folder::Read>,
     /// After the batch that asked ([`Effect::FindFlats`]).
-    finds: Vec<FlatBeside>,
+    finds: Vec<FlatGuess>,
     /// Told the core after the batch, in order; a [`Reply::Pending`] input gets the core's answer.
     answers: Vec<Fact>,
     /// After the batch that asked ([`Effect::BringBack`]), as bringing them back saves first.
@@ -311,12 +311,18 @@ impl Shell {
                 response = answered;
             }
         }
-        let found: Vec<FlatBeside> = std::mem::take(&mut self.finds)
+        let found: Vec<FlatFound> = std::mem::take(&mut self.finds)
             .into_iter()
-            .filter(|f| !f.flat.exists() && f.beside.is_file())
+            .filter(|f| !f.flat.exists())
+            .filter_map(|f| {
+                Some(FlatFound {
+                    scan: f.scan,
+                    at: f.places.into_iter().find(|p| p.is_file())?,
+                })
+            })
             .collect();
         if !found.is_empty() {
-            self.run(Input::Fact(Fact::FlatsBeside { flats: found }));
+            self.run(Input::Fact(Fact::FlatsFound { flats: found }));
         }
         response
     }

@@ -691,8 +691,6 @@ fn is_full_path(path: &str) -> bool {
         || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
 }
 
-pub use halid_core::model::saved_file_name;
-
 /// Variant IDs become file names, so only plain ones are accepted.
 fn is_safe_id(id: &str) -> bool {
     !id.is_empty()
@@ -991,19 +989,6 @@ mod tests {
             there
         );
         assert_eq!(flat_of(&store.peek_scan().unwrap().unwrap()), there);
-    }
-
-    #[test]
-    fn a_saved_paths_file_name_is_found_whichever_computer_wrote_it() {
-        assert_eq!(
-            saved_file_name(r"Z:\Photos\negatives\2\_1122942.RW2"),
-            "_1122942.RW2"
-        );
-        assert_eq!(
-            saved_file_name("/Volumes/Photos/negatives/2/_1122942.RW2"),
-            "_1122942.RW2"
-        );
-        assert_eq!(saved_file_name("_1122942.RW2"), "_1122942.RW2");
     }
 
     /// Not the `.bak` back, nor an M0 folder's migration (#228).

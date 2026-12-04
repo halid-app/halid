@@ -59,11 +59,6 @@ pub fn name_order(name: &str) -> String {
     name.to_lowercase()
 }
 
-/// Not `Path::file_name`: on macOS a saved Windows path is one name.
-pub fn saved_file_name(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
-}
-
 pub(crate) fn tidy_name(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
