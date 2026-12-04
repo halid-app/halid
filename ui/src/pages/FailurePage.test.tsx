@@ -112,6 +112,26 @@ describe('the failure page', () => {
     expect(isEnabled('app.reload')).toBe(false);
   });
 
+  it('says what becomes of the exports when the engine stops, and drops the page’s last message (#587)', async () => {
+    vi.useFakeTimers();
+    await s().openScan('cs', 15);
+    render(<App />);
+    await settle();
+    await press('Ctrl+KeyE');
+    await press('KeyA');
+    await press('Ctrl+KeyE');
+    await press('KeyA');
+    expect(d().exports.map((j) => j.state.type)).toEqual(['running', 'waiting']);
+    expect(s().toastMsg).toMatch(/^Queued/);
+    act(() => s().fail({ kind: 'stopped' }));
+    const said = [...page().querySelectorAll('[data-part="exports"]')].map((p) => p.textContent);
+    expect(said[0]).toMatch(
+      /^The export of CineStill 400D · Sep 2026 · Scan 1 had written 0 of \d+ frames when Halid stopped\. It goes on until you quit/,
+    );
+    expect(said[1]).toBe('1 waiting export won’t start: export it again.');
+    expect(page().querySelector('[data-part="message"]')?.textContent).toBe('');
+  });
+
   it('says which of its files the start couldn’t read, and what to do', async () => {
     const file = '/Users/me/Library/Application Support/halid/config/preferences.json';
     const { container, rerender } = render(

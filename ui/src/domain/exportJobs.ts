@@ -1,6 +1,6 @@
 // The export queue's words (§10.6); its rules are the core's.
 import type { ExportFailure, ExportSettings, JobView } from '../backend/contract.gen';
-import { choiceLabel } from './controls';
+import { choiceLabel, CONTROLS } from './controls';
 import { fileProblemText } from './problems';
 import { middleCut } from './template';
 
@@ -129,6 +129,23 @@ export function queueSummary(jobs: readonly JobView[]): string {
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** The stopped page's word on the queue as the engine left it: the export being written goes on until Halid quits, and those waiting never start. */
+export function stoppedExportsText(jobs: readonly JobView[]): string[] {
+  const run = jobs.find((j) => j.state.type === 'running');
+  const waiting = jobs.filter((j) => j.state.type === 'waiting').length;
+  const { label, choices } = CONTROLS.exportIfExists;
+  return [
+    ...(run
+      ? [
+          `The export of ${run.title.rollName} · Scan ${run.title.scanNumber} had written ${run.written} of ${run.total} frames when Halid stopped. It goes on until you quit, which stops it: the frames written stay, each one whole, in ${tailPath(run.title.destination)}. To write the rest, export it again with “${label}: ${choices.skip}”.`,
+        ]
+      : []),
+    ...(waiting
+      ? [`${waiting} waiting export${waiting > 1 ? 's' : ''} won’t start: export ${waiting > 1 ? 'them' : 'it'} again.`]
+      : []),
+  ];
 }
 
 /** ExportIndicator: none without jobs. */
