@@ -18,7 +18,7 @@ import {
 import { CLIPBOARD } from './clipboardKeys';
 import { actionKey, actionOf, COARSE, keymapFor, type Action, type Binding } from './keymap';
 import { MENU_COMMANDS, MENU_ITEMS } from './menuKeys';
-import { DIALOG_SCOPES, STATE_CHAINS, type Scope } from './scopes';
+import { DIALOG_SCOPES, IMPORT_SCOPES, STATE_CHAINS, type Scope } from './scopes';
 import { shortcutSheet } from './sheet';
 
 /** Not the components' own keys (FR-KEY-07), nor the Keys dialog's, so no change can lock it. */
@@ -27,8 +27,7 @@ const REBINDABLE: readonly Scope[] = [
   'library',
   'roll',
   'libraryPages',
-  'importTurn',
-  'import',
+  ...IMPORT_SCOPES,
   'sleeve',
   'selection',
   'scan',
@@ -190,8 +189,7 @@ const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   library: 'library',
   roll: 'roll page',
   libraryPages: 'library, sleeve page and roll page',
-  import: 'import',
-  importTurn: 'import',
+  ...Object.fromEntries(IMPORT_SCOPES.map((s) => [s, 'import'])),
   sleeve: 'sleeve page',
   selection: 'Review, several frames selected',
   scan: 'Review and Edit',
