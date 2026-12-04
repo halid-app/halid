@@ -190,7 +190,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
   - An RGB histogram.
   - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout with its hint on a line of its own, the roll navigator, and the Accept, Prev steps (`=`), Skip and Reset (`Backspace`) buttons, each named in full in its tooltip by its command.
-- Both views end in a **key-hint line**, and each hint can be clicked; `\` (before) is held, so its hint isn't. Edit's names undo, and leaves `Tab` out with the sidebar hidden, where it has no controls to go to.
+- Both views end in a **key-hint line**, and each hint can be clicked; `\` (before) is held, so its hint isn't. Edit's names undo, and leaves `Tab` out with the sidebar hidden, where it has no controls to go to. It names only the steps the film has, so a B&W roll's shows D and K, not C, M, Y and S (FR-LAB-13). A narrow window drops hints from the end, so Edit's lead with the steps, the frame keys and undo, and its accept comes after them, as the frame panel's *Accept* names its key too.
 
 ### 5.2 Step corrections
 

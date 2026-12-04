@@ -18,9 +18,12 @@ function EditHints() {
   const mode = useApp((s) => s.mode?.kind ?? null);
   // With the sidebar hidden, Tab has no controls to go to.
   const controls = useApp((s) => !s.sidebar.hidden);
+  const film = useData((d) => d.open?.variant.meta.filmType);
   // The hints follow the step convention and the Shift multiplier.
   useData((d) => d.preferences);
-  return <KeyHintLine help={helpHint()} hints={scanHints(true, 'grid', mode, controls)} status={<StatusLine />} />;
+  return (
+    <KeyHintLine help={helpHint()} hints={scanHints(true, 'grid', mode, controls, 1, film)} status={<StatusLine />} />
+  );
 }
 
 /** Review (the scanning view) and Edit (`Z`), sharing one header. */

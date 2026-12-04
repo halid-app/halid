@@ -1,8 +1,8 @@
-import type { LabControl } from '../../backend/contract.gen';
+import type { FilmType, LabControl } from '../../backend/contract.gen';
 import { resizes } from '../../commands/mode';
 import { REVIEW_PAGES } from '../../domain/ranges';
 import { FAR } from '../../domain/region';
-import { correctionCommand, STEP_GROUPS } from '../../domain/steps';
+import { correctionCommand, isInactive, STEP_GROUPS } from '../../domain/steps';
 import type { ReviewMode } from '../../domain/types';
 import { act, resolveHints, type HintSpec, type KeyHint } from '../../keys/hints';
 import { COARSE } from '../../keys/keymap';
@@ -10,18 +10,23 @@ import { SCREEN_SCOPES } from '../../keys/scopes';
 import type { ModeKind } from '../../store/mode';
 import { preferences } from '../../store/data';
 
-/** A group's correction commands in pairs, + then −, as the block lays them out. */
-const pairs = (group: readonly LabControl[]) =>
-  group.flatMap((k) => [correctionCommand(k, 1), correctionCommand(k, -1)]);
+/** A group's steps the film has, in pairs, + then −, as the block lays them out: none on B&W's COLOUR. */
+const block = (group: readonly LabControl[], film: FilmType): HintSpec[] => {
+  const on = group.filter((k) => !isInactive(film, k));
+  if (!on.length) return [];
+  const keys = on.flatMap((k) => [correctionCommand(k, 1), correctionCommand(k, -1)]);
+  return [{ keys, block: true, label: `${on.map((k) => k.toUpperCase()).join(' ')} ±` }];
+};
 
-// Accept, Prev steps, Skip and Reset are the frame panel's buttons in Edit. `controls`: Tab has some to go to.
-const edit = (controls: boolean): HintSpec[] => [
-  { keys: pairs(STEP_GROUPS.tone), block: true, label: 'D K S ±' },
-  { keys: pairs(STEP_GROUPS.colour), block: true, label: 'C M Y ±' },
+// Accept, Prev steps, Skip and Reset are the frame panel's buttons in Edit, so a narrow window drops accept before frame and undo. `controls`: Tab has some to go to.
+const edit = (controls: boolean, film: FilmType): HintSpec[] => [
+  ...block(STEP_GROUPS.tone, film),
+  ...block(STEP_GROUPS.colour, film),
   { modifier: COARSE, label: `×${preferences().steps.coarseMultiplier}` },
+  { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
+  act('frame.undo', 'undo'),
   act('frame.accept', 'accept & next'),
   act('frame.toggleAccept', 'toggle accept'),
-  act('frame.undo', 'undo'),
   // Held, not clicked: a click would leave it showing.
   { keys: ['view.before'], label: 'hold: before' },
   ...(controls ? [act('edit.focusControls', 'controls')] : []),
@@ -31,7 +36,6 @@ const edit = (controls: boolean): HintSpec[] => [
   act('edit.flip', 'flip'),
   act('edit.toggleClipping', 'clipping'),
   { keys: ['view.zoomIn', 'view.zoomOut'], label: 'zoom', run: 'view.zoomIn' },
-  { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
   { keys: ['edit.tab'], range: true, label: 'tabs' },
   act('view.toggleEdit', 'review'),
   act('shortcuts.toggle', 'keys'),
@@ -115,9 +119,10 @@ export const scanHints = (
   open: ModeKind | null = null,
   controls = true,
   selected = 1,
+  film: FilmType = 'c41',
 ): KeyHint[] =>
   open && detail
     ? resolveHints(mode(open), ['mode'])
     : detail
-      ? resolveHints(edit(controls), SCREEN_SCOPES.detail)
+      ? resolveHints(edit(controls, film), SCREEN_SCOPES.detail)
       : resolveHints(review(reviewMode, selected), SCREEN_SCOPES.scan);
