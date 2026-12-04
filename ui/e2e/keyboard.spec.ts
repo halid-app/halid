@@ -282,6 +282,23 @@ test('date picker: keys move the cursor, picking the start moves to the end', as
   await expect(picker).toContainText('PICK END DATE · FROM 13 AUG 2026');
 });
 
+test('date picker: only the month shown has days, and the keys go on into the next (#599)', async ({ page }) => {
+  await page.keyboard.press('j');
+  await page.keyboard.press('Enter'); // Portra roll page, shot from 12 Aug 2026
+  await page.locator('#roll-from').click();
+  const picker = page.locator('[data-component="DatePicker"]');
+  const days = picker.getByRole('button', { name: /^\d+$/ });
+  await expect(picker).toContainText('August 2026');
+  await expect(days).toHaveCount(31);
+  await expect(days.first()).toHaveText('1');
+  // Three weeks on: 2 Sep.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await expect(picker).toContainText('September 2026');
+  await expect(days).toHaveCount(30);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#roll-from')).toHaveValue('2 Sep 2026');
+});
+
 test('exposure: Overview edge print and captions, and the live Edit readout', async ({ page }) => {
   await page.keyboard.press('o'); // CineStill frame 16: CORRECTED D+2 M−1, balanced at −0.3 EV
   const active = page.locator('[data-component="FrameCaption"]').filter({ hasText: 'CORRECTED' });

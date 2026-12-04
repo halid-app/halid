@@ -9,7 +9,6 @@
   --color-highlight: #d9d9d6; /* active-frame outline, ACCEPTED fill, picked dates */
   --color-inactive: #333332; /* B&W C/M/Y in the large readout */
   --color-cap-inactive: #454544;
-  --color-out-of-month: #3f3f3d;
   --color-tick-auto: #62625f; /* roll navigator: AUTO tick, 3:1 as a graphic */
   --color-well: #101010; /* histogram wells, offline banner */
   --color-well-line: #1f1f1f;
