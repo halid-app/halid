@@ -86,7 +86,11 @@ const SCENARIOS = [
     jump: '01',
     steps: [
       { key: 'KeyF', app: true },
-      { click: '[data-component="FilterBar"] button', text: 'C-41' },
+      // The prototype's Process is a button; the app's is a menu, chosen here from the palette.
+      { click: '[data-component="FilterBar"] button', text: 'C-41', proto: true },
+      { key: 'Shift+Semicolon', app: true },
+      { type: 'filter c-41', app: true },
+      { key: 'Enter', app: true },
     ],
   },
   { name: 'library-select', jump: '01', steps: [{ key: 'KeyJ' }, { key: 'KeyJ' }] },
