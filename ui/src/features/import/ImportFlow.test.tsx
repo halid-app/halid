@@ -60,6 +60,18 @@ describe('a repeat roll (FR-IMP-11)', () => {
     expect(s().imp.step).toBe('metadata');
   });
 
+  it('offers the ways out of a flat-field its check found fault with, as the setup step does (FR-IMP-06)', async () => {
+    await importing();
+    await press('Enter');
+    await act(() => s().changeImport({ flatFile: '/Users/eva/Scans/flats/flat_2026-08-21.NEF' }));
+    await settle();
+    expect(part('setup-line')).toContain('CHECK THE FLAT');
+    act(() => screen.getByRole('button', { name: 'Import without one' }).click());
+    await settle();
+    expect(d().importView!.chosen.flat).toBe('none');
+    expect(s().imp.step).toBe('folder');
+  });
+
   it('a first roll goes through the steps', async () => {
     await importing(true);
     await press('Enter');
