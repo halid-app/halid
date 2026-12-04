@@ -403,8 +403,8 @@ The app opens to the library: every roll the user has imported, with its metadat
 | FR-LIB-04 | **Format:** 35mm, 35mm half-frame, 120 at 6×4.5, 6×6, 6×7 or 6×9, or other. It sets the frames per strip (§5.1), the sleeve layout (FR-LIB-08) and the crop's aspect ratio (FR-GEO-02). | P0 |
 | FR-LIB-05 | **Dates:**<br>• Shot dates on the roll: an optional start date and end date (a single day or a range).<br>• A scan date on **each scan**, filled in from the scanning camera's earliest EXIF `DateTimeOriginal` in the folder, and editable. | P0 |
 | FR-LIB-06 | Film camera, film lens and notes. A new roll's camera and lens start empty, and the ones on earlier rolls in the library are offered as you type, most recent first, at import and on the roll page; the lenses used with the camera typed come first, a name one letter off what's typed (from four letters) is offered after those that contain it, so a slip like "Leice" still finds "Leica M4-P", and anything else can be typed. Nothing about a new roll is made up: its stock and shot dates start empty too. Its format can't start empty, as it crops every frame (FR-LIB-04): it starts as the last roll's, the one added to the library last, or 35mm for the library's first, and until one is chosen the import says which ("From your last roll, Portra 400 · Aug 2026", or "Not chosen yet"), so it's a starting point the photographer sees, not a fact about the roll it made up. The roll name defaults to the stock plus the shot date (for example "Portra 400 · Aug 2026") and can be edited. | P1 |
-| FR-LIB-07 | **Strips view:** every roll as a horizontal film strip of its frames that scrolls sideways. Rolls stack vertically, newest first. A strip that runs past the view fades out at that edge. The selected roll's line is highlighted. | P0 |
-| FR-LIB-08 | **Sleeve view:** every roll as an archival sleeve page from a binder, with its strips laid out in rows (§5.1 lengths). Pages flow in a grid, each captioned with the roll's name, its shot dates and, when other rolls were shot the same day, its place among them ("2 of 2"). Opening a roll shows its page full size. `V` switches between strips and sleeves. | P0 |
+| FR-LIB-07 | **Strips layout:** every roll as a horizontal film strip of its frames that scrolls sideways. Rolls stack vertically, newest first. A strip that runs past the view fades out at that edge. The selected roll's line is highlighted. | P0 |
+| FR-LIB-08 | **Sleeves layout:** every roll as an archival sleeve page from a binder, with its strips laid out in rows (§5.1 lengths). Pages flow in a grid, each captioned with the roll's name, its shot dates and, when other rolls were shot the same day, its place among them ("2 of 2"). Opening a roll shows its page full size. `V` switches between strips and sleeves. | P0 |
 | FR-LIB-09 | Sort by shot date (the default), scan date, stock or name. `S` steps through them, and the header's *Sort* lists them. | P0 |
 | FR-LIB-10 | Filter by stock, process and format (and status, camera and shot year), and search by name, stock, camera, lens and notes. A camera is one whatever its case, accents or spaces at the ends. The filters' row shows when asked for (`f`, or the header's *Filter*, which counts the filters on) and while a filter is on. An empty library's header shows only its name: there is nothing to lay out, sort, search or filter yet, and the page's own *Import a roll…* is the one to press. | P1 |
 | FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. It says only what the app knows, that the folder isn't found: a drive unplugged and a folder moved look the same. "Locate…" relinks a moved folder; Review has it too, on a banner over the frames in each layout. A scan back online, found again or relinked, is analysed again: frames that couldn't be read while it was gone are read then. | P0 |
@@ -1085,7 +1085,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 ### 10.3 Library
 
-The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (a sideways swipe or Shift and the wheel on any), and rolls stack vertically. On the selected roll, `h` `l` (`←` `→`) mark a frame, ▲ and its number in the accent as Review marks its frame, and the strip follows it; the first press marks the first frame. `o` opens Review at the marked frame, or where the roll was left when none is marked; opening a scan clears the mark.
+The **strips layout** (FR-LIB-07): each roll's strip scrolls sideways (a sideways swipe or Shift and the wheel on any), and rolls stack vertically. On the selected roll, `h` `l` (`←` `→`) mark a frame, ▲ and its number in the accent as Review marks its frame, and the strip follows it; the first press marks the first frame. `o` opens Review at the marked frame, or where the roll was left when none is marked; opening a scan clears the mark.
 
 - **The header** is a row of readouts, as on every page: *Library* over the count of rolls and their frames ("1,200 rolls · 10,800 frames"; while a search or a filter leaves some out, "2 of 6 rolls · 48 frames"), then *Layout* (strips or sleeves, `V`), *Sort* (`S`), *Search* (`/`) and *Filter* (`f`), then *Import*. As the window narrows, the search field gives way first.
 - **The filter bar**, under the header, is one line that scrolls sideways when it doesn't fit, fading out at the edge that runs on. Clear comes first, after FILTER: greyed out with no filters and no search, otherwise with the filters' count in the accent ("Clear 2"); it clears the search too.
@@ -1114,7 +1114,7 @@ The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (a sideways 
 +--------------------------------------------------------------------------------------------+
 ```
 
-The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per row for 35mm and 3 for 6×6.
+The **sleeves layout** (FR-LIB-08): each roll as a binder page, with 6 frames per row for 35mm and 3 for 6×6.
 
 ```
 +--------------------------------------------------------------------------------------------+
@@ -1213,7 +1213,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | NFR-PERF-05 | A full-resolution 24 MP export takes **< 2 s** per frame. | P0 |
 | NFR-PERF-06 | An experienced user fully corrects and accepts a 36-frame roll in Lab mode in **< 5 min**. This is a usability target. | P1 |
 | NFR-PERF-07 | In GPU preview mode, a correction keypress updates the frame in Edit in **< 20 ms** (p95), about one display frame. | P1 |
-| NFR-PERF-08 | A library of 500 rolls opens in **< 1 s** and scrolls at 60 fps in both views, using virtualized lists and cached thumbnails. | P1 |
+| NFR-PERF-08 | A library of 500 rolls opens in **< 1 s** and scrolls at 60 fps in both layouts, using virtualized lists and cached thumbnails. | P1 |
 | NFR-MEM-01 | Handles RAW files of 60 MP and more, with peak memory **< 3 GB** during import and export. Their concurrency is limited by memory. | P0 |
 | NFR-QUAL-01 | f32 throughout. 16-bit output shows no banding or posterization, and 8-bit output is dithered. | P0 |
 | NFR-PLAT-01 | Runs on macOS 13+ as a universal binary, Windows 10+ (WebView2), and Linux as AppImage and .deb (WebKitGTK). | P0 |
@@ -1367,6 +1367,6 @@ Nothing at the moment.
 | **Token** | A placeholder in a file name template, in braces, such as `{roll}` or `{frame:02}`. Each frame's own value replaces it when the frame is exported (FR-EXP-04). |
 | **Export job** | One export in the queue: its frames, their names and the settings, taken when Export is pressed (FR-EXP-05). |
 | **Strip** | A run of frames as the negatives are cut for a sleeve: 6 for 35mm, 3 for 6×6 (§5.1). |
-| **Sleeve** | An archival binder page that holds a roll's strips in rows. The library's sleeve view mimics it. |
+| **Sleeve** | An archival binder page that holds a roll's strips in rows. The library's sleeves layout mimics it. |
 | **Edge print** | The numbers and text printed along the film's edge (frame numbers, the stock). The app echoes it in muted orange. |
 | **Surround** | The background behind the photos. It affects how light and contrasty they look (FR-VIEW-06). |
