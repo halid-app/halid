@@ -4,7 +4,7 @@ import { curRoll, useApp } from '../store/app';
 import { useData } from '../store/data';
 import { focusById, focusedChoice, IDS } from '../store/dom';
 import { REVEAL } from '../domain/exportJobs';
-import { besideFolder, fastImport, prevStep, settingsAnswers, stepChoice } from '../store/import';
+import { besideFolder, prevStep, settingsAnswers, stepChoice } from '../store/import';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -30,8 +30,6 @@ const conversionControl = () =>
 const choosable = () => !!(focusedChoice() ?? stepChoice(s().imp));
 
 const listed = () => useData.getState().importFolder.listing;
-
-const fast = () => fastImport(s().imp, useData.getState());
 
 const answering = (answer: SettingsAnswer) => ({
   enabled: () => settingsAnswers(listed()).includes(answer),
@@ -138,11 +136,7 @@ export const rollCommands = defineCommands({
   // Which way up the roll went in (FR-GEO-12): its scope is the folder step's question; Edit's ⇧] turns one imported.
   'import.turnUpsideDown': { title: 'Other way up: every frame turned 180°', run: () => s().impTurn() },
   // FR-IMP-11: a repeat roll's setup is a line on the folder step; its step changes it.
-  'import.changeSetup': {
-    title: 'Change the import’s scan setup…',
-    enabled: fast,
-    run: () => s().impChangeSetup(),
-  },
+  'import.changeSetup': { title: 'Change the import’s scan setup…', run: () => s().impChangeSetup() },
   'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => s().impChoose(-1) },
   'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => s().impChoose(1) },
   // The ways out of a flat-field the check found fault with (FR-IMP-06).

@@ -35,7 +35,7 @@ const FOCUS_SCOPES = [
 ] as const;
 
 /** The import's, innermost first; `IN_PLAY` says on which of its steps. */
-export const IMPORT_SCOPES = ['importFolder', 'importSetup', 'importTurn', 'import'] as const;
+export const IMPORT_SCOPES = ['importFolder', 'importSetup', 'importRepeat', 'importTurn', 'import'] as const;
 
 /** `selection`: several frames selected in Review; `libraryPages`: where the library's undo acts (§7.4). */
 const STATE_SCOPES = [
@@ -114,6 +114,7 @@ const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
   importFolder: (st) => st.imp.step === 'folder',
   // A repeat roll's folder step shows its setup too (FR-IMP-11).
   importSetup: (st) => st.imp.step === 'setup' || fastImport(st.imp, useData.getState()),
+  importRepeat: (st) => fastImport(st.imp, useData.getState()),
   importTurn: (st) => turnAsked(st.imp, useData.getState().importFolder.listing),
   controlOptions: (st) => !modeOpen(st),
   controlLeave: (st) => !modeOpen(st) && !st.overlay,
