@@ -221,9 +221,9 @@ function listed({ rolls, roll: r, offline, values, months, prefs, teaches }: Pal
     item('Frame', 'edit.detectAgain', { in: inEdit }),
     item('Frame', 'edit.resetCrop', { in: inEdit }),
     item('Frame', 'frame.teachRoll', { label: referenceLabel(teaches), args: { teach: !teaches }, in: inEdit }),
-    // The setup step's: the flat-field the check found fault with, and the import's setup (FR-IMP-06).
-    item('Import', 'import.chooseFlatFile', { in: ['import'] }),
-    item('Import', 'import.withoutFlat', { in: ['import'] }),
+    // The ways out of a flat-field the check found fault with, wherever the setup shows (FR-IMP-06); and the setup.
+    item('Import', 'import.chooseFlatFile', { in: ['importSetup'] }),
+    item('Import', 'import.withoutFlat', { in: ['importSetup'] }),
     item('Import', 'setups.import', { in: ['import'] }),
     // A mode keeps the sidebar's key.
     item('Frame', 'edit.toggleSidebar', { in: ['edit', 'mode'] }),

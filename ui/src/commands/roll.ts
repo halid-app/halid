@@ -140,16 +140,8 @@ export const rollCommands = defineCommands({
   'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => s().impChoose(-1) },
   'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => s().impChoose(1) },
   // The ways out of a flat-field the check found fault with (FR-IMP-06).
-  'import.chooseFlatFile': {
-    title: 'Choose another flat-field file…',
-    enabled: () => s().imp.step === 'setup',
-    run: () => void s().chooseFlatFile(),
-  },
-  'import.withoutFlat': {
-    title: 'Import without a flat-field',
-    enabled: () => s().imp.step === 'setup',
-    run: () => s().impWithoutFlat(),
-  },
+  'import.chooseFlatFile': { title: 'Choose another flat-field file…', run: () => void s().chooseFlatFile() },
+  'import.withoutFlat': { title: 'Import without a flat-field', run: () => s().impWithoutFlat() },
   // FR-IMP-09: ↵ gives the main answer, the dialog's highlighted button.
   'importSettings.main': {
     title: 'The highlighted answer',
