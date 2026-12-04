@@ -103,8 +103,10 @@ export interface ImportState {
   from: string;
   to: string;
   scanDate: string;
-  /** The answer to Continue's question (FR-IMP-09), sent with the import. */
+  /** The answer to the folder's question (FR-IMP-09), sent with the import. */
   settings: SettingsChoice | null;
+  /** The folder chosen with the picker or dropped, not stepped to: once it's read, its question opens (FR-IMP-09). */
+  askWhenRead: string | null;
   /** The roll went in upside down (FR-GEO-12): this roll's alone, not the setup's. */
   upsideDown: boolean;
   /** What the import made, once the backend has it; `adopted` when it came back with its own settings. */
@@ -112,6 +114,14 @@ export interface ImportState {
 }
 
 export const foundSettings = (l: FolderListing | null) => l?.settings ?? null;
+
+/** The import makes a new scan of the folder: it has no settings, or they're to be started over (FR-IMP-09). */
+export const freshScan = (imp: Pick<ImportState, 'settings'>, l: FolderListing) =>
+  !l.settings || imp.settings === 'startOver';
+
+/** Which way up (FR-GEO-12) is asked only of a new scan: kept settings bring the scan's own turn. */
+export const turnAsked = (imp: Pick<ImportState, 'step' | 'settings'>, l: FolderListing | null) =>
+  imp.step === 'folder' && !!l && freshScan(imp, l);
 
 /** The main answer (↵) first; none: nothing to ask, and Continue is off. */
 export const settingsAnswers = (l: FolderListing | null): readonly SettingsAnswer[] => l?.answers ?? [];
@@ -150,7 +160,7 @@ function unreadDate(imp: ImportState): { name: string; text: string } | null {
 export const fastImport = (imp: ImportState, d: Pick<DataState, 'importFolder' | 'importView' | 'order'>): boolean =>
   imp.step === 'folder' &&
   !!d.importFolder.listing &&
-  !d.importFolder.listing.settings &&
+  freshScan(imp, d.importFolder.listing) &&
   !!d.importView?.copy &&
   d.order.length > 0;
 
@@ -232,8 +242,8 @@ export function importNext(
         return says(null, 'Reading…', { keyed: false, refusal: 'Still reading the folder: continue once it’s read' });
       if (!folder.listing) return says('chooseFolder', 'Choose folder…', { keyed: false });
       if (fastImport(imp, d)) return start();
-      // A folder with settings asks about them first (FR-IMP-09).
-      if (!folder.listing.settings) return says('nextStep', 'Continue');
+      // A folder with settings asks about them first, once (FR-IMP-09).
+      if (freshScan(imp, folder.listing)) return says('nextStep', 'Continue');
       if (!settingsAnswers(folder.listing).length)
         return says(null, 'Continue', { refusal: 'This folder can’t be imported: its notice says why' });
       return says('askSettings', 'Continue');
@@ -265,6 +275,7 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     to: '',
     scanDate: '',
     settings: null,
+    askWhenRead: null,
     upsideDown: false,
     imported: null,
   };
@@ -275,7 +286,11 @@ export function watchImport(app: typeof useApp) {
   useData.subscribe((d, prev) => {
     const l = d.importFolder.listing;
     if (!l || l === prev.importFolder.listing) return;
-    app.getState().impSet({ scanDate: showDay(l.scanDate), settings: null, upsideDown: false });
+    const s = app.getState();
+    s.impSet({ scanDate: showDay(l.scanDate), settings: null, askWhenRead: null, upsideDown: false });
+    // Stepped to with ← →, it only says so: a question on every folder passed would be in the way.
+    if (s.imp.askWhenRead === l.path && s.screen === 'import' && !s.overlay && settingsAnswers(l).length)
+      s.openOverlay('importSettings');
   });
 }
 
@@ -285,8 +300,8 @@ export interface ImportActions {
   changeImport(patch: ImportPatch): Promise<void>;
   /** The flat-field the setup step shows, checked against the folder (FR-LENS-03). */
   checkImportFlat(): Promise<void>;
-  /** Read in the background; one asked for meanwhile is read instead. */
-  readFolder(path: string): Promise<void>;
+  /** Read in the background; one asked for meanwhile is read instead. `ask`: chosen on purpose, its question opens once it's read. */
+  readFolder(path: string, ask?: boolean): Promise<void>;
   /** ← and →: the folder `by` places beside the one on show (FR-IMP-01). */
   stepFolder(by: number): void;
   /** The folder picker, opened beside the folder on show if there is one. */
@@ -327,9 +342,10 @@ export function importActions(host: ImportHost): ImportActions {
   const changeImport = async (patch: ImportPatch) => void (await host.send({ type: 'changeImport', patch }));
   const view = () => data().importView;
 
-  const readFolder = async (path: string) => {
+  const readFolder = async (path: string, ask = false) => {
     // Another folder, dropped on the window while the last one's question was open, asks its own (FR-IMP-09).
     if (host.state().overlay === 'importSettings') host.close();
+    impSet({ askWhenRead: ask ? path : null });
     await host.send({ type: 'scanFolder', path });
   };
 
@@ -338,7 +354,7 @@ export function importActions(host: ImportHost): ImportActions {
     const { reading, listing } = data().importFolder;
     const near = reading?.path ?? listing?.path;
     const path = await backend().platform.chooseFolder(near ? { near } : undefined);
-    if (path) await readFolder(path);
+    if (path) await readFolder(path, true);
   };
 
   const chooseFlatFile = async () => {
@@ -432,8 +448,8 @@ export function importActions(host: ImportHost): ImportActions {
 
   const answers: Record<SettingsAnswer, () => unknown> = {
     keep: adopt,
-    // On through the steps: the settings are set aside when the import starts.
-    startOver: () => impSet({ settings: 'startOver', step: nextStep('folder') }),
+    // Still on the folder step, now a new folder's: it asks which way up. The settings go aside when the import starts.
+    startOver: () => impSet({ settings: 'startOver' }),
     openRoll: openFoundRoll,
     newVariant: () => {
       openFoundRoll();
@@ -477,7 +493,7 @@ export function importActions(host: ImportHost): ImportActions {
         host.newImport();
       } else if (s.screen === 'import') impSet({ step: 'folder' });
       else host.newImport();
-      await readFolder(path);
+      await readFolder(path, true);
     },
     async impNext() {
       // A field's text is committed as it's left: ↵ in one continues with what was typed.

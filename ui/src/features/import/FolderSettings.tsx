@@ -23,7 +23,7 @@ interface Said {
   /** Blocking: Continue is off. */
   tone: NoticeTone;
   notice: ReactNode;
-  /** The dialog Continue opens, when the settings take an answer (`settingsAnswers`). */
+  /** The question, when the settings take an answer (`settingsAnswers`). */
   ask?: { heading: string; text: ReactNode; details?: [string, string][] };
 }
 
@@ -66,8 +66,7 @@ const SAID: { [K in Kind]: (s: Of<K>, rollName: string, aside: string) => Said }
       text: (
         <>
           Keep its settings, and the roll comes back as it was: every frame’s corrections and states, and its variants.
-          Or start over: they’re moved aside to {aside} beside the RAW files, nothing deleted, and the import goes on
-          through its steps.
+          Or start over, and it’s imported as new: they’re moved aside to {aside} beside the RAW files, nothing deleted.
         </>
       ),
     },
@@ -120,7 +119,7 @@ export function FolderSettingsNotice({ settings }: { settings: FoundSettings }) 
   );
 }
 
-/** Asked at Continue, before anything changes. */
+/** Asked before anything changes: once a folder chosen on purpose is read, or at Continue. */
 export function FolderSettingsDialog() {
   const listing = useData((d) => d.importFolder.listing);
   const onImport = useApp((s) => s.screen === 'import');
@@ -157,7 +156,7 @@ export function FolderSettingsDialog() {
   );
 }
 
-/** The last step, once starting over was chosen: said before the import does it. */
+/** Once starting over was chosen, on the folder step and the last: said before the import does it. */
 export function StartOverNotice({ imp }: { imp: ImportState }) {
   const aside = useData((d) => d.importFolder.listing?.setAsideAs);
   if (imp.settings !== 'startOver' || !aside) return null;

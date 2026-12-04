@@ -13,10 +13,10 @@ import { ImportSleeve } from '../features/import/ImportSleeve';
 import { PageHeader } from '../features/app/PageHeader';
 import { StatusLine } from '../features/app/StatusLine';
 import { Stepper } from '../features/import/Stepper';
-import { keyLabel } from '../keys/describe';
+import { bindingsFor, keyLabel } from '../keys/describe';
 import { baseName } from '../lib/paths';
 import { helpHint, resolveHints, show, type HintSpec } from '../keys/hints';
-import { SCREEN_SCOPES } from '../keys/scopes';
+import { stateScopes, type Scope } from '../keys/scopes';
 import { useApp } from '../store/app';
 import {
   fastImport,
@@ -44,7 +44,9 @@ const STEP_LABELS = IMPORT_STEPS.map((s) => s.label);
 const OPTIONS: HintSpec = { keys: ['import.chooseNext', 'import.choosePrevious'], label: 'option' };
 const BACK = show('import.back', 'back');
 
-const runnable = (ref: CommandRef) => (typeof ref === 'string' ? isEnabled(ref) : isEnabled(ref.command, ref.args));
+const runnable = (ref: CommandRef, scopes: readonly Scope[]) =>
+  bindingsFor([ref], { scopes }).length > 0 &&
+  (typeof ref === 'string' ? isEnabled(ref) : isEnabled(ref.command, ref.args));
 
 /** Each step's keys, those that can run now; ↵ is Continue's, on its button. */
 const STEP_HINTS: Record<StepId, HintSpec[]> = {
@@ -76,6 +78,8 @@ export function ImportPage() {
   const title =
     imp.mode === 'existing' && stepIndex(imp.step) > stepIndex('roll') ? `New scan of ${target?.name ?? ''}` : 'Import';
   const loaded = folder.reading?.path ?? folder.listing?.path;
+  // The page's own, those in play now: an overlay's are its own hint line's.
+  const scopes = stateScopes({ ...useApp.getState(), overlay: null, failure: null });
   const Step = STEP_VIEWS[imp.step];
 
   return (
@@ -101,8 +105,8 @@ export function ImportPage() {
         <KeyHintLine
           help={helpHint()}
           hints={resolveHints(
-            STEP_HINTS[imp.step].filter((h) => 'keys' in h && runnable(h.keys[0])),
-            SCREEN_SCOPES.import,
+            STEP_HINTS[imp.step].filter((h) => 'keys' in h && runnable(h.keys[0], scopes)),
+            scopes,
           )}
           status={<StatusLine />}
         />

@@ -14,7 +14,7 @@ const [width, height] = size ? size.split('x').map(Number) : [1440, 900];
 const out = `.shots/scenarios-${target}${size ? `-${size}` : ''}`;
 mkdirSync(out, { recursive: true });
 
-/** On the import's folder step: the folder picker's third folder, CineStill's. */
+/** On the import's folder step: the folder picker's third folder, CineStill's, whose question opens at once. */
 const CINESTILL = [{ key: 'Enter' }, { key: 'KeyF' }, { key: 'KeyF', wait: 600 }];
 /** CineStill's roll removed from the library, from the palette: its folder keeps its settings. */
 const REMOVED = [
@@ -29,10 +29,7 @@ const STARTED_OVER = [
   ...REMOVED,
   { key: 'Control+KeyI' },
   ...CINESTILL,
-  ENTER,
   { key: 'KeyS' },
-  ENTER,
-  ENTER,
   { key: 'Enter', wait: 6000 },
   { key: 'Enter', wait: 600 },
   { key: 'Control+BracketLeft', wait: 600 },
@@ -144,26 +141,19 @@ const SCENARIOS = [
     steps: [...TO_SETUP.slice(0, 4), ENTER, { wait: 5000 }],
   },
   // FR-IMP-09, which the prototype hasn't: CineStill's folder, imported before.
-  { name: 'import-settings-library', jump: '05', app: true, steps: [...CINESTILL, { key: 'Enter' }] },
-  { name: 'import-settings-notice', jump: '01', app: true, steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL] },
+  { name: 'import-settings-library', jump: '05', app: true, steps: CINESTILL },
   {
-    name: 'import-settings-saved',
+    name: 'import-settings-notice',
     jump: '01',
     app: true,
-    steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL, { key: 'Enter' }],
+    steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL, { key: 'Escape' }],
   },
+  { name: 'import-settings-saved', jump: '01', app: true, steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL] },
   {
     name: 'import-settings-start-over',
     jump: '01',
     app: true,
-    steps: [
-      ...REMOVED,
-      { key: 'Control+KeyI' },
-      ...CINESTILL,
-      { key: 'Enter' },
-      { key: 'KeyS' },
-      ...[1, 2].map(() => ENTER),
-    ],
+    steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL, { key: 'KeyS' }],
   },
   // The dialogs on the one frame (SheetDialog): Close at the top right, hints at the bottom left.
   { name: 'keys-dialog', jump: '41', app: true, steps: [{ click: 'button', text: 'Change keys…' }] },

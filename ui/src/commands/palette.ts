@@ -276,7 +276,7 @@ type PaletteData = Pick<DataState, 'rolls' | 'order' | 'view' | 'preferences' | 
 
 type PaletteFor = Pick<
   AppState,
-  'rollId' | 'libSel' | 'screen' | 'mode' | 'sleeveOpen' | 'selection' | 'query' | 'active'
+  'rollId' | 'libSel' | 'screen' | 'mode' | 'sleeveOpen' | 'selection' | 'query' | 'active' | 'imp'
 >;
 
 export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {

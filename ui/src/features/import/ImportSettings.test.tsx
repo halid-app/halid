@@ -1,21 +1,28 @@
 // Importing a folder that already has Halid settings (FR-IMP-09), on the rendered app and the mock: CineStill's.
 import { act, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
+import { backend } from '../../backend';
 import { createMockBackend } from '../../backend/mock';
+import { useData } from '../../store/data';
 import { startSession } from '../../store/session';
 import { d, press, s, settle } from '../../test/edit';
 
 const FOLDER = '/Users/eva/Scans/2026-09 cinestill';
 
-/** The import's folder step on CineStill's folder; with `removed`, its roll is out of the library first. */
-async function folderStep({ removed = true, damaged = false } = {}) {
+/** The app on the library; with `removed`, CineStill's roll is out of it, its folder keeping its settings. */
+async function library({ removed = true, damaged = false } = {}) {
   await startSession(() => createMockBackend({ damaged }));
   render(<App />);
   await settle();
   if (removed) {
     await act(() => s().removeRoll('cs'));
   }
+}
+
+/** The import's folder step on CineStill's folder, reached as ← → reach it: not chosen on purpose. */
+async function folderStep(opts: { removed?: boolean; damaged?: boolean } = {}) {
+  await library(opts);
   await act(async () => {
     s().goImport();
     await s().readFolder(FOLDER);
@@ -23,8 +30,19 @@ async function folderStep({ removed = true, damaged = false } = {}) {
   await settle();
 }
 
+/** CineStill's folder chosen with the picker, as `F` opens it. */
+async function chosen(opts: { removed?: boolean } = {}) {
+  await library(opts);
+  act(() => s().goImport());
+  vi.spyOn(backend().platform, 'chooseFolder').mockResolvedValueOnce(FOLDER);
+  await press('KeyF');
+  await settle();
+}
+
 const page = () => document.body.textContent ?? '';
 const dialog = () => document.querySelector('[data-component="FolderSettingsDialog"]')?.textContent ?? '';
+const wayUp = () => screen.queryByRole('radiogroup', { name: 'Which way up' });
+const hints = () => document.querySelector('[data-component="KeyHintLine"]')?.textContent ?? '';
 
 async function importAsNew() {
   await act(async () => {
@@ -61,12 +79,31 @@ describe('a folder that has Halid settings', () => {
     expect(s().toastMsg).toBe('CineStill 400D · Sep 2026 is back, with its settings');
   });
 
-  it('starts over: on through the steps, told before, the settings set aside and the folder imported as new', async () => {
+  it('starts over: back on the folder step as a new folder, told before, the settings set aside and the folder imported as new', async () => {
     await folderStep();
+    expect(wayUp()).toBeNull();
     await press('Enter');
     await press('KeyS');
     expect(s().overlay).toBeNull();
-    expect(s().imp).toMatchObject({ step: 'roll', settings: 'startOver' });
+    expect(s().imp).toMatchObject({ step: 'folder', settings: 'startOver' });
+    expect(page()).toContain('STARTING OVER');
+    expect(page()).not.toContain('Continue asks whether');
+    // A new scan's question, now it's one: which way up the roll went in (FR-GEO-12).
+    expect(wayUp()).not.toBeNull();
+    expect(hints()).toContain('upside down');
+    await press('KeyT');
+    expect(s().imp.upsideDown).toBe(true);
+    // Answered once: Continue goes on, a repeat roll's import from this step (FR-IMP-11).
+    await press('Enter');
+    expect(s().overlay).toBeNull();
+    expect(s().imp.step).toBe('progress');
+    expect(s().imp.imported?.adopted).toBe(false);
+  });
+
+  it('starts over through the steps, told on the last before the import starts', async () => {
+    await folderStep();
+    await press('Enter');
+    await press('KeyS');
     act(() => s().impSet({ step: 'setup' }));
     expect(page()).toContain('this folder’s settings are moved aside to .halid.previous beside its RAW files');
     await importAsNew();
@@ -126,8 +163,85 @@ describe('a folder that has Halid settings', () => {
     expect(dialog()).toContain('.halid.damaged');
     expect(screen.queryByRole('button', { name: /Keep its settings/ })).toBeNull();
     await press('Enter');
-    expect(s().imp).toMatchObject({ step: 'roll', settings: 'startOver' });
+    expect(s().imp).toMatchObject({ step: 'folder', settings: 'startOver' });
     await importAsNew();
     expect(s().imp.imported?.adopted).toBe(false);
+  });
+
+  it('leads the folder step, Which way up left out and T doing nothing until a new scan is made', async () => {
+    await folderStep();
+    const step = document.querySelector('[data-component="ImportConsole"]')!;
+    const notices = [...step.querySelectorAll('[data-component="Notice"]')];
+    expect(notices[0]?.textContent).toContain('HALID SETTINGS');
+    expect(wayUp()).toBeNull();
+    expect(hints()).not.toContain('upside down');
+    await press('KeyT');
+    expect(s().imp.upsideDown).toBe(false);
+    expect(s().overlay).toBeNull();
+  });
+});
+
+describe('a folder with settings chosen on purpose (FR-IMP-09)', () => {
+  it('asks at once when chosen with the picker; Esc leaves the notice, and Continue asks again', async () => {
+    await chosen();
+    expect(s().overlay).toBe('importSettings');
+    expect(dialog()).toContain('This folder was imported before');
+    await press('Escape');
+    expect(s().overlay).toBeNull();
+    expect(s().imp).toMatchObject({ step: 'folder', settings: null });
+    expect(page()).toContain('This folder was imported before, as CineStill 400D · Sep 2026.');
+    await press('Enter');
+    expect(s().overlay).toBe('importSettings');
+  });
+
+  it('asks at once when dropped on the window', async () => {
+    await library();
+    await act(() => s().dropFolder(FOLDER));
+    await settle();
+    expect(s().screen).toBe('import');
+    expect(s().overlay).toBe('importSettings');
+  });
+
+  it('reached with ← →, only says so: Continue asks', async () => {
+    await chosen();
+    await press('Escape');
+    await press('ArrowRight');
+    await settle();
+    expect(d().importFolder.listing?.path).not.toBe(FOLDER);
+    await press('ArrowLeft');
+    await settle();
+    expect(d().importFolder.listing?.path).toBe(FOLDER);
+    expect(s().overlay).toBeNull();
+    expect(page()).toContain('This folder was imported before');
+    await press('Enter');
+    expect(s().overlay).toBe('importSettings');
+  });
+
+  it('already in the library: asks at once too', async () => {
+    await chosen({ removed: false });
+    expect(dialog()).toContain('Already in your library, as CineStill 400D · Sep 2026');
+  });
+
+  it('saved by a newer version: nothing to ask, so no question, and Continue stays off', async () => {
+    await folderStep();
+    const l = d().importFolder.listing!;
+    act(() => s().impSet({ askWhenRead: l.path }));
+    act(() =>
+      useData.setState({
+        importFolder: {
+          ...d().importFolder,
+          listing: {
+            ...l,
+            settings: { type: 'blocked', problem: { type: 'newer', file: 'scan.json', found: 9, supported: 8 } },
+            answers: [],
+          },
+        },
+      }),
+    );
+    expect(s().overlay).toBeNull();
+    expect(wayUp()).toBeNull();
+    await press('Enter');
+    expect(s().overlay).toBeNull();
+    expect(s().imp.step).toBe('folder');
   });
 });
