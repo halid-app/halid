@@ -8,6 +8,7 @@ import {
   NO_VALUES,
   type FilterKey,
 } from '../../domain/library';
+import { filterChoice, segmented } from '../../controls/choices';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
@@ -64,11 +65,8 @@ export function FilterBar() {
               {f.control === 'segmented' ? (
                 <Segmented
                   size="sm"
-                  options={[{ value: '', label: 'All' }, ...options]}
-                  value={value}
-                  onChange={(v) => choose(key, v)}
+                  {...segmented(filterChoice(key, filters, values, (patch) => runCommand('library.filter', patch)))}
                   accentSelected={(v) => v !== ''}
-                  aria-label={f.label}
                 />
               ) : (
                 <Select

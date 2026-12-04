@@ -8,7 +8,6 @@ import {
   k1Text,
   magnificationText,
   MIRRORED_HINT,
-  MIRRORED_OPTIONS,
   parseNumber,
   setupSub,
   usageText,
@@ -16,6 +15,7 @@ import {
   type FlatStatus,
   type Flats,
 } from '../../domain/setups';
+import { mirroredChoice, segmented } from '../../controls/choices';
 import { useDraft } from '../../hooks/useDraft';
 import { keyLabel } from '../../keys/describe';
 import { show, type HintSpec } from '../../keys/hints';
@@ -144,10 +144,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
           <span className="text-control text-fg-tertiary">Mirrored</span>
           <Segmented
             size="lg"
-            options={MIRRORED_OPTIONS}
-            value={s.mirrored ? 'yes' : 'no'}
-            onChange={(v) => void app().updateSetup({ mirrored: v === 'yes' })}
-            aria-label="Mirrored"
+            {...segmented(mirroredChoice(s.mirrored, (mirrored) => void app().updateSetup({ mirrored })))}
             className="justify-self-start"
           />
           <span className="col-start-2 -mt-1 text-small text-fg-tertiary">{MIRRORED_HINT}</span>

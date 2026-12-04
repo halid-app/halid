@@ -1,4 +1,5 @@
 import { runCommand } from '../../commands';
+import { segmented, shotChoice } from '../../controls/choices';
 import type { RollEntry, RollPatch } from '../../backend/contract.gen';
 import { showDay } from '../../domain/dates';
 import { formatOptions } from '../../domain/formats';
@@ -11,11 +12,6 @@ import { Button, GroupHeading, Segmented, TextArea, TextField, FormGrid, FormLab
 import { DateRangeField } from './DateRangeField';
 import { StockPicker } from './StockPicker';
 import { SuggestField } from './SuggestField';
-
-const RANGE_OPTIONS = [
-  { value: 'single', label: 'Single day' },
-  { value: 'range', label: 'Range' },
-] as const;
 
 const { setRoll, setFormat, setShotMode, setDates } = useApp.getState();
 
@@ -59,13 +55,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
           onFrom={(v) => useApp.getState().dpSet('roll', 'from', v)}
           onTo={(v) => useApp.getState().dpSet('roll', 'to', v)}
         >
-          <Segmented
-            size="lg"
-            options={RANGE_OPTIONS}
-            value={single ? 'single' : 'range'}
-            onChange={setShotMode}
-            aria-label="Shot on"
-          />
+          <Segmented size="lg" {...segmented(shotChoice(single, setShotMode))} />
           <Button variant="text" size="inline" onClick={() => setDates('roll', '', '')}>
             Clear
           </Button>

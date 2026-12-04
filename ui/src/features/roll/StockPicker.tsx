@@ -1,14 +1,13 @@
 import { useEffect, useRef } from 'react';
-import type { Process, Stock } from '../../backend/contract.gen';
+import type { Stock } from '../../backend/contract.gen';
 import { PROCESS_LABELS, PROCESS_NOTICES, pickerStocks, stockText } from '../../domain/stocks';
+import { processChoice, segmented } from '../../controls/choices';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import type { CustomStockDraft } from '../../store/pickers';
 import { useData } from '../../store/data';
 import { Badge, Button, ButtonKey, Segmented, SectionLabel, TextField } from '../../ui';
-
-const PROCESSES = (Object.keys(PROCESS_LABELS) as Process[]).map((value) => ({ value, label: PROCESS_LABELS[value] }));
 
 /** "+ Add custom stock": its name, process and ISO (FR-LIB-03). */
 function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
@@ -39,11 +38,8 @@ function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
         />
         <span className="text-fg-tertiary">Process</span>
         <Segmented
-          options={PROCESSES}
-          value={draft.process}
-          onChange={(process) => stockCustomSet({ process })}
+          {...segmented(processChoice(draft.process, (process) => stockCustomSet({ process })))}
           className="justify-self-start"
-          aria-label="Process"
         />
         <span className="text-fg-tertiary">ISO</span>
         <TextField
