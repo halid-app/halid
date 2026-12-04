@@ -7,8 +7,10 @@ import { paletteContext, paletteItems, visiblePalette } from '../commands/palett
 import { curRoll, useApp } from '../store/app';
 import { importProgress } from '../store/import';
 import { useData } from '../store/data';
+import { chordFromEvent } from './chord';
 import { listenForClipboard } from './clipboard';
-import { onBlur, onKeyDown, onKeyUp } from './dispatcher';
+import { onBlur, onKeyDown, onKeyUp, resolve } from './dispatcher';
+import { activeScopes } from './scopes';
 
 const KEYS: Record<string, string> = {
   Enter: 'Enter',
@@ -876,6 +878,43 @@ describe('Import', () => {
     // The folder's own candidate stays a frame.
     expect(d().open!.frameIds).toHaveLength(37);
     expect(d().setups[0].flatField).toBe('/Users/eva/Scans/flats/flat_2026-10-02.NEF');
+  });
+
+  it('a step’s keys do nothing on the others, where no scope binds them, so the browser has them (#677)', async () => {
+    vi.useFakeTimers();
+    const picker = vi.spyOn(backend().platform, 'chooseFolder');
+    /** Whether a command took the key, and whether a scope in play, the outer ones included, binds it. */
+    const pressed = (key: string, code: string) => {
+      const e = new KeyboardEvent('keydown', { key, code, cancelable: true });
+      onKeyDown(e);
+      return { taken: e.defaultPrevented, bound: !!resolve([chordFromEvent(e)!], activeScopes(null, s())) };
+    };
+    const loose = { taken: false, bound: false };
+    await press('Ctrl+KeyI');
+    // The folder step's ←, with no folder to its left: its scope keeps it, and it does nothing.
+    expect(pressed('ArrowLeft', 'ArrowLeft')).toEqual({ taken: false, bound: true });
+    expect([pressed('s', 'KeyS'), pressed('u', 'KeyU')]).toEqual([loose, loose]);
+    await press('Enter'); // the sample folder, a repeat roll's
+    picker.mockClear();
+    const folder = d().importFolder.listing?.path;
+    const mirrored = d().importView?.mirrored;
+    await press('KeyU'); // its setup step
+    const folderKeys = [
+      ['f', 'KeyF'],
+      ['ArrowLeft', 'ArrowLeft'],
+      ['ArrowRight', 'ArrowRight'],
+      ['h', 'KeyH'],
+      ['l', 'KeyL'],
+    ];
+    for (const step of ['setup', 'metadata', 'roll'] as const) {
+      expect(s().imp.step).toBe(step);
+      const off = [...folderKeys, ['u', 'KeyU'], ...(step === 'setup' ? [] : [['s', 'KeyS']])];
+      for (const [key, code] of off) expect(pressed(key, code), `${key} on the ${step} step`).toEqual(loose);
+      await press('Backspace');
+    }
+    await settle();
+    expect(picker).not.toHaveBeenCalled();
+    expect([d().importFolder.listing?.path, d().importView?.mirrored]).toEqual([folder, mirrored]);
   });
 
   it('a folder dropped on the window starts an import of it', async () => {
