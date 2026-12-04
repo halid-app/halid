@@ -8,10 +8,7 @@ export function MonthHeading({ month, className, style }: { month: Month; classN
     <div
       data-component="MonthHeading"
       style={style}
-      className={cn(
-        'flex h-full items-center gap-3 font-mono text-micro font-semibold tracking-[.14em] text-fg-muted uppercase',
-        className,
-      )}
+      className={cn('flex h-full items-center gap-3 font-mono text-label text-fg-muted uppercase', className)}
     >
       <span>
         {month.label} · {month.count} {month.count === 1 ? 'roll' : 'rolls'}

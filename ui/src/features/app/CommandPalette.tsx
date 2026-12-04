@@ -109,9 +109,7 @@ export function CommandPalette() {
               )}
             >
               <SelectionMarker on={on} />
-              <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-muted">
-                {c.group.toUpperCase()}
-              </span>
+              <span className="font-mono text-label text-fg-muted">{c.group.toUpperCase()}</span>
               <span className="truncate text-body text-fg">{c.label}</span>
               <span className="font-mono text-hint text-fg-tertiary">{keyLabel(c.hintFrom ?? c)}</span>
             </div>

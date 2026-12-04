@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { IDS } from '../../store/dom';
-import { SectionLabel } from '../../ui';
+import { CapsLabel } from '../../ui';
 import { SheetDialog } from '../app/SheetDialog';
 
 const LINE = 'var(--color-fg-soft)';
@@ -72,7 +72,7 @@ function ExposureFigure() {
 function Section({ title, figure, children }: { title: string; figure?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2.5 pt-5">
-      <SectionLabel as="h3">{title}</SectionLabel>
+      <CapsLabel as="h3">{title}</CapsLabel>
       {figure && <div className="rounded-control border border-line-subtle bg-app px-3 py-2.5">{figure}</div>}
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-control leading-normal text-pretty text-fg-secondary">
         {children}

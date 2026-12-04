@@ -31,7 +31,7 @@ import {
   Frame,
   ProgressBar,
   Segmented,
-  SectionLabel,
+  CapsLabel,
   Select,
   TextField,
   FormGrid,
@@ -47,12 +47,12 @@ import { SuggestField } from '../roll/SuggestField';
 import { recipeSteps } from '../../domain/recipes';
 import { findScan } from '../../domain/rolls';
 
-const Title = ({ children }: { children: ReactNode }) => <SectionLabel className="text-fg">{children}</SectionLabel>;
+const Title = ({ children }: { children: ReactNode }) => <CapsLabel className="text-fg">{children}</CapsLabel>;
 
 /** A section's label, and what it's for under it: the console is too narrow for both on a line. */
 const Section = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex flex-col gap-1 pt-1.5">
-    <SectionLabel>{label}</SectionLabel>
+    <CapsLabel>{label}</CapsLabel>
     <span className="text-small leading-normal text-fg-tertiary">{children}</span>
   </div>
 );

@@ -24,7 +24,7 @@ import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Badge, Button, ButtonKey, SectionLabel, Segmented, TextField } from '../../ui';
+import { Badge, Button, ButtonKey, CapsLabel, Segmented, TextField } from '../../ui';
 import { LibraryRow } from '../app/LibraryRow';
 import { LibraryDetail, LibraryDialog } from '../app/LibraryDialog';
 
@@ -164,7 +164,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
         className="flex flex-col gap-2 rounded-control border border-line-card px-3.5 py-3"
       >
         <div className="flex items-center gap-2.5">
-          <span className="font-mono text-label font-semibold tracking-[.14em] text-fg-muted">FLAT-FIELD</span>
+          <CapsLabel as="span">FLAT-FIELD</CapsLabel>
           <span className="truncate font-mono text-control">{s.flatField ? baseName(s.flatField) : 'none'}</span>
           <FlatBadge status={status} />
         </div>
@@ -176,9 +176,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
         {candidate && (
           <div className="flex flex-col gap-1.5 rounded-control border border-line bg-frame-panel px-3 py-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-muted">
-                NEW FILE · CHECKED
-              </span>
+              <CapsLabel as="span">NEW FILE · CHECKED</CapsLabel>
               <span className="truncate font-mono text-small">{baseName(candidate.flat)}</span>
               <FlatBadge status={'error' in candidate ? 'MISSING' : warnedStatus(candidate.warnings)} />
             </div>
@@ -258,7 +256,7 @@ export function SetupLibrary() {
       ))}
       empty={
         <>
-          <SectionLabel>NO SETUPS YET</SectionLabel>
+          <CapsLabel>NO SETUPS YET</CapsLabel>
           <span>
             A setup keeps what Halid corrects every frame for: the flat-field, the lens’s distortion and the film’s
             side. Make one with New setup, or at your next import, which makes one from the flat-field it’s given.

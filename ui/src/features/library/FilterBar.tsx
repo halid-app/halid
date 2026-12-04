@@ -11,7 +11,7 @@ import {
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
-import { Segmented, Select } from '../../ui';
+import { CapsLabel, Segmented, Select } from '../../ui';
 import { EdgeFades, useOutOfView } from './EdgeFades';
 
 /** The lists keep their width whatever is chosen. */
@@ -42,7 +42,7 @@ export function FilterBar() {
         ref={watch}
         className="flex h-10 scrollbar-none items-center gap-4.5 overflow-x-auto px-6 text-small whitespace-nowrap text-fg-tertiary"
       >
-        <span className="font-mono text-micro font-semibold tracking-[.14em]">FILTER</span>
+        <CapsLabel as="span">FILTER</CapsLabel>
         <button
           type="button"
           onClick={() => runCommand('library.clearFilters')}

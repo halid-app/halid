@@ -993,6 +993,7 @@ These wireframes show structure only. The design itself is being done in Claude 
 - **Headers are readouts, the same on every page.** A small caps label over each value, set apart by space alone: no lines between them, no boxes round keys or notes.
   - A key is a plain letter beside its label (*Sort S*), and a setting is a menu: its value, then ▾.
   - Notes that need attention are plain caps (NO FLAT-FIELD, OFFLINE).
+  - The small caps label is set one way wherever it names what's beside it: over a readout's value, heading a group, a section or a month, the import's steps. It's the type scale's `label`.
   - Back is a `‹` first, the shortcut sheet's `?` last, and the header's buttons have no border, except the orange primary.
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
 - **Display (NFR-ACC-01).**

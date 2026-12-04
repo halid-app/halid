@@ -8,7 +8,7 @@ import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { useActive, useFrame, useOpen } from '../../store/hooks';
-import { Button, ButtonKey, SectionLabel } from '../../ui';
+import { Button, ButtonKey, CapsLabel } from '../../ui';
 import { StepReadout } from './StepReadout';
 import { NamedLibrary } from '../app/NamedLibrary';
 
@@ -72,7 +72,7 @@ export function RecipeLibrary() {
       deleteLabel="Delete recipe…"
       empty={
         <>
-          <SectionLabel>NO RECIPES YET</SectionLabel>
+          <CapsLabel>NO RECIPES YET</CapsLabel>
           <span>
             A recipe is a frame’s Lab steps, kept to start the next roll from: in Edit, Save steps as a recipe… in the
             Lab tab or the palette.

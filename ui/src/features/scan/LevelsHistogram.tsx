@@ -25,7 +25,7 @@ export function LevelsHistogram({ stats, locked }: { stats: RenderStats | null |
   const points: Levels | null = stats?.points ?? null;
   return (
     <div data-component="LevelsHistogram" className="flex min-h-0 flex-1 flex-col gap-1.5">
-      <div className="flex items-baseline gap-2 font-mono text-label font-medium tracking-[.08em] text-fg-muted">
+      <div className="flex items-baseline gap-2 font-mono text-label text-fg-muted">
         <span>DENSITY · LEVELS IN USE</span>
         <div className="flex-1" />
         {locked && <span className="text-accent">LOCKED</span>}

@@ -8,7 +8,7 @@ import { keyLabel } from '../../keys/describe';
 import { show } from '../../keys/hints';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
-import { Button, ButtonKey, SectionLabel } from '../../ui';
+import { Button, ButtonKey, CapsLabel } from '../../ui';
 import { NamedLibrary } from '../app/NamedLibrary';
 
 export function PresetLibrary() {
@@ -43,7 +43,7 @@ export function PresetLibrary() {
       deleteLabel="Delete preset…"
       empty={
         <>
-          <SectionLabel>NO PRESETS YET</SectionLabel>
+          <CapsLabel>NO PRESETS YET</CapsLabel>
           <span>
             A preset keeps the export settings in use under a name: New preset from the settings in use, above.
           </span>
