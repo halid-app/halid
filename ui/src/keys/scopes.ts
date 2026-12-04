@@ -2,7 +2,7 @@
 import type { Screen } from '../domain/types';
 import type { AppState } from '../store/app';
 import { useData } from '../store/data';
-import { turnAsked } from '../store/import';
+import { fastImport, turnAsked } from '../store/import';
 import { OVERLAY_IDS, type OverlayId } from '../store/overlays';
 
 /** From focus: components mark regions with data-key-scope. */
@@ -34,7 +34,10 @@ const FOCUS_SCOPES = [
   'palette',
 ] as const;
 
-/** `selection`: several frames selected in Review; `libraryPages`: where the library's undo acts (§7.4); `importTurn`: while the import asks which way up. */
+/** The import's, innermost first; `IN_PLAY` says on which of its steps. */
+export const IMPORT_SCOPES = ['importFolder', 'importSetup', 'importRepeat', 'importTurn', 'import'] as const;
+
+/** `selection`: several frames selected in Review; `libraryPages`: where the library's undo acts (§7.4). */
 const STATE_SCOPES = [
   'failure',
   'dialog',
@@ -43,8 +46,7 @@ const STATE_SCOPES = [
   'library',
   'roll',
   'libraryPages',
-  'importTurn',
-  'import',
+  ...IMPORT_SCOPES,
   'selection',
   'scan',
   'review',
@@ -68,7 +70,7 @@ const isScope = (s: string): s is Scope => SCOPES.has(s);
 export const SCREEN_SCOPES = {
   library: ['library', 'libraryPages', 'global'],
   roll: ['roll', 'libraryPages', 'global'],
-  import: ['importTurn', 'import', 'global'],
+  import: [...IMPORT_SCOPES, 'global'],
   scan: ['selection', 'review', 'scan', 'global'],
   detail: ['edit', 'scan', 'global'],
 } as const satisfies Record<Screen, readonly Scope[]>;
@@ -109,6 +111,10 @@ const BROUGHT: Partial<Record<Scope, readonly Scope[]>> = { controls: ['controlO
 
 const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
   selection: (st) => !!st.selection,
+  importFolder: (st) => st.imp.step === 'folder',
+  // A repeat roll's folder step shows its setup too (FR-IMP-11).
+  importSetup: (st) => st.imp.step === 'setup' || fastImport(st.imp, useData.getState()),
+  importRepeat: (st) => fastImport(st.imp, useData.getState()),
   importTurn: (st) => turnAsked(st.imp, useData.getState().importFolder.listing),
   controlOptions: (st) => !modeOpen(st),
   controlLeave: (st) => !modeOpen(st) && !st.overlay,
