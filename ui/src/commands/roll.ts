@@ -134,11 +134,7 @@ export const rollCommands = defineCommands({
     run: () => s().impPrev(),
   },
   // The film's other side to the camera (FR-GEO-03): its key is a frame's flip's.
-  'import.flipSide': {
-    title: 'Other side of the film to the camera',
-    enabled: () => s().imp.step === 'setup' || fast(),
-    run: () => s().impFlipSide(),
-  },
+  'import.flipSide': { title: 'Other side of the film to the camera', run: () => s().impFlipSide() },
   // Which way up the roll went in (FR-GEO-12): its scope is the folder step's question; Edit's ⇧] turns one imported.
   'import.turnUpsideDown': { title: 'Other way up: every frame turned 180°', run: () => s().impTurn() },
   // FR-IMP-11: a repeat roll's setup is a line on the folder step; its step changes it.
