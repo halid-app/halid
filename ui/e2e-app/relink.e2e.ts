@@ -9,6 +9,7 @@ import {
   savedRoll,
   savedVariant,
   toLibrary,
+  waitForConverted,
   waitForDisk,
   waitForSave,
 } from './app';
@@ -36,6 +37,7 @@ describe('relinking (FR-LIB-11)', function () {
   it('a folder moved while the app runs goes offline when the window gets focus, and comes back with every setting', async () => {
     await press('KeyO');
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
+    await waitForConverted();
     await press('KeyZ');
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
     // Frame 1: D+2, accepted; frame 2: skipped. Each moves on (FR-LAB-06).

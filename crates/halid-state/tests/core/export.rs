@@ -116,6 +116,7 @@ fn plan(
 fn the_plan_offers_what_the_guard_allows_and_names_the_files() {
     use halid_state::export::{ExportOffer, ExportScope};
     let mut core = analysed(6);
+    convert(&mut core);
     for f in [1, 2, 4] {
         ok(act(&mut core, f, Action::Accept));
     }
@@ -376,6 +377,7 @@ fn an_unloaded_scan_is_read_before_its_plan() {
 fn the_plan_counts_each_offers_files_already_there() {
     use halid_state::export::{ExportOffer, ExportScope};
     let mut core = analysed(4);
+    convert(&mut core);
     ok(act(&mut core, 1, Action::Accept));
     ok(act(&mut core, 4, Action::ToggleSkip));
     let mut out = core.handle(Input::Command(Command::PlanExport {
@@ -460,6 +462,7 @@ fn an_export_is_a_snapshot_that_waits_its_turn() {
     use halid_state::export::ExportOffer;
     use halid_state::jobs::{ExportFailure, FrameOutcome, JobState};
     let mut core = analysed(4);
+    convert(&mut core);
     for f in [1, 2] {
         ok(act(&mut core, f, Action::Accept));
     }

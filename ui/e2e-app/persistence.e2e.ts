@@ -11,6 +11,7 @@ import {
   shownInEdit,
   text,
   toLibrary,
+  waitForConverted,
   waitForSave,
 } from './app';
 
@@ -23,6 +24,7 @@ describe('the persistence test', function () {
     // Open scanning, and wait for it: Z only switches to Edit once Review is up.
     await press('KeyO');
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
+    await waitForConverted();
     await press('KeyZ');
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
     // Frame 1: D+1, accepted; frame 2: D+2 S+1, its levels locked. Autosaved.
