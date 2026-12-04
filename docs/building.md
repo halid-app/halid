@@ -56,10 +56,12 @@ start:
 
 ```sh
 just setup       # once per clone: the git hooks, the WebAssembly target, the tests' runner, the UI's packages
+just sync        # pulls main, then runs just setup again: for development, after others' changes
 just build-cli   # the developer tool (golden images, detection checks, synthetic rolls), in target/release/halid
 just dev         # the app in a native window, with hot reload
 just app         # a release build and installers in target/release/bundle/
 just install     # a release build, installed: in /Applications (macOS), by its installer (Windows), in ~/Applications (Linux)
+just update      # pulls main and installs it: the newest Halid on this computer
 just run         # opens that release build
 ```
 
