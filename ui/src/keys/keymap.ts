@@ -261,13 +261,13 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
     bind(scope, 'k', 'named.up'),
     bind(scope, 'j', 'named.down'),
     bind(scope, 'Backspace', 'named.delete'),
+    bind(scope, 'R', 'named.enter'),
   ]),
-  bind('dialog.recipes', 'Enter', 'named.enter'),
+  // ↵ uses the selected one, as the roll page's and the Export tab's choices do.
+  bind('dialog.recipes', 'Enter', 'recipes.choose'),
   bind('dialog.recipes', 'N', 'recipes.new'),
   bind('dialog.recipes', 'T', 'recipes.take'),
-  // ↵ uses a preset, as the Export tab's choice does; R renames it.
   bind('dialog.presets', 'Enter', 'presets.choose'),
-  bind('dialog.presets', 'R', 'named.enter'),
   bind('dialog.presets', 'N', 'presets.saveAs'),
   bind('nameField', 'Enter', 'nameField.keep'),
   bind('nameField', 'Esc', 'nameField.revert'),
