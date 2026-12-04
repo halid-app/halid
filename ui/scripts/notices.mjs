@@ -1,6 +1,6 @@
 // The bundles' third-party notices, written at bundle time, not kept in the repository.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -63,25 +63,32 @@ function crates() {
 
 /** The npm packages the UI depends on at run time, and theirs. */
 function packages() {
-  const modules = path.join(root, 'ui/node_modules');
-  const ui = JSON.parse(readFileSync(path.join(root, 'ui/package.json'), 'utf8'));
+  const ui = path.join(root, 'ui');
+  // As Node finds it: pnpm links a package's dependencies beside it, not at the top of ui/node_modules.
+  const locate = (name, from) => {
+    for (let dir = from; ; dir = path.dirname(dir)) {
+      const found = path.join(dir, 'node_modules', name);
+      if (existsSync(path.join(found, 'package.json'))) return realpathSync(found);
+      if (path.dirname(dir) === dir) return undefined;
+    }
+  };
   const found = new Map();
-  const walk = (name) => {
-    if (found.has(name)) return;
-    const dir = path.join(modules, name);
-    if (!existsSync(path.join(dir, 'package.json'))) return;
+  const walk = (name, from) => {
+    const dir = locate(name, from);
+    if (!dir || found.has(dir)) return;
     const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
     const repo = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url;
-    found.set(name, {
+    found.set(dir, {
       name,
       version: pkg.version,
       licence: typeof pkg.license === 'string' ? pkg.license : (pkg.license?.type ?? 'see its licence file'),
       source: repo ?? pkg.homepage,
       texts: licenceTexts(dir),
     });
-    for (const d of Object.keys(pkg.dependencies ?? {})) walk(d);
+    for (const d of Object.keys(pkg.dependencies ?? {})) walk(d, dir);
   };
-  for (const d of Object.keys(ui.dependencies ?? {})) walk(d);
+  const manifest = JSON.parse(readFileSync(path.join(ui, 'package.json'), 'utf8'));
+  for (const d of Object.keys(manifest.dependencies ?? {})) walk(d, ui);
   return [...found.values()];
 }
 
