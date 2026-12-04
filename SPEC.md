@@ -157,18 +157,18 @@ Lab mode has two views of the open scan, and `Z` switches between them:
 
 Review shows the scan as **film strips**, cut the way the negatives would be for a binder sleeve. The strip length comes from the roll's format (FR-LIB-04):
 
-| Format | Frames per strip |
-|---|---|
-| 35mm | 6 |
-| 35mm half-frame | 12 |
-| 120, 6×4.5 | 4 |
-| 120, 6×6 and 6×7 | 3 |
-| 120, 6×9 | 2 |
-| Other | 6, adjustable |
+| Format | Frames per strip | A page in Strip |
+|---|---|---|
+| 35mm | 6 | 3 |
+| 35mm half-frame | 12 | 3 |
+| 120, 6×4.5 | 4 | 2 |
+| 120, 6×6 and 6×7 | 3 | 3, the whole strip |
+| 120, 6×9 | 2 | 2, the whole strip |
+| Other | 6, adjustable | 3 when 3 divides the strip, else 2 |
 
 - `V` cycles Review through three layouts, as does a click on the header's *Layout* readout, and the command palette chooses one:
   - **Overview:** every strip of the scan, stacked. The active strip scrolls into view.
-  - **Strip:** a few frames, as large as the window allows: 3 on 35mm, 2 on 120.
+  - **Strip:** a page of a few frames (the table's last column), as large as the window allows. On every named format a page is part of one strip, never two.
   - **Single:** one frame, as large as the window allows.
 - Every frame has the same place on the strip, at its format's shape. A frame whose output has that shape (within 2%) fills its place. A frame with another shape, such as one turned to portrait or cropped square, shows whole, as large as fits, with the film either side (or above and below). The thumbnails in the library, on the roll page and in the sleeves follow the same rule, taking their shape from the thumbnail itself once it has loaded.
 - `←` / `→` move by frame in both views. In Review, `↑` / `↓` move to the previous or next strip in Overview, and by a page of frames in Strip and Single. `N` goes to the next frame not yet accepted or skipped, round the end of the roll, and `Alt+N` to the next one marked CHECK CROP (FR-GEO-01).
@@ -1037,7 +1037,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 +--------------------------------------------------------------------------------------------+
 ```
 
-- `V` cycles to the Strip layout (3 frames on 35mm, 2 on 120) and the Single layout, each as large as the window allows, with the same header and bar. Single has no caption: the bar says its frame's state and EV.
+- `V` cycles to the Strip layout (a page of 2 or 3 frames from one strip, §5.1) and the Single layout, each as large as the window allows, with the same header and bar. Single has no caption: the bar says its frame's state and EV.
 - On B&W rolls the corrections show only `D` and `K`.
 - No key changes a frame's settings here (FR-LAB-20); `Ctrl+Z` takes back an accept or a skip. The corrections, carrying steps over, pasting, their undo, and the large readout of the six steps are in Edit (§10.2).
 - State badges are text. Abbreviations in the wireframe stand for AUTO, CORRECTED, ACCEPTED and SKIPPED.
