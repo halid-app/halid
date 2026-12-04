@@ -1,4 +1,4 @@
-// The app's bundles (NFR-PLAT-01): `npm run app:build [-- <tauri build options>]`.
+// The app's bundles (NFR-PLAT-01): `pnpm run app:build [<tauri build options>]`.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ execFileSync(process.execPath, [fileURLToPath(new URL('notices.mjs', import.meta
 process.env.TAURI_APP_PATH = root('app');
 const updates = process.env.TAURI_SIGNING_PRIVATE_KEY ? ['--config', root('app/tauri.updater.conf.json')] : [];
 const build = () =>
-  cli.run(['build', '--config', root('app/tauri.release.conf.json'), ...updates, ...args], 'npm run app:build');
+  cli.run(['build', '--config', root('app/tauri.release.conf.json'), ...updates, ...args], 'pnpm run app:build');
 
 if (identity) {
   await withIdentity(identity, build);

@@ -25,7 +25,6 @@ versioned_files = [
   { path = "Cargo.lock", dependency = "halid-state" },
   { path = "Cargo.lock", dependency = "halid-wasm" },
   "ui/package.json",
-  "ui/package-lock.json",
 ]
 changelog = "CHANGELOG.md"
 
@@ -45,10 +44,10 @@ command = "git switch -C release"
 [[workflows.steps]]
 type = "PrepareRelease"
 
-# Knope leaves the JSON files without their last newline: put it back.
+# Knope leaves package.json without its last newline: put it back.
 [[workflows.steps]]
 type = "Command"
-command = '''perl -pi -e 's/\}\z/}\n/' ui/package.json ui/package-lock.json && git add ui/package.json ui/package-lock.json'''
+command = '''perl -pi -e 's/\}\z/}\n/' ui/package.json && git add ui/package.json'''
 shell = true
 
 [[workflows.steps]]

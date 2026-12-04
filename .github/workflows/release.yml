@@ -84,17 +84,21 @@ jobs:
         with:
           targets: ${{ matrix.targets }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # pnpm first: setup-node asks it where its store is, to cache it.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ui/.nvmrc
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
       - uses: ./.github/actions/webkitgtk
         if: runner.os == 'Linux'
         with:
           xvfb: true
       - uses: ./.github/actions/no-webdriver
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
         working-directory: ui
       # Halid's own certificate (NFR-DIST-01, docs/building.md): when it's a
       # secret, the build must be signed with it.
@@ -123,7 +127,7 @@ jobs:
           CARGO_PROFILE_RELEASE_STRIP: debuginfo
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm run app:build -- ${{ matrix.build }}
+        run: pnpm run app:build ${{ matrix.build }}
       - name: Forget the signing identity
         if: always() && runner.os == 'macOS' && env.HALID_SIGNING_DIR != ''
         run: |

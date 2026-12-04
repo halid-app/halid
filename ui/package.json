@@ -4,11 +4,19 @@
   "version": "0.1.0",
   "type": "module",
   "license": "MIT OR Apache-2.0",
+  "packageManager": "pnpm@12.26.0",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26",
+      "onFail": "error"
+    }
+  },
   "scripts": {
     "wasm": "node scripts/build-wasm.mjs",
-    "predev": "npm run wasm",
+    "predev": "pnpm run wasm",
     "dev": "vite",
-    "prebuild": "npm run wasm",
+    "prebuild": "pnpm run wasm",
     "build": "tsc -p . && vite build",
     "build:app": "tsc -p . && vite build --mode app",
     "build:e2e": "tsc -p . && vite build --mode e2e",
@@ -26,15 +34,15 @@
     "app:build:update": "node scripts/build-update-e2e.mjs",
     "e2e:app:update": "wdio run e2e-app/wdio.update.conf.ts",
     "typecheck": "tsc -p . && tsc -p e2e-app",
-    "pretest": "npm run wasm",
+    "pretest": "pnpm run wasm",
     "test": "vitest run",
     "tokens": "node scripts/gen-tokens.mjs",
     "shots": "node scripts/shots.mjs",
     "lint": "eslint .",
     "knip": "knip",
     "format": "prettier --write src e2e e2e-app scripts",
-    "check": "npm run tokens -- --check && prettier --check src e2e e2e-app scripts && npm run typecheck && npm run lint && npm test",
-    "pree2e": "npm run wasm",
+    "check": "pnpm run tokens --check && prettier --check src e2e e2e-app scripts && pnpm run typecheck && pnpm run lint && pnpm test",
+    "pree2e": "pnpm run wasm",
     "e2e": "playwright test"
   },
   "dependencies": {
@@ -85,11 +93,5 @@
     "vite": "^8.3.8",
     "vitest": "^5.1.2",
     "webdriverio": "^9.32.0"
-  },
-  "allowScripts": {
-    "esbuild": false,
-    "edgedriver": false,
-    "geckodriver": false,
-    "fsevents": false
   }
 }

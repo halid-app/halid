@@ -9,4 +9,4 @@ const port = process.env.HALID_UI_PORT;
 if (args[0] === 'dev' && port) {
   args.splice(1, 0, '--config', JSON.stringify({ build: { devUrl: `http://127.0.0.1:${port}` } }));
 }
-await cli.run(args, 'npm run tauri --');
+await cli.run(args, 'pnpm run tauri');

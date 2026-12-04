@@ -10,16 +10,24 @@ or `cargo install just`; Linux distributions' packages are often older).
 `lcms2` links a system Little CMS through `pkg-config` when available, and
 otherwise builds its vendored copy.
 
-The desktop app also needs Node 26 (`ui/.nvmrc`) and the system webview's
-development files: none on macOS and Windows, and WebKitGTK on Linux. In a
-browser the UI runs on a mock backend, the core compiled to WebAssembly, so
-Rust also needs that target, which `just setup` adds with rustup.
+The desktop app also needs Node 26 (`ui/.nvmrc`), [pnpm](https://pnpm.io),
+and the system webview's development files: none on macOS and Windows, and
+WebKitGTK on Linux. In a browser the UI runs on a mock backend, the core
+compiled to WebAssembly, so Rust also needs that target, which `just setup`
+adds with rustup.
 
-npm 11, which comes with Node 26, runs a package's install script only when
-`ui/package.json`'s `allowScripts` allows it. None does now: every package the
-UI uses works without its script. A new package whose script npm holds back is
-the maintainer's call (`npm install-scripts approve` or `deny`), like the
-package itself.
+Install pnpm with `npm install -g pnpm`, on macOS, Windows and Linux alike:
+Node 26 no longer comes with Corepack. Whichever version that gives, pnpm
+runs the one `ui/package.json` pins (`packageManager`), and fetches it the
+first time. It refuses any Node but 26, and before each of the UI's scripts
+it installs the packages again when they don't match the lockfile, so a pull
+that changed them needs no step of its own.
+
+pnpm runs a package's build script only when `ui/pnpm-workspace.yaml`'s
+`allowBuilds` allows it. None does now: every package the UI uses works
+without its script. A new package with a script stops the install until it's
+listed there, allowed or not: the maintainer's call (`pnpm approve-builds`),
+like the package itself.
 
 ### Windows
 
@@ -116,7 +124,7 @@ Releases are made with [Knope](https://knope.tech) (`knope.toml`):
 1. **Each pull request** that changes something users notice adds a change file (CONTRIBUTING.md, "The changelog").
 2. **On every merge to `main`,** `.github/workflows/prepare-release.yml` runs `knope prepare-release`. It opens, or
    updates, the release pull request *chore(release): prepare &lt;version&gt;* from the `release` branch. The version is
-   raised in `Cargo.toml`, `Cargo.lock`, `ui/package.json` and its lock, the version's section is added to
+   raised in `Cargo.toml`, `Cargo.lock` and `ui/package.json`, the version's section is added to
    `CHANGELOG.md`, and the change files are deleted. With no change files there's nothing to release.
 3. **Merging the release pull request** runs `.github/workflows/release.yml`. It builds, signs and checks the bundles for
    the three systems, tags `v<version>`, and publishes the GitHub release, with that section as its notes, as the
@@ -143,11 +151,11 @@ every build. `install.sh` installs only an app signed with it. To set it up, onc
 
 ```sh
 cd ui
-npm run signing:identity                     # makes ~/.halid-signing: the key, its certificate and a keychain
-npm run -s signing:identity -- --requirement # the line to pin in install.sh
+pnpm run signing:identity                           # makes ~/.halid-signing: the key, its certificate and a keychain
+pnpm --silent run signing:identity --requirement    # the line to pin in install.sh
 ```
 
-1. Put that line in `install.sh` as `REQUIREMENT`, in a pull request. From then on `npm run app:build` refuses to
+1. Put that line in `install.sh` as `REQUIREMENT`, in a pull request. From then on `pnpm run app:build` refuses to
    sign a build that doesn't meet it.
 2. Add the certificate and its password as the repository's Actions secrets:
    ```sh
@@ -157,7 +165,7 @@ npm run -s signing:identity -- --requirement # the line to pin in install.sh
 3. Back up `~/.halid-signing`. A new certificate is a new signature: every Mac would ask again for what it allowed, and
    `install.sh` would refuse the new builds until it's pinned.
 
-`npm run app:build` signs with the certificate when `~/.halid-signing` has it (`HALID_SIGNING_DIR` points elsewhere),
+`pnpm run app:build` signs with the certificate when `~/.halid-signing` has it (`HALID_SIGNING_DIR` points elsewhere),
 and ad hoc when it doesn't. Its keychain is never left on the keychain search list. The release workflow imports the
 secrets and sets `HALID_SIGN=required`, so a release is never signed ad hoc once they're there.
 
@@ -166,7 +174,7 @@ the signature against the public key in `app/tauri.conf.json` (`plugins.updater.
 `73F12CC38FE9B0A4`). It was set up once, like this:
 
 ```sh
-npx tauri signer generate -w ~/.tauri/halid.key   # asks for a password; prints the public key
+pnpm --dir ui exec tauri signer generate -w ~/.tauri/halid.key   # asks for a password; prints the public key
 ```
 
 1. Put the public key in `app/tauri.conf.json` as `plugins.updater.pubkey`, in a pull request.
@@ -174,7 +182,7 @@ npx tauri signer generate -w ~/.tauri/halid.key   # asks for a password; prints 
    and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the key file somewhere safe: an update the app can install can only
    be signed with it.
 
-With the secret set, `npm run app:build` adds `app/tauri.updater.conf.json`, so each bundle's update is signed, and the
+With the secret set, `pnpm run app:build` adds `app/tauri.updater.conf.json`, so each bundle's update is signed, and the
 release gets `latest.json` (`ui/scripts/update-manifest.mjs`). The app reads it from the latest published release.
 Without the secret the bundles aren't signed as updates, and the release has no `latest.json`. A build from source has
 the public key too, so it takes the official releases' updates when its user turns them on.

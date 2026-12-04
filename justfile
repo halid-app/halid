@@ -1,6 +1,6 @@
 # Halid's commands for building, running, checking and measuring it: `just`
 # lists them. This is the one list: the docs name these recipes rather than
-# copy the commands. The UI's own work is in the npm scripts in ui/, which
+# copy the commands. The UI's own work is in the package scripts in ui/, which
 # these call. A path given to a recipe is taken from where you run it.
 
 set positional-arguments
@@ -21,7 +21,7 @@ setup:
     sh .githooks/install
     rustup target add wasm32-unknown-unknown
     cargo install --locked cargo-nextest
-    cd ui && npm ci && npx playwright install webkit
+    cd ui && pnpm install --frozen-lockfile && pnpm exec playwright install webkit
 
 # The developer tool (golden images, detection checks, synthetic rolls), in target/release/halid
 [group('app')]
@@ -32,13 +32,13 @@ build-cli:
 [group('app')]
 [working-directory('ui')]
 dev *args:
-    HALID_DIR={{ quote(halid_dir) }} npm run app:dev -- "$@"
+    HALID_DIR={{ quote(halid_dir) }} pnpm run app:dev "$@"
 
 # A release build and its installers, in target/release/bundle/ (`--bundles app`: the app alone)
 [group('app')]
 [working-directory('ui')]
 app *args:
-    npm run app:build -- "$@"
+    pnpm run app:build "$@"
 
 # Opens the release build on the scratch library
 [group('app')]
@@ -75,7 +75,7 @@ install: (app "--bundles" "appimage")
 [group('app')]
 [working-directory('ui')]
 web port=env('HALID_UI_PORT', '5173'):
-    HALID_UI_PORT={{ port }} npm run dev
+    HALID_UI_PORT={{ port }} pnpm run dev
 
 # The developer tool, e.g. `just cli golden synth --out <dir>`
 [group('app')]
@@ -122,38 +122,38 @@ contract-update:
 [group('check')]
 [working-directory('ui')]
 tokens:
-    npm run tokens
+    pnpm run tokens
 
 # The UI's checks: tokens, format, types, lint, unit tests, and files, exports and dependencies nothing uses
 [group('check')]
 [working-directory('ui')]
 check-ui:
-    npm run wasm
-    npm run check
-    npm run knip
+    pnpm run wasm
+    pnpm run check
+    pnpm run knip
 
 # Formats the Rust with rustfmt and the UI's code with Prettier
 [group('check')]
 format:
     cargo fmt --all
-    npm --prefix ui run format
+    pnpm --dir ui run format
 
 # The UI's keyboard tests in Chrome and WebKit, on the mock backend, on a dev server of their own on HALID_UI_PORT (AGENTS.md, "Ports")
 [group('check')]
 [working-directory('ui')]
 e2e *args:
-    npm run e2e -- "$@"
+    pnpm run e2e "$@"
 
 # The real app's tests (SPEC §12), on a test build of the app, its WebDriver on TAURI_WEBDRIVER_PORT (AGENTS.md, "Ports")
 [group('check')]
 e2e-app: build-cli
-    cd ui && npm run app:build:e2e && npm run e2e:app
+    cd ui && pnpm run app:build:e2e && pnpm run e2e:app
 
 # The updater end to end on macOS (NFR-DIST-02): an older test build updated to this one, with throwaway keys
 [group('check')]
 [macos]
 e2e-app-update:
-    cd ui && npm run app:build:update && npm run e2e:app:update
+    cd ui && pnpm run app:build:update && pnpm run e2e:app:update
 
 # The golden images (tests/golden/README.md): the synthetic cases, or e.g. `--manifest tests/golden/manifest.toml`
 [group('check')]
