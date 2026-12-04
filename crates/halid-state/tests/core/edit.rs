@@ -569,7 +569,10 @@ fn the_active_frame_is_saved() {
 #[test]
 fn offline_scans_refuse_edits() {
     let mut core = opened(3);
-    let out = ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    let out = ok(core.handle(Input::Fact(Fact::ScanUnavailable {
+        scan: SCAN.into(),
+        gone: None,
+    })));
     assert!(out.batch.events.contains(&Event::ScanStatus {
         scan: SCAN.into(),
         offline: true

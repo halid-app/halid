@@ -248,7 +248,7 @@ impl Core {
             self.put_back(&mut d, tx);
         }
         if problem == SaveProblem::FolderGone {
-            self.set_offline(&scan, true, tx);
+            self.set_offline(&scan, None, tx);
         }
         tx.events.push(Event::VariantNotDeleted {
             scan,
@@ -295,7 +295,7 @@ impl Core {
     /// Offline it isn't read: its settings are in its folder (FR-LIB-11).
     pub(super) fn roll_variant_view(&self) -> Option<VariantView> {
         let Pick { scan, variant } = self.roll_variant.as_ref()?;
-        if self.offline.contains(scan) {
+        if self.offline.contains_key(scan) {
             return None;
         }
         self.variant_view(scan, variant).ok()

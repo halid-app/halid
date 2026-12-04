@@ -92,17 +92,19 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           {offline && (
             <span className="flex flex-none items-center gap-2">
               <Badge>OFFLINE</Badge>
-              <span className="text-small whitespace-nowrap text-fg-tertiary">{offline}</span>
-              <Button
-                size="22"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  runCommand('roll.locate', { id: roll.id });
-                }}
-              >
-                Locate…
-                {selected && <ButtonKey>{keyLabel('library.locate')}</ButtonKey>}
-              </Button>
+              <span className="text-small whitespace-nowrap text-fg-tertiary">{offline.text}</span>
+              {offline.locate && (
+                <Button
+                  size="22"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    runCommand('roll.locate', { id: roll.id });
+                  }}
+                >
+                  Locate…
+                  {selected && <ButtonKey>{keyLabel('library.locate')}</ButtonKey>}
+                </Button>
+              )}
             </span>
           )}
           <div className="flex-1" />

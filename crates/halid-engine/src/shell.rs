@@ -8,7 +8,7 @@ use halid_core::model::{Date, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, Core, Decision, DocRef, Effect, ExistingScan, Fact, FileProblem,
-    FlatFound, FlatGuess, FlatReport, FolderImport, FolderState, FoundFolder, FoundScan,
+    FlatFound, FlatGuess, FlatReport, FolderImport, FolderState, FoundFolder, FoundScan, GoneScan,
     ImportTarget, Input, Outcome, Reply, Response, SampleProblem, SaveProblem, ScanToLoad,
     SettingsChoice, SetupDraft, StateProblem,
 };
@@ -256,7 +256,10 @@ impl Shell {
                     kept_at: read.kept_at,
                 }
             }
-            FolderState::Fresh => Fact::ScanUnavailable { scan },
+            FolderState::Fresh => Fact::ScanUnavailable {
+                gone: (!(self.look)(&folder)).then(|| files::gone_from(&folder, &*self.look)),
+                scan,
+            },
             FolderState::Unreadable { problem } => Fact::ScanUnreadable { scan, problem },
         });
         if !read.restored.is_empty() {
@@ -345,8 +348,12 @@ impl Shell {
                     self.answers.push(Fact::LookedFor {
                         gone: files::check_folders(&self.dirs, &scans, &*self.look)
                             .into_iter()
-                            .filter(|c| !c.there)
-                            .map(|c| c.scan)
+                            .filter_map(|c| {
+                                Some(GoneScan {
+                                    gone: c.gone?,
+                                    scan: c.scan,
+                                })
+                            })
                             .collect(),
                     });
                 }
@@ -641,8 +648,14 @@ impl Shell {
                 match (&e, scan_of(&key)) {
                     // Its folder has gone: the core puts it offline.
                     (StoreError::Missing { .. } | StoreError::NotThisScan { .. }, Some(scan)) => {
+                        let gone = match &e {
+                            StoreError::Missing { path } => {
+                                Some(files::gone_from(path, &*self.look))
+                            }
+                            _ => None,
+                        };
                         let scan = scan.clone();
-                        self.run(Input::Fact(Fact::ScanUnavailable { scan }));
+                        self.run(Input::Fact(Fact::ScanUnavailable { scan, gone }));
                     }
                     _ => {
                         log::warn!("couldn't save {key:?}: {e}");

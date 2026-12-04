@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { StateProblem } from '../../backend/contract.gen';
+import type { GonePlace, StateProblem } from '../../backend/contract.gen';
 import { commandTitle, runCommand } from '../../commands';
 import { REVEAL } from '../../domain/exportJobs';
 import { keyLabel } from '../../keys/describe';
@@ -56,7 +56,8 @@ function Banner({
   label: string;
   path: string;
   text: ReactNode;
-  actions: readonly { label: string; run: () => void }[];
+  /** `keyed`: what it does has a key, so it's no `Tab` stop (FR-KEY-10). */
+  actions: readonly { label: string; run: () => void; keyed?: boolean }[];
 }) {
   return (
     <div className="flex flex-none items-center gap-3.5 border-b border-line-subtle bg-well px-6 py-2.5">
@@ -65,11 +66,29 @@ function Banner({
       <span className="text-control text-fg-tertiary">{text}</span>
       <div className="flex-1" />
       {actions.map((a) => (
-        <Button key={a.label} size="26" onClick={a.run}>
+        <Button key={a.label} size="26" tabIndex={a.keyed ? -1 : undefined} onClick={a.run}>
           {a.label}
         </Button>
       ))}
     </div>
+  );
+}
+
+/** Rolls gone with one place, said once (FR-LIB-11): Locate… one, and the others that moved with it follow; ⇧L does it on any of them. */
+export function GoneBanner({ place, onLocate }: { place: GonePlace; onLocate: () => void }) {
+  const n = place.rolls.length;
+  const rolls = `${n} ${n === 1 ? 'roll shows' : 'rolls show'} cached thumbnails.`;
+  return (
+    <Banner
+      label={place.drive ? 'DRIVE NOT CONNECTED' : 'FOLDER NOT FOUND'}
+      path={place.path}
+      text={
+        place.drive
+          ? `${rolls} Connect it to edit and export them.`
+          : `${rolls} Locate one, and the others that moved with it come back too.`
+      }
+      actions={[{ label: 'Locate…', run: onLocate, keyed: true }]}
+    />
   );
 }
 

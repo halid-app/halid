@@ -171,12 +171,12 @@ fn an_offline_scans_variant_isnt_deleted() {
         variant: other.clone(),
         apply: true,
     };
-    let checked = |there| {
+    let checked = |there: bool| {
         Input::Fact(Fact::FoldersChecked {
             folders: vec![FolderCheck {
                 scan: SCAN.into(),
                 folder: "/scans/portra".into(),
-                there,
+                gone: (!there).then(|| "/scans/portra".into()),
                 holds: None,
                 files: None,
             }],
@@ -501,7 +501,10 @@ fn the_roll_page_reads_and_changes_any_variant() {
     };
     assert_eq!(open.meta.film_type, FilmType::C41);
     // Offline, its files are out of reach.
-    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable {
+        scan: SCAN.into(),
+        gone: None,
+    })));
     assert_eq!(
         err(&command(&mut core, set(Control::Process, "c41"))),
         &CommandError::Offline { scan: SCAN.into() }

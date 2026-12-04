@@ -2,6 +2,7 @@
 import type {
   FrameId,
   FrameState,
+  GonePlace,
   LibraryView,
   Pick,
   RollEntry,
@@ -118,6 +119,14 @@ export function offlineText(scans: readonly ScanInfo[], pick: ScanInfo | undefin
   return missing ? `${missing.name}’s folder not found` : 'folder not found';
 }
 
+/** The place an offline roll went with others, which the library says once (FR-LIB-11). */
+export const gonePlace = (view: LibraryView | null | undefined, roll: RollId) =>
+  view?.gone.find((p) => p.rolls.includes(roll));
+
+/** Its row's words: the drive, or the folder. */
+export const placeText = (p: GonePlace) =>
+  p.drive ? `on ${p.drive}` : `in ${p.path.split(/[\\/]/).findLast(Boolean) ?? p.path}`;
+
 /** Rolls in `list` shot on the same day as `r`, in seq order. */
 const sameDayRolls = (list: readonly RollEntry[], r: RollEntry) =>
   r.shot.start ? list.filter((x) => x.shot.start === r.shot.start).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)) : [r];
@@ -137,8 +146,8 @@ export interface LibraryRoll {
   variant: VariantSummary | undefined;
   format: FormatSpec;
   frames: FrameSummary[];
-  /** What it says while offline. */
-  offline: string | null;
+  /** What it says while offline, and whether it has a Locate… of its own: one gone with others has the library's. */
+  offline: { text: string; locate: boolean } | null;
   info: RowInfo;
 }
 

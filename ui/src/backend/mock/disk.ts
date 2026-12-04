@@ -118,9 +118,18 @@ export class MockDisk {
     return !this.drive(path);
   }
 
+  /** As the engine finds it: the drive not connected, or the folder itself. */
+  goneFrom(path: string) {
+    return this.drive(path) ?? path;
+  }
+
   connect(path: string) {
     const d = this.drive(path);
     if (d) this.disconnected.delete(d);
+  }
+
+  moveAway(path: string) {
+    this.folders.delete(path);
   }
 
   renameDrive(path: string, to: string) {

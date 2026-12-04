@@ -288,16 +288,26 @@ pub fn check_folders(
     there: impl Fn(&Path) -> bool + Sync,
 ) -> Vec<FolderCheck> {
     on_threads(scans, |(scan, folder, frames)| {
-        let there = there(folder);
-        let read = frames.filter(|_| there);
+        let gone = (!there(folder)).then(|| gone_from(folder, &there));
+        let read = frames.filter(|_| gone.is_none());
         FolderCheck {
             scan: scan.clone(),
             folder: folder.clone(),
-            there,
+            gone,
             holds: read.and_then(|_| dirs.scan(folder).holder()),
             files: read.map(|frames| raw_files(folder, frames)),
         }
     })
+}
+
+/// The topmost folder of a gone folder's path that's gone: the drive's own, when it isn't connected (FR-LIB-11).
+pub fn gone_from(folder: &Path, there: impl Fn(&Path) -> bool) -> PathBuf {
+    folder
+        .ancestors()
+        .take_while(|up| !there(up))
+        .last()
+        .unwrap_or(folder)
+        .to_owned()
 }
 
 pub fn raw_files(folder: &Path, known: &[ScanFrame]) -> Vec<RawFile> {
@@ -422,7 +432,24 @@ mod tests {
         assert_eq!(looking.lock().unwrap().1, together, "at once");
         assert!(checks
             .iter()
-            .all(|c| c.there && c.holds.is_none() && c.files.is_none()));
+            .all(|c| c.gone.is_none() && c.holds.is_none() && c.files.is_none()));
+    }
+
+    #[test]
+    fn a_gone_folder_is_gone_from_the_topmost_folder_of_its_path_not_there() {
+        let d = tempfile::tempdir().unwrap();
+        let drive = d.path().join("Volumes/ARCHIVE-02");
+        let roll = drive.join("2026/trix-june");
+        let there = |p: &Path| p.is_dir();
+        assert_eq!(
+            gone_from(&roll, there),
+            drive.parent().unwrap(),
+            "all but its root"
+        );
+        std::fs::create_dir_all(d.path().join("Volumes")).unwrap();
+        assert_eq!(gone_from(&roll, there), drive, "the drive isn't connected");
+        std::fs::create_dir_all(drive.join("2026")).unwrap();
+        assert_eq!(gone_from(&roll, there), roll, "only its own folder");
     }
 
     #[test]

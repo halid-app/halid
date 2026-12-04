@@ -706,7 +706,7 @@ impl Core {
         self.docs
             .insert(scan.clone(), ScanDocs::new(file, variants));
         self.readable(scan, tx);
-        self.set_offline(scan, false, tx);
+        self.set_online(scan, tx);
         self.sync_roll_copy(scan, tx);
         self.pick_one_there(scan, tx);
         self.refresh_summary(scan, tx);

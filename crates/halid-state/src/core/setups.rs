@@ -296,7 +296,7 @@ impl Core {
             .find(|s| Some(&s.id) == file.scan_setup_id.as_ref())?;
         let copy = file.setup.clone().unwrap_or_default();
         let changes = rig_changes(&copy, setup);
-        (setup.edits > copy.edits && !changes.is_empty() && !self.offline.contains(scan)).then(
+        (setup.edits > copy.edits && !changes.is_empty() && !self.offline.contains_key(scan)).then(
             || NewerSetup {
                 setup: setup.id.clone(),
                 name: setup.name.clone(),

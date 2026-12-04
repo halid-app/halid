@@ -623,13 +623,15 @@ pub enum Fact {
         files: Vec<RawFile>,
         kept_at: Option<PathBuf>,
     },
-    /// A scan's folder is missing (FR-LIB-11).
+    /// A scan's folder is missing, or isn't its own (FR-LIB-11).
     ScanUnavailable {
         scan: ScanId,
+        /// The topmost folder of its path that's gone; none when its folder is there.
+        gone: Option<PathBuf>,
     },
     /// The scans whose folders are gone, of those looked for.
     LookedFor {
-        gone: Vec<ScanId>,
+        gone: Vec<GoneScan>,
     },
     /// Which scans' folders are there: the core decides what follows.
     FoldersChecked {
@@ -1079,11 +1081,21 @@ pub struct FolderCheck {
     pub scan: ScanId,
     /// The folder looked at: one the scan has left since, relinked, says nothing of it.
     pub folder: PathBuf,
-    pub there: bool,
+    /// None while it's there; else the topmost folder of its path that's gone (FR-LIB-11).
+    pub gone: Option<PathBuf>,
     /// Another scan's means it isn't this scan's folder any more; with none, its RAW files say (FR-LIB-11).
     pub holds: Option<ScanId>,
     /// What a read scan's frames are matched to again (FR-DATA-07); `None` when not listed.
     pub files: Option<Vec<RawFile>>,
+}
+
+/// A scan whose folder is gone, and the topmost folder of its path that is: a drive's own, when the drive isn't connected.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GoneScan {
+    pub scan: ScanId,
+    pub gone: PathBuf,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
