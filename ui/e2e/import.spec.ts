@@ -5,6 +5,7 @@ import { tab } from './tab';
 
 const dialog = (page: Page) => page.locator('[data-component="FolderSettingsDialog"]');
 const step = (page: Page) => page.locator('[data-component="Stepper"] [aria-current="step"]');
+const wayUp = (page: Page) => page.getByRole('radiogroup', { name: 'Which way up' });
 
 /** The import's folder step on CineStill's folder: the picker's third. */
 async function chooseCineStill(page: Page) {
@@ -14,7 +15,8 @@ async function chooseCineStill(page: Page) {
   await page.keyboard.press('KeyF');
   await expect(page.getByText('/Users/eva/Scans/2026-10-04 portra')).toBeVisible();
   await page.keyboard.press('KeyF');
-  await expect(page.getByText('/Users/eva/Scans/2026-09 cinestill')).toBeVisible();
+  // The question names it too: chosen with the picker, it asks at once.
+  await expect(page.getByText('/Users/eva/Scans/2026-09 cinestill').first()).toBeVisible();
 }
 
 /** CineStill's roll out of the library: its folder keeps its settings. */
@@ -29,37 +31,32 @@ async function removeCineStill(page: Page) {
   await expect(page.locator('[data-component="LibraryRollRow"]', { hasText: 'CineStill' })).toHaveCount(0);
 }
 
-test('a folder imported before asks whether to keep its settings or start over (FR-IMP-09)', async ({ page }) => {
+test('a folder imported before asks at once when chosen, and keeps its settings (FR-IMP-09)', async ({ page }) => {
   await removeCineStill(page);
 
+  // Chosen with the picker, it asks as soon as it's read.
   await chooseCineStill(page);
-  await expect(page.getByText('This folder was imported before, as CineStill 400D · Sep 2026.')).toBeVisible();
-  await expect(dialog(page)).toHaveCount(0);
-  // Continue asks; Esc leaves everything as it was.
-  await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page)).toContainText('This folder was imported before');
   await expect(dialog(page)).toContainText('Frames36');
   await expect(page.locator('#dlg-import-settings')).toBeFocused();
   await expect(page.locator('#dlg-import-settings')).toHaveText('Keep its settings ↵');
+  // Esc leaves everything as it was, the notice saying so; Which way up is a new scan's.
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveCount(0);
   await expect(step(page)).toContainText('Folder');
-  // S starts over: on through the steps, told before the import starts.
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('KeyS');
+  await expect(page.getByText('This folder was imported before, as CineStill 400D · Sep 2026.')).toBeVisible();
+  await expect(wayUp(page)).toHaveCount(0);
+  // Reached with ← →, it only says so, and Continue asks.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('/Users/eva/Scans/2026-09-22 ektar')).toBeVisible();
+  await expect(wayUp(page)).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByText('This folder was imported before, as CineStill 400D · Sep 2026.')).toBeVisible();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(step(page)).toContainText('Roll');
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await expect(step(page)).toContainText('Scan setup');
-  await expect(page.getByText('this folder’s settings are moved aside to .halid.previous')).toBeVisible();
-  // Back to the folder, and kept instead: ↵ brings the roll back as it was.
-  await page.keyboard.press('Backspace');
-  await page.keyboard.press('Backspace');
-  await page.keyboard.press('Backspace');
-  await expect(step(page)).toContainText('Folder');
-  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toBeVisible();
+  // Kept: ↵ brings the roll back as it was.
   await page.keyboard.press('Enter');
   await expect(step(page)).toContainText('Import');
   await expect(page.getByRole('button', { name: /Go to roll page|Open roll/ })).toBeVisible();
@@ -70,8 +67,6 @@ test('a folder imported before asks whether to keep its settings or start over (
 
 test('a folder already in the library asks nothing of its settings, and opens its roll page', async ({ page }) => {
   await chooseCineStill(page);
-  await expect(page.getByText('This folder is already in your library, as CineStill 400D · Sep 2026.')).toBeVisible();
-  await page.keyboard.press('Enter');
   await expect(dialog(page)).toContainText('Already in your library, as CineStill 400D · Sep 2026');
   await expect(page.locator('#dlg-import-settings')).toHaveText('Open its roll page ↵');
   await expect(dialog(page).getByRole('button', { name: /New variant from auto/ })).toHaveText(
@@ -82,15 +77,24 @@ test('a folder already in the library asks nothing of its settings, and opens it
   await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
 });
 
-test('settings set aside by starting over come back from the roll page (FR-DATA-08)', async ({ page }) => {
+test('started over, a folder imported before is a new one, and its settings come back from the roll page (FR-DATA-08)', async ({
+  page,
+}) => {
   await removeCineStill(page);
   await chooseCineStill(page);
-  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toBeVisible();
+  // S starts over: back on the folder step, told before the import starts, and asked which way up.
   await page.keyboard.press('KeyS');
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(step(page)).toContainText('Folder');
+  await expect(page.getByText('this folder’s settings are moved aside to .halid.previous')).toBeVisible();
+  await expect(wayUp(page)).toBeVisible();
+  await page.keyboard.press('KeyT');
+  await expect(wayUp(page).getByRole('radio', { checked: true })).toContainText('Upside down');
+  await page.keyboard.press('KeyT');
+  // Answered once: ↵ imports it, as a repeat roll does from this step (FR-IMP-11).
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await expect(step(page)).toContainText('Scan setup');
-  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Open roll/ })).toBeVisible();
   // The new roll, in Edit; up to its roll page.
   await page.keyboard.press('Enter');

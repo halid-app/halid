@@ -15,9 +15,11 @@ import {
   IMPORT_CHOICES,
   importFormat,
   fastImport,
+  freshScan,
   importProgress,
   importRecipe,
   shownFlat,
+  turnAsked,
   type ImportState,
 } from '../../store/import';
 import { preferences, useData } from '../../store/data';
@@ -112,7 +114,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
   const first = useData((d) => d.order.length === 0);
   const { reading, listing: l } = folder;
   const shown = reading?.path ?? l?.path;
-  const head = FOLDER_HEADS[fast ? 'repeat' : first && l && !l.settings ? 'first' : 'folder'];
+  const head = FOLDER_HEADS[fast ? 'repeat' : first && l && freshScan(imp, l) ? 'first' : 'folder'];
   const about = head.about();
   const summary: [string, string][] = l
     ? [
@@ -163,6 +165,9 @@ export function FolderStep({ imp }: { imp: ImportState }) {
       {l && (
         // The folder summed up, dimmed while the next is read.
         <div className={cn('flex flex-col gap-4', reading && 'opacity-40')}>
+          {/* What it has decides what the import does with it, so it's said first (FR-IMP-09). */}
+          {l.settings &&
+            (freshScan(imp, l) ? <StartOverNotice imp={imp} /> : <FolderSettingsNotice settings={l.settings} />)}
           <div className="grid grid-cols-[var(--spacing-fact-label)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-control">
             {summary.map(([k, v]) => (
               <span key={k} className="contents">
@@ -171,7 +176,6 @@ export function FolderStep({ imp }: { imp: ImportState }) {
               </span>
             ))}
           </div>
-          {l.settings && <FolderSettingsNotice settings={l.settings} />}
           {l.variedExposure && (
             <Notice label="EXPOSURE" tone="warn">
               This roll was scanned at different exposures, {exposureText(l.variedExposure)}, as when the camera chooses
@@ -179,7 +183,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
               tenth of a stop. For the best result, scan in manual exposure, every frame at the same settings.
             </Notice>
           )}
-          <WayUp imp={imp} />
+          {turnAsked(imp, l) && <WayUp imp={imp} />}
           {/* A repeat roll's metadata and setup: only its format is needed, and that is the last roll's. */}
           {fast && (
             <>
