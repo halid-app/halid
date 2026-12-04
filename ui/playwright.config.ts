@@ -18,11 +18,11 @@ export default defineConfig({
   projects: [
     // The system Chrome: no separate browser download.
     { name: 'chrome', use: { channel: 'chrome' } },
-    // Playwright's own WebKit: `npx playwright install webkit` (`just setup` does).
+    // Playwright's own WebKit: `pnpm exec playwright install webkit` (`just setup` does).
     { name: 'webkit', use: { browserName: 'webkit' } },
   ],
   webServer: {
-    command: 'npm run dev',
+    command: 'pnpm run dev',
     url,
     // Reused only when HALID_UI_PORT names it: on the default port it may be another checkout's.
     reuseExistingServer: !!process.env.HALID_UI_PORT,

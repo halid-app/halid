@@ -1,0 +1,6 @@
+# None runs: the UI works without them, and a new package's script is the maintainer's call (docs/building.md).
+allowBuilds:
+  edgedriver: false
+  esbuild: false
+  geckodriver: false
+verifyDepsBeforeRun: install

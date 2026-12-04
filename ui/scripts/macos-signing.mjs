@@ -17,7 +17,7 @@ export function signingIdentity(env = process.env) {
   const password = join(dir, 'keychain.password');
   if (!existsSync(keychain) || !existsSync(password)) {
     if (mode === 'required') throw new Error(`HALID_SIGN=required, but there's no signing identity in ${dir}`);
-    console.warn(`No signing identity in ${dir}: signing ad hoc (\`npm run signing:identity\` makes one).`);
+    console.warn(`No signing identity in ${dir}: signing ad hoc (\`pnpm run signing:identity\` makes one).`);
     return null;
   }
   const hash = execFileSync('bash', [script, '--print'], { env: { ...env, HALID_SIGNING_DIR: dir } })

@@ -6,10 +6,10 @@
 #     errors) and the full test suite through cargo-nextest
 #     (.config/nextest.toml), which includes the synthetic golden tests
 #     (SPEC §12); and cargo-deny on every crate (deny.toml).
-#   - UI (`ui/`): tokens, typecheck, lint and unit tests (`npm run check`),
+#   - UI (`ui/`): tokens, typecheck, lint and unit tests (`pnpm run check`),
 #     the production build, and the Playwright end-to-end tests in Chrome
 #     and WebKit, all on the mock backend: halid-state compiled to
-#     WebAssembly, which each of those scripts builds first (`npm run wasm`).
+#     WebAssembly, which each of those scripts builds first (`pnpm run wasm`).
 #   - The real app (`app/`, an `e2e` build): its six specs (SPEC §12:
 #     keyboard, GPU previews, Edit, relink, export, persistence) through
 #     WebdriverIO, under Xvfb.
@@ -115,36 +115,40 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v7
-      # The mock backend's core: `npm run wasm` builds halid-wasm for this target.
+      # The mock backend's core: `pnpm run wasm` builds halid-wasm for this target.
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+      # pnpm first: setup-node asks it where its store is, to cache it.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@v7
         with:
           node-version-file: ui/.nvmrc
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
-      - run: npm ci
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
       - name: Check (tokens, format, typecheck, lint, unit tests)
-        run: npm run check
+        run: pnpm run check
       # Files, exports and dependencies nothing uses (knip.jsonc).
       - name: Unused code
-        run: npm run knip
+        run: pnpm run knip
       # The check has type-checked and built the mock's core: only Vite is left.
       - name: Build
-        run: npx vite build
+        run: pnpm exec vite build
       # The Playwright tests run in the runner's Google Chrome (`channel: 'chrome'`),
       # and in Playwright's WebKit, the Mac app's engine and Linux's: downloaded
       # once per Playwright version, its system libraries installed each run.
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('ui/package-lock.json') }}
+          key: playwright-${{ runner.os }}-${{ hashFiles('ui/pnpm-lock.yaml') }}
       - name: Playwright's WebKit
-        run: npx playwright install --with-deps webkit
+        run: pnpm exec playwright install --with-deps webkit
       - name: End-to-end tests
-        run: npm run e2e
+        run: pnpm run e2e
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
@@ -163,20 +167,24 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+      # pnpm first: setup-node asks it where its store is, to cache it.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@v7
         with:
           node-version-file: ui/.nvmrc
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
       - name: Contract up to date
         run: cargo test -p halid-state --features ts --test contract --locked
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
         working-directory: ui
       - name: Check (tokens, format, typecheck, lint, unit tests)
-        run: npm run check
+        run: pnpm run check
         working-directory: ui
       - name: Unused code
-        run: npm run knip
+        run: pnpm run knip
         working-directory: ui
 
   desktop:
@@ -232,29 +240,33 @@ jobs:
             . -> target/e2e
           # The build is its own step: a failed test keeps it.
           cache-on-failure: true
+      # pnpm first: setup-node asks it where its store is, to cache it.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@v7
         with:
           node-version-file: ui/.nvmrc
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
       - uses: ./.github/actions/webkitgtk
         if: runner.os == 'Linux'
         with:
           xvfb: true
       - uses: ./.github/actions/no-webdriver
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
         working-directory: ui
       # halid-cli makes the fixture (a 36-frame synthetic roll); the app is the e2e build.
       - name: Build
         run: |
           cargo build --release --locked -p halid-cli
-          npm run app:build:e2e
+          pnpm run app:build:e2e
         working-directory: ui
       - name: Real-app tests
         timeout-minutes: 25
         working-directory: ui
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npm run e2e:app; else npm run e2e:app; fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a pnpm run e2e:app; else pnpm run e2e:app; fi
       - name: Upload the real-app tests' logs
         if: failure()
         uses: actions/upload-artifact@v7

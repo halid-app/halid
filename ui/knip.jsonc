@@ -1,4 +1,4 @@
-// knip (#175): files, exports and dependencies nothing uses. `npm run knip`.
+// knip (#175): files, exports and dependencies nothing uses. `pnpm run knip`.
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [

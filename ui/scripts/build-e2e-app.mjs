@@ -7,5 +7,5 @@ process.env.TAURI_APP_PATH = root('app');
 process.env.CARGO_TARGET_DIR = root('target/e2e');
 await cli.run(
   ['build', '--no-bundle', '--features', 'e2e', '--config', root('app/tauri.e2e.conf.json')],
-  'npm run app:build:e2e',
+  'pnpm run app:build:e2e',
 );

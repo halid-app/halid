@@ -2,9 +2,9 @@
 
 The desktop UI (SPEC §5, §6.11, §6.12, §7, §10), rebuilt in React from the Claude Design handoff in
 `../docs/design/handoff/` (the v6 prototype the comparison scripts use, v7's export screens, `design-tokens.json`). Every rule is the backend's (SPEC §9.3):
-the UI sends commands and renders the events that come back. In the desktop app (`npm run app:dev`, the Tauri shell in
+the UI sends commands and renders the events that come back. In the desktop app (`pnpm run app:dev`, the Tauri shell in
 `../app`) the backend is the engine, `halid-engine`, on real files, and frames are its converted previews (`fc://`, SPEC §9.4).
-Everywhere else (`npm run dev`, the tests, the prototype comparison) it is the mock: the real core, `halid-state`, compiled
+Everywhere else (`pnpm run dev`, the tests, the prototype comparison) it is the mock: the real core, `halid-state`, compiled
 to WebAssembly (`../crates/halid-wasm`), on sample data.
 
 ## Stack
@@ -20,19 +20,19 @@ script does:
 
 | Command | What it does |
 |---|---|
-| `npm run wasm` | Build the mock backend's core (`halid-wasm`) to `src/backend/mock/halid_wasm.wasm`. `dev`, `build`, `test` and `e2e` run it first; it needs Rust with the `wasm32-unknown-unknown` target |
-| `npm run dev` | Dev server on http://127.0.0.1:5173, or the port in `HALID_UI_PORT` |
-| `npm run build` | Typecheck and production build to `dist/` |
-| `npm test` | Unit and keyboard-behaviour tests (Vitest) |
-| `npm run e2e` | Keyboard end-to-end tests in Chrome and WebKit, on the mock (Playwright, SPEC §12) |
-| `npm run app:build:e2e` | The desktop app for the real-app tests: the `e2e` feature (an embedded WebDriver server, except on Windows, which uses `tauri-driver`), in `../target/e2e/release/` |
-| `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): six specs on that build (keyboard, GPU previews, Edit, relink, export, persistence), its saved files checked. They need `halid-cli` built (`just build-cli`) for their fixture. `e2e:app:edit`, `:export` and `:library` are the performance tests (`FC_PERF_RAW`) |
-| `npm run check` | Tokens up to date, Prettier, typecheck, lint, unit tests |
-| `npm run tokens` | Regenerate `src/styles/tokens.css` and `DESIGN.md` from `design-tokens.json` |
-| `npm run lint` / `npm run format` | ESLint / Prettier (sorts Tailwind classes) |
-| `npm run app:dev` | The desktop app (`../app`, Tauri) in a native window, on the dev server, with hot reload |
-| `npm run app:build` | A release build of the desktop app, with installers in `../target/release/bundle/` |
-| `npm run tauri -- <command>` | Any other Tauri CLI command, run on `../app` |
+| `pnpm run wasm` | Build the mock backend's core (`halid-wasm`) to `src/backend/mock/halid_wasm.wasm`. `dev`, `build`, `test` and `e2e` run it first; it needs Rust with the `wasm32-unknown-unknown` target |
+| `pnpm run dev` | Dev server on http://127.0.0.1:5173, or the port in `HALID_UI_PORT` |
+| `pnpm run build` | Typecheck and production build to `dist/` |
+| `pnpm test` | Unit and keyboard-behaviour tests (Vitest) |
+| `pnpm run e2e` | Keyboard end-to-end tests in Chrome and WebKit, on the mock (Playwright, SPEC §12) |
+| `pnpm run app:build:e2e` | The desktop app for the real-app tests: the `e2e` feature (an embedded WebDriver server, except on Windows, which uses `tauri-driver`), in `../target/e2e/release/` |
+| `pnpm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): six specs on that build (keyboard, GPU previews, Edit, relink, export, persistence), its saved files checked. They need `halid-cli` built (`just build-cli`) for their fixture. `e2e:app:edit`, `:export` and `:library` are the performance tests (`FC_PERF_RAW`) |
+| `pnpm run check` | Tokens up to date, Prettier, typecheck, lint, unit tests |
+| `pnpm run tokens` | Regenerate `src/styles/tokens.css` and `DESIGN.md` from `design-tokens.json` |
+| `pnpm run lint` / `pnpm run format` | ESLint / Prettier (sorts Tailwind classes) |
+| `pnpm run app:dev` | The desktop app (`../app`, Tauri) in a native window, on the dev server, with hot reload |
+| `pnpm run app:build` | A release build of the desktop app, with installers in `../target/release/bundle/` |
+| `ppnpm run tauri <command>` | Any other Tauri CLI command, run on `../app` |
 
 ## Layout
 
@@ -87,7 +87,7 @@ The prototype needs a local HTTP server (its runtime fetches the file itself):
 
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1 --directory ../docs/design/handoff
-npm run dev
+pnpm run dev
 node scripts/shots.mjs proto && node scripts/shots.mjs app   # the 13 review states, 1440×900
 node scripts/diff.mjs                                        # % of pixels that differ + .shots/diff/*.png
 node scripts/scenarios.mjs proto && node scripts/scenarios.mjs app && node scripts/diff.mjs --dir scenarios

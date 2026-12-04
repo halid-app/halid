@@ -38,6 +38,7 @@ updates:
       prefix: build(deps)
     labels: [no changelog]
 
+  # pnpm's lockfile too: Dependabot has no pnpm ecosystem of its own.
   - package-ecosystem: npm
     directory: /ui
     schedule:

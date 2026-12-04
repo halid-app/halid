@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Source for `npx tauri icon app/icons/icon.svg -o app/icons`. -->
+  <!-- Source for `pnpm --dir ui exec tauri icon ../app/icons/icon.svg -o ../app/icons`. -->
   <defs>
     <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
     <linearGradient id="photo" x1="0" y1="0" x2="0" y2="1">

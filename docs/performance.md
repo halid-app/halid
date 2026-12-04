@@ -229,8 +229,8 @@ as in M1.
 
 ```sh
 cargo run --release -p halid-engine --example perf -- path/to/24mp.NEF
-cd ui && cargo build --release -p halid-cli && npm run app:build:e2e
-FC_PERF_RAW=path/to/24mp.NEF npm run e2e:app:edit
+cd ui && cargo build --release -p halid-cli && pnpm run app:build:e2e
+FC_PERF_RAW=path/to/24mp.NEF pnpm run e2e:app:edit
 ```
 
 # M2 GPU previews (NFR-PERF-07, #43)
@@ -271,8 +271,8 @@ mean 0.26, max 1.12.
 
 ```sh
 cd ui
-cargo build --release -p halid-cli && npm run app:build:e2e
-FC_E2E_MAX_DRAW_MS=20 npx wdio run e2e-app/wdio.conf.ts --spec e2e-app/gpu.e2e.ts
+cargo build --release -p halid-cli && pnpm run app:build:e2e
+FC_E2E_MAX_DRAW_MS=20 pnpm exec wdio run e2e-app/wdio.conf.ts --spec e2e-app/gpu.e2e.ts
 ```
 
 CI runs the same test with a 250 ms bound: its Linux runner draws with
@@ -336,8 +336,8 @@ What makes it hold:
 
 ```sh
 cd ui
-cargo build --release -p halid-cli && npm run app:build:e2e
-npm run e2e:app:library
+cargo build --release -p halid-cli && pnpm run app:build:e2e
+pnpm run e2e:app:library
 # Or try it: halid golden library --out /tmp/lib500, then run the app
 # with HALID_DIR=/tmp/lib500/app. The browser build: /?rolls=500.
 ```
@@ -502,8 +502,8 @@ target/release/examples/export /tmp/synth60/c41-bayer/roll 24 --import --dir /tm
 cargo bench -p halid-cli --bench export
 
 # The app
-npm --prefix ui run app:build:e2e
-FC_PERF_RAW=path/to/raw npm --prefix ui run e2e:app:export
+pnpm --dir ui run app:build:e2e
+FC_PERF_RAW=path/to/raw pnpm --dir ui run e2e:app:export
 ```
 
 The export's own peak above comes from sampling `footprint -p <pid>` (macOS) every 50 ms or so. It is the largest sample between the export's start and its end, which the example prints, after a second's pause that lets the import's memory go back.
@@ -582,9 +582,9 @@ Measured on 2026-11-24, M5 Pro, the e2e build as a bundle opened through Launch 
 ```sh
 cargo run --release -p halid-engine --example perf -- path/to/raw
 RAYON_NUM_THREADS=8 target/release/examples/export path/to/raw 36 --keys
-cd ui && cargo build --release -p halid-cli && npm run app:build:e2e
-FC_PERF_RAW=path/to/raw npm run e2e:app:edit
-RAYON_NUM_THREADS=8 FC_PERF_RAW=path/to/raw npm run e2e:app:export
+cd ui && cargo build --release -p halid-cli && pnpm run app:build:e2e
+FC_PERF_RAW=path/to/raw pnpm run e2e:app:edit
+RAYON_NUM_THREADS=8 FC_PERF_RAW=path/to/raw pnpm run e2e:app:export
 ```
 
 Behind another window: build the e2e app as a bundle (`tauri build --bundles app --features e2e --config app/tauri.e2e.conf.json`, `CARGO_TARGET_DIR=target/e2e`), open it with `open -n -g -a target/e2e/release/bundle/macos/Halid.app --env HALID_DIR=… --env TAURI_WEBDRIVER_PORT=…`, and drive it with `webdriverio`'s `remote()` on that port: the `dispatch` commands of `e2e-app/app.ts`, `minimizeWindow()`, then wait until `ps -M -p <pid>` shows its threads at priority 4 before the export.
@@ -649,8 +649,8 @@ strip was whole 2–18 ms after the key.
 
 ```sh
 cargo bench -p halid-engine --bench preview
-cd ui && npm run app:build:e2e
-FC_PERF_RAW=path/to/raw npm run e2e:app:edit
+cd ui && pnpm run app:build:e2e
+FC_PERF_RAW=path/to/raw pnpm run e2e:app:edit
 ```
 
 # M4 a correction at fit on the CPU (#317)

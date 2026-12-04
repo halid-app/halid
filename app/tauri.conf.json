@@ -6,11 +6,11 @@
     "devUrl": "http://127.0.0.1:5173",
     "frontendDist": "../ui/dist",
     "beforeDevCommand": {
-      "script": "npm run dev",
+      "script": "pnpm run dev",
       "cwd": "../ui"
     },
     "beforeBuildCommand": {
-      "script": "npm run build:app",
+      "script": "pnpm run build:app",
       "cwd": "../ui"
     }
   },
