@@ -6,7 +6,7 @@ import { isOffline } from '../domain/rolls';
 import { REVIEW_MODE_KEYS, REVIEW_MODES, SURROUND_KEYS, type Screen } from '../domain/types';
 import { runnable } from '../keys/dispatcher';
 import type { Binding } from '../keys/keymap';
-import { stateScopes, type Scope } from '../keys/scopes';
+import { IMPORT_SCOPES, stateScopes, type Scope } from '../keys/scopes';
 import { referenceLabel } from '../controls/sidebar';
 import { clampIndex } from '../lib/lists';
 import { rankings, searchWords } from '../lib/search';
@@ -63,7 +63,7 @@ const GROUPS: Partial<Record<Scope, string>> = {
   library: 'Library',
   sleeve: 'Sleeve',
   roll: 'This roll',
-  import: 'Import',
+  ...Object.fromEntries(IMPORT_SCOPES.map((s) => [s, 'Import'])),
   selection: 'Frame',
   scan: 'Frame',
   review: 'Frame',
@@ -221,9 +221,9 @@ function listed({ rolls, roll: r, offline, values, months, prefs, teaches }: Pal
     item('Frame', 'edit.detectAgain', { in: inEdit }),
     item('Frame', 'edit.resetCrop', { in: inEdit }),
     item('Frame', 'frame.teachRoll', { label: referenceLabel(teaches), args: { teach: !teaches }, in: inEdit }),
-    // The setup step's: the flat-field the check found fault with, and the import's setup (FR-IMP-06).
-    item('Import', 'import.chooseFlatFile', { in: ['import'] }),
-    item('Import', 'import.withoutFlat', { in: ['import'] }),
+    // The ways out of a flat-field the check found fault with, wherever the setup shows (FR-IMP-06); and the setup.
+    item('Import', 'import.chooseFlatFile', { in: ['importSetup'] }),
+    item('Import', 'import.withoutFlat', { in: ['importSetup'] }),
     item('Import', 'setups.import', { in: ['import'] }),
     // A mode keeps the sidebar's key.
     item('Frame', 'edit.toggleSidebar', { in: ['edit', 'mode'] }),
