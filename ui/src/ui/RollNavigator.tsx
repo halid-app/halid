@@ -1,7 +1,7 @@
 import { memo } from 'react';
-import type { FrameState } from '../../backend/contract.gen';
-import { STATE_LABELS } from '../../domain/states';
-import { cn } from '../../lib/cn';
+import type { FrameState } from '../backend/contract.gen';
+import { STATE_LABELS } from '../domain/states';
+import { cn } from '../lib/cn';
 
 /** Tick height and fill show state: accepted full and light, corrected 60%, auto 28%, skipped hollow. */
 const TICKS = {
