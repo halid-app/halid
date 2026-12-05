@@ -1,8 +1,9 @@
+import { useEffect, useRef } from 'react';
 import { runCommand, runRef, type CommandId } from '../../commands';
 import type { RollEntry } from '../../backend/contract.gen';
 import { showMoment, showSavedDay } from '../../domain/dates';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
-import type { ScanInfo } from '../../domain/rolls';
+import { sameVariant, type ScanInfo } from '../../domain/rolls';
 import { magnificationText } from '../../domain/setups';
 import { progressText } from '../../domain/states';
 import { keyLabel } from '../../keys/describe';
@@ -64,8 +65,16 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
   const open = () => runCommand('roll.openVariant');
   // Its only scan: removing it removes the roll, and the dialog asks as such.
   const removes = roll.scans.length < 2 ? 'Remove roll…' : 'Remove scan…';
+  // The selected variant stays in sight as it moves; the page still opens at its top, on the strip.
+  const list = useRef<HTMLDivElement>(null);
+  const shown = useRef(rowSel);
+  useEffect(() => {
+    if (sameVariant(shown.current, rowSel)) return;
+    shown.current = rowSel;
+    list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [rowSel]);
   return (
-    <div data-component="ScanList" className="flex flex-col gap-3.5">
+    <div ref={list} data-component="ScanList" className="flex flex-col gap-3.5">
       <GroupHeading text="SCANS" />
       {scans.map((sc) => {
         const n = sc.frames.length;
@@ -114,6 +123,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
               return (
                 <div
                   key={v.id}
+                  aria-current={selected || undefined}
                   onClick={() => setRowSel(ref)}
                   onDoubleClick={() => {
                     setRowSel(ref);

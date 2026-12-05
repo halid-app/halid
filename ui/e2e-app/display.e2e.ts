@@ -9,16 +9,21 @@ const scale = (value: '100' | '200') =>
   dispatch({ type: 'setPreference', control: 'uiScale', op: { type: 'set', value } });
 
 describe('the UI scale', () => {
-  let opened: { width: number; height: number };
+  let opened: { x: number; y: number; width: number; height: number };
   before(async () => {
-    // At 200% the window's minimum doubles; a window already that wide keeps its width.
-    opened = await browser.getWindowSize();
-    await browser.setWindowSize(MIN_PAGE.width * 2, opened.height);
+    // At 200% the window's minimum doubles, as far as the screen goes; a window that wide keeps its width.
+    opened = await browser.getWindowRect();
+    // On the screen: macOS may fit a window wider than it back on it at any time (#668).
+    const room = await browser.execute(() => ({
+      left: (screen as Screen & { availLeft: number }).availLeft,
+      width: screen.availWidth,
+    }));
+    await browser.setWindowRect(room.left, opened.y, Math.min(MIN_PAGE.width * 2, room.width), opened.height);
   });
   after(async () => {
     // The tests after this one see the app as it was.
     await scale('100');
-    await browser.setWindowSize(opened.width, opened.height);
+    await browser.setWindowRect(opened.x, opened.y, opened.width, opened.height);
   });
 
   it('at 200%, the pixel ratio is twice and the page about half as wide', async () => {

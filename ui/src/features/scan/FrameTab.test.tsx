@@ -1,6 +1,6 @@
 // The Frame tab, crop mode and the frame's corners by keyboard alone (NFR-KEY-01).
 import { act, fireEvent, render } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { backend } from '../../backend';
 import type { Crop } from '../../backend/contract.gen';
 import { App } from '../../App';
@@ -9,6 +9,7 @@ import { aspectOf, MOVED } from '../../domain/crop';
 import type { Quad } from '../../domain/region';
 import type { CornersMode, CropMode } from '../../store/mode';
 import { keyLabel } from '../../keys/describe';
+import { SETTLE_MS } from '../../lib/settled';
 import { useApp } from '../../store/app';
 import { d, focusControl, frame, holdClock, openEdit, press, s, settle } from '../../test/edit';
 
@@ -18,6 +19,13 @@ const layout = () => frame().layout!;
 
 /** Two quads within a pixel of a 6000 × 4000 capture's. */
 const sameQuad = (a: Quad, b: Quad) => expect(a.flat().every((v, i) => Math.abs(v - b.flat()[i]) < 1e-4)).toBe(true);
+
+/** The clock held, so a press, however slow, never outlasts the settle time (#604); the returned step lets it pass. */
+function holdSettle() {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  return () => act(() => vi.advanceTimersByTimeAsync(SETTLE_MS));
+}
 
 const close = (a: Crop, b: Crop) =>
   expect([a.x, a.y, a.w, a.h].map((v, i) => v - [b.x, b.y, b.w, b.h][i]).every((v) => Math.abs(v) < 1e-4)).toBe(true);
@@ -379,6 +387,7 @@ describe('the frame’s corners', () => {
   it('the loupe shows the capture round the corner from its full resolution, and a corner moved once it settles (#321)', async () => {
     const region = vi.spyOn(backend().previews, 'region');
     const sharp = () => document.querySelector('[data-component="Loupe"] [data-role="loupe-full-res"]');
+    const settled = holdSettle();
     await openEdit('Frame');
     runCommand('edit.corners');
     await settle();
@@ -398,7 +407,7 @@ describe('the frame’s corners', () => {
     // A corner moved: the drawn capture magnified meanwhile, its full resolution once it has stayed put.
     await press('ArrowRight');
     expect(sharp()).toBeNull();
-    await act(() => new Promise((r) => setTimeout(r, 200)));
+    await settled();
     expect(sharp()).not.toBeNull();
     expect(asked()[2]).not.toEqual(rect);
     expect(inside()).toBe(true);
@@ -422,6 +431,7 @@ describe('the frame’s corners', () => {
     const region = vi.spyOn(backend().previews, 'region');
     const sharp = () => document.querySelector('[data-role="zoom-full-res"]');
     const asked = () => region.mock.calls.at(-1)!;
+    const settled = holdSettle();
     await openEdit('Frame');
     runCommand('edit.corners');
     await settle();
@@ -429,7 +439,7 @@ describe('the frame’s corners', () => {
     // The enlarged capture at once, its full resolution once the zoom has stayed put.
     await press('Ctrl+Equal');
     expect(sharp()).toBeNull();
-    await act(() => new Promise((r) => setTimeout(r, 200)));
+    await settled();
     expect(sharp()).not.toBeNull();
     // Half the capture each way, round the selected corner, at the device pixels of the light table's box.
     const [ref, rev, rect, px, before, view] = asked();
@@ -445,12 +455,12 @@ describe('the frame’s corners', () => {
     // A corner moved in sight: the view, and the part asked for, stay.
     const calls = region.mock.calls.length;
     await press('ArrowRight');
-    await act(() => new Promise((r) => setTimeout(r, 200)));
+    await settled();
     expect(sharp()).not.toBeNull();
     for (const c of region.mock.calls.slice(calls)) expect(c[2]).toEqual(rect);
     // The converted capture (N), the same part of it.
     await press('KeyN');
-    await act(() => new Promise((r) => setTimeout(r, 200)));
+    await settled();
     expect(asked()[5]).toBe('capture');
     // Back to 1×: the loupe's region, none of the zoom's.
     await press('Ctrl+Minus');

@@ -1865,6 +1865,11 @@ pub enum CommandError {
     /// Locking levels takes those of the frame's last render, and there's none yet.
     #[error("the frame hasn't rendered yet")]
     NotRendered,
+    /// Accepted means seen (§5.3): these frames, by number, still show the camera's preview.
+    #[error("frames {frames:?} are still converting")]
+    Converting {
+        frames: Vec<u32>,
+    },
     #[error("the region is on the {on:?}, not the rebate")]
     NotOnRebate {
         on: Surface,
@@ -2544,7 +2549,7 @@ pub enum Effect {
     Export {
         job: Box<ExportJob>,
     },
-    /// After the frames being written, which the shell still reports; the rest are cancelled.
+    /// The shell stops the frames being written and reports how each frame ended, those it never started as cancelled.
     CancelExport {
         job: JobId,
     },

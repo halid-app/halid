@@ -381,7 +381,7 @@ fn the_pick_must_exist() {
 
 #[test]
 fn a_variants_setting_renders_every_frame_and_keeps_their_states() {
-    let mut core = opened(3);
+    let mut core = converted(3);
     ok(act(&mut core, 2, Action::Accept));
     let out = ok(act(
         &mut core,

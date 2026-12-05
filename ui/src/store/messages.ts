@@ -42,6 +42,14 @@ const GONE: Record<Thing, string> = {
   earlierSettings: 'Those earlier settings are no longer beside the scan',
 };
 
+/** Accepted means seen (§5.3): the frames, by number, whose conversion hasn't come. */
+function convertingText(frames: number[]): string {
+  const [first, last] = [frames[0], frames[frames.length - 1]];
+  if (frames.length === 1) return `Frame ${first} is still converting — accept it once done`;
+  const which = last - first + 1 === frames.length ? `Frames ${first}–${last}` : `${frames.length} frames`;
+  return `${which} are still converting — accept them once done`;
+}
+
 const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type: T }>) => string } = {
   notFound: (e) => GONE[e.what],
   offline: () => OFFLINE.edit,
@@ -62,6 +70,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   wrongScope: (e) => `${CONTROLS[e.control].label} is set ${SCOPES[e.scope]}`,
   inactiveControl: (e) => `${CONTROLS[e.control].label} only applies to B&W rolls`,
   notRendered: () => 'Wait for the frame to render, then lock its levels',
+  converting: (e) => convertingText(e.frames),
   notOnRebate: (e) => `That’s the ${SURFACES[e.on].toLowerCase()}: sample the unexposed film edge`,
   nothingCopied: () => `Nothing copied yet — ${clipboardLabel('copy')} copies the active frame’s settings`,
   noCapture: () => 'Wait for the frame to render',

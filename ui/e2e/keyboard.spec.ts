@@ -219,6 +219,19 @@ test('command palette runs a filter', async ({ page }) => {
   );
 });
 
+test('at 960×500 the palette stays above the key-hint line, its chosen row in sight (#586)', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  await page.keyboard.press('Shift+Semicolon');
+  const palette = page.locator('[data-component="CommandPalette"]');
+  for (let i = 0; i < 14; i++) await page.keyboard.press('Control+KeyJ');
+  await expect(palette.getByRole('option', { selected: true })).toBeInViewport({ ratio: 1 });
+  const [box, line] = await Promise.all([
+    palette.boundingBox(),
+    page.locator('[data-component="KeyHintLine"]').boundingBox(),
+  ]);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(line!.y);
+});
+
 test('a key changed in Keys works at once, and the sheet shows it (FR-KEY-06)', async ({ page }) => {
   await page.keyboard.press('Shift+Semicolon');
   await page.keyboard.type('change keys');
@@ -280,6 +293,23 @@ test('date picker: keys move the cursor, picking the start moves to the end', as
   await expect(page.locator('#roll-from')).toHaveValue('13 Aug 2026');
   await expect(page.locator('#roll-to')).toBeFocused();
   await expect(picker).toContainText('PICK END DATE · FROM 13 AUG 2026');
+});
+
+test('date picker: only the month shown has days, and the keys go on into the next (#599)', async ({ page }) => {
+  await page.keyboard.press('j');
+  await page.keyboard.press('Enter'); // Portra roll page, shot from 12 Aug 2026
+  await page.locator('#roll-from').click();
+  const picker = page.locator('[data-component="DatePicker"]');
+  const days = picker.getByRole('button', { name: /^\d+$/ });
+  await expect(picker).toContainText('August 2026');
+  await expect(days).toHaveCount(31);
+  await expect(days.first()).toHaveText('1');
+  // Three weeks on: 2 Sep.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await expect(picker).toContainText('September 2026');
+  await expect(days).toHaveCount(30);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#roll-from')).toHaveValue('2 Sep 2026');
 });
 
 test('exposure: Overview edge print and captions, and the live Edit readout', async ({ page }) => {

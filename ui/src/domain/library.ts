@@ -14,7 +14,6 @@ export interface FilterOption<K extends FilterKey = FilterKey> {
 
 interface FilterSpec<K extends FilterKey> {
   label: string;
-  control: 'segmented' | 'select';
   numeric?: boolean;
   /** The options: fixed, or the values the library holds (stocks, cameras, years). */
   options: (values: FilterValues) => FilterOption<K>[];
@@ -29,29 +28,25 @@ const option = <K extends FilterKey>(value: Value<K>, label: string, phrase?: st
 export const FILTERS = {
   process: {
     label: 'Process',
-    control: 'segmented',
     options: () => [option<'process'>('c41', 'C-41'), option<'process'>('bw', 'B&W')],
   },
   format: {
     label: 'Format',
-    control: 'segmented',
     options: () => [option<'format'>('35mm', '35mm'), option<'format'>('120', '120')],
   },
   // One switch in the bar, but three separate questions: an offline roll is also in progress or done.
   status: {
     label: 'Status',
-    control: 'segmented',
     options: () => [
       option<'status'>('inProgress', 'In progress', 'in progress'),
       option<'status'>('done', 'Done', 'done'),
       option<'status'>('offline', 'Offline', 'offline'),
     ],
   },
-  stock: { label: 'Stock', control: 'select', options: (v) => v.stocks.map((s) => option<'stock'>(s.id, s.name)) },
-  camera: { label: 'Camera', control: 'select', options: (v) => v.cameras.map((c) => option<'camera'>(c, c)) },
+  stock: { label: 'Stock', options: (v) => v.stocks.map((s) => option<'stock'>(s.id, s.name)) },
+  camera: { label: 'Camera', options: (v) => v.cameras.map((c) => option<'camera'>(c, c)) },
   year: {
     label: 'Year',
-    control: 'select',
     numeric: true,
     options: (v) => v.years.map((y) => option<'year'>(y, String(y))),
   },
