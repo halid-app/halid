@@ -11,6 +11,7 @@ pub mod folder;
 mod frames;
 pub mod previews;
 mod shell;
+mod writer;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
@@ -34,6 +35,8 @@ enum Msg {
     Dispatch(Box<Command>, mpsc::Sender<Response>),
     Fact(Box<Fact>),
     FolderRead(Box<folder::Read>),
+    /// The writer has saved a document, or couldn't.
+    Saved,
     /// Answered once every message sent before it has been handled.
     Ping(mpsc::Sender<()>),
     /// Panic in the engine thread: how the tests check one is caught.
@@ -85,14 +88,23 @@ impl Engine {
         options: Options,
         on_batch: impl FnMut(Batch) + Send + 'static,
     ) -> Result<Self, StoreError> {
-        Self::start_looking(dirs, options, Arc::new(|p: &Path| p.is_dir()), on_batch)
+        let at = dirs.clone();
+        let save: writer::Save = Arc::new(move |doc| files::save(&at, doc));
+        Self::start_io(
+            dirs,
+            options,
+            Arc::new(|p: &Path| p.is_dir()),
+            save,
+            on_batch,
+        )
     }
 
-    /// Folders looked for with `look`: a test's.
-    fn start_looking(
+    /// Folders looked for with `look`, and documents written with `save`: a test's.
+    fn start_io(
         dirs: Dirs,
         options: Options,
         look: files::Look,
+        save: writer::Save,
         on_batch: impl FnMut(Batch) + Send + 'static,
     ) -> Result<Self, StoreError> {
         let (tx, rx) = mpsc::channel::<Msg>();
@@ -110,6 +122,10 @@ impl Engine {
         let folders = folder::Reader::new(report_to(tx.clone()), move |read| {
             let _ = done.send(Msg::FolderRead(Box::new(read)));
         });
+        let saved = tx.clone();
+        let writer = writer::Writer::start(save, move || {
+            let _ = saved.send(Msg::Saved);
+        });
         let (started, ready) = mpsc::channel();
         let shell_previews = previews.clone();
         let shell_exports = exports.clone();
@@ -118,6 +134,7 @@ impl Engine {
             .spawn(move || {
                 let mut shell = match Shell::start(
                     dirs,
+                    writer,
                     shell_previews,
                     shell_exports,
                     folders,
@@ -247,6 +264,7 @@ fn step(shell: &mut Shell, msg: Result<Msg, RecvTimeoutError>) -> bool {
         }
         Ok(Msg::Fact(fact)) => shell.fact(*fact),
         Ok(Msg::FolderRead(read)) => shell.folder_read(*read),
+        Ok(Msg::Saved) => shell.saved(),
         Ok(Msg::Ping(reply)) => {
             let _ = reply.send(());
         }
@@ -308,6 +326,129 @@ mod tests {
         );
     }
 
+    /// The custom stocks' saves under way, and whether the test lets them go on.
+    struct Saves {
+        taken: usize,
+        go: bool,
+    }
+
+    type Gate = Arc<(Mutex<Saves>, std::sync::Condvar)>;
+
+    fn add_stock(engine: &Engine, name: &str) -> Response {
+        engine
+            .dispatch(Command::AddCustomStock {
+                name: name.into(),
+                process: halid_core::model::Process::C41,
+                iso: Some(400),
+            })
+            .unwrap()
+    }
+
+    fn stocks_file(dirs: &Dirs) -> std::path::PathBuf {
+        dirs.config
+            .join(<halid_core::model::StocksFile as halid_io::library_store::AppFile>::NAME)
+    }
+
+    /// A stock added, and its save under way, held until `go`; then `then` does it, told which save it is.
+    fn saving_a_stock(
+        root: &Path,
+        then: impl Fn(&Dirs, &halid_state::Doc, usize) -> writer::SaveResult + Send + Sync + 'static,
+    ) -> (Engine, Gate) {
+        let dirs = Dirs::under(root);
+        let gate: Gate = Arc::new((
+            Mutex::new(Saves {
+                taken: 0,
+                go: false,
+            }),
+            std::sync::Condvar::new(),
+        ));
+        let held = gate.clone();
+        let at = dirs.clone();
+        let save: writer::Save = Arc::new(move |doc| {
+            if !matches!(doc, halid_state::Doc::CustomStocks { .. }) {
+                return files::save(&at, doc);
+            }
+            let (saves, changed) = &*held;
+            let mut s = saves.lock().unwrap();
+            s.taken += 1;
+            let n = s.taken;
+            changed.notify_all();
+            // Should a command wait for the save, it ends after a while: the test fails, not hangs.
+            drop(
+                changed
+                    .wait_timeout_while(s, Duration::from_secs(10), |s| !s.go)
+                    .unwrap(),
+            );
+            then(&at, doc, n)
+        });
+        let workers = Options {
+            workers: 1,
+            ..Options::default()
+        };
+        let engine =
+            Engine::start_io(dirs, workers, Arc::new(|p: &Path| p.is_dir()), save, |_| {}).unwrap();
+        add_stock(&engine, "Lomo 400");
+        let (saves, changed) = &*gate;
+        drop(
+            changed
+                .wait_timeout_while(saves.lock().unwrap(), Duration::from_secs(10), |s| {
+                    s.taken == 0
+                })
+                .unwrap(),
+        );
+        (engine, gate)
+    }
+
+    fn go(gate: &Gate) {
+        gate.0.lock().unwrap().go = true;
+        gate.1.notify_all();
+    }
+
+    /// On a share a save is several round trips: a key pressed meanwhile isn't held up by it (FR-DATA-03).
+    #[test]
+    fn a_save_under_way_holds_up_no_command() {
+        let root = tempfile::tempdir().unwrap();
+        let stocks = stocks_file(&Dirs::under(root.path()));
+        let (engine, gate) = saving_a_stock(root.path(), |dirs, doc, _| files::save(dirs, doc));
+        let asked = Instant::now();
+        let reply = add_stock(&engine, "Lomo 800");
+        assert!(
+            asked.elapsed() < Duration::from_secs(5),
+            "answered while the save is under way, not {:?} later",
+            asked.elapsed()
+        );
+        assert!(matches!(reply.outcome, halid_state::Outcome::Ok(_)));
+        assert!(!stocks.exists(), "the save is still under way");
+        go(&gate);
+        engine.shutdown();
+        let text = std::fs::read_to_string(&stocks).unwrap();
+        assert!(
+            text.contains("Lomo 400") && text.contains("Lomo 800"),
+            "both saved by the time it stopped: {text}"
+        );
+    }
+
+    /// Quitting tries a failed save again, however late the writer says it failed.
+    #[test]
+    fn a_save_that_failed_is_tried_again_when_everything_is_saved() {
+        let root = tempfile::tempdir().unwrap();
+        let stocks = stocks_file(&Dirs::under(root.path()));
+        let (engine, gate) = saving_a_stock(root.path(), |dirs, doc, n| match n {
+            1 => Err(StoreError::io(
+                &stocks_file(dirs),
+                std::io::Error::other("a share that didn't answer"),
+            )),
+            _ => files::save(dirs, doc),
+        });
+        // Quitting comes before the writer says the save failed.
+        let (done, quit) = mpsc::channel();
+        engine.tx.send(Msg::Shutdown(done)).unwrap();
+        go(&gate);
+        quit.recv().unwrap();
+        let text = std::fs::read_to_string(&stocks).unwrap();
+        assert!(text.contains("Lomo 400"), "tried again on quitting: {text}");
+    }
+
     /// On a share that's mounted but doesn't answer, no command waits for a look (FR-LIB-11).
     #[test]
     fn a_look_that_never_answers_holds_up_no_command() {
@@ -352,13 +493,15 @@ mod tests {
             changed.notify_all();
             true
         });
-        let engine = Engine::start_looking(
+        let at = dirs.clone();
+        let engine = Engine::start_io(
             dirs,
             Options {
                 workers: 1,
                 ..Options::default()
             },
             look,
+            Arc::new(move |doc| files::save(&at, doc)),
             |_| {},
         )
         .unwrap();
