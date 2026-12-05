@@ -80,6 +80,20 @@ describe('the library', () => {
     expect(s().libSel).toBe(sel + 1);
   });
 
+  it('a skipped frame says so on the strip’s edge, and on its sleeve page, not only by dimming (#590)', async () => {
+    render(<App />);
+    await settle();
+    // CineStill, the first roll: frame 3 is skipped.
+    const edge = () => [...document.querySelectorAll('[data-roll-row="0"] [data-component="EdgePrint"] > div')];
+    expect(edge()[2].textContent).toBe('3SKIPPED');
+    expect(edge()[1].textContent).toBe('22A');
+    expect(edge().filter((e) => e.textContent?.includes('SKIPPED'))).toHaveLength(1);
+    await press('Space');
+    const page = document.getElementById('sleeve-page')!.textContent!;
+    expect(page.match(/SKIPPED/g)).toHaveLength(1);
+    expect(page).toContain('3SKIPPED');
+  });
+
   it('opens the sleeve page as a dialog: focus on the page, Esc closes it', async () => {
     render(<App />);
     await settle();
