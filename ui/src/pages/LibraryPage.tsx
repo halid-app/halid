@@ -192,12 +192,7 @@ export function LibraryPage() {
   return (
     <ScreenLayout
       label="Library"
-      header={
-        <>
-          <TopBar count={countText(list.length, total, totalFrames, isFiltered(query))} empty={isEmpty} />
-          {!isEmpty && filtersShown && <FilterBar />}
-        </>
-      }
+      header={<TopBar count={countText(list.length, total, totalFrames, isFiltered(query))} empty={isEmpty} />}
       banner={view?.gone.map((place) => (
         <GoneBanner key={place.path} place={place} onLocate={() => runCommand('roll.locate', { id: place.rolls[0] })} />
       ))}
@@ -205,6 +200,8 @@ export function LibraryPage() {
         <KeyHintLine help={helpHint()} hints={resolveHints(hints, SCREEN_SCOPES.library)} status={<StatusLine />} />
       }
     >
+      {/* The view's first stops, so Tab goes into the filters before the rolls (SPEC FR-KEY-10). */}
+      {!isEmpty && filtersShown && <FilterBar />}
       {isEmpty ? (
         <EmptyLibrary />
       ) : list.length === 0 ? (
