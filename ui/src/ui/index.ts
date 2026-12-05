@@ -5,7 +5,7 @@ export { EmptyStrip } from './EmptyStrip';
 export { EdgeLabel } from './EdgePrint';
 export { Select, TextArea, TextField } from './Field';
 export { FilmStrip } from './FilmStrip';
-export { FormGrid, FormLabel } from './Form';
+export { FormGrid, FormLabel, useDense } from './Form';
 export { Frame } from './Frame';
 export { HintText } from './HintText';
 export { KeyCap, KeyCaps } from './KeyCap';

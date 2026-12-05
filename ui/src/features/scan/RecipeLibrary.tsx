@@ -5,7 +5,8 @@ import { lastUsedText, recipeSteps } from '../../domain/recipes';
 import { readSteps } from '../../domain/steps';
 import { stockName } from '../../domain/stocks';
 import { keyLabel } from '../../keys/describe';
-import { useApp } from '../../store/app';
+import { show } from '../../keys/hints';
+import { useApp, variantOnShow } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { useActive, useFrame, useOpen } from '../../store/hooks';
 import { Button, ButtonKey, CapsLabel } from '../../ui';
@@ -39,6 +40,9 @@ export function RecipeLibrary() {
     lines: [recipeSteps(r, 'c41', d.convention), lastUsedText(r.name, d, (id) => stockName(id, d))].filter(Boolean),
   }));
   const selected = d.recipes[Math.min(at, d.recipes.length - 1)];
+  const open = useOpen();
+  const onShow = useApp((s) => !!variantOnShow(s, open));
+  const choose = keyLabel('recipes.choose', [...SCOPE]);
   return (
     <NamedLibrary
       kind="recipes"
@@ -68,7 +72,12 @@ export function RecipeLibrary() {
           </>
         )
       }
-      about="A recipe sits under every frame’s own steps, so a roll that uses it starts there and still reads step 0. Each variant keeps its own copy: changing or deleting this recipe never changes a roll. Choose it again on the roll page to take the new steps."
+      about={
+        onShow
+          ? `${choose} puts this recipe under every frame of the variant on show, as the roll page’s Recipe choice does: each frame keeps its own steps on top, and still reads step 0. ${choose} again takes the recipe’s new steps. Each variant keeps its own copy: changing or deleting this recipe never changes a roll.`
+          : `A recipe sits under every frame’s own steps, so a roll that uses it starts there and still reads step 0. Each variant keeps its own copy: changing or deleting this recipe never changes a roll. Open a roll to use one: in Review, Edit or on its roll page, ${choose} puts it on the variant on show.`
+      }
+      use={onShow ? [show('recipes.choose', 'use it')] : []}
       deleteLabel="Delete recipe…"
       empty={
         <>

@@ -672,6 +672,8 @@ fn a_renamed_raw_keeps_its_settings_and_a_deleted_one_shows_as_missing() {
             scan: scan.clone(),
             variant: VariantId::first(),
         });
+        // An accept waits for the frame's conversion (§5.3).
+        assert!(app.engine.wait_idle(Duration::from_secs(60)).unwrap());
         app.ok(Command::ApplyAction {
             frame: FrameId::for_index(2),
             action: Action::Accept,
@@ -742,6 +744,8 @@ fn a_raw_renamed_or_deleted_while_the_scan_is_open_is_found_at_focus() {
         scan: scan.clone(),
         variant: VariantId::first(),
     });
+    // An accept waits for the frame's conversion (§5.3).
+    assert!(app.engine.wait_idle(Duration::from_secs(60)).unwrap());
     app.ok(Command::ApplyAction {
         frame: FrameId::for_index(2),
         action: Action::Accept,

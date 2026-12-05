@@ -31,6 +31,7 @@ export function stripInfo(n: number, per: number, active: number, word = 'strip'
 /** The frames each of Review's layouts shows (§5.1), which ↑ ↓ page through and accept strip takes. */
 export const REVIEW_PAGES = {
   grid: { word: 'strip', accept: 'accept strip', size: (per: number) => per },
-  strip: { word: 'page', accept: 'accept page', size: (per: number) => (per >= 6 ? 3 : 2) },
+  // shortcut: a page keeps to a strip only where 3 or 2 divides it (every named format); page within strips once Other can be set.
+  strip: { word: 'page', accept: 'accept page', size: (per: number) => (per % 3 === 0 ? 3 : 2) },
   single: { word: 'frame', accept: 'accept & next', size: () => 1 },
 } as const satisfies Record<ReviewMode, { word: string; accept: string; size: (per: number) => number }>;

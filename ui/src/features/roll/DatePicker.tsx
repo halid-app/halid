@@ -4,6 +4,7 @@ import { dateKeys } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { CapsLabel } from '../../ui';
 import { useApp } from '../../store/app';
+import { useDense } from '../../ui';
 import type { DatePickerState } from '../../store/pickers';
 
 interface DatePickerProps {
@@ -20,6 +21,7 @@ const today = () => {
 
 /** Focus stays in the text field, so typing still works: every control acts on mousedown and prevents the blur. */
 export function DatePicker({ dp, from, to, single }: DatePickerProps) {
+  const dense = useDense();
   const { dpMove, dpPick, dpSet } = useApp.getState();
   const keys = dateKeys();
   const now = today();
@@ -37,7 +39,11 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
     <div
       data-component="DatePicker"
       onMouseDown={(e) => e.preventDefault()}
-      className="absolute top-9.5 left-0 z-35 flex w-67 flex-col gap-2 rounded-control border border-line-popover bg-raised px-2.5 pt-2.5 pb-2 shadow-popover"
+      className={cn(
+        'absolute left-0 z-35 flex w-67 flex-col gap-2 rounded-control border border-line-popover bg-raised px-2.5 pt-2.5 pb-2 shadow-popover',
+        // Under the date box, the row's first line: its choices can wrap under it.
+        dense ? 'top-8' : 'top-9.5',
+      )}
     >
       <div className="flex items-center gap-1.5">
         <button
@@ -69,6 +75,8 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
           </span>
         ))}
         {calendarGrid(dp.month).map(({ date, inMonth }) => {
+          // The months either side are left out, so only the days after today are dim; the cursor's month is the one shown.
+          if (!inMonth) return <span key={date.getTime()} aria-hidden className="h-7.5" />;
           const selected = (!!from && isSameDay(date, from)) || (!!to && isSameDay(date, to));
           const inRange = !!from && !!to && date > from && date < to;
           const cursor = isSameDay(date, dp.hi);
@@ -80,7 +88,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
               className={cn(
                 'h-7.5 rounded-badge border-0 font-mono text-small tabular-nums underline-offset-3 outline-1 -outline-offset-1 hover:outline-line-emphasis',
                 selected ? 'bg-highlight font-semibold text-app' : inRange ? 'bg-line-page' : 'bg-transparent',
-                !selected && (inMonth ? (date > now ? 'text-fg-tertiary' : 'text-fg') : 'text-out-of-month'),
+                !selected && (date > now ? 'text-fg-tertiary' : 'text-fg'),
                 cursor ? 'outline-accent' : 'outline-transparent',
                 isSameDay(date, now) && !selected && 'underline',
               )}

@@ -5,6 +5,7 @@ import { key, keyLabel } from '../../keys/describe';
 import { show, type HintSpec } from '../../keys/hints';
 import { keyGroups, type KeyRow } from '../../keys/remap';
 import { cn } from '../../lib/cn';
+import { keepInView } from '../../lib/scroll';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
@@ -33,10 +34,7 @@ export function KeymapDialog() {
   useEffect(() => {
     const sc = list.current;
     const el = sc?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (!sc || !el) return;
-    if (el.offsetTop < sc.scrollTop) sc.scrollTop = el.offsetTop;
-    else if (el.offsetTop + el.offsetHeight > sc.scrollTop + sc.clientHeight)
-      sc.scrollTop = el.offsetTop + el.offsetHeight - sc.clientHeight;
+    if (sc && el) keepInView(sc, el);
   }, [hi, remap?.q]);
 
   let at = 0;

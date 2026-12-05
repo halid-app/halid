@@ -63,6 +63,7 @@ fn an_undo_never_brings_back_an_older_detection() {
 #[test]
 fn a_late_detection_leaves_an_accepted_frame_alone_until_it_changes_again() {
     let (mut core, rev) = opening(2);
+    convert(&mut core);
     ok(act(&mut core, 1, Action::Accept));
     // Detection after frame 1 was accepted: its crop stays (§5.3); frame 2 takes the detection.
     let out = detected(&mut core, rev, 1, corners(20.0, CornerOrigin::Detected));
@@ -232,7 +233,7 @@ fn the_preview_mode_follows_the_gpu_reports_and_the_preference() {
 #[test]
 fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
     let mut core = opened(2);
-    let out = ok(act(&mut core, 1, Action::Accept));
+    let out = ok(act(&mut core, 1, step(LabControl::D, true)));
     let rev = changed_frames(&out)[0].rev;
     let rendered = |rev| {
         Input::Fact(Fact::Rendered {
@@ -292,7 +293,7 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
 
 #[test]
 fn a_verdict_names_its_steps_in_the_users_convention() {
-    let mut core = opened(1);
+    let mut core = converted(1);
     let out = ok(act(&mut core, 1, Action::Accept));
     let rev = changed_frames(&out)[0].rev;
     ok(core.handle(Input::Fact(Fact::Rendered {

@@ -52,7 +52,7 @@ export interface NamedActions {
   openNamed(kind: NamedKind, select?: number | string): void;
   selectNamed(at: number): void;
   moveNamed(by: number): void;
-  /** ↵: edit its name. */
+  /** Edit its name. */
   enterNamed(): void;
   /** The selected item's name, when its field is left. */
   renameNamed(name: string): Promise<void>;

@@ -284,8 +284,8 @@ Mesa's software renderer.
 scroll at 60 fps in both views?
 
 **Answer.** Yes. It opens on its first screen of thumbnails in 0.53–0.6 s
-from launch. Both views keep the display's 60 Hz: the strips view drops no
-frames, the sleeves view about one in 200.
+from launch. Both layouts keep the display's 60 Hz: the strips layout drops no
+frames, the sleeves layout about one in 200.
 
 Measured on 2026-10-03 on the Apple M5 Pro above, in the real app (the
 `e2e` build, WKWebView, release), on a library made by
@@ -320,7 +320,7 @@ What makes it hold:
 - **A strip isn't a scroller of its own.** Each strip still scrolls
   sideways (by `h` `l`, a sideways swipe or Shift and the wheel), but in
   WebKit every scrollable strip costs a layer as it comes into view: with
-  them, a fling through the strips view ran at 49 fps.
+  them, a fling through the strips layout ran at 49 fps.
 - **Thumbnails are cached by look** (`cache/thumbs`), so the library opens
   without the RAW files, offline scans too. A frame's embedded preview is
   fetched only for a thumbnail that isn't there yet, not alongside every
