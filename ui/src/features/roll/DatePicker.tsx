@@ -74,6 +74,8 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
           </span>
         ))}
         {calendarGrid(dp.month).map(({ date, inMonth }) => {
+          // The months either side are left out, so only the days after today are dim; the cursor's month is the one shown.
+          if (!inMonth) return <span key={date.getTime()} aria-hidden className="h-7.5" />;
           const selected = (!!from && isSameDay(date, from)) || (!!to && isSameDay(date, to));
           const inRange = !!from && !!to && date > from && date < to;
           const cursor = isSameDay(date, dp.hi);
@@ -85,7 +87,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
               className={cn(
                 'h-7.5 rounded-badge border-0 font-mono text-small tabular-nums underline-offset-3 outline-1 -outline-offset-1 hover:outline-line-emphasis',
                 selected ? 'bg-highlight font-semibold text-app' : inRange ? 'bg-line-page' : 'bg-transparent',
-                !selected && (inMonth ? (date > now ? 'text-fg-tertiary' : 'text-fg') : 'text-out-of-month'),
+                !selected && (date > now ? 'text-fg-tertiary' : 'text-fg'),
                 cursor ? 'outline-accent' : 'outline-transparent',
                 isSameDay(date, now) && !selected && 'underline',
               )}

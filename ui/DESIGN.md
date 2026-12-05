@@ -72,7 +72,6 @@ colors:
   highlight: "#d9d9d6"
   inactive: "#333332"
   cap-inactive: "#454544"
-  out-of-month: "#3f3f3d"
   tick-auto: "#62625f"
   well: "#101010"
   well-line: "#1f1f1f"
@@ -244,7 +243,7 @@ Each colour is a Tailwind utility of the same name (`bg-app`, `text-fg-muted`, `
 - **Colour hints: the dots on the correction keys (never next to a photo):** `hint-cyan`, `hint-red`, `hint-magenta`, `hint-green`, `hint-yellow`, `hint-blue`
 - **Scope tags (ALL), tooltips, the frame panel:** `scope-tag`, `scope-tag-border`, `tooltip-bg`, `tooltip-border`, `tooltip-underline`, `frame-panel`
 - **Export (v7): the blocked box, the chosen job in the queue, progress bars:** `blocked`, `job-selected`, `progress-fill`, `progress-track`
-- **Greys outside design-tokens.json, in index.css:** `fg-soft` (unselected roll names, sheet rows), `cap` (key-cap glyphs (not `keycap`: that name is a type size)), `step-zero` (a zero step in a small readout), `highlight` (active-frame outline, ACCEPTED fill, picked dates), `inactive` (B&W C/M/Y in the large readout), `cap-inactive`, `out-of-month`, `tick-auto` (roll navigator: AUTO tick, 3:1 as a graphic), `well` (histogram wells, offline banner), `well-line`, `row-hover`, `row-selected`, `press` (button hover, active caption cell), `toast`, `line-card`, `line-page`, `line-popover`, `line-sheet`, `line-badge` (a setup's flat-field badge), `perforation-empty`
+- **Greys outside design-tokens.json, in index.css:** `fg-soft` (unselected roll names, sheet rows), `cap` (key-cap glyphs (not `keycap`: that name is a type size)), `step-zero` (a zero step in a small readout), `highlight` (active-frame outline, ACCEPTED fill, picked dates), `inactive` (B&W C/M/Y in the large readout), `cap-inactive`, `tick-auto` (roll navigator: AUTO tick, 3:1 as a graphic), `well` (histogram wells, offline banner), `well-line`, `row-hover`, `row-selected`, `press` (button hover, active caption cell), `toast`, `line-card`, `line-page`, `line-popover`, `line-sheet`, `line-badge` (a setup's flat-field badge), `perforation-empty`
 
 ## Typography
 
