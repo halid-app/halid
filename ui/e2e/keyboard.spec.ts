@@ -219,6 +219,19 @@ test('command palette runs a filter', async ({ page }) => {
   );
 });
 
+test('at 960×500 the palette stays above the key-hint line, its chosen row in sight (#586)', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  await page.keyboard.press('Shift+Semicolon');
+  const palette = page.locator('[data-component="CommandPalette"]');
+  for (let i = 0; i < 14; i++) await page.keyboard.press('Control+KeyJ');
+  await expect(palette.getByRole('option', { selected: true })).toBeInViewport({ ratio: 1 });
+  const [box, line] = await Promise.all([
+    palette.boundingBox(),
+    page.locator('[data-component="KeyHintLine"]').boundingBox(),
+  ]);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(line!.y);
+});
+
 test('a key changed in Keys works at once, and the sheet shows it (FR-KEY-06)', async ({ page }) => {
   await page.keyboard.press('Shift+Semicolon');
   await page.keyboard.type('change keys');
