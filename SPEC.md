@@ -1092,11 +1092,12 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 The **strips layout** (FR-LIB-07): each roll's strip scrolls sideways (a sideways swipe or Shift and the wheel on any), and rolls stack vertically. On the selected roll, `h` `l` (`←` `→`) mark a frame, ▲ and its number in the accent as Review marks its frame, and the strip follows it; the first press marks the first frame. `o` opens Review at the marked frame, or where the roll was left when none is marked; opening a scan clears the mark.
 
-- **The header** is a row of readouts, as on every page: *Library* over the count of rolls and their frames ("1,200 rolls · 10,800 frames"; while a search or a filter leaves some out, "2 of 6 rolls · 48 frames"), then *Layout* (strips or sleeves, `V`), *Sort* (`S`), *Search* (`/`) and *Filter* (`f`), then *Import*. As the window narrows, the search field gives way first.
+- **The header** is a row of readouts, as on every page: *Library* over the count of rolls and their frames ("1,200 rolls · 10,800 frames"; while a search or a filter leaves some out, "2 of 6 rolls · 48 frames"), then *In progress*, how many rolls of the whole library have frames neither accepted nor skipped (*None* when none): a click shows only them, and another every roll again. Then *Layout* (strips or sleeves, `V`), *Sort* (`S`), *Search* (`/`) and *Filter* (`f`), then *Import*. As the window narrows, the search field gives way first.
 - **The filter bar**, at the top of the view, under the header and any banner, is one line that scrolls sideways when it doesn't fit, fading out at the edge that runs on. Each filter (*Process*, *Format*, *Status*, *Stock*, *Camera*, *Year*) is a menu marked ▾, as the header's *Sort* is, with no box, its value in the accent when it isn't *All*; each is one `Tab` stop, and while the bar is open they are the view's first, so `Tab` goes into the filters before the rolls. The header's *Filter* names the row, so it has no label of its own: Clear comes first, greyed out with no filters and no search, otherwise with the filters' count in the accent ("Clear 2"); it clears the search too.
 - **The key-hint line** leads with the keys nobody guesses: search, filters, the layout, the roll page, the scan and the sleeve. The keys that move the selection (`j` `k`, `h` `l`, `gg` `G`, `[` `]`) are learnt on the first press, so a narrow window drops them first.
 - **No rolls match** says what is filtering (the search, and each filter on), above *Clear filters and search*.
 - A long roll name is shortened, on its row and its sleeve page's caption, so its progress and *Locate…* stay in view.
+- **A roll's progress** ends its line: Review's roll navigator, a tick a frame grouped by strip (tall accepted, half corrected, low auto, hollow skipped), then the counts ("14/35 accepted · 1 skipped"). A click on a tick marks its frame; a marked frame's strip is outlined in the accent, as in Review. Below 1024 px wide the ticks give way and the counts stay.
 - **A skipped frame** is dimmed, and its edge print says SKIPPED in place of the film's own ("3A"), on the strips and the full-size sleeve page, as a state is written and never only shown (NFR-ACC-01). The small sleeve pages have no edge print; their caption counts the skipped frames.
 - **The focused roll is the selected roll:** Tab to a roll's name selects it, and while a roll has focus, the keys that move the selection (`j` `k`, arrows) take the focus with it, so ↵ opens the roll that's marked.
 - **The selected roll** has keys of its own besides opening it: `Shift+L` is *Locate…* while it's offline, and `Shift+Backspace` removes it from the library, asking first in a dialog over the library (on the roll page, the same key removes a scan).
@@ -1105,8 +1106,8 @@ The **strips layout** (FR-LIB-07): each roll's strip scrolls sideways (a sideway
 
 ```
 +--------------------------------------------------------------------------------------------+
-| LIBRARY            LAYOUT V    SORT S        SEARCH /              FILTER f             ?  |
-| 6 rolls · 168 fr.  Strips ▾    Shot date ▾   Names, stocks, ...    None ▾     Import ⌘I    |
+| LIBRARY           IN PROGRESS  LAYOUT V   SORT S       SEARCH /       FILTER f          ?  |
+| 6 rolls · 168 fr. 2            Strips ▾   Shot date ▾  Names, ...     None ▾   Import ⌘I   |
 +--------------------------------------------------------------------------------------------+
 | Portra 400 · Aug 2026   Kodak Portra 400 · 35mm · 12-19 Aug 2026 · 2 scans · 36/36         |
 | o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o   |
@@ -1125,8 +1126,8 @@ The **sleeves layout** (FR-LIB-08): each roll as a binder page, with 6 frames pe
 
 ```
 +--------------------------------------------------------------------------------------------+
-| LIBRARY            LAYOUT V    SORT S        SEARCH /              FILTER f             ?  |
-| 6 rolls · 168 fr.  Sleeves ▾   Shot date ▾   Names, stocks, ...    None ▾     Import ⌘I    |
+| LIBRARY           IN PROGRESS  LAYOUT V   SORT S       SEARCH /       FILTER f          ?  |
+| 6 rolls · 168 fr. 2            Sleeves ▾  Shot date ▾  Names, ...     None ▾  Import ⌘I    |
 +--------------------------------------------------------------------------------------------+
 |  +--------------------------+  +--------------------------+  +--------------------------+  |
 |  | [ 1][ 2][ 3][ 4][ 5][ 6] |  | [ 1 ][ 2 ][ 3 ]          |  | [ 1][ 2][ 3][ 4][ 5][ 6] |  |
