@@ -29,6 +29,25 @@ describe('the library', () => {
     expect(s().query.sort).toBe('shot');
   });
 
+  it('each filter is a menu: choosing sets it, in the accent, and Clear counts it', async () => {
+    render(<App />);
+    await settle();
+    await press('KeyF');
+    const menu = (name: string) => screen.getByRole('combobox', { name });
+    expect(['Process', 'Format', 'Status', 'Stock', 'Camera', 'Year'].map((f) => menu(f).tagName)).toEqual(
+      Array(6).fill('SELECT'),
+    );
+    fireEvent.change(menu('Process'), { target: { value: 'bw' } });
+    await settle();
+    expect(s().query.filters.process).toBe('bw');
+    expect(menu('Process').parentElement!.className).toContain('text-accent');
+    expect(menu('Format').parentElement!.className).not.toContain('text-accent');
+    expect(screen.getByRole('button', { name: /^Clear/ }).textContent).toBe('Clear1');
+    fireEvent.change(menu('Process'), { target: { value: '' } });
+    await settle();
+    expect(s().query.filters.process).toBeNull();
+  });
+
   it('with no roll matching, says what is filtering; Clear works for the search alone', async () => {
     render(<App />);
     await settle();
