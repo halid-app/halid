@@ -33,16 +33,16 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
   const lens = useDraft(roll.lens, (lens) => set({ lens }));
   const notes = useDraft(roll.notes, (notes) => set({ notes }));
   return (
-    <div data-component="RollMetadataForm" className="flex flex-col gap-4">
+    <div data-component="RollMetadataForm" className="flex flex-col gap-2">
       <GroupHeading text="ROLL" />
-      <FormGrid>
+      <FormGrid dense>
         <FormLabel>Name</FormLabel>
         <TextField id={IDS.rollName} {...name.field} placeholder="e.g. Harbour" className="font-medium" />
         <FormLabel>Film stock</FormLabel>
         <StockPicker target="roll" stock={roll.stock} />
         <FormLabel>Format</FormLabel>
         <Segmented
-          size="lg"
+          size="sm"
           options={formatOptions()}
           value={typeof roll.format === 'string' ? roll.format : ''}
           onChange={(f) => f && f !== roll.format && setFormat(f)}
@@ -60,7 +60,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
           onTo={(v) => useApp.getState().dpSet('roll', 'to', v)}
         >
           <Segmented
-            size="lg"
+            size="sm"
             options={RANGE_OPTIONS}
             value={single ? 'single' : 'range'}
             onChange={setShotMode}
