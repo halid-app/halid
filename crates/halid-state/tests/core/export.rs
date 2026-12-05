@@ -588,12 +588,21 @@ fn cancelling_an_export_stops_it_and_clearing_forgets_it() {
         JobState::Running,
         "until the frame being written ends"
     );
-    let out = ok(core.handle(Input::Fact(Fact::ExportFrameEnded {
-        job,
-        frame: FrameId::for_index(1),
-        outcome: halid_state::jobs::FrameOutcome::Cancelled,
-    })));
-    assert_eq!(jobs_event(&out)[0].state, JobState::Cancelled);
+    let out = (1..=3)
+        .map(|i| {
+            ok(core.handle(Input::Fact(Fact::ExportFrameEnded {
+                job,
+                frame: FrameId::for_index(i),
+                outcome: halid_state::jobs::FrameOutcome::Cancelled,
+            })))
+        })
+        .last()
+        .unwrap();
+    assert_eq!(
+        jobs_event(&out)[0].state,
+        JobState::Cancelled,
+        "once the shell has said how each frame ended, those it never started too"
+    );
     let out = ok(command(&mut core, Command::ClearJobs));
     assert!(jobs_event(&out).is_empty());
     assert!(matches!(
