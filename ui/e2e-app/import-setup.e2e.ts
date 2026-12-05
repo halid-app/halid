@@ -2,11 +2,20 @@
 import { browser, expect } from '@wdio/globals';
 import fs from 'node:fs';
 import path from 'node:path';
-import { dropFolder, press, text } from './app';
+import { dispatch, dropFolder, importRoll, press, text } from './app';
 
 describe('the import’s scan setup step', () => {
+  let roll = '';
+
+  // A roll of its own, shot last so it's first, and a setup: whatever ran before, the folder step holds the import (FR-IMP-11).
+  before(async () => {
+    ({ roll } = await importRoll('Import setup', '2026-09-10'));
+  });
+
   after(async () => {
-    await press('Escape');
+    // A new import, then out: the folder isn't kept for the import test's Ctrl+I to come back to.
+    await press('Ctrl+KeyI', 'Escape');
+    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll }, apply: true });
   });
 
   it('shows the flat-field found in the folder, as the engine pictures it', async () => {
@@ -20,7 +29,7 @@ describe('the import’s scan setup step', () => {
     await browser.waitUntil(async () => (await text('[data-component="FolderContents"]')).includes('FLAT-FIELD'), {
       timeoutMsg: 'the folder step found no flat-field',
     });
-    await press('Enter', 'Enter', 'Enter');
+    await press('KeyU');
     const picture = browser.$('[data-component="FlatFieldPicture"]');
     await expect(picture).toHaveAttribute('data-state', 'shown');
     await expect(picture.$('img')).toHaveAttribute('alt', 'The flat-field flat.dng');
