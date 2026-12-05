@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { KeyHint } from '../keys/hints';
 import { cn } from '../lib/cn';
 import { KeyCap } from './KeyCap';
+import { CapsLabel } from './Text';
 
 interface KeyHintLineProps {
   /** Help's hint (`helpHint`), first: the rest are the page's. */
@@ -24,7 +25,9 @@ export function KeyHintLine({ help, hints, mode, status, className }: KeyHintLin
       )}
     >
       {mode && (
-        <span className="flex-none pr-1 font-mono text-badge font-semibold tracking-[.12em] text-fg-muted">{mode}</span>
+        <CapsLabel as="span" className="flex-none pr-1">
+          {mode}
+        </CapsLabel>
       )}
       {/* Never dropped: a narrow window loses the page's hints first. */}
       <button

@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { calendarGrid, formatDay, isSameDay, monthTitle } from '../../domain/dates';
 import { dateKeys } from '../../keys/describe';
 import { cn } from '../../lib/cn';
+import { CapsLabel } from '../../ui';
 import { useApp } from '../../store/app';
 import { useDense } from '../../ui';
 import type { DatePickerState } from '../../store/pickers';
@@ -63,7 +64,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
           ›
         </button>
       </div>
-      <div className="font-mono text-badge font-semibold tracking-[.08em] text-fg-muted">{picking}</div>
+      <CapsLabel>{picking}</CapsLabel>
       <div className="grid grid-cols-7 gap-0.5">
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, i) => (
           <span

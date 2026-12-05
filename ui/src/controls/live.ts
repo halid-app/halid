@@ -17,6 +17,8 @@ import { useData, type DataState } from '../store/data';
 import { selectedCount } from '../store/selection';
 import { specsByControl, type ControlModel, type Specs } from './model';
 import { formatOptions } from '../domain/formats';
+import { isSingleDay } from '../store/roll';
+import { mirroredChoice, processChoice, shotChoice } from './choices';
 import { conversionRows, formatControl, offlineConversionRows } from './conversion';
 import { exportRows, type ExportActions, type ExportInput } from './export';
 import { preferenceRows, type PreferenceActions, type PreferenceInput } from './preferences';
@@ -238,4 +240,21 @@ function liveRows(): Row[] {
   return input ? sidebarRows(s.detailTab, input, ACTIONS) : [];
 }
 
-export const liveControl = (id: string): ControlModel | undefined => controlsIn(liveRows()).find((c) => c.id === id);
+/** A form's choices on show that aren't settings. */
+function choiceRows(): Row[] {
+  const s = app();
+  const d = useData.getState();
+  const custom = s.stock.custom;
+  const roll = s.rollId ? d.rolls[s.rollId] : undefined;
+  const setup = d.setups.find((x) => x.id === s.setupLib?.selected);
+  return [
+    ...(custom ? [processChoice(custom.process, (process) => s.stockCustomSet({ process }))] : []),
+    ...(s.screen === 'roll' && roll ? [shotChoice(isSingleDay(s, roll), s.setShotMode)] : []),
+    ...(s.overlay === 'setups' && setup
+      ? [mirroredChoice(setup.mirrored, (m) => void s.updateSetup({ mirrored: m }))]
+      : []),
+  ].map(controlRow);
+}
+
+export const liveControl = (id: string): ControlModel | undefined =>
+  controlsIn([...liveRows(), ...choiceRows()]).find((c) => c.id === id);

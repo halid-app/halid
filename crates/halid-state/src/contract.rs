@@ -1390,6 +1390,8 @@ pub enum Reply {
         name: String,
         /// Its order among the rolls shot that day, when there are others.
         seq: Option<u32>,
+        /// Only the stand-in, "Roll": nothing about the roll names it yet (FR-LIB-06).
+        bare: bool,
     },
     /// The most likely first.
     Suggestions {

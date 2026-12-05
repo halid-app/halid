@@ -48,12 +48,15 @@ pub fn numbered(base: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("unbounded")
 }
 
+/// Stands in for the stock in a new roll's name; with no shot date either, it's the whole name.
+pub const UNNAMED: &str = "Roll";
+
 pub fn suggest(
     stock: Option<&Stock>,
     shot: &ShotDates,
     library: &[RollEntry],
 ) -> (String, Option<u32>) {
-    let stock = stock.map(short_stock).unwrap_or("Roll");
+    let stock = stock.map(short_stock).unwrap_or(UNNAMED);
     let Some(start) = shot.start else {
         return (stock.to_owned(), None);
     };
@@ -109,6 +112,13 @@ mod tests {
             suggest(Some(&custom), &shot("2026-01-02"), &[]).0,
             "Rollei Retro 80S · Jan 2026"
         );
+    }
+
+    #[test]
+    fn nothing_to_name_it_by() {
+        let none = ShotDates::default();
+        assert_eq!(suggest(None, &none, &[]), (UNNAMED.into(), None));
+        assert_eq!(suggest(None, &shot("2026-08-12"), &[]).0, "Roll · Aug 2026");
     }
 
     #[test]

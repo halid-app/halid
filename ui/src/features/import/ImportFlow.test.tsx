@@ -38,7 +38,12 @@ describe('a repeat roll (FR-IMP-11)', () => {
     expect(part('folder-head')).toContain('REPEAT ROLL');
     expect(held()).toEqual(['Folder', 'Roll', 'Metadata', 'Scan setup']);
     expect(part('setup-line')).toContain(d().importView!.setup);
-    expect(part('import-summary')).toContain('36 frames → new roll');
+    // Nothing names it yet: the summary doesn't quote the stand-in, "Roll" (#624).
+    expect(part('import-summary')).toContain('36 frames → new roll · ');
+    act(() => s().impSet({ from: '3 Mar 2025' }));
+    await settle();
+    expect(part('import-summary')).toContain('36 frames → new roll “Roll · Mar 2025” · ');
+    act(() => s().impSet({ from: '' }));
     expect(part('import-summary')).toContain('Base side · flat DSC_0001.NEF');
     expect(screen.getByRole('button', { name: /Start import/ })).toBeTruthy();
     const camera = screen.getByRole('textbox', { name: 'Film camera' });

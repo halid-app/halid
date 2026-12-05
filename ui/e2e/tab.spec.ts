@@ -1,5 +1,5 @@
 // SPEC FR-KEY-10: Tab is for the view's inputs, and a page opens with focus in its view.
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { shiftTab, tab } from './tab';
 
@@ -55,4 +55,47 @@ test('each page opens with focus in its view, and Tab skips its header and key-h
   expect(await headerStops(page)).toEqual([]);
   await tab(page);
   await expect(page.getByRole('button', { name: 'Choose folder…' })).toBeFocused();
+});
+
+/** One stop: its options aren't stops, ↑ / ↓ move its choice (↑ to the next, stopping at the ends), and Tab leaves it (#649). */
+async function oneStop(page: Page, group: Locator, { tabOut = true } = {}) {
+  const options = group.locator('button');
+  expect(await options.evaluateAll((bs) => bs.map((b) => (b as HTMLElement).tabIndex))).not.toContain(0);
+  await group.focus();
+  const pressed = group.locator('[aria-pressed="true"]');
+  const was = await pressed.textContent();
+  const last = await options.last().getAttribute('aria-pressed');
+  await page.keyboard.press(last === 'true' ? 'ArrowDown' : 'ArrowUp');
+  await expect(pressed).not.toHaveText(was!);
+  await expect(group).toBeFocused();
+  if (!tabOut) return;
+  await tab(page);
+  expect(await group.evaluate((g) => g.contains(document.activeElement))).toBe(false);
+}
+
+test('a choice among a view’s inputs is one Tab stop, and ↑ ↓ move it (#649)', async ({ page }) => {
+  // The roll page's Shot on, and a custom stock's Process.
+  await page.keyboard.press('j');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
+  await oneStop(page, page.getByRole('group', { name: 'Shot on' }));
+  await page.getByPlaceholder('Search film stocks…').click();
+  await page.keyboard.type('Zz');
+  await page.getByText('+ Add custom stock').dispatchEvent('mousedown');
+  await expect(page.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await tab(page);
+  const process = page.getByRole('form', { name: 'New custom stock' }).getByRole('group', { name: 'Process' });
+  await expect(process).toBeFocused();
+  await oneStop(page, process);
+  await expect(page.getByRole('textbox', { name: 'ISO' })).toBeFocused();
+});
+
+test('the setup library’s Mirrored is one Tab stop (#649)', async ({ page, browserName }) => {
+  await page.keyboard.press('Shift+Semicolon');
+  await page.keyboard.type('scan-setup');
+  await page.keyboard.press('Enter');
+  const mirrored = page.getByRole('group', { name: 'Mirrored' });
+  // WebKit's ⌥Tab doesn't move focus in a dialog (tab.ts).
+  await oneStop(page, mirrored, { tabOut: browserName === 'chromium' });
+  await expect(mirrored.locator('[aria-pressed="true"]')).toHaveText('Yes');
 });

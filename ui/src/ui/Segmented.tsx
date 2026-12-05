@@ -20,20 +20,24 @@ export interface SegmentedOption<T extends string> {
   why?: string;
 }
 
-interface SegmentedProps<T extends string> extends VariantProps<typeof option> {
-  options: readonly SegmentedOption<T>[];
-  value: T;
-  onChange: (v: T) => void;
-  /** Filters: a selected non-default value is shown in the accent. */
-  accentSelected?: (v: T) => boolean;
-  optionClassName?: string;
-  className?: string;
-  'aria-label'?: string;
-  /** A setting's control: focusable as one, with the `controls` scope's keys; its options aren't Tab stops. */
-  control?: { id: string; disabled?: boolean };
-  /** Switched by keys of its own (the export dialog's scope, the import's Format): its options aren't Tab stops either. */
-  keyed?: boolean;
-}
+/** One Tab stop either way, never one per option (FR-KEY-10). */
+type Stop =
+  /** A control (controls/): focusable as one, with the `controls` scope's keys. */
+  | { control: { id: string; disabled?: boolean }; keyed?: never }
+  /** Switched by keys of its own (the export dialog's scope, the import's Format): not focusable itself. */
+  | { keyed: true; control?: never };
+
+type SegmentedProps<T extends string> = VariantProps<typeof option> &
+  Stop & {
+    options: readonly SegmentedOption<T>[];
+    value: T;
+    onChange: (v: T) => void;
+    /** Filters: a selected non-default value is shown in the accent. */
+    accentSelected?: (v: T) => boolean;
+    optionClassName?: string;
+    className?: string;
+    'aria-label'?: string;
+  };
 
 export function Segmented<T extends string>({
   options,
@@ -45,7 +49,6 @@ export function Segmented<T extends string>({
   className,
   'aria-label': ariaLabel,
   control,
-  keyed = false,
 }: SegmentedProps<T>) {
   return (
     <div
@@ -69,7 +72,7 @@ export function Segmented<T extends string>({
             aria-pressed={on}
             aria-disabled={o.why ? true : undefined}
             title={o.why}
-            tabIndex={control || keyed ? -1 : undefined}
+            tabIndex={-1}
             disabled={control?.disabled}
             onClick={() => onChange(o.value)}
             className={cn(

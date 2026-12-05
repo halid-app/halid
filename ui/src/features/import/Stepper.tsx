@@ -26,7 +26,7 @@ export function Stepper({ steps, current, onStep, reach, holds = current }: Step
         disabled={!reachable && i !== current}
         onClick={() => reachable && onStep(i)}
         className={cn(
-          'flex h-7 items-center gap-1 border-0 bg-transparent pr-1 font-mono text-label font-semibold tracking-[.16em] uppercase',
+          'flex h-7 items-center gap-1 border-0 bg-transparent pr-1 font-mono text-label uppercase',
           i >= current && i <= holds ? 'text-fg' : reachable ? 'text-fg-secondary hover:text-fg' : 'text-fg-muted',
         )}
       >

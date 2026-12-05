@@ -17,7 +17,7 @@ export function ExportIndicator() {
       onClick={() => runCommand('queue.toggle')}
       className="flex h-6 flex-none items-center gap-2.5 rounded-control px-1.5 text-fg hover:bg-row-hover"
     >
-      <span className="font-mono text-micro font-semibold tracking-[.12em] text-fg-soft">{i.label}</span>
+      <span className="font-mono text-label text-fg-soft">{i.label}</span>
       {i.count && <span className="font-mono text-meta font-medium text-fg tabular-nums">{i.count}</span>}
       {i.progress !== null && (
         <ProgressBar value={i.progress} className="h-0.5 w-indicator-bar bg-selected" fill="bg-progress-fill" />

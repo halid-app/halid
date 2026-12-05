@@ -67,7 +67,7 @@ export function SheetDialog({
           {hints && (
             <HintText
               hints={resolveHints(hints, hintScopes ?? overlayScopes(target.overlay))}
-              className="min-w-0 truncate text-fg-tertiary"
+              className="text-fg-tertiary"
             />
           )}
           <div className="flex-1" />

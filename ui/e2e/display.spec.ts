@@ -161,6 +161,24 @@ for (const [name, size] of [
   });
 }
 
+test('a footer short of room drops its hints from the end, whole (#589)', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  // A roll's export under way: the queue's hints for it run past its width.
+  for (const k of ['Enter', 'Enter', 'Control+KeyE', 'Enter', 'Control+KeyJ']) await page.keyboard.press(k);
+  const shown = await page
+    .locator('[data-component="ExportQueue"] [data-component="HintText"] > div')
+    .evaluate((line) => {
+      const box = line.getBoundingClientRect();
+      return [...line.children].map((h) => {
+        const r = h.getBoundingClientRect();
+        if (r.top >= box.bottom) return 'gone';
+        return r.right <= box.right + 0.5 ? 'whole' : 'cut';
+      });
+    });
+  expect(shown).toContain('gone');
+  expect(shown.join(' ')).toMatch(/^(whole )+(gone ?)+$/);
+});
+
 test('the roll page at 960×500 keeps the variant j k select in sight', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 500 });
   await page.keyboard.press('KeyJ'); // Portra: Scan 2 (neutral, warm), Scan 1 (default)
