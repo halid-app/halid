@@ -322,23 +322,23 @@ impl Queue {
         })
     }
 
-    /// The running job stops after the frames being written, which the shell still reports.
+    /// A waiting job ends at once; the running one once the shell has reported each of its frames.
     pub fn cancel(&mut self, job: JobId) -> Option<Next> {
-        let running = self.running() == Some(job);
         let j = self.job_mut(job)?;
         if j.finished() {
             return Some(Next::default());
         }
         j.cancelled = true;
         j.pending = false;
-        for f in &mut j.frames {
-            if f.status == Status::Queued {
+        // Handed out, a frame not heard of may be under way already (#669): the shell says which it never started.
+        let handed = j.started;
+        if !handed {
+            for f in &mut j.frames {
                 f.status = Status::Finished(FrameOutcome::Cancelled);
             }
         }
-        let cancel = if running { vec![job] } else { Vec::new() };
         Some(Next {
-            cancel,
+            cancel: if handed { vec![job] } else { Vec::new() },
             start: self.start_next(),
         })
     }
@@ -654,6 +654,13 @@ mod tests {
         let next = q
             .ended(a, &FrameId::for_index(2), FrameOutcome::Cancelled)
             .unwrap();
+        assert_eq!(
+            next.start, None,
+            "until the shell says frame 3 never started"
+        );
+        let next = q
+            .ended(a, &FrameId::for_index(3), FrameOutcome::Cancelled)
+            .unwrap();
         assert_eq!(next.start.map(|e| e.job), Some(b));
         let v = view(&q, a);
         assert_eq!(
@@ -727,8 +734,29 @@ mod tests {
         assert_eq!((next.cancel, next.start), (vec![a], None));
         assert!(q.busy(), "until the frame in flight reports");
         q.ended(a, &FrameId::for_index(1), written());
+        assert!(q.busy(), "until the shell says frame 2 never started");
+        q.ended(a, &FrameId::for_index(2), FrameOutcome::Cancelled);
         assert!(!q.busy());
         assert_eq!(states(&q), [JobState::Cancelled, JobState::Cancelled]);
+    }
+
+    #[test]
+    fn a_frame_written_as_the_cancel_came_counts_though_its_start_is_heard_after_it() {
+        // #669: the shell had frame 2 under way, its start still on its way to the core.
+        let mut q = Queue::default();
+        let (a, _) = q.add(title(), effect(3));
+        q.ended(a, &FrameId::for_index(1), written());
+        let next = q.cancel(a).unwrap();
+        assert_eq!(next.cancel, vec![a]);
+        assert_eq!(view(&q, a).state, JobState::Running);
+        q.started(a, &FrameId::for_index(2));
+        q.ended(a, &FrameId::for_index(2), written());
+        q.ended(a, &FrameId::for_index(3), FrameOutcome::Cancelled);
+        let v = view(&q, a);
+        assert_eq!(
+            (v.state, v.written, v.cancelled),
+            (JobState::Cancelled, 2, 1)
+        );
     }
 
     #[test]

@@ -168,12 +168,12 @@ function listed({ rolls, roll: r, offline, values, months, prefs, teaches }: Pal
       m.key ? [item('Library', 'library.goToMonth', { label: `Go to ${m.label}`, args: { month: m.key } })] : [],
     ),
     item('Library', 'library.setView', {
-      label: 'View strips',
+      label: 'Library layout strips',
       args: { view: 'strips' },
       hintFrom: 'library.toggleView',
     }),
     item('Library', 'library.setView', {
-      label: 'View sleeves',
+      label: 'Library layout sleeves',
       args: { view: 'sleeve' },
       hintFrom: 'library.toggleView',
     }),
@@ -229,6 +229,10 @@ function listed({ rolls, roll: r, offline, values, months, prefs, teaches }: Pal
     item('Frame', 'edit.toggleSidebar', { in: ['edit', 'mode'] }),
     item('Preferences', 'prefs.open'),
     item('Preferences', 'keymap.open'),
+    // Listed, not only found: no key changes the scale (NFR-ACC-01).
+    item('Preferences', 'prefs.scaleUp'),
+    item('Preferences', 'prefs.scaleDown'),
+    item('Preferences', 'prefs.scaleReset'),
     item('Keys', 'keymap.export'),
     item('Keys', 'keymap.import'),
     item('Keys', 'prefs.setKeys', { label: 'Use the Letters keys', args: { keys: 'letters' } }),

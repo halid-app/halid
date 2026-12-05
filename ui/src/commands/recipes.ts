@@ -16,5 +16,10 @@ export const recipeCommands = defineCommands({
     run: () => void s().saveRecipe(),
   },
   'recipes.new': { title: 'New recipe from this frame’s steps', enabled: hasFrame, run: () => void s().saveRecipe() },
+  'recipes.choose': {
+    title: 'Choose the recipe for the variant on show',
+    enabled: () => !!s().named,
+    run: () => void s().chooseSelectedRecipe(),
+  },
   'recipes.take': { title: 'Take this frame’s steps', enabled: hasFrame, run: () => void s().takeFrameSteps() },
 });

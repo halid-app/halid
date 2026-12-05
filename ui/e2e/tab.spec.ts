@@ -74,18 +74,6 @@ async function oneStop(page: Page, group: Locator, { tabOut = true } = {}) {
 }
 
 test('a choice among a view’s inputs is one Tab stop, and ↑ ↓ move it (#649)', async ({ page }) => {
-  // The library's filters, under its header: one stop each.
-  await page.keyboard.press('KeyF');
-  const filters = page.locator('[data-component="FilterBar"]');
-  await page.locator('#lib-search').focus();
-  await tab(page);
-  await expect(filters.getByRole('group', { name: 'Process' })).toBeFocused();
-  await tab(page);
-  await expect(filters.getByRole('group', { name: 'Format' })).toBeFocused();
-  await oneStop(page, filters.getByRole('group', { name: 'Status' }));
-  await page.keyboard.press('Escape');
-  await page.locator('[data-component="FilterBar"]').getByRole('button', { name: /Clear/ }).click();
-
   // The roll page's Shot on, and a custom stock's Process.
   await page.keyboard.press('j');
   await page.keyboard.press('Enter');

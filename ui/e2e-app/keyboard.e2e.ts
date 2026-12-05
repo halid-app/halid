@@ -13,6 +13,7 @@ import {
   savedVariants,
   text,
   toLibrary,
+  waitForConverted,
   waitForDisk,
   waitForSave,
 } from './app';
@@ -35,6 +36,7 @@ describe('the keyboard test', function () {
   it('corrects, carries over, skips, accepts, undoes and redoes with keys only, and saves it', async () => {
     await press('KeyO'); // open scanning on the new roll
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
+    await waitForConverted();
     await press('KeyZ'); // Edit
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
     // Frame 1: D+2 C+1, accepted; in Edit, accepting moves on (FR-LAB-06).

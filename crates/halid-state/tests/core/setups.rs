@@ -188,7 +188,7 @@ fn change_setup_renders_every_variant_with_the_new_flat_k1_and_mirror() {
 
 #[test]
 fn a_mirrored_setup_renders_the_open_scan_again_and_its_view_shows_the_flip() {
-    let mut core = opened(2);
+    let mut core = converted(2);
     // The first render tells the capture's size: the frame has a layout.
     let rev = changed_frames(&ok(act(&mut core, 1, Action::Accept)))[0].rev;
     ok(core.handle(Input::Fact(Fact::Rendered {
@@ -391,7 +391,7 @@ fn a_scans_renders_wait_until_its_flat_field_is_found_there() {
         "but its frames' files go, for their previews (#409)"
     );
     assert!(
-        renders(&ok(act(&mut core, 1, Action::Accept))).is_empty(),
+        renders(&ok(act(&mut core, 1, step(LabControl::D, true)))).is_empty(),
         "nor does an edit's render"
     );
     // Found there: the analysis, and each frame's render once, with it.

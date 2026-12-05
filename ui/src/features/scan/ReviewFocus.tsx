@@ -8,7 +8,7 @@ import { useLaidOutSize } from '../../lib/size';
 import { OfflineBanner } from './OfflineBanner';
 import { fetchAhead, ReviewStrip } from './ReviewStrip';
 
-/** Review, Strip and Single layouts: 3 frames (35mm) or 2 (120), or one, as large as the window allows. */
+/** Review, Strip and Single layouts: a page of 3 or 2 frames of a strip (§5.1), or one, as large as the window allows. */
 export function ReviewFocus() {
   const roll = useCurRoll();
   const open = useOpen();

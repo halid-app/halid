@@ -1,17 +1,16 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { runCommand } from '../../commands';
 import { filterPalette, itemKey, paletteContext, paletteItems } from '../../commands/palette';
 import { keyLabel } from '../../keys/describe';
 import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
+import { keepInView } from '../../lib/scroll';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { useData } from '../../store/data';
 import { useShallow } from 'zustand/react/shallow';
 import { SelectionMarker, HintText } from '../../ui';
 import { DialogShell } from './Dialog';
-
-const WINDOW = 10;
 
 const HINTS: HintSpec[] = [
   { keys: ['palette.next', 'palette.previous'], each: true, separator: ' / ', label: 'move' },
@@ -54,7 +53,12 @@ export function CommandPalette() {
   );
   const list = filterPalette(all, palette.q, screen);
   const hi = Math.min(palette.hi, Math.max(0, list.length - 1));
-  const start = Math.max(0, hi - (WINDOW - 1));
+
+  const rows = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rows.current?.children[hi];
+    if (rows.current && el instanceof HTMLElement) keepInView(rows.current, el);
+  }, [hi, palette.q, palette.open]);
 
   return (
     <DialogShell
@@ -69,7 +73,7 @@ export function CommandPalette() {
       placement="top"
       className="flex w-155 max-w-[92vw] flex-col rounded-dialog border border-line-popover bg-panel shadow-palette"
     >
-      <div className="flex h-11.5 items-center gap-2.5 border-b border-line-card px-3.5">
+      <div className="flex h-11.5 flex-none items-center gap-2.5 border-b border-line-card px-3.5">
         <span className="font-mono text-subheading font-semibold text-accent">{keyLabel('palette.open')}</span>
         <input
           id={IDS.paletteInput}
@@ -85,43 +89,46 @@ export function CommandPalette() {
           </span>
         )}
       </div>
-      <div className="flex flex-col py-1.5" role="listbox">
-        {list.length === 0 && (
-          <p data-part="nothing" className="px-3.5 py-2 text-body text-fg-tertiary">
-            No command matches “{palette.q.trim()}”
-          </p>
-        )}
-        {list.slice(start, start + WINDOW).map((c, j) => {
-          const on = start + j === hi;
-          return (
-            <div
-              key={itemKey(c)}
-              role="option"
-              tabIndex={-1}
-              aria-selected={on}
-              onClick={() => {
-                setPaletteHi(start + j);
-                runCommand('palette.run');
-              }}
-              className={cn(
-                'grid h-8 cursor-pointer grid-cols-[--spacing(3.5)_--spacing(21)_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 hover:bg-press',
-                on ? 'bg-hover' : 'bg-transparent',
-              )}
-            >
-              <SelectionMarker on={on} />
-              <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-muted">
-                {c.group.toUpperCase()}
-              </span>
-              <span className="truncate text-body text-fg">{c.label}</span>
-              <span className="font-mono text-hint text-fg-tertiary">{keyLabel(c.hintFrom ?? c)}</span>
-            </div>
-          );
-        })}
+      {/* Ten rows, fewer on a short window: the palette stays clear of the key-hint line. */}
+      <div className="flex min-h-0 flex-col py-1.5">
+        <div ref={rows} role="listbox" className="relative max-h-80 scrollbar-none overflow-y-auto">
+          {list.length === 0 && (
+            <p data-part="nothing" className="px-3.5 py-2 text-body text-fg-tertiary">
+              No command matches “{palette.q.trim()}”
+            </p>
+          )}
+          {list.map((c, i) => {
+            const on = i === hi;
+            return (
+              <div
+                key={itemKey(c)}
+                role="option"
+                tabIndex={-1}
+                aria-selected={on}
+                onClick={() => {
+                  setPaletteHi(i);
+                  runCommand('palette.run');
+                }}
+                className={cn(
+                  'grid h-8 cursor-pointer grid-cols-[--spacing(3.5)_--spacing(21)_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 hover:bg-press',
+                  on ? 'bg-hover' : 'bg-transparent',
+                )}
+              >
+                <SelectionMarker on={on} />
+                <span className="font-mono text-badge font-semibold tracking-[.1em] text-fg-muted">
+                  {c.group.toUpperCase()}
+                </span>
+                <span className="truncate text-body text-fg">{c.label}</span>
+                <span className="font-mono text-hint text-fg-tertiary">{keyLabel(c.hintFrom ?? c)}</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
       <HintText
         spaced
         hints={resolveHints(HINTS, ['palette'])}
-        className="border-t border-line-card px-3.5 py-2 text-fg-tertiary"
+        className="flex-none border-t border-line-card px-3.5 py-2 text-fg-tertiary"
       />
     </DialogShell>
   );

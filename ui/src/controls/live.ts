@@ -17,9 +17,8 @@ import { useData, type DataState } from '../store/data';
 import { selectedCount } from '../store/selection';
 import { specsByControl, type ControlModel, type Specs } from './model';
 import { formatOptions } from '../domain/formats';
-import { NO_VALUES } from '../domain/library';
 import { isSingleDay } from '../store/roll';
-import { filterChoice, mirroredChoice, processChoice, SEGMENTED_FILTERS, shotChoice } from './choices';
+import { mirroredChoice, processChoice, shotChoice } from './choices';
 import { conversionRows, formatControl, offlineConversionRows } from './conversion';
 import { exportRows, type ExportActions, type ExportInput } from './export';
 import { preferenceRows, type PreferenceActions, type PreferenceInput } from './preferences';
@@ -241,22 +240,18 @@ function liveRows(): Row[] {
   return input ? sidebarRows(s.detailTab, input, ACTIONS) : [];
 }
 
-/** The choices on show that aren't settings: a form's, the library's filters. */
+/** A form's choices on show that aren't settings. */
 function choiceRows(): Row[] {
   const s = app();
   const d = useData.getState();
   const custom = s.stock.custom;
   const roll = s.rollId ? d.rolls[s.rollId] : undefined;
   const setup = d.setups.find((x) => x.id === s.setupLib?.selected);
-  const values = d.view?.values ?? NO_VALUES;
   return [
     ...(custom ? [processChoice(custom.process, (process) => s.stockCustomSet({ process }))] : []),
     ...(s.screen === 'roll' && roll ? [shotChoice(isSingleDay(s, roll), s.setShotMode)] : []),
     ...(s.overlay === 'setups' && setup
       ? [mirroredChoice(setup.mirrored, (m) => void s.updateSetup({ mirrored: m }))]
-      : []),
-    ...(s.screen === 'library'
-      ? SEGMENTED_FILTERS.map((k) => filterChoice(k, s.query.filters, values, s.setFilter))
       : []),
   ].map(controlRow);
 }

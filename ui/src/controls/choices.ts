@@ -1,6 +1,5 @@
 // Choices that aren't settings, as controls (FR-KEY-10): one Tab stop, ↑ ↓ through the options. Their component draws one, the keys read it (live.ts).
-import type { FilterValues, Filters, Process } from '../backend/contract.gen';
-import { FILTER_KEYS, FILTERS, filterOptions, type FilterKey } from '../domain/library';
+import type { Process } from '../backend/contract.gen';
 import { MIRRORED_OPTIONS } from '../domain/setups';
 import { PROCESS_LABELS } from '../domain/stocks';
 import { viewChoice, type ControlModel } from './model';
@@ -54,19 +53,3 @@ export const processChoice = (process: Process, set: (process: Process) => void)
 
 export const mirroredChoice = (mirrored: boolean, set: (mirrored: boolean) => void) =>
   choice('setupMirrored', 'Mirrored', MIRRORED_OPTIONS, mirrored ? 'yes' : 'no', (v) => set(v === 'yes'));
-
-/** The library's filters drawn as a row of options, All first. */
-export const SEGMENTED_FILTERS = FILTER_KEYS.filter((k) => FILTERS[k].control === 'segmented');
-
-export function filterChoice(
-  key: FilterKey,
-  filters: Filters,
-  values: FilterValues,
-  set: (patch: Partial<Filters>) => void,
-): ControlModel {
-  const options = filterOptions(key, values);
-  const shown = [{ value: '', label: 'All' }, ...options.map((o) => ({ value: String(o.value), label: o.label }))];
-  return choice(`filter.${key}`, FILTERS[key].label, shown, String(filters[key] ?? ''), (text) =>
-    set({ [key]: options.find((o) => String(o.value) === text)?.value ?? null }),
-  );
-}
