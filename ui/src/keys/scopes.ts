@@ -2,6 +2,7 @@
 import type { Screen } from '../domain/types';
 import type { AppState } from '../store/app';
 import { useData } from '../store/data';
+import { focusGiven } from '../store/dom';
 import { fastImport, turnAsked } from '../store/import';
 import { OVERLAY_IDS, type OverlayId } from '../store/overlays';
 
@@ -106,7 +107,7 @@ function onScreen(st: StateFor): readonly Scope[] {
   return SCREEN_SCOPES[st.screen];
 }
 
-/** A control's ↵, Space and ⇧↵ are an open mode's, and its Esc a mode's or a dialog's (SPEC §7.4). */
+/** A control's ↵, Space, ⇧↵ and Esc are an open mode's (SPEC §7.4). */
 const BROUGHT: Partial<Record<Scope, readonly Scope[]>> = { controls: ['controlOptions', 'controlLeave'] };
 
 const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
@@ -117,7 +118,8 @@ const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
   importRepeat: (st) => fastImport(st.imp, useData.getState()),
   importTurn: (st) => turnAsked(st.imp, useData.getState().importFolder.listing),
   controlOptions: (st) => !modeOpen(st),
-  controlLeave: (st) => !modeOpen(st) && !st.overlay,
+  // A dialog over a mode has the keys.
+  controlLeave: (st) => !!st.overlay || !modeOpen(st),
   buttonLeave: (st) => !modeOpen(st) && !st.overlay,
 };
 
@@ -145,7 +147,9 @@ function focusScopes(target: EventTarget | null): Scope[] {
   // A button reached with Tab keeps its own Enter and Space, and Esc lets go of it before it goes back.
   else if (target instanceof HTMLButtonElement && target.matches(':focus-visible'))
     out.unshift('button', 'buttonLeave');
-  return out;
+  // A dialog's button is Cancel's to Esc, and so is the focus it gave itself (Preferences' first control).
+  const closes = focusGiven(target) || (target instanceof HTMLButtonElement && !!target.closest('[data-dlg]'));
+  return closes ? out.filter((s) => s !== 'controlLeave') : out;
 }
 
 export function placeScopes(target: EventTarget | null, st: StateFor): Scope[] {

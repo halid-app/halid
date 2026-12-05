@@ -284,7 +284,7 @@ describe('the frame panel', () => {
 });
 
 describe('the Preferences sheet', () => {
-  it('Ctrl , opens it on its first control, with the same keys; Esc closes it', async () => {
+  it('Ctrl , opens it on its first control, with the same keys; Esc lets go of a control focus moved to, then closes it', async () => {
     await openEdit();
     await press('Ctrl+Comma');
     expect(s().overlay).toBe('prefs');
@@ -305,6 +305,20 @@ describe('the Preferences sheet', () => {
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.055);
     await press('Backspace');
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.05);
+    await press('Escape');
+    expect([s().overlay, document.activeElement?.getAttribute('data-component')]).toEqual([
+      'prefs',
+      'PreferencesSheet',
+    ]);
+    await press('Escape');
+    expect(s().overlay).toBeNull();
+  });
+
+  it('Esc on the control it opened on closes it', async () => {
+    await openEdit();
+    await press('Ctrl+Comma');
+    await press('ArrowDown');
+    expect(focused()).toBe('theme');
     await press('Escape');
     expect(s().overlay).toBeNull();
   });
