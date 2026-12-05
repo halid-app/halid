@@ -726,9 +726,12 @@ export const useApp = create<Store>()((set, get) => {
 });
 
 watchNav(useApp);
-// A message is about the page it was said on: messages said on arriving come after the page change.
+// A message is about the page it was said on, the failure page too: messages said on arriving come after the page change.
 useApp.subscribe((s, prev) => {
-  if ((s.screen !== prev.screen || s.rollId !== prev.rollId) && s.toastMsg === prev.toastMsg)
+  if (
+    (s.screen !== prev.screen || s.rollId !== prev.rollId || s.failure !== prev.failure) &&
+    s.toastMsg === prev.toastMsg
+  )
     useApp.setState({ toastMsg: null });
 });
 watchRemap(useApp);
