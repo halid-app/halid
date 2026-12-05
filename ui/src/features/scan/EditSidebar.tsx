@@ -14,7 +14,7 @@ import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Button, ButtonKey } from '../../ui';
+import { Button, ButtonKey, CapsLabel } from '../../ui';
 import { ExposureHint, ExposureReadout } from './ExposureReadout';
 import { FrameHeading } from './FrameHeading';
 import { Histogram } from './Histogram';
@@ -111,7 +111,9 @@ function LabRecipe() {
   const recipe = open?.variant.recipe;
   return (
     <div data-component="LabRecipe" className="flex min-w-0 items-center gap-2 px-0.5">
-      <span className="flex-none font-mono text-badge font-semibold tracking-[.12em] text-fg-muted">RECIPE</span>
+      <CapsLabel as="span" className="flex-none">
+        RECIPE
+      </CapsLabel>
       <span
         className="min-w-0 flex-1 truncate text-small text-fg-secondary"
         title={recipe ? `Under these steps: ${recipeSteps(recipe, open.variant.meta.filmType, steps)}` : undefined}

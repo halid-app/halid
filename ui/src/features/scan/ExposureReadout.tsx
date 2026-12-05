@@ -2,13 +2,14 @@ import { EFFECTS, formatEv, tryText, type Assessment } from '../../domain/exposu
 import { correctionCommand } from '../../domain/steps';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
+import { CapsLabel } from '../../ui';
 
 /** Edit deck: "EV −0.3 Balanced", live with the corrections. `null`: not rendered yet. */
 export function ExposureReadout({ ev, verdict }: { ev: number | null; verdict: Assessment }) {
   const tone = verdict.warn ? 'text-fg' : 'text-fg-tertiary';
   return (
     <div data-component="ExposureReadout" className="flex min-w-0 items-baseline gap-2.5">
-      <span className="font-mono text-label font-medium tracking-[.08em] text-fg-muted">EV</span>
+      <CapsLabel as="span">EV</CapsLabel>
       <span className={cn('font-mono text-readout-s leading-none font-medium tabular-nums', tone)}>
         {ev === null ? '—' : formatEv(ev)}
       </span>

@@ -3,15 +3,13 @@ import type { BeforeShows } from '../backend/contract.gen';
 import { BEFORE_BADGE } from '../domain/controls';
 import { cn } from '../lib/cn';
 
-/** A heading where it heads a section. */
-export function SectionLabel({
+/** The small caps label (SPEC §10), in its one spelling: over a readout's value, heading a section, naming what's beside it. */
+export function CapsLabel({
   as: Tag = 'div',
   className,
   ...props
-}: HTMLAttributes<HTMLElement> & { as?: 'div' | 'h3' }) {
-  return (
-    <Tag className={cn('font-mono text-label font-semibold tracking-[.16em] text-fg-muted', className)} {...props} />
-  );
+}: HTMLAttributes<HTMLElement> & { as?: 'div' | 'span' | 'h3' | 'h4' }) {
+  return <Tag className={cn('font-mono text-label text-fg-muted uppercase', className)} {...props} />;
 }
 
 /** The rest of the app selects nothing (NFR-PLAT-02): this is the one way back in. */
@@ -48,10 +46,7 @@ export function Note({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
 export function BeforeBadge({ shows, className }: { shows: BeforeShows; className?: string }) {
   return (
     <div
-      className={cn(
-        'h-5 border border-line-strong bg-app px-2 font-mono text-micro leading-4.5 font-semibold tracking-[.12em] text-fg',
-        className,
-      )}
+      className={cn('h-5 border border-line-strong bg-app px-2 font-mono text-label leading-4.5 text-fg', className)}
     >
       {BEFORE_BADGE[shows]}
     </div>

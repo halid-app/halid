@@ -149,10 +149,11 @@
     },
     "label": {
       "family": "mono",
-      "size": 10.5,
+      "size": 10,
       "weight": 600,
-      "letterSpacing": "0.16em",
-      "transform": "uppercase"
+      "letterSpacing": "0.12em",
+      "transform": "uppercase",
+      "note": "The small caps label, in one spelling: a readout's, a group's or a section's heading, a month's, the import's steps."
     },
     "badge": {
       "family": "mono",

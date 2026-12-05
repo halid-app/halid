@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import type { CustomStockDraft } from '../../store/pickers';
 import { useData } from '../../store/data';
-import { Badge, Button, ButtonKey, Segmented, SectionLabel, TextField } from '../../ui';
+import { Badge, Button, ButtonKey, Segmented, CapsLabel, TextField } from '../../ui';
 
 /** "+ Add custom stock": its name, process and ISO (FR-LIB-03). */
 function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
@@ -26,7 +26,7 @@ function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
       }}
       className="flex flex-col gap-3 p-3"
     >
-      <SectionLabel>NEW CUSTOM STOCK</SectionLabel>
+      <CapsLabel>NEW CUSTOM STOCK</CapsLabel>
       <div className="grid grid-cols-[--spacing(16)_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-control">
         <span className="text-fg-tertiary">Name</span>
         <TextField

@@ -2,7 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import type { Keyed } from '../keys/describe';
 import { cn } from '../lib/cn';
 import { KeyText } from './KeyText';
-import { SectionLabel } from './Text';
+import { CapsLabel } from './Text';
 
 /** A group of settings under its heading, a hairline under that: Preferences' groups, Keys' groups. */
 export function Section({
@@ -13,9 +13,9 @@ export function Section({
 }: Omit<HTMLAttributes<HTMLElement>, 'title'> & { title: ReactNode }) {
   return (
     <section className={cn('flex flex-none flex-col', className)} {...props}>
-      <SectionLabel as="h3" className="border-b border-line-sheet pb-1">
+      <CapsLabel as="h3" className="border-b border-line-sheet pb-1">
         {title}
-      </SectionLabel>
+      </CapsLabel>
       {children}
     </section>
   );
@@ -37,7 +37,7 @@ export function GroupHeading({
     <div
       data-component="ControlGroup"
       className={cn(
-        'flex min-w-0 flex-none items-center gap-2.5 font-mono text-badge font-semibold tracking-[.12em]',
+        'flex min-w-0 flex-none items-center gap-2.5 font-mono text-label',
         all ? 'text-scope-tag' : 'text-fg-muted',
         className,
       )}

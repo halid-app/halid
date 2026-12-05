@@ -21,4 +21,4 @@ export { Slider } from './Slider';
 export { SprocketBand } from './SprocketBand';
 export { StepKey } from './StepKey';
 export { StripFrame } from './StripFrame';
-export { BeforeBadge, CopyableText, Note, ProgressBar, SectionLabel, SelectionMarker } from './Text';
+export { BeforeBadge, CapsLabel, CopyableText, Note, ProgressBar, SelectionMarker } from './Text';

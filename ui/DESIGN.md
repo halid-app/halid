@@ -114,9 +114,9 @@ typography:
     fontWeight: 400
   label:
     fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
-    fontSize: "10.5px"
+    fontSize: "10px"
     fontWeight: 600
-    letterSpacing: "0.16em"
+    letterSpacing: "0.12em"
   badge:
     fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
     fontSize: "9.5px"
@@ -209,6 +209,7 @@ From SPEC.md §10, *Visual direction*:
 - **Headers are readouts, the same on every page.** A small caps label over each value, set apart by space alone: no lines between them, no boxes round keys or notes.
   - A key is a plain letter beside its label (*Sort S*), and a setting is a menu: its value, then ▾.
   - Notes that need attention are plain caps (NO FLAT-FIELD, OFFLINE).
+  - The small caps label is set one way wherever it names what's beside it: over a readout's value, heading a group, a section or a month, the import's steps. It's the type scale's `label`.
   - Back is a `‹` first, the shortcut sheet's `?` last, and the header's buttons have no border, except the orange primary.
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
 - **Display (NFR-ACC-01).**
@@ -257,7 +258,7 @@ Each step is a `text-<step>` utility that sets its size and, where it has them, 
 - `heading`: sans
 - `body`: sans
 - `small`: sans
-- `label`: mono, uppercase
+- `label`: mono, uppercase. The small caps label, in one spelling: a readout's, a group's or a section's heading, a month's, the import's steps.
 - `badge`: mono
 - `edge-print`: mono
 - `keycap`: mono
