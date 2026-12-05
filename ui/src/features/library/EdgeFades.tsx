@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { cn } from '../../lib/cn';
 
 /** Measured in the commit that draws the row: in an effect, a fast scroll would hit React's limit of 50 nested updates. */
 export function useOutOfView() {
@@ -22,21 +23,30 @@ export function useOutOfView() {
   return [out, watch] as const;
 }
 
+/** What the row sits on, so its edges fade into it. */
+const GROUND = { app: 'from-app', selected: 'from-row-selected' } as const;
+
 /** A row that runs on fades out at that edge (FR-LIB-07): inside a `relative` box round it. */
-export const EdgeFades = ({ out }: { out: { before: boolean; after: boolean } }) => (
+export const EdgeFades = ({
+  out,
+  on = 'app',
+}: {
+  out: { before: boolean; after: boolean };
+  on?: keyof typeof GROUND;
+}) => (
   <>
     {out.before && (
       <div
         aria-hidden
         data-part="before"
-        className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-app"
+        className={cn('pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r', GROUND[on])}
       />
     )}
     {out.after && (
       <div
         aria-hidden
         data-part="after"
-        className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-app"
+        className={cn('pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l', GROUND[on])}
       />
     )}
   </>
