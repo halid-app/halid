@@ -227,31 +227,44 @@ export interface KeyGroup {
   rows: KeyRow[];
 }
 
-/** Grouped as the shortcut sheet groups them, the rest under OTHER. */
+/** A place as a group's title: "RECIPE LIBRARY". */
+const placeTitle = (where: string) => where.replace(/^the /, '').toUpperCase();
+
+/** Grouped as the shortcut sheet groups them; the rest by where they work, a place with one action under OTHER. */
 export function keyGroups(name: KeyPreset, overrides: readonly KeyOverride[], query = ''): KeyGroup[] {
   const sheet = shortcutSheet();
-  const groupOf = (a: Action) =>
-    sheet.find((g) => g.rows.some((r) => r.commands?.includes(a.command)))?.title ?? 'OTHER';
-  const matches = matchesWords(query);
-  const groups = new Map<string, KeyRow[]>([...sheet.map((g) => [g.title, []] as [string, KeyRow[]]), ['OTHER', []]]);
+  const listed = (a: Action) => sheet.find((g) => g.rows.some((r) => r.commands?.includes(a.command)))?.title;
   const preset = rebindable(keymapFor(name));
-  for (const { action, keys } of rebindable(keymapFor(name, overrides))) {
-    const row: KeyRow = {
-      action,
-      label: actionLabel(action),
-      where: scopeName(action.scope),
-      caps: keys.map(keyCaps),
-      changed: overrides.some((o) => o.preset === name && sameAction(o, action)),
-      presetCaps: preset.find((a) => sameAction(a.action, action))?.keys.map(keyCaps) ?? [],
-    };
+  const rows = rebindable(keymapFor(name, overrides)).map(({ action, keys }): KeyRow => ({
+    action,
+    label: actionLabel(action),
+    where: scopeName(action.scope),
+    caps: keys.map(keyCaps),
+    changed: overrides.some((o) => o.preset === name && sameAction(o, action)),
+    presetCaps: preset.find((a) => sameAction(a.action, action))?.keys.map(keyCaps) ?? [],
+  }));
+  // Counted before the search, so a row never changes group as the query does.
+  const unlisted = rows.filter((r) => !listed(r.action)).map((r) => r.where);
+  const groupOf = (r: KeyRow) => {
+    const title = listed(r.action) ?? placeTitle(r.where);
+    const own = sheet.some((g) => g.title === title) || unlisted.filter((w) => w === r.where).length > 1;
+    return own ? title : 'OTHER';
+  };
+  const matches = matchesWords(query);
+  const groups = new Map<string, KeyRow[]>(sheet.map((g) => [g.title, []]));
+  for (const row of rows) {
     const caps = row.caps.flat();
-    if (matches(row.label, row.where, caps.join(' '), caps.join(''))) groups.get(groupOf(action))!.push(row);
+    if (!matches(row.label, row.where, caps.join(' '), caps.join(''))) continue;
+    const title = groupOf(row);
+    groups.set(title, [...(groups.get(title) ?? []), row]);
   }
   return [...groups]
     .filter(([, rows]) => rows.length)
+    .sort(([a], [b]) => Number(a === 'OTHER') - Number(b === 'OTHER'))
     .map(([title, rows]) => {
       const place = placeOf(title);
-      return { title, rows: rows.map((r) => (r.where.toLowerCase() === place ? { ...r, where: '' } : r)) };
+      const said = (r: KeyRow) => r.where.toLowerCase() === place || placeTitle(r.where) === title;
+      return { title, rows: rows.map((r) => (said(r) ? { ...r, where: '' } : r)) };
     });
 }
 
