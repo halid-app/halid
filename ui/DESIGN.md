@@ -70,8 +70,6 @@ colors:
   cap: "#c9c9c6"
   step-zero: "#8a8a87"
   highlight: "#d9d9d6"
-  inactive: "#333332"
-  cap-inactive: "#454544"
   tick-auto: "#62625f"
   well: "#101010"
   well-line: "#1f1f1f"
@@ -199,7 +197,7 @@ From SPEC.md §10, *Visual direction*:
   - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
   - The active frame is marked on the film edge instead, with a thin neutral line a few pixels clear of the picture (Review). Edit shows the frame alone on the surround (§5.1).
   - Anything drawn on a photo (a crop box, handles, corners, sample rectangles, clipping patterns) is neutral white with a dark outline.
-  - The one exception to "photos and orange": small colour-hint dots on the correction keys, which show which way each key moves the colour (cyan or red, and so on). They sit on the Lab tab's step buttons, hidden on B&W rolls, and on the keys Preferences and the welcome draw: never next to a photo.
+  - The one exception to "photos and orange": small colour-hint dots on the correction keys, which show which way each key moves the colour (cyan or red, and so on). They sit on the Lab tab's step buttons and on the keys Preferences and the welcome draw: never next to a photo.
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
 - **Film is the visual language.**
   - Frames sit in black film strips: sprocket holes on 35mm, a plain edge on 120.
@@ -244,7 +242,7 @@ Each colour is a Tailwind utility of the same name (`bg-app`, `text-fg-muted`, `
 - **Colour hints: the dots on the correction keys (never next to a photo):** `hint-cyan`, `hint-red`, `hint-magenta`, `hint-green`, `hint-yellow`, `hint-blue`
 - **Scope tags (ALL), tooltips, the frame panel:** `scope-tag`, `scope-tag-border`, `tooltip-bg`, `tooltip-border`, `tooltip-underline`, `frame-panel`
 - **Export (v7): the blocked box, the chosen job in the queue, progress bars:** `blocked`, `job-selected`, `progress-fill`, `progress-track`
-- **Greys outside design-tokens.json, in index.css:** `fg-soft` (unselected roll names, sheet rows), `cap` (key-cap glyphs (not `keycap`: that name is a type size)), `step-zero` (a zero step in a small readout), `highlight` (active-frame outline, ACCEPTED fill, picked dates), `inactive` (B&W C/M/Y in the large readout), `cap-inactive`, `tick-auto` (roll navigator: AUTO tick, 3:1 as a graphic), `well` (histogram wells, offline banner), `well-line`, `row-hover`, `row-selected`, `press` (button hover, active caption cell), `toast`, `line-card`, `line-page`, `line-popover`, `line-sheet`, `line-badge` (a setup's flat-field badge), `perforation-empty`
+- **Greys outside design-tokens.json, in index.css:** `fg-soft` (unselected roll names, sheet rows), `cap` (key-cap glyphs (not `keycap`: that name is a type size)), `step-zero` (a zero step in a small readout), `highlight` (active-frame outline, ACCEPTED fill, picked dates), `tick-auto` (roll navigator: AUTO tick, 3:1 as a graphic), `well` (histogram wells, offline banner), `well-line`, `row-hover`, `row-selected`, `press` (button hover, active caption cell), `toast`, `line-card`, `line-page`, `line-popover`, `line-sheet`, `line-badge` (a setup's flat-field badge), `perforation-empty`
 
 ## Typography
 

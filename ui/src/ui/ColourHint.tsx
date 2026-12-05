@@ -19,11 +19,9 @@ interface ColourHintProps {
   k: LabControl;
   /** The more-of end (darker, more contrast, more cyan …), or the other. */
   more: boolean;
-  /** Hidden: an inactive step on B&W. */
-  hidden?: boolean;
 }
 
-export function ColourHint({ k, more, hidden }: ColourHintProps) {
+export function ColourHint({ k, more }: ColourHintProps) {
   const hint: { bg: string; ring?: boolean } = HINTS[k][more ? 0 : 1];
   return (
     <span
@@ -31,8 +29,8 @@ export function ColourHint({ k, more, hidden }: ColourHintProps) {
       aria-hidden
       className="size-1.75 flex-none rounded-full"
       style={{
-        background: hidden ? 'transparent' : hint.bg,
-        boxShadow: !hidden && hint.ring ? '0 0 0 1px var(--color-fg-tertiary)' : undefined,
+        background: hint.bg,
+        boxShadow: hint.ring ? '0 0 0 1px var(--color-fg-tertiary)' : undefined,
       }}
     />
   );

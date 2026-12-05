@@ -255,15 +255,16 @@ describe('Edit', () => {
     expect(frame().stats!.ev).toBeLessThan(before);
   });
 
-  it('C/M/Y and S are inactive on B&W rolls', async () => {
+  it('C/M/Y and S are refused on B&W rolls, and say why', async () => {
     await s().openScan('hp', 4);
     useApp.setState({ screen: 'detail' });
     await press('KeyU');
     expect(frame().edit.lab.c).toBe(0);
-    expect(s().toastMsg).toBe('C is inactive on B&W rolls');
+    expect(s().toastMsg).toBe('A B&W roll has no colour');
+    useApp.setState({ toastMsg: null });
     await press('KeyR');
     expect(frame().edit.lab.s).toBe(0);
-    expect(s().toastMsg).toBe('S is inactive on B&W rolls');
+    expect(s().toastMsg).toBe('A B&W roll has no colour');
   });
 
   it('1–5 switch the Edit tabs', async () => {

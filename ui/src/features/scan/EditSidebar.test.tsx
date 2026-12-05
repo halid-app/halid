@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { backend } from '../../backend';
 import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
+import { visiblePalette } from '../../commands/palette';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import type { SamplingMode } from '../../store/mode';
@@ -369,6 +370,38 @@ describe('the exposure hint', () => {
     });
     await settle();
     expect(hint()).toBe('Try W (lighter) or D (less contrast)');
+  });
+});
+
+describe('the Lab tab on B&W (FR-LAB-13)', () => {
+  const lab = () => document.querySelector('[data-component="StepReadoutLarge"]')!;
+  const steps = () =>
+    [...lab().querySelectorAll('[data-component="StepColumn"]')].map((c) => c.firstElementChild!.textContent);
+  const colour = () => [...lab().querySelectorAll('[data-ctl="pickNeutral"], [data-ctl="resetColour"]')].length;
+  const dot = () => !!document.querySelector('[role="tab"][aria-selected="true"] .bg-accent');
+  const process = (value: string) => act(() => s().control('process', { type: 'set', value }));
+
+  it('draws D and K alone; the steps C-41 gave stay, unused, and come back with it', async () => {
+    await openEdit('Lab'); // CineStill 16: D+2 M−1
+    await press('KeyS');
+    await press('KeyS');
+    expect(steps()).toEqual(['Density', 'Contrast', 'Saturation', 'Cyan', 'Magenta', 'Yellow']);
+    expect(lab().textContent).toContain('COLOUR');
+    expect(colour()).toBe(2);
+    expect(dot()).toBe(true);
+    await process('bw');
+    await settle();
+    expect(steps()).toEqual(['Density', 'Contrast']);
+    expect(lab().textContent).not.toContain('COLOUR');
+    expect(colour()).toBe(0);
+    expect(visiblePalette(s()).map((i) => i.command)).not.toContain('edit.resetColour');
+    // M−1 is all it has: nothing on show has changed.
+    expect(dot()).toBe(false);
+    await process('c41');
+    await settle();
+    expect(steps()).toHaveLength(6);
+    expect(frame().steps).toMatchObject({ d: 0, m: -1 });
+    expect(dot()).toBe(true);
   });
 });
 

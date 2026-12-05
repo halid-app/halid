@@ -9,6 +9,7 @@ import type {
   VariantView,
 } from '../backend/contract.gen';
 import { baseText, levelsText } from '../domain/density';
+import { correctionsText } from '../domain/steps';
 import type { DetailTab } from '../domain/types';
 import { key, keyLabel, keysText } from '../keys/describe';
 import type { Values } from '../store/data';
@@ -294,8 +295,9 @@ export interface SidebarTabView {
 export function sidebarTabs(tabs: readonly DetailTab[], input: SidebarInput, act: SidebarActions): SidebarTabView[] {
   return tabs.map((tab) => {
     const rows = rowsOf(tab, input, act);
-    const lab = input.frame.steps;
-    const changed = tab === 'Lab' ? Object.values(lab).some((v) => v !== 0) : changedIn(rows).length > 0;
+    // B&W's hidden C M Y and S, kept from C-41, aren't a change on show.
+    const lab = correctionsText(input.variant.meta.filmType, input.frame.steps);
+    const changed = tab === 'Lab' ? lab !== '' : changedIn(rows).length > 0;
     return { tab, rows, changed, diff: diffText(rows) };
   });
 }

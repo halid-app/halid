@@ -90,27 +90,36 @@ fn skipping_reanalyses_the_roll_levels() {
 #[test]
 fn colour_steps_are_refused_on_bw_and_change_nothing() {
     let mut core = opened(2);
-    ok(command(
-        &mut core,
-        Command::UpdateRollMeta {
-            roll: ROLL.into(),
-            patch: RollPatch {
-                stock: Some(Some(stock("ilford-hp5-plus"))),
-                ..Default::default()
+    ok(act(&mut core, 1, step(LabControl::C, true)));
+    let restock = |core: &mut Core, id: &str| {
+        ok(command(
+            core,
+            Command::UpdateRollMeta {
+                roll: ROLL.into(),
+                patch: RollPatch {
+                    stock: Some(Some(stock(id))),
+                    ..Default::default()
+                },
             },
-        },
-    ));
+        ));
+    };
+    restock(&mut core, "ilford-hp5-plus");
     let before = frames(&mut core);
-    let out = act(&mut core, 1, step(LabControl::C, true));
-    assert_eq!(
-        err(&out),
-        &CommandError::Inactive {
-            control: LabControl::C
-        }
-    );
-    assert!(out.effects.is_empty());
-    assert_eq!(frames(&mut core), before);
+    assert_eq!(before[0].lab.c, 1, "kept from C-41");
+    for action in [step(LabControl::C, true), Action::ResetColour] {
+        let out = act(&mut core, 1, action);
+        assert_eq!(
+            err(&out),
+            &CommandError::Inactive {
+                control: LabControl::C
+            }
+        );
+        assert!(out.effects.is_empty());
+        assert_eq!(frames(&mut core), before);
+    }
     ok(act(&mut core, 1, step(LabControl::D, true)));
+    restock(&mut core, "kodak-portra-400");
+    assert_eq!(frames(&mut core)[0].lab.c, 1, "back on C-41");
 }
 
 #[test]
