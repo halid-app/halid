@@ -168,12 +168,12 @@ function listed({ rolls, roll: r, offline, values, months, prefs, teaches }: Pal
       m.key ? [item('Library', 'library.goToMonth', { label: `Go to ${m.label}`, args: { month: m.key } })] : [],
     ),
     item('Library', 'library.setView', {
-      label: 'View strips',
+      label: 'Library layout strips',
       args: { view: 'strips' },
       hintFrom: 'library.toggleView',
     }),
     item('Library', 'library.setView', {
-      label: 'View sleeves',
+      label: 'Library layout sleeves',
       args: { view: 'sleeve' },
       hintFrom: 'library.toggleView',
     }),
