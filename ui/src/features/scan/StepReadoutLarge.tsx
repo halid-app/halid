@@ -24,7 +24,6 @@ interface StepsProps {
 
 function StepColumn({
   k,
-  film,
   value,
   keyOf,
   capOf = (key) => key,
@@ -34,7 +33,6 @@ function StepColumn({
   k: LabControl;
   value: number;
 }) {
-  const off = isInactive(film, k);
   const flipped = turnedRound(k, invert);
   const key = (up: boolean, more: boolean) => {
     const keyText = keyOf(k, up ? 1 : -1);
@@ -43,7 +41,6 @@ function StepColumn({
         k={k}
         up={up}
         more={more}
-        off={off}
         cap={capOf(keyText)}
         title={`${STEP_NAMES[k]} ${up ? '+' : '−'} (${keyText}) · ${STEP_EFFECTS[k][more ? 0 : 1]}`}
         onClick={() => onStep(k, up ? 1 : -1)}
@@ -53,14 +50,12 @@ function StepColumn({
   };
   return (
     <div data-component="StepColumn" className="flex min-w-0 flex-col items-center gap-0.75">
-      <span className={cn('text-meta whitespace-nowrap', off ? 'text-fg-disabled' : 'text-fg-secondary')}>
-        {STEP_NAMES[k]}
-      </span>
+      <span className="text-meta whitespace-nowrap text-fg-secondary">{STEP_NAMES[k]}</span>
       {key(true, !flipped)}
       <span
         className={cn(
           'py-px font-mono text-[length:var(--spacing-step-value)] leading-none font-medium tabular-nums',
-          off ? 'text-inactive' : value ? 'text-accent' : 'text-fg',
+          value ? 'text-accent' : 'text-fg',
         )}
       >
         {signed(value)}
@@ -80,7 +75,7 @@ interface StepReadoutLargeProps extends StepsProps {
   resetColourKey: string;
 }
 
-/** Edit's Lab tab: TONE (D, K, S) and COLOUR (C, M, Y), as the keys sit. */
+/** Edit's Lab tab: TONE (D, K, S) and COLOUR (C, M, Y), as the keys sit; on B&W, D and K alone (FR-LAB-13). */
 export function StepReadoutLarge({
   onPickNeutral,
   onResetColour,
@@ -88,10 +83,11 @@ export function StepReadoutLarge({
   resetColourKey,
   ...props
 }: StepReadoutLargeProps) {
-  const bw = props.film === 'bw';
+  const shown = (ks: readonly LabControl[]) => ks.filter((k) => !isInactive(props.film, k));
+  const colour = shown(STEP_GROUPS.colour);
   const column = (k: LabControl) => <StepColumn key={k} k={k} value={props.steps[k]} {...props} />;
   const action = (id: string, label: string, key: string, title: string, run: () => void) => (
-    <Button size="20" disabled={bw} title={title} onClick={run} data-ctl={id} data-key-scope="controls">
+    <Button size="20" title={title} onClick={run} data-ctl={id} data-key-scope="controls">
       {label}
       {key && <ButtonKey>{key}</ButtonKey>}
     </Button>
@@ -100,18 +96,20 @@ export function StepReadoutLarge({
     <div data-component="StepReadoutLarge" className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 flex-col gap-1.25">
         <GroupHeading text="TONE" />
-        <div className={columns}>{STEP_GROUPS.tone.map(column)}</div>
+        <div className={columns}>{shown(STEP_GROUPS.tone).map(column)}</div>
       </div>
-      <div className="flex min-w-0 flex-col gap-1.25">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <GroupHeading text="COLOUR" className="flex-1" />
-          <div className="flex gap-1">
-            {action('pickNeutral', 'Pick neutral…', pickNeutralKey, 'Sets C M Y from a grey patch', onPickNeutral)}
-            {action('resetColour', 'Reset colour', resetColourKey, 'C M Y back to 0', onResetColour)}
+      {colour.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1.25">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <GroupHeading text="COLOUR" className="flex-1" />
+            <div className="flex gap-1">
+              {action('pickNeutral', 'Pick neutral…', pickNeutralKey, 'Sets C M Y from a grey patch', onPickNeutral)}
+              {action('resetColour', 'Reset colour', resetColourKey, 'C M Y back to 0', onResetColour)}
+            </div>
           </div>
+          <div className={columns}>{colour.map(column)}</div>
         </div>
-        <div className={columns}>{STEP_GROUPS.colour.map(column)}</div>
-      </div>
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { useApp } from '../store/app';
 import { halfPage } from '../store/scroll';
 import { controlStops } from './controls';
 import { defineCommands } from './define';
+import { hasColour } from './mode';
 
 const s = () => useApp.getState();
 
@@ -64,7 +65,7 @@ export const viewCommands = defineCommands({
       s().panBy(a.dx * by, a.dy * by);
     },
   },
-  'edit.resetColour': { title: 'Reset colour', run: () => s().resetColour() },
+  'edit.resetColour': { title: 'Reset colour', enabled: hasColour, run: () => s().resetColour() },
   'edit.rotateLeft': { title: 'Rotate 90° left', run: () => cycle('rotate', 'decrease') },
   'edit.rotateRight': { title: 'Rotate 90° right', run: () => cycle('rotate', 'increase') },
   'edit.flip': { title: 'Flip horizontal', run: () => cycle('flip', 'increase') },

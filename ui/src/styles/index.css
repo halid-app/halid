@@ -7,8 +7,6 @@
   --color-cap: #c9c9c6; /* key-cap glyphs (not `keycap`: that name is a type size) */
   --color-step-zero: #8a8a87; /* a zero step in a small readout */
   --color-highlight: #d9d9d6; /* active-frame outline, ACCEPTED fill, picked dates */
-  --color-inactive: #333332; /* B&W C/M/Y in the large readout */
-  --color-cap-inactive: #454544;
   --color-tick-auto: #62625f; /* roll navigator: AUTO tick, 3:1 as a graphic */
   --color-well: #101010; /* histogram wells, offline banner */
   --color-well-line: #1f1f1f;

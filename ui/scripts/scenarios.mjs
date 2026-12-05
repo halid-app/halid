@@ -71,6 +71,8 @@ const SCENARIOS = [
   { name: 'edit-corrections', jump: '07', steps: [{ key: 'KeyW' }, { key: 'KeyW' }, { key: 'KeyU' }, { key: 'KeyD' }] },
   { name: 'edit-undo-accept', jump: '07', app: true, steps: [{ key: 'Enter' }, { key: 'Control+KeyZ' }] },
   { name: 'edit-levels-tab', jump: '07', steps: [{ key: 'Digit3' }] },
+  // FR-LAB-13: a B&W roll's Lab tab, and its C key refused.
+  { name: 'edit-lab-bw', jump: '18', app: true, steps: [{ key: 'KeyU' }] },
   { name: 'edit-surround-mid', jump: '07', steps: [{ key: 'KeyB' }, { key: 'KeyB' }] },
   // The exposure hint under the EV, by key; then the sidebar hidden, its readout under the picture.
   { name: 'edit-exposure-hint', jump: '07', app: true, steps: [1, 2, 3].map(() => ({ key: 'Shift+KeyW' })) },

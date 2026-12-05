@@ -24,11 +24,13 @@ const onSide = () => {
 export const resizes = (out: boolean) =>
   ARROWS.map(({ edge }) => ({ command: 'mode.resize' as const, args: { edge, out } }));
 
+/** Off on B&W, which has no colour steps (FR-LAB-13, -18). */
+export const hasColour = () => useData.getState().open?.variant.meta.filmType !== 'bw';
+
 export const modeCommands = defineCommands({
   'edit.pickNeutral': {
     title: 'Pick neutral…',
-    // Off on B&W, which has no colour steps (FR-LAB-18).
-    enabled: () => useData.getState().open?.variant.meta.filmType !== 'bw',
+    enabled: hasColour,
     run: () => s().startMode('neutral'),
   },
   'edit.sampleBase': { title: 'Sample the film base…', run: () => s().startMode('base') },
