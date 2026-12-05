@@ -21,6 +21,7 @@ import { VirtualScroller } from '../features/library/VirtualScroller';
 import { shotText } from '../domain/dates';
 import { fmt } from '../domain/formats';
 import {
+  pageWidths,
   rollSpan,
   rowMonths,
   scrollToShow,
@@ -122,7 +123,14 @@ export function LibraryPage() {
             rows.map((r) => ({ format: r.format, tight: r.info.tight })),
             months,
           )
-        : sleevesLayout(rows.length, size.width, months),
+        : sleevesLayout(
+            pageWidths(
+              rows.map((r) => ({ format: r.format, frames: r.frames.length })),
+              size.width,
+            ),
+            size.width,
+            months,
+          ),
     [libView, rows, months, size.width],
   );
   // Strips aren't scrollers: in WebKit each costs a layer as it scrolls into view (NFR-PERF-08).
@@ -248,9 +256,9 @@ export function LibraryPage() {
                   months={months}
                   first={first}
                   count={count}
-                  columns={layout.columns}
-                  page={(row, i) => (
-                    <SleevePage key={row.roll.id} row={row} idx={i} selected={i === sel} still={still} />
+                  width={size.width}
+                  page={(row, i, w) => (
+                    <SleevePage key={row.roll.id} row={row} idx={i} width={w} selected={i === sel} still={still} />
                   )}
                   rows={rows}
                 />
@@ -272,41 +280,46 @@ export function LibraryPage() {
   );
 }
 
-/** A row of sleeve pages, with the months that start in it named over their pages (FR-LIB-14). */
+/** A row of sleeve pages, each as wide as its film, with the months that start in it named over their pages (FR-LIB-14). */
 function SleeveRow({
   months,
   first,
   count,
-  columns,
+  width,
   rows,
   page,
 }: {
   months: readonly Month[] | null;
   first: number;
   count: number;
-  columns: number;
+  width: number;
   rows: readonly LibraryRoll[];
-  page: (row: LibraryRoll, i: number) => ReactNode;
+  page: (row: LibraryRoll, i: number, width: number) => ReactNode;
 }) {
-  const grid = { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, columnGap: SLEEVES.gapX };
-  const named = rowMonths(months, first, count).filter((m) => m.starts);
+  const widths = pageWidths(
+    rows.slice(first, first + count).map((r) => ({ format: r.format, frames: r.frames.length })),
+    width,
+  );
+  const spans = rowMonths(months, first, count);
+  const named = spans.some((m) => m.starts);
+  // Without months, the row is one run of pages.
+  const runs = spans.length ? spans : [{ month: -1, from: 0, to: count, starts: false }];
   return (
-    <div className="flex h-full flex-col" style={{ padding: `0 ${SLEEVES.padX}px` }}>
-      {named.length > 0 && (
-        <div className="grid flex-none" style={{ ...grid, height: SLEEVES.label }}>
-          {named.map((m) => (
-            <MonthHeading
-              key={m.month}
-              month={months![m.month]}
-              className="pb-3"
-              style={{ gridColumn: `${m.from + 1} / ${m.to + 1}` }}
-            />
-          ))}
+    <div className="flex h-full items-start" style={{ padding: `0 ${SLEEVES.padX}px`, columnGap: SLEEVES.gapX }}>
+      {runs.map((m) => (
+        <div key={m.from} className="flex flex-none flex-col">
+          {named && (
+            <div className="flex-none" style={{ height: SLEEVES.label }}>
+              {m.starts && <MonthHeading month={months![m.month]} className="pb-3" />}
+            </div>
+          )}
+          <div className="flex" style={{ columnGap: SLEEVES.gapX }}>
+            {rows
+              .slice(first + m.from, first + m.to)
+              .map((row, j) => page(row, first + m.from + j, widths[m.from + j]))}
+          </div>
         </div>
-      )}
-      <div className="grid min-h-0 flex-1" style={grid}>
-        {rows.slice(first, first + count).map((row, j) => page(row, first + j))}
-      </div>
+      ))}
     </div>
   );
 }

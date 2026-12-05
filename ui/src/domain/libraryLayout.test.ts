@@ -4,14 +4,15 @@ import type { Month } from './months';
 import {
   bandOf,
   bandsNear,
+  pageWidths,
   rollSpan,
   rowMonths,
   scrollToShow,
   scrollToTop,
-  sleeveColumns,
   sleeveRows,
+  sleeveRowsOf,
+  sleeveRowStep,
   sleevesLayout,
-  sleeveWidth,
   stripsLayout,
   type StripRow,
 } from './libraryLayout';
@@ -63,30 +64,53 @@ describe('the strips view', () => {
 });
 
 describe('the sleeves view', () => {
-  it('fits as many pages across as the grid would', () => {
-    expect(sleeveColumns(1440)).toBe(3);
-    expect(sleeveColumns(1430)).toBe(3);
-    expect(sleeveColumns(1100)).toBe(2);
-    expect(sleeveColumns(200)).toBe(1);
-    expect(sleeveWidth(1440)).toBeCloseTo(445.33, 2);
+  // 36 frames of 35mm, six a strip; 12 of 6×6, three a strip.
+  const [W35, W120] = pageWidths(
+    [
+      { format: format(true), frames: 36 },
+      { format: format(false), frames: 12 },
+    ],
+    1440,
+  );
+  const mixed = [W35, W35, W120, W120, W35, W35, W35];
+
+  it('makes each page as wide as its film at one height, no wider than the row', () => {
+    expect(W35).toBeCloseTo(340.5, 2);
+    expect(W120).toBeCloseTo(206.25, 2);
+    expect(pageWidths([{ format: format(true), frames: 36 }], 300)).toEqual([252]);
   });
 
-  it('places rows of pages', () => {
-    const layout = sleevesLayout(7, 1440);
-    expect(layout.columns).toBe(3);
-    expect(layout.bands).toHaveLength(3);
-    expect(layout.bands[0].top).toBe(28);
-    expect(layout.bands[0].height).toBeCloseTo(398.1, 1);
-    expect(layout.bands[1].top).toBeCloseTo(28 + 398.1 + 32, 1);
-    expect(bandOf(layout, 6)).toBe(2);
-    expect(sleevesLayout(0, 1440).bands).toEqual([]);
+  it('fills each row with as many pages as it holds', () => {
+    expect(sleeveRowsOf(mixed, 1440).map((r) => [r.first, r.count])).toEqual([
+      [0, 4],
+      [4, 3],
+    ]);
+    const layout = sleevesLayout(mixed, 1440);
+    expect(layout.columns).toBe(4);
+    // The page, its border round the film, then the caption's two lines.
+    expect(layout.bands.map((b) => [b.top, b.height])).toEqual([
+      [28, 346],
+      [28 + 346 + 32, 346],
+    ]);
+    expect(bandOf(layout, 5)).toBe(1);
+    expect(sleevesLayout([], 1440).bands).toEqual([]);
+  });
+
+  it('steps to the page whose middle is nearest across in the row below or above, and stays at the ends', () => {
+    expect(sleeveRowStep(mixed, 1440, 1, 1)).toBe(5);
+    expect(sleeveRowStep(mixed, 1440, 2, 1)).toBe(6);
+    expect(sleeveRowStep(mixed, 1440, 3, 1)).toBe(6);
+    expect(sleeveRowStep(mixed, 1440, 6, -1)).toBe(2);
+    expect(sleeveRowStep(mixed, 1440, 0, -1)).toBe(0);
+    expect(sleeveRowStep(mixed, 1440, 5, 1)).toBe(5);
   });
 
   it('names the months that start in a row over their pages, with room for it', () => {
-    // Three across: a month of four rolls, then one of three.
+    // Three 35mm pages across: a month of four rolls, then one of three.
     const months = [month(0, 4), month(4, 3)];
-    const layout = sleevesLayout(7, 1440, months);
-    const plain = sleevesLayout(7, 1440).bands;
+    const seven = Array.from({ length: 7 }, () => W35);
+    const layout = sleevesLayout(seven, 1440, months);
+    const plain = sleevesLayout(seven, 1440).bands;
     expect(layout.bands.map((b) => [b.first, b.count])).toEqual([
       [0, 3],
       [3, 3],
