@@ -72,7 +72,10 @@ fn a_command_waits_for_its_folder_looked_for_and_its_scan_read() {
         }]
     );
     let out = ok(core.handle(Input::Fact(Fact::LookedFor {
-        gone: vec![SCAN.into()],
+        gone: vec![GoneScan {
+            scan: SCAN.into(),
+            gone: "/scans/portra".into(),
+        }],
     })));
     assert!(out
         .batch
@@ -113,7 +116,7 @@ fn start_up_looks_for_every_scans_folder() {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
             folder: "/scans/portra".into(),
-            there: false,
+            gone: Some("/scans/portra".into()),
             holds: None,
             files: None,
         }],

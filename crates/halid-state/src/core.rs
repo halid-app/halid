@@ -232,7 +232,7 @@ impl Held {
         match fact {
             Fact::LookedFor { .. } => std::mem::take(&mut self.looking),
             Fact::ScanLoaded { scan, .. }
-            | Fact::ScanUnavailable { scan }
+            | Fact::ScanUnavailable { scan, .. }
             | Fact::ScanUnreadable { scan, .. } => self.reads.remove(scan),
             Fact::DestinationChecked { folder, .. }
                 if self.destination.as_ref() == Some(folder) =>
@@ -383,7 +383,7 @@ enum Record {
 pub struct Core {
     rolls: Vec<RollEntry>,
     docs: HashMap<ScanId, ScanDocs>,
-    offline: BTreeSet<ScanId>,
+    offline: query::Offline,
     /// Scans whose saved state can't be read (NFR-REL-02): they don't open until it can.
     unreadable: BTreeMap<ScanId, StateProblem>,
     custom_stocks: Vec<Stock>,
@@ -458,7 +458,7 @@ impl Core {
         Self {
             rolls,
             docs: HashMap::new(),
-            offline: BTreeSet::new(),
+            offline: query::Offline::new(),
             unreadable: BTreeMap::new(),
             custom_stocks: init.custom_stocks,
             setups: init.setups,
@@ -507,7 +507,7 @@ impl Core {
         opening
             .into_iter()
             .chain(self.open.as_ref().map(|(scan, _)| scan))
-            .filter(|scan| !self.offline.contains(*scan))
+            .filter(|scan| !self.offline.contains_key(*scan))
             .filter_map(|scan| {
                 Some(ScanToLoad {
                     scan: scan.clone(),
@@ -529,7 +529,7 @@ impl Core {
                 .map(|i| self.rolls[i].scans.as_slice())
                 .unwrap_or_default()
                 .iter()
-                .filter(|e| !self.docs.contains_key(&e.id) && !self.offline.contains(&e.id))
+                .filter(|e| !self.docs.contains_key(&e.id) && !self.offline.contains_key(&e.id))
                 .map(|e| ScanToLoad {
                     scan: e.id.clone(),
                     folder: e.path.clone(),
@@ -581,7 +581,7 @@ impl Core {
             (Command::Export { scan, .. }, _) => (scan, Vec::new()),
             _ => return None,
         };
-        if self.offline.contains(scan) {
+        if self.offline.contains_key(scan) {
             return None;
         }
         Some((self.export_destination(scan)?, names))
@@ -743,7 +743,7 @@ impl Core {
     }
 
     fn ensure_online(&self, scan: &ScanId) -> Result<()> {
-        if self.offline.contains(scan) {
+        if self.offline.contains_key(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
         }
         Ok(())
@@ -1114,7 +1114,7 @@ impl Core {
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 // Another scan's state: nothing of it is taken or written over (FR-LIB-11).
                 if !self.is_its_folder(&scan, Some(&file.scan.id), Some(&files)) {
-                    self.set_offline(&scan, true, tx);
+                    self.set_offline(&scan, None, tx);
                     return Ok(Reply::Done);
                 }
                 self.load(&scan, *file, variants, tx);
@@ -1124,9 +1124,9 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::LookedFor { gone } => {
-                for scan in gone {
+                for GoneScan { scan, gone } in gone {
                     if self.scan_entry(&scan).is_some() {
-                        self.set_offline(&scan, true, tx);
+                        self.set_offline(&scan, Some(gone), tx);
                     }
                 }
                 Ok(Reply::Done)
@@ -1172,10 +1172,10 @@ impl Core {
                 self.save_again(tx);
                 relinked
             }
-            Fact::ScanUnavailable { scan } => {
+            Fact::ScanUnavailable { scan, gone } => {
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
-                self.set_offline(&scan, true, tx);
+                self.set_offline(&scan, gone, tx);
                 Ok(Reply::Done)
             }
             Fact::FoldersChecked { folders } => {
@@ -1466,8 +1466,7 @@ impl Core {
             }
         }
         if tx.view {
-            let offline = &self.offline;
-            let view = query::view(&self.rolls, &|s: &ScanId| offline.contains(s), &self.query);
+            let view = query::view(&self.rolls, &self.offline, &self.query);
             if self.last_view.as_ref() != Some(&view) {
                 tx.events.push(Event::LibraryView { view: view.clone() });
                 self.last_view = Some(view);

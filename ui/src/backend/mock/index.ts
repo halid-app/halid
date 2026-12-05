@@ -104,9 +104,11 @@ class MockShell implements Transport {
       preferences: this.disk.preferences,
       keymap: this.disk.keymap,
     });
-    for (const r of this.disk.library)
-      for (const s of r.scans)
-        if (!this.disk.isOnline(s.path)) this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan: s.id } });
+    const gone = this.disk.library
+      .flatMap((r) => r.scans)
+      .filter((s) => !this.disk.isOnline(s.path))
+      .map((s) => ({ scan: s.id, gone: this.disk.goneFrom(s.path) }));
+    if (gone.length) this.run({ kind: 'fact', input: { type: 'lookedFor', gone } });
     const catalog = this.run({ kind: 'command', input: { type: 'getCatalog' } });
     if (catalog.outcome.status === 'ok' && catalog.outcome.value.type === 'catalog')
       for (const f of catalog.outcome.value.formats) this.formats.set(JSON.stringify(f.format), f);
@@ -137,7 +139,9 @@ class MockShell implements Transport {
     const damaged = this.disk.damagedFile(path);
     if (damaged) return { type: 'scanUnreadable', scan, problem: { type: 'damaged', file: damaged } };
     const folder = this.disk.read(path);
-    return folder ? scanLoaded(scan, folder) : { type: 'scanUnavailable', scan };
+    return folder
+      ? scanLoaded(scan, folder)
+      : { type: 'scanUnavailable', scan, gone: this.disk.exists(path) ? null : this.disk.goneFrom(path) };
   }
 
   private run(input: Input): Response {
@@ -173,7 +177,9 @@ class MockShell implements Transport {
       run: ({ folders }) =>
         this.answers.push({
           type: 'lookedFor',
-          gone: folders.filter((f) => !this.disk.exists(f.folder)).map((f) => f.scan),
+          gone: folders
+            .filter((f) => !this.disk.exists(f.folder))
+            .map((f) => ({ scan: f.scan, gone: this.disk.goneFrom(f.folder) })),
         }),
     },
     checkDestination: {
@@ -265,7 +271,7 @@ class MockShell implements Transport {
           folders: folders.map(({ scan, folder, frames }) => {
             const there = this.disk.exists(folder);
             const holds = frames && there ? (this.disk.read(folder)?.file.scan.id ?? null) : null;
-            return { scan, folder, there, holds, files: null };
+            return { scan, folder, gone: there ? null : this.disk.goneFrom(folder), holds, files: null };
           }),
         }),
     },
@@ -744,6 +750,10 @@ const quitListeners = new Set<() => void>();
 let inUse: MockDisk | undefined;
 export function plugIn(path: string) {
   inUse?.connect(path);
+}
+/** A folder moved away, its drive still there. */
+export function moveAway(path: string) {
+  inUse?.moveAway(path);
 }
 export function requestQuit() {
   for (const l of quitListeners) l();

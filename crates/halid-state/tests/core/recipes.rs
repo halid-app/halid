@@ -294,7 +294,10 @@ fn a_variants_recipe_renders_every_frame_again_keeps_their_states_and_is_one_und
             id: "Tungsten".into()
         }
     );
-    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable {
+        scan: SCAN.into(),
+        gone: None,
+    })));
     assert_eq!(
         err(&command(&mut core, set(Some("LED panel")))),
         &CommandError::Offline { scan: SCAN.into() }

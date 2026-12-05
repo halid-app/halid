@@ -311,7 +311,11 @@ time: Span, aperture: Span | null, iso: Span | null, };
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "started" } | { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, keptAt: string | null, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "lookedFor", gone: Array<ScanId>, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "folderFound", path: string, files: Array<string>, settings: FolderSettings | null, beside: Array<Neighbour>, } | { "type": "folderProgress", rev: number, read: number, } | { "type": "folderRead", rev: number, files: Array<RawGlance>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "variantNotDeleted", scan: ScanId, variant: VariantId, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "savedAll" } | { "type": "restored", files: Array<string>, } | { "type": "startingOver", scan: ScanId, files: Array<RawFile>, } | { "type": "flatChecked", check: FlatReport, } | { "type": "keyMapWritten", path: string, problem: FileProblem | null, } | { "type": "keyMapRead", overrides: Array<KeyOverride>, problem: StateProblem | null, } | { "type": "sampleFailed", scan: ScanId, file: string, problem: SampleProblem, } | { "type": "cameraRead", camera: string | null, } | { "type": "earlierRead", earlier: Array<EarlierSettings>, } | { "type": "setAside", folder: string, problem: FileProblem | null, } | { "type": "earlierPeeked", scan: ScanId, name: string, settings: FolderSettings | null, files: Array<string>, } | { "type": "broughtBack", scan: ScanId, name: string, path: string, files: Array<RawFile>, state: FolderState, setAside: string | null, keptAt: string | null, restored: Array<string>, } | { "type": "notBroughtBack", folder: string, problem: FileProblem, } | { "type": "analysed", scan: ScanId, variant: VariantId, rev: number, base: [number, number, number] | null, 
+export type Fact = { "type": "started" } | { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, keptAt: string | null, } | { "type": "scanUnavailable", scan: ScanId, 
+/**
+ * The topmost folder of its path that's gone; none when its folder is there.
+ */
+gone: string | null, } | { "type": "lookedFor", gone: Array<GoneScan>, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "folderFound", path: string, files: Array<string>, settings: FolderSettings | null, beside: Array<Neighbour>, } | { "type": "folderProgress", rev: number, read: number, } | { "type": "folderRead", rev: number, files: Array<RawGlance>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "variantNotDeleted", scan: ScanId, variant: VariantId, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "savedAll" } | { "type": "restored", files: Array<string>, } | { "type": "startingOver", scan: ScanId, files: Array<RawFile>, } | { "type": "flatChecked", check: FlatReport, } | { "type": "keyMapWritten", path: string, problem: FileProblem | null, } | { "type": "keyMapRead", overrides: Array<KeyOverride>, problem: StateProblem | null, } | { "type": "sampleFailed", scan: ScanId, file: string, problem: SampleProblem, } | { "type": "cameraRead", camera: string | null, } | { "type": "earlierRead", earlier: Array<EarlierSettings>, } | { "type": "setAside", folder: string, problem: FileProblem | null, } | { "type": "earlierPeeked", scan: ScanId, name: string, settings: FolderSettings | null, files: Array<string>, } | { "type": "broughtBack", scan: ScanId, name: string, path: string, files: Array<RawFile>, state: FolderState, setAside: string | null, keptAt: string | null, restored: Array<string>, } | { "type": "notBroughtBack", folder: string, problem: FileProblem, } | { "type": "analysed", scan: ScanId, variant: VariantId, rev: number, base: [number, number, number] | null, 
 /**
  * In stops from the roll's, where it differs: what each frame's base follows (FR-CONV-02).
  */
@@ -386,7 +390,11 @@ export type FolderCheck = { scan: ScanId,
 /**
  * The folder looked at: one the scan has left since, relinked, says nothing of it.
  */
-folder: string, there: boolean, 
+folder: string, 
+/**
+ * None while it's there; else the topmost folder of its path that's gone (FR-LIB-11).
+ */
+gone: string | null, 
 /**
  * Another scan's means it isn't this scan's folder any more; with none, its RAW files say (FR-LIB-11).
  */
@@ -607,6 +615,25 @@ flip: boolean,
  * Its placed corners teach its run of the roll the frame's size (FR-GEO-11).
  */
 teaches?: boolean, };
+
+export type GonePlace = { 
+/**
+ * The topmost folder of their scans' paths that's gone.
+ */
+path: string, 
+/**
+ * The drive's name ("ARCHIVE-02", "E:") when it's a drive's own folder.
+ */
+drive: string | null, 
+/**
+ * In the library's order.
+ */
+rolls: Array<RollId>, };
+
+/**
+ * A scan whose folder is gone, and the topmost folder of its path that is: a drive's own, when the drive isn't connected.
+ */
+export type GoneScan = { scan: ScanId, gone: string, };
 
 export type GpuPatch = { density: Array<number>, look: Array<number>, };
 
@@ -831,7 +858,11 @@ cameraShown: Array<RollId>,
 /**
  * Of the whole library, as a page may show a roll filtered out (FR-LIB-11).
  */
-offline: Array<RollId>, values: FilterValues, };
+offline: Array<RollId>, 
+/**
+ * Offline rolls said once, by the place they went with: a drive not connected, or a folder gone with more than one roll (FR-LIB-11).
+ */
+gone: Array<GonePlace>, values: FilterValues, };
 
 export type NameField = { "type": "camera" } | { "type": "lens", camera: string, };
 

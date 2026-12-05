@@ -32,9 +32,11 @@ import {
 import { activeFilterCount, countText, filteringText, isFiltered, NO_VALUES } from '../domain/library';
 import { libraryMonths, wantsRail, type Month } from '../domain/months';
 import {
+  gonePlace,
   isOffline,
   libraryRowInfo,
   offlineText,
+  placeText,
   scansOf,
   summaryFrames,
   variantOf,
@@ -48,6 +50,7 @@ import { useInnerSize } from '../lib/size';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { useLibList } from '../store/hooks';
+import { GoneBanner } from '../features/app/PageHeader';
 import { StatusLine } from '../features/app/StatusLine';
 
 /** Where each view was scrolled to, kept while the library is away. */
@@ -77,13 +80,18 @@ export function LibraryPage() {
         const scans = scansOf(roll, setups, flats);
         const { scan, variant } = variantOf(scans, roll.pick);
         const format = fmt(roll.format);
+        const place = gonePlace(view, roll.id);
         return {
           roll,
           scan,
           variant,
           format,
           frames: summaryFrames(scan, variant),
-          offline: isOffline(view, roll.id) ? offlineText(scans, scan, offline) : null,
+          offline: !isOffline(view, roll.id)
+            ? null
+            : place
+              ? { text: placeText(place), locate: false }
+              : { text: offlineText(scans, scan, offline), locate: true },
           info: libraryRowInfo(list, roll, i, {
             sort,
             formatLabel: format.label,
@@ -190,6 +198,9 @@ export function LibraryPage() {
           {!isEmpty && filtersShown && <FilterBar />}
         </>
       }
+      banner={view?.gone.map((place) => (
+        <GoneBanner key={place.path} place={place} onLocate={() => runCommand('roll.locate', { id: place.rolls[0] })} />
+      ))}
       footer={
         <KeyHintLine help={helpHint()} hints={resolveHints(hints, SCREEN_SCOPES.library)} status={<StatusLine />} />
       }

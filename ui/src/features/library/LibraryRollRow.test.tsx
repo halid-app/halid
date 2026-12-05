@@ -1,7 +1,8 @@
 // What the library shows of each roll (FR-LIB-01, -11), on the rendered app and the mock backend.
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
+import { moveAway, plugIn } from '../../backend/mock';
 import { keyLabel } from '../../keys/describe';
 import { useData } from '../../store/data';
 import { d, press, s, settle } from '../../test/edit';
@@ -18,20 +19,38 @@ describe('a roll in the library', () => {
     expect(cs.textContent).toContain('CineStill 400D · Sep 202635mm · 5–9 Sep 2026 · 1 scan');
     expect(cs.textContent).toContain('14/35 accepted · 1 skipped');
     expect(cs.querySelectorAll('[data-component="Frame"]')).toHaveLength(36);
-    // Offline: its cached thumbnails, and Locate….
+    // Offline with Gold 200, on a drive not connected: its cached thumbnails, and the drive said once above the list.
     const tx = row('Tri-X · Jun 2026');
-    expect(tx.textContent).toContain('OFFLINE');
-    expect(tx.textContent).toContain('folder not found · cached thumbnails');
+    expect(tx.textContent).toContain('OFFLINEon ARCHIVE-02');
     expect(tx.querySelectorAll('[data-component="Frame"]')).toHaveLength(36);
+    expect(row('Gold 200 · May 2026').textContent).toContain('OFFLINEon ARCHIVE-02');
+    expect(screen.getAllByText('DRIVE NOT CONNECTED')).toHaveLength(1);
+    expect(screen.getByText('2 rolls show cached thumbnails. Connect it to edit and export them.')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Locate…' })).toHaveLength(1);
+  });
+
+  it('a folder gone alone is its row’s to say, with a Locate… of its own', async () => {
+    render(<App />);
+    await settle();
+    plugIn('/Volumes/ARCHIVE-02');
+    moveAway('/Volumes/ARCHIVE-02/2026/gold-may');
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await settle();
+    expect(row('Tri-X · Jun 2026').textContent).not.toContain('OFFLINE');
+    expect(row('Gold 200 · May 2026').textContent).toContain('OFFLINEfolder not found · cached thumbnailsLocate…');
+    expect(screen.queryByText('DRIVE NOT CONNECTED')).toBeNull();
   });
 
   it('names its keys as the key map has them, a key changed in Keys too', async () => {
     render(<App />);
     await settle();
-    await press('Shift+KeyG');
-    await press('KeyK'); // Tri-X, offline: Locate… says its key
+    plugIn('/Volumes/ARCHIVE-02');
+    moveAway('/Volumes/ARCHIVE-02/2026/gold-may');
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await settle();
+    await press('Shift+KeyG'); // Gold 200, its folder gone alone: Locate… says its key
     const locate = () =>
-      [...row('Tri-X · Jun 2026').querySelectorAll('button')].find((b) => b.textContent?.startsWith('Locate'))!
+      [...row('Gold 200 · May 2026').querySelectorAll('button')].find((b) => b.textContent?.startsWith('Locate'))!
         .textContent;
     expect(locate()).toBe(`Locate…${keyLabel('library.locate')}`);
     act(() =>

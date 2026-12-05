@@ -265,7 +265,10 @@ fn the_plan_says_what_stops_an_export() {
     );
     assert_eq!(plan(&mut core, ExportScope::Roll).blocked, None);
     // An offline scan comes first, and its folder isn't checked.
-    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable {
+        scan: SCAN.into(),
+        gone: None,
+    })));
     assert_eq!(
         plan(&mut core, ExportScope::Roll).blocked,
         Some(ExportBlock::Offline)
@@ -348,13 +351,16 @@ fn an_unloaded_scan_is_read_before_its_plan() {
         "the destination is checked once the names are known"
     );
     // Its folder gone: offline, not "not loaded".
-    let out = core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() }));
+    let out = core.handle(Input::Fact(Fact::ScanUnavailable {
+        scan: SCAN.into(),
+        gone: None,
+    }));
     assert!(matches!(err(&out), CommandError::Offline { .. }));
     ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
             scan: SCAN.into(),
             folder: "/scans/portra".into(),
-            there: true,
+            gone: None,
             holds: None,
             files: None,
         }],
