@@ -29,6 +29,25 @@ describe('the library', () => {
     expect(s().query.sort).toBe('shot');
   });
 
+  it('each filter is a menu: choosing sets it, in the accent, and Clear counts it', async () => {
+    render(<App />);
+    await settle();
+    await press('KeyF');
+    const menu = (name: string) => screen.getByRole('combobox', { name });
+    expect(['Process', 'Format', 'Status', 'Stock', 'Camera', 'Year'].map((f) => menu(f).tagName)).toEqual(
+      Array(6).fill('SELECT'),
+    );
+    fireEvent.change(menu('Process'), { target: { value: 'bw' } });
+    await settle();
+    expect(s().query.filters.process).toBe('bw');
+    expect(menu('Process').parentElement!.className).toContain('text-accent');
+    expect(menu('Format').parentElement!.className).not.toContain('text-accent');
+    expect(screen.getByRole('button', { name: /^Clear/ }).textContent).toBe('Clear1');
+    fireEvent.change(menu('Process'), { target: { value: '' } });
+    await settle();
+    expect(s().query.filters.process).toBeNull();
+  });
+
   it('with no roll matching, says what is filtering; Clear works for the search alone', async () => {
     render(<App />);
     await settle();
@@ -59,6 +78,20 @@ describe('the library', () => {
     const sel = s().libSel;
     await press('KeyJ');
     expect(s().libSel).toBe(sel + 1);
+  });
+
+  it('a skipped frame says so on the strip’s edge, and on its sleeve page, not only by dimming (#590)', async () => {
+    render(<App />);
+    await settle();
+    // CineStill, the first roll: frame 3 is skipped.
+    const edge = () => [...document.querySelectorAll('[data-roll-row="0"] [data-component="EdgePrint"] > div')];
+    expect(edge()[2].textContent).toBe('3SKIPPED');
+    expect(edge()[1].textContent).toBe('22A');
+    expect(edge().filter((e) => e.textContent?.includes('SKIPPED'))).toHaveLength(1);
+    await press('Space');
+    const page = document.getElementById('sleeve-page')!.textContent!;
+    expect(page.match(/SKIPPED/g)).toHaveLength(1);
+    expect(page).toContain('3SKIPPED');
   });
 
   it('opens the sleeve page as a dialog: focus on the page, Esc closes it', async () => {

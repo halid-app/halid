@@ -136,4 +136,36 @@ describe('recipes', () => {
     expect(variant().recipe).toEqual({ name: 'LED panel', steps: LED });
     expect(badge()).toBe('RECIPE · LED panel');
   });
+
+  it('↵ chooses the selected recipe for the variant on show, as the presets dialog’s does; R renames it (#609)', async () => {
+    const TUNGSTEN = { ...LED, y: -4 };
+    await recipe('LED panel');
+    await recipe('Tungsten', TUNGSTEN);
+    await openEdit();
+    await act(async () => runCommand('recipes.open'));
+    await settle();
+    await press('KeyR');
+    expect(document.activeElement?.id).toBe('named-name');
+    await press('Escape');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(dialog()).toBeNull();
+    expect(variant().recipe).toEqual({ name: 'Tungsten', steps: TUNGSTEN });
+    expect(s().toastMsg).toBe('Scan 1 · neutral uses “Tungsten” now');
+    expect(badge()).toBe('RECIPE · Tungsten');
+    // On the roll page, the variant selected there.
+    await act(async () => s().openRoll('cs'));
+    await act(async () => runCommand('recipes.open'));
+    await settle();
+    await press('Enter');
+    expect(d().rollVariant?.recipe).toEqual({ name: 'LED panel', steps: LED });
+    // In the library none is on show: ↵ says so, and the dialog stays.
+    await act(async () => s().goLibrary());
+    await act(async () => runCommand('recipes.open'));
+    await settle();
+    expect(dialog()?.textContent).toContain('Open a roll to use one');
+    await press('Enter');
+    expect(dialog()).not.toBeNull();
+    expect(s().toastMsg).toBe('Open a roll to use a recipe: in Review, Edit or on its roll page');
+  });
 });

@@ -354,11 +354,20 @@ impl Exports {
         self.shared.wake.notify_all();
     }
 
-    /// Frames being written end cancelled, unless they finish first; no others start.
+    /// Frames being written end cancelled, unless they finish first; the others end cancelled now.
     pub fn cancel(&self, job: JobId) {
         let mut state = self.shared.state.lock().unwrap();
-        for listed in state.jobs.iter().filter(|l| l.running.job.job == job) {
+        for listed in state.jobs.iter_mut().filter(|l| l.running.job.job == job) {
             listed.running.cancel.store(true, Ordering::SeqCst);
+            let frames = &listed.running.job.frames;
+            for frame in &frames[listed.next..] {
+                (self.shared.report)(Fact::ExportFrameEnded {
+                    job,
+                    frame: frame.render.frame.clone(),
+                    outcome: FrameOutcome::Cancelled,
+                });
+            }
+            listed.next = frames.len();
         }
         state.settle(&self.shared.activity);
         drop(state);
@@ -422,6 +431,11 @@ fn work(s: &Shared) {
         let Some(held) = s.budget.take_unless(bytes, || {
             running.cancel.load(Ordering::SeqCst) || s.stop.load(Ordering::SeqCst)
         }) else {
+            (s.report)(Fact::ExportFrameEnded {
+                job,
+                frame: id,
+                outcome: FrameOutcome::Cancelled,
+            });
             continue;
         };
         (s.report)(Fact::ExportFrameStarted {
@@ -689,12 +703,72 @@ mod tests {
         }
         drop(held);
         std::thread::sleep(Duration::from_millis(100));
-        assert!(
-            rx.try_iter()
-                .all(|f| !matches!(f, Fact::ExportFrameStarted { .. })),
-            "neither frame started"
-        );
+        assert_eq!(cancelled(&rx), both(), "neither frame started");
         assert!(!dir.path().join("out").exists(), "nothing written");
+    }
+
+    /// The frames whose end the runner reported, all of them cancelled, and none started.
+    fn cancelled(rx: &std::sync::mpsc::Receiver<Fact>) -> Vec<FrameId> {
+        let mut ended: Vec<FrameId> = rx
+            .try_iter()
+            .map(|f| match f {
+                Fact::ExportFrameEnded {
+                    frame,
+                    outcome: FrameOutcome::Cancelled,
+                    ..
+                } => frame,
+                other => panic!("only cancelled ends: {other:?}"),
+            })
+            .collect();
+        ended.sort();
+        ended
+    }
+
+    fn both() -> [FrameId; 2] {
+        [FrameId::for_index(1), FrameId::for_index(2)]
+    }
+
+    #[test]
+    fn a_cancel_reports_the_frames_never_taken_as_cancelled() {
+        // #669: the core can't tell them from one a worker took that it hasn't heard of yet.
+        let dir = tempfile::tempdir().unwrap();
+        let (exports, rx) = runner(
+            dir.path(),
+            Sizing {
+                workers: 1,
+                threads: 1,
+                budget: 1,
+            },
+        );
+        let held = exports.shared.budget.take(1);
+        exports.run(two_frames(dir.path(), 7));
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        let taken = |exports: &Exports| {
+            exports
+                .shared
+                .state
+                .lock()
+                .unwrap()
+                .jobs
+                .front()
+                .is_some_and(|l| l.next == 1)
+        };
+        while !taken(&exports) {
+            assert!(std::time::Instant::now() < until, "the first frame taken");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        exports.cancel(7);
+        exports.cancel(7);
+        while exports.busy() {
+            assert!(std::time::Instant::now() < until, "the first frame gave up");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(held);
+        assert_eq!(
+            cancelled(&rx),
+            both(),
+            "each once, a second cancel says nothing"
+        );
     }
 
     #[test]

@@ -1,8 +1,10 @@
 // What takes the window when the app can't go on (NFR-REL-03).
 import { commandTitle, runCommand, type CommandId } from '../commands';
+import { stoppedExportsText } from '../domain/exportJobs';
 import { notStartedText } from '../domain/problems';
 import { keyLabel } from '../keys/describe';
 import { useApp } from '../store/app';
+import { useData } from '../store/data';
 import type { Failure } from '../store/failure';
 import { Button, ButtonKey, CopyableText } from '../ui';
 
@@ -46,6 +48,8 @@ export function FailurePage({ failure, keys = false }: { failure: Failure; keys?
   const words = shown(failure);
   const log = useApp((s) => s.failureLog);
   const said = useApp((s) => s.toastMsg);
+  // The queue as the engine left it: what it reported last.
+  const exports = useData((d) => d.exports);
   return (
     <div
       data-component="FailurePage"
@@ -55,6 +59,12 @@ export function FailurePage({ failure, keys = false }: { failure: Failure; keys?
       <div className="flex w-130 max-w-full flex-col gap-3">
         <span className="text-dialog-title font-semibold">{words.title}</span>
         <span className="leading-[1.55] text-pretty text-fg-secondary">{words.text}</span>
+        {failure.kind === 'stopped' &&
+          stoppedExportsText(exports).map((line) => (
+            <span key={line} data-part="exports" className="leading-[1.55] text-pretty text-fg-secondary">
+              {line}
+            </span>
+          ))}
         {words.detail && (
           <CopyableText className="font-mono text-small break-words text-fg-soft">{words.detail}</CopyableText>
         )}

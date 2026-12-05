@@ -4,6 +4,8 @@ import { useDraft } from '../../hooks/useDraft';
 import { useApp } from '../../store/app';
 import type { DateField, PickerTarget } from '../../store/pickers';
 import { IDS } from '../../store/dom';
+import { cn } from '../../lib/cn';
+import { useDense } from '../../ui';
 import { DatePicker } from './DatePicker';
 
 interface DateInputProps {
@@ -18,6 +20,7 @@ interface DateInputProps {
 /** One date, typed as "12 Aug 2026"; focusing it opens the calendar. */
 function DateInput({ target, field, value, onChange, onBlur, placeholder }: DateInputProps) {
   const { dpOpen } = useApp.getState();
+  const dense = useDense();
   const draft = useDraft(value, onChange).field;
   return (
     <input
@@ -32,7 +35,10 @@ function DateInput({ target, field, value, onChange, onBlur, placeholder }: Date
       }}
       autoComplete="off"
       placeholder={placeholder}
-      className="h-7.5 w-28 border-0 bg-transparent px-2.5 font-mono text-control text-fg outline-none focus:text-accent"
+      className={cn(
+        'w-28 border-0 bg-transparent font-mono text-fg outline-none focus:text-accent',
+        dense ? 'h-6 px-2 text-small' : 'h-7.5 px-2.5 text-control',
+      )}
     />
   );
 }
@@ -50,6 +56,7 @@ interface DateRangeFieldProps {
 export function DateRangeField({ target, from, to, single = false, onFrom, onTo, children }: DateRangeFieldProps) {
   const dp = useApp((s) => s.dp);
   const { dpClose } = useApp.getState();
+  const dense = useDense();
   const open = dp && dp.target === target ? dp : null;
 
   // Close unless focus moved to the other date field.
@@ -78,7 +85,12 @@ export function DateRangeField({ target, from, to, single = false, onFrom, onTo,
       className="relative flex flex-wrap items-center gap-2.5"
     >
       {/* Its focus shows on the box, as a text field's does: an empty date's placeholder doesn't take the accent. */}
-      <div className="flex h-8 items-center rounded-control border border-line bg-field focus-within:border-accent">
+      <div
+        className={cn(
+          'flex items-center rounded-control border border-line bg-field focus-within:border-accent',
+          dense ? 'h-6.5' : 'h-8',
+        )}
+      >
         {input('from', from, onFrom, 'Start date')}
         {!single && (
           <>

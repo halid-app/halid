@@ -3,7 +3,7 @@ import { browser, expect } from '@wdio/globals';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, importRoll, press, text, tiffInfo, toLibrary, waitForExportable } from './app';
+import { dispatch, importRoll, press, text, tiffInfo, toLibrary, waitForConverted, waitForExportable } from './app';
 import { slow } from './slow';
 
 const files = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []);
@@ -41,6 +41,7 @@ describe('export, end to end', function () {
     await waitForExportable(imported.scan);
     await press('KeyO');
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
+    await waitForConverted();
     // Review accepts in place: frames 1–3 accepted, frame 4 skipped.
     await press('Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'KeyX');
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(
