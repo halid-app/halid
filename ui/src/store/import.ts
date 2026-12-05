@@ -92,6 +92,8 @@ export interface ImportState {
   step: StepId;
   mode: (typeof IMPORT_CHOICES.mode)[number];
   target: RollId;
+  /** A new roll's name as typed; empty, the core names it (FR-LIB-06). */
+  name: string;
   stock: Stock | null;
   /** As chosen; `null` until then: the one the core starts a new roll with (`importFormat`). */
   format: NamedFormat | null;
@@ -266,6 +268,7 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     step: 'folder',
     mode,
     target: target ?? d.order[0] ?? '',
+    name: '',
     stock: null,
     format: null,
     camera: '',
@@ -364,7 +367,7 @@ export function importActions(host: ImportHost): ImportActions {
 
   const newRoll = (im: ImportState): RollMeta => ({
     id: '',
-    name: '',
+    name: im.name,
     stock: im.stock,
     format: importFormat(im, view()),
     shot: { start: toIso(im.from) ?? undefined, end: toIso(im.to) ?? undefined },

@@ -289,16 +289,20 @@ function RecipeChoice({ imp }: { imp: ImportState }) {
   );
 }
 
-/** The name the backend will give the new roll (FR-LIB-06): the last it gave, while it works out another; none while it's only the stand-in, which reads like a placeholder. */
-function useSuggestedName(imp: ImportState) {
+/** The name the backend gives a new roll with none typed (FR-LIB-06): the last it gave, while it works out another. */
+function useDefaultName(imp: ImportState) {
   const start = toIso(imp.from);
   const end = toIso(imp.to);
   const shot = { start: start ?? undefined, end: end ?? undefined };
   const name = useBackendQuery({ type: 'suggestRollName', stock: imp.stock, shot }, (r) =>
-    r.type === 'rollName' ? (r.bare ? null : r.name) : undefined,
+    r.type === 'rollName' ? r : undefined,
   );
   return name?.value ?? null;
 }
+
+/** The name typed, or the default; none while that's only the stand-in, which reads like a placeholder. */
+const rollName = (imp: ImportState, given: ReturnType<typeof useDefaultName>) =>
+  imp.name.trim() || (given && !given.bare ? given.name : null);
 
 /** A date typed that can't be read says so as it's typed, and how to type it; Continue waits for it. */
 function DateHint({ typed, children }: { typed: readonly string[]; children: ReactNode }) {
@@ -332,7 +336,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
   const isNew = imp.mode === 'new';
   const start = toIso(imp.from);
   const sameDay = start ? order.flatMap((id) => (rolls[id]?.shot.start === start ? [rolls[id]] : [])) : [];
-  const suggested = useSuggestedName(imp);
+  const given = useDefaultName(imp);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
@@ -347,6 +351,14 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
       <FormGrid stacked>
         {isNew && (
           <>
+            <FormLabel>Name</FormLabel>
+            <TextField
+              value={imp.name}
+              placeholder={given?.name}
+              onChange={(e) => impSet({ name: e.target.value })}
+              aria-label="Name"
+              className="placeholder:text-fg-tertiary"
+            />
             <FormLabel>Film stock</FormLabel>
             <StockPicker target="import" stock={imp.stock} maxHeight={300} />
             <FormLabel>Format</FormLabel>
@@ -418,7 +430,6 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
       {sameDay.length > 0 && (
         <Notice label="SAME DAY" tone="info">
           {sameDay.map((r) => r.name).join(', ')} {sameDay.length > 1 ? 'were' : 'was'} also shot on {showDay(start)}.
-          {suggested && <> This roll will be named “{suggested}”: rename it any time.</>}
         </Notice>
       )}
     </div>
@@ -783,7 +794,7 @@ export function ImportSummary({ imp }: { imp: ImportState }) {
   const target = useData((d) => d.rolls[imp.target]?.name ?? '');
   const mirrored = useData((d) => d.importView?.mirrored ?? false);
   const flat = useData((d) => d.importView?.flat ?? null);
-  const name = useSuggestedName(imp);
+  const name = rollName(imp, useDefaultName(imp));
   const as =
     imp.mode === 'new' ? `new roll${name ? ` “${name}”` : ''} · ${fmt(format).label}` : `new scan of “${target}”`;
   return (
