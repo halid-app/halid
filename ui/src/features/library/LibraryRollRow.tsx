@@ -79,7 +79,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
             }}
             className={cn(
               'min-w-0 flex-[0_1_auto] truncate p-0 text-subheading font-semibold hover:underline',
-              selected ? 'text-fg' : 'text-fg-soft',
+              selected ? 'text-fg' : 'text-fg-secondary',
             )}
           >
             {roll.name}
@@ -133,7 +133,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           </span>
         </div>
       </div>
-      <div className="relative" style={{ height: parts.lead + parts.strip }}>
+      <div className={cn('relative', selected && 'bg-row-selected')} style={{ height: parts.lead + parts.strip }}>
         {/* It scrolls sideways by keys and the library's wheel, not as a scroller of its own (LibraryPage). */}
         <div
           ref={watchStrip}
@@ -158,7 +158,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
             />
           )}
         </div>
-        <EdgeFades out={out} />
+        <EdgeFades out={out} on={selected ? 'selected' : 'app'} />
       </div>
     </div>
   );

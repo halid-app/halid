@@ -69,7 +69,10 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
       </div>
       <div className="flex min-w-0 items-baseline gap-2" style={{ height: SLEEVES.caption }}>
         <SelectionMarker on={selected} className="w-auto" />
-        <span title={roll.name} className={cn('min-w-0 truncate font-semibold', selected ? 'text-fg' : 'text-fg-soft')}>
+        <span
+          title={roll.name}
+          className={cn('min-w-0 truncate font-semibold', selected ? 'text-fg' : 'text-fg-secondary')}
+        >
           {roll.name}
         </span>
         <span

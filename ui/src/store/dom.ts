@@ -8,10 +8,31 @@ export const focusById = (id: string, delay = 0) =>
     el?.focus();
   }, delay);
 
+/** Focus leaves the focused element: in a dialog, to the dialog itself, as its focus is trapped and its keys are its own. */
 export const blurActive = () => {
   const el = document.activeElement;
-  if (el instanceof HTMLElement) el.blur();
+  if (!(el instanceof HTMLElement)) return;
+  const dialog = el.parentElement?.closest<HTMLElement>('[data-dlg]');
+  if (dialog) dialog.focus();
+  else el.blur();
 };
+
+/** Where a dialog put focus as it opened, until it moves: the person chose nothing there to let go of. */
+let given: Element | null = null;
+
+const moved = (e: FocusEvent) => {
+  if (e.target === given) return;
+  given = null;
+  document.removeEventListener('focusin', moved);
+};
+
+export function giveFocus(el: HTMLElement) {
+  el.focus();
+  given = el;
+  document.addEventListener('focusin', moved);
+}
+
+export const focusGiven = (el: EventTarget | null) => !!el && el === given;
 
 export const cssEscape = (id: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id);
 
