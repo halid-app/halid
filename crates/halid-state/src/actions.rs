@@ -2,7 +2,7 @@
 
 use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{FrameEdit, FrameState};
-use halid_core::{LabConfig, LabCorrection, StepConvention};
+use halid_core::{LabConfig, LabControl, LabCorrection, StepConvention};
 
 use crate::contract::{Action, CommandError, Decision, Direction};
 use crate::controls;
@@ -125,20 +125,21 @@ pub fn apply(
         Action::ResetCorrections => one(frame.edited(|e| {
             (e.lab, e.levels, e.fine_tune) = (Default::default(), None, Default::default())
         })),
-        Action::ResetColour => one(with(
-            open(&LabCorrection {
+        Action::ResetColour => {
+            // B&W keeps a C-41 roll's C M Y unused, for when it goes back (FR-LAB-13).
+            if !LabControl::C.is_active(ctx.rules.film) {
+                return Err(CommandError::Inactive {
+                    control: LabControl::C,
+                });
+            }
+            let lab = LabCorrection {
                 c: 0,
                 m: 0,
                 y: 0,
                 ..frame.lab
-            }),
-            LabCorrection {
-                c: 0,
-                m: 0,
-                y: 0,
-                ..frame.lab
-            },
-        )),
+            };
+            one(with(open(&lab), lab))
+        }
         Action::ResetFineTune => {
             one(frame.edited(|e| (e.fine_tune.black, e.fine_tune.white) = ([0.0; 3], [0.0; 3])))
         }
@@ -264,7 +265,7 @@ pub fn neutral(
 mod tests {
     use halid_core::geometry::ScanOptics;
     use halid_core::model::FilmType;
-    use halid_core::{LabControl, Levels};
+    use halid_core::Levels;
 
     use super::*;
 
@@ -497,6 +498,13 @@ mod tests {
                 Err(CommandError::Inactive { control: c })
             );
         }
+        assert_eq!(
+            run(&roll(&[AUTO]), 0, Action::ResetColour, &bw),
+            Err(CommandError::Inactive {
+                control: LabControl::C
+            }),
+            "a C-41 roll's C M Y stay"
+        );
         assert_eq!(
             run(
                 &roll(&[AUTO]),
