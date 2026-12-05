@@ -79,11 +79,13 @@ impl App {
         .unwrap()
     }
 
+    /// Once its frames have converted, or failed to: an accept waits for that (§5.3).
     fn open(&self, scan: &ScanId, variant: &str) -> ScanSnapshot {
         self.ok(Command::OpenScan {
             scan: scan.clone(),
             variant: variant.into(),
         });
+        assert!(self.engine.wait_idle(Duration::from_secs(60)).unwrap());
         self.last(|e| match e {
             Event::ScanOpened { snapshot } => Some((**snapshot).clone()),
             _ => None,

@@ -30,6 +30,21 @@ describe('remapping (FR-KEY-06)', () => {
     expect([...where('LIBRARY · ROLL · IMPORT · REVIEW')].every(Boolean)).toBe(true);
   });
 
+  it('groups what the shortcut sheet doesn’t list by where it works, a place with one action under OTHER', () => {
+    const groups = keyGroups('letters', []);
+    const recipes = groups.find((g) => g.title === 'RECIPE LIBRARY')!;
+    expect(recipes.rows.map((r) => r.label)).toContain('The one above');
+    expect(new Set(recipes.rows.map((r) => r.where))).toEqual(new Set(['']));
+    // A sheet group named for the place takes it.
+    expect(groups.find((g) => g.title === 'EVERYWHERE')!.rows.map((r) => r.label)).toContain('Focus previous control');
+    const other = groups.at(-1)!;
+    expect(other.title).toBe('OTHER');
+    expect(other.rows.find((r) => r.label === 'Quit and cancel the export')!.where).toBe('Quit while exporting');
+    expect(other.rows.some((r) => r.where === 'the recipe library')).toBe(false);
+    // A search that leaves one row of a place keeps it in the place's group.
+    expect(keyGroups('letters', [], 'take this frame').map((g) => g.title)).toEqual(['RECIPE LIBRARY']);
+  });
+
   it('rebinds a correction key and all it makes: coarse, a control’s silence, Review’s reminder', () => {
     const map = keymapFor('letters', withKeys([], 'letters', DENSITY_UP, ['Q']));
     expect(on(map, 'edit', 'Q')).toEqual(['lab.density.increase']);

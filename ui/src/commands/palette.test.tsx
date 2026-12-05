@@ -314,7 +314,7 @@ describe('with nothing typed', () => {
   it('lists Preferences and Help last, on every page', async () => {
     render(<App />);
     await settle();
-    const ends = () => shown().slice(-10);
+    const ends = () => shown().slice(-11);
     const last = ['prefs.open', 'keymap.open', 'help.open', 'guide.open', 'help.report', 'app.copyDiagnostics'];
     expect(ends()).toEqual(expect.arrayContaining(last));
     s().openRoll('pt');

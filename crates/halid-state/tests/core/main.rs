@@ -499,6 +499,27 @@ fn stats(ev: f32) -> RenderStats {
     }
 }
 
+/// [`opened`], every frame converted, as accepting one waits for (§5.3).
+fn converted(frames: u32) -> Core {
+    let mut core = opened(frames);
+    convert(&mut core);
+    core
+}
+
+/// The open scan's frames rendered at their revisions, as the shell answers the open.
+fn convert(core: &mut Core) {
+    for f in frame_views(core) {
+        ok(core.handle(Input::Fact(Fact::Rendered {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            frame: f.id,
+            rev: f.rev,
+            stats: stats(0.0),
+            capture: [6000, 4000],
+        })));
+    }
+}
+
 /// What `stats` says near middle grey: nothing to try.
 fn balanced() -> verdict::Verdict {
     verdict::Verdict {

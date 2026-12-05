@@ -68,8 +68,8 @@ interface ThumbStripProps {
   width: number;
   height: number;
   gap: number;
-  /** Right-hand edge text per frame; defaults to "12A". */
-  edgeRight?: (f: FrameSummary) => string;
+  /** Right-hand edge text per frame; "12A" where it gives none. */
+  edgeRight?: (f: FrameSummary) => string | undefined;
   /** False while a list flings past: neutral frames, nothing loaded. */
   still?: boolean;
   /** Its marked frame, as Review marks its active one. */

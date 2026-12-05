@@ -111,6 +111,13 @@ impl ScanDocs {
         Some(FrameProblem::NotRendered { problem })
     }
 
+    /// Showing the camera's preview while its conversion is on the way: one that can't come isn't.
+    fn converting(&self, variant: &VariantId, frame: &FrameId) -> bool {
+        self.stats(variant, frame).is_none()
+            && !self.missing.contains(frame)
+            && self.problem(variant, frame).is_none()
+    }
+
     fn analysis(&self, variant: &VariantId) -> Option<AnalysisProblem> {
         self.sessions.get(variant)?.analysis
     }

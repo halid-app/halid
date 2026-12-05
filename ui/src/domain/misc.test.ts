@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { useData } from '../store/data';
-import { frameRanges, stripInfo } from './ranges';
+import { frameRanges, REVIEW_PAGES, stripInfo } from './ranges';
 import { pickerStocks, searchStocks, stockText } from './stocks';
 import { readout, readoutText, signed } from './steps';
 
@@ -19,6 +19,10 @@ describe('frameRanges', () => {
   it('names a page of Strip and Single the same way', () => {
     expect(stripInfo(36, 3, 14, 'page')).toBe('PAGE 5/12 · 13–15');
     expect(stripInfo(36, 1, 13, 'frame')).toBe('FRAME 14/36');
+  });
+
+  it('pages Strip within each strip: 35mm, half-frame, 6×4.5, 6×6 and 6×7, 6×9', () => {
+    expect([6, 12, 4, 3, 2].map(REVIEW_PAGES.strip.size)).toEqual([3, 3, 2, 3, 2]);
   });
 });
 

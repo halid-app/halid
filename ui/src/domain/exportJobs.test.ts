@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { JobView } from '../backend/contract.gen';
-import { finishedToast, indicator, jobNote, jobSettings, jobTag, quitText, settingsLine, tailPath } from './exportJobs';
+import {
+  finishedToast,
+  indicator,
+  jobNote,
+  jobSettings,
+  jobTag,
+  quitText,
+  settingsLine,
+  stoppedExportsText,
+  tailPath,
+} from './exportJobs';
 
 const job = (over: Partial<JobView> = {}): JobView => ({
   job: 1,
@@ -114,6 +124,17 @@ describe('the export queue’s words', () => {
       dropped: '2 waiting exports are dropped too.',
     });
     expect(quitText([waiting(1)]).destination).toBeNull();
+  });
+
+  it('the engine stopped: the export goes on until Halid quits, those waiting never start (#587)', () => {
+    const running = job({ state: { type: 'running' }, finished: 12, written: 12 });
+    const waiting = (place: number) =>
+      job({ job: place + 1, state: { type: 'waiting', place }, finished: 0, written: 0 });
+    expect(stoppedExportsText([job(), running, waiting(1), waiting(2)])).toEqual([
+      'The export of Portra 400 · Aug 2026 · Scan 2 had written 12 of 36 frames when Halid stopped. It goes on until you quit, which stops it: the frames written stay, each one whole, in …/scan-2/export. To write the rest, export it again with “If a file exists: Skip”.',
+      '2 waiting exports won’t start: export them again.',
+    ]);
+    expect(stoppedExportsText([job()])).toEqual([]);
   });
 
   it('cuts a path to its last two folders', () => {
