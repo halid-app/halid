@@ -289,13 +289,13 @@ function RecipeChoice({ imp }: { imp: ImportState }) {
   );
 }
 
-/** The name the backend will give the new roll (FR-LIB-06): the last it gave, while it works out another. */
+/** The name the backend will give the new roll (FR-LIB-06): the last it gave, while it works out another; none while it's only the stand-in, which reads like a placeholder. */
 function useSuggestedName(imp: ImportState) {
   const start = toIso(imp.from);
   const end = toIso(imp.to);
   const shot = { start: start ?? undefined, end: end ?? undefined };
   const name = useBackendQuery({ type: 'suggestRollName', stock: imp.stock, shot }, (r) =>
-    r.type === 'rollName' ? r.name : undefined,
+    r.type === 'rollName' ? (r.bare ? null : r.name) : undefined,
   );
   return name?.value ?? null;
 }

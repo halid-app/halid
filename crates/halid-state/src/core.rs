@@ -991,7 +991,11 @@ impl Core {
             }
             Command::SuggestRollName { stock, shot } => {
                 let (name, seq) = names::suggest(stock.as_ref(), &shot, &self.rolls);
-                Ok(Reply::RollName { name, seq })
+                Ok(Reply::RollName {
+                    bare: name == names::UNNAMED,
+                    name,
+                    seq,
+                })
             }
             Command::SuggestNames { field, typed, roll } => Ok(Reply::Suggestions {
                 names: suggest::suggest(&self.rolls, roll.as_ref(), &field, &typed),
