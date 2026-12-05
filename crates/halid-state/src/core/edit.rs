@@ -5,12 +5,12 @@ use std::collections::BTreeSet;
 use halid_core::edges::{self, CornersFit, CornersHold};
 use halid_core::geometry::{CornerOrigin, Crop, CropHold, ViewTurn};
 use halid_core::model::{
-    BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, ScanId, ScanSetup, SkipBy, Variant,
-    VariantId, VariantLook,
+    BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, FrameState, ScanId, ScanSetup, SkipBy,
+    Variant, VariantId, VariantLook,
 };
 use halid_core::{LabControl, LabCorrection, StepConvention};
 
-use super::{not_found, Core, Lesson, Record, Result, Tx};
+use super::{not_found, Core, Lesson, Record, Result, ScanDocs, Tx};
 use crate::actions::{self, Context};
 use crate::contract::*;
 use crate::controls::{self, PasteGroup, Scope};
@@ -22,6 +22,25 @@ fn each(
     next: impl Fn(&FrameEdit) -> FrameEdit,
 ) -> impl FnOnce(&[&FrameEdit]) -> Vec<(usize, FrameEdit)> {
     move |edits| edits.iter().map(|e| next(e)).enumerate().collect()
+}
+
+/// Accepted means seen (§5.3): nothing is accepted while a frame it takes is still converting.
+fn seen(docs: &ScanDocs, v: &Variant, changes: &[(FrameId, FrameEdit)]) -> Result<()> {
+    let mut frames: Vec<u32> = changes
+        .iter()
+        .filter(|(id, next)| {
+            next.state == FrameState::Accepted
+                && v.frame(id).is_some_and(|f| f.state != FrameState::Accepted)
+                && docs.converting(&v.meta.id, id)
+        })
+        .filter_map(|(id, _)| docs.file.scan.frame(id).map(|f| f.index))
+        .collect();
+    frames.sort_unstable();
+    if frames.is_empty() {
+        Ok(())
+    } else {
+        Err(CommandError::Converting { frames })
+    }
 }
 
 /// Two, as one alone is a frame loaded the other way (FR-GEO-03).
@@ -250,6 +269,7 @@ impl Core {
             .into_iter()
             .map(|(j, edit)| (order[j].clone(), edit))
             .collect();
+        seen(docs, v, &changes)?;
         let source = (frame.clone(), frames[at].clone());
         let record = match (run, moves_to) {
             (Some(run), _) => Record::Run(run, source),
@@ -442,7 +462,7 @@ impl Core {
         next: impl FnOnce(&[&FrameEdit]) -> Vec<(usize, FrameEdit)>,
         tx: &mut Tx,
     ) -> Result<u32> {
-        let (scan, _, v) = self.editing()?;
+        let (scan, docs, v) = self.editing()?;
         if let Some(to) = &moves_to {
             v.frame(to).ok_or_else(|| not_found(Thing::Frame, to))?;
         }
@@ -455,6 +475,7 @@ impl Core {
             .filter(|(j, n)| n != edits[*j])
             .map(|(j, n)| (frames[j].clone(), n))
             .collect();
+        seen(docs, v, &changes)?;
         // Moving on with it, it's taken back from the first frame it changed: where the cursor goes back to.
         let first_changed = moves_to.as_ref().and(changes.first()).map(|(id, _)| id);
         let source = match from.or(first_changed).or(frames.first()) {

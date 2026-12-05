@@ -15,7 +15,7 @@ import type {
 } from '../backend/contract.gen';
 import { KEYS_CHANGED } from '../controls/preferences';
 import { isActive } from '../domain/exportJobs';
-import { findScan } from '../domain/rolls';
+import { findScan, scansOf, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { REVIEW_PAGES } from '../domain/ranges';
 import { continues, type Run } from '../domain/runs';
@@ -225,13 +225,14 @@ export const surroundOf = (s: AppState) => (s.screen === 'detail' ? s.surroundEd
 
 const onScan = (s: AppState) => s.screen === 'scan' || s.screen === 'detail';
 
-/** What Export acts on: the variant on show, open in Review and Edit or selected on the roll page; in the library, the roll's pick (FR-VER-03). */
-function exportSubject(s: AppState): VariantRef | null {
-  const d = data();
-  if (onScan(s) && d.open) return { scan: d.open.scan.id, variant: d.open.variant.meta.id };
-  if (s.screen === 'roll' && s.rowSel) return s.rowSel;
-  return curRoll(s)?.pick ?? null;
+/** The variant on show: open in Review and Edit, or selected on the roll page. */
+export function variantOnShow(s: AppState, open = data().open): VariantRef | null {
+  if (onScan(s) && open) return { scan: open.scan.id, variant: open.variant.meta.id };
+  return s.screen === 'roll' ? s.rowSel : null;
 }
+
+/** What Export acts on: the variant on show; in the library, the roll's pick (FR-VER-03). */
+const exportSubject = (s: AppState): VariantRef | null => variantOnShow(s) ?? curRoll(s)?.pick ?? null;
 
 const initialState = (): AppState => ({
   ...initialNav(),
@@ -607,6 +608,14 @@ export const useApp = create<Store>()((set, get) => {
         const id = activeFrame(get());
         return (id && data().frames[id]) || null;
       },
+      onShow: () => {
+        const s = get();
+        const ref = variantOnShow(s);
+        const roll = curRoll(s);
+        if (!ref || !roll) return null;
+        const { scan, variant } = variantOf(scansOf(roll, data().setups, data().flats), ref);
+        return scan && variant ? { ref, name: `${scan.name} · ${variant.name}` } : null;
+      },
     }),
     ...presetActions({
       ...host,
@@ -726,9 +735,12 @@ export const useApp = create<Store>()((set, get) => {
 });
 
 watchNav(useApp);
-// A message is about the page it was said on: messages said on arriving come after the page change.
+// A message is about the page it was said on, the failure page too: messages said on arriving come after the page change.
 useApp.subscribe((s, prev) => {
-  if ((s.screen !== prev.screen || s.rollId !== prev.rollId) && s.toastMsg === prev.toastMsg)
+  if (
+    (s.screen !== prev.screen || s.rollId !== prev.rollId || s.failure !== prev.failure) &&
+    s.toastMsg === prev.toastMsg
+  )
     useApp.setState({ toastMsg: null });
 });
 watchRemap(useApp);

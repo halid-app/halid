@@ -23,7 +23,7 @@ interface ShellProps {
   keyScope?: Scope;
   screenLabel?: string;
   backdrop?: string;
-  /** Centred (dialogs), 14vh from the top (palette), or bottom right, over the export indicator (the queue). */
+  /** Centred (dialogs), 14vh from the top and above the key-hint line (palette), or bottom right over the export indicator (the queue). */
   placement?: 'center' | 'top' | 'corner';
   className?: string;
   children: ReactNode;
@@ -76,7 +76,7 @@ export function DialogShell(props: OverlayProps | OwnProps) {
           className={cn(
             'fixed inset-0 z-50 flex justify-center',
             placement === 'center' && 'items-center p-8',
-            placement === 'top' && 'items-start pt-[14vh]',
+            placement === 'top' && 'items-start pt-[14vh] pb-hint-line',
             placement === 'corner' && 'items-end justify-end pt-14 pr-4 pb-queue-offset pl-4',
             backdrop,
           )}

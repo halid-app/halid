@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn an_action_changes_the_frame_and_says_so() {
-    let mut core = opened(6);
+    let mut core = converted(6);
     let out = ok(act(&mut core, 2, Action::Accept));
     assert_eq!(out.response.seq, out.batch.seq);
     assert_eq!(
@@ -49,7 +49,7 @@ fn an_action_changes_the_frame_and_says_so() {
 
 #[test]
 fn an_action_that_changes_nothing_has_no_effects() {
-    let mut core = opened(3);
+    let mut core = converted(3);
     ok(act(&mut core, 1, Action::Accept));
     let out = ok(act(&mut core, 1, Action::Accept));
     assert_eq!(
@@ -197,7 +197,7 @@ fn took(frame: u32, frames: &[u32], change: Change) -> Reply {
 
 #[test]
 fn an_undo_right_after_a_decision_takes_it_back_from_the_frame_it_was_made_on() {
-    let mut core = opened(4);
+    let mut core = converted(4);
     ok(act(&mut core, 2, step(LabControl::D, true)));
     ok(act(&mut core, 3, step(LabControl::D, true)));
     ok(moved(&mut core, 2, Action::Accept, 3));
@@ -231,7 +231,7 @@ fn an_undo_right_after_a_decision_takes_it_back_from_the_frame_it_was_made_on() 
 
 #[test]
 fn only_right_after_the_decision_nothing_changed_since() {
-    let mut core = opened(5);
+    let mut core = converted(5);
     ok(moved(&mut core, 1, Action::ToggleSkip, 2));
     // A change since, on the frame the cursor moved to: Ctrl+Z there takes that.
     ok(act(&mut core, 2, step(LabControl::D, true)));
@@ -260,7 +260,7 @@ fn only_right_after_the_decision_nothing_changed_since() {
 
 #[test]
 fn a_strip_accept_that_moved_on_undoes_as_one_from_where_it_left_the_cursor() {
-    let mut core = opened(12);
+    let mut core = converted(12);
     ok(act(&mut core, 2, Action::ToggleSkip));
     ok(command(
         &mut core,
@@ -279,7 +279,7 @@ fn a_strip_accept_that_moved_on_undoes_as_one_from_where_it_left_the_cursor() {
 #[test]
 fn reviews_undo_takes_only_an_accept_or_a_skip() {
     let only = Some(Only::Decision);
-    let mut core = opened(3);
+    let mut core = converted(3);
     ok(act(&mut core, 1, step(LabControl::D, true)));
     assert_eq!(stepped(&mut core, true, 1, only), Reply::Nothing);
     assert_eq!(frames(&mut core)[0].lab.d, 1, "a step is Edit's to undo");
@@ -371,8 +371,62 @@ fn the_frame_a_decision_moves_to_is_one_of_the_scans() {
 }
 
 #[test]
+fn a_frame_is_accepted_once_its_conversion_has_come() {
+    // §5.3: accepted means seen, and a frame shows the camera's preview until then.
+    let mut core = opened(6);
+    for f in [1, 2, 5] {
+        rendered_capture(&mut core, f);
+    }
+    let converting = |frames: &[u32]| CommandError::Converting {
+        frames: frames.to_vec(),
+    };
+    assert_eq!(err(&act(&mut core, 3, Action::Accept)), &converting(&[3]));
+    assert_eq!(
+        err(&act(&mut core, 3, Action::ToggleAccept)),
+        &converting(&[3])
+    );
+    // A strip or a selection waits for all of it.
+    for decision in [Decision::Accept, Decision::ToggleAccept] {
+        assert_eq!(
+            err(&command(&mut core, decide(1..=4, decision))),
+            &converting(&[3, 4])
+        );
+    }
+    assert!(frames(&mut core)
+        .iter()
+        .all(|e| e.state == FrameState::Auto));
+    // Skipping doesn't wait, and a skipped frame is left out of the strip's accept.
+    ok(act(&mut core, 4, Action::ToggleSkip));
+    rendered_capture(&mut core, 3);
+    assert_eq!(
+        ok(command(&mut core, decide(1..=4, Decision::Accept)))
+            .response
+            .outcome,
+        Outcome::Ok(Reply::Changed { frames: 3 })
+    );
+    // Its first conversion is what it waits for, not the one a change asks for.
+    ok(act(&mut core, 5, step(LabControl::D, true)));
+    ok(act(&mut core, 5, Action::Accept));
+}
+
+#[test]
+fn a_frame_that_cant_convert_doesnt_wait() {
+    // Its notes say why it shows no conversion; none is on its way.
+    let mut core = opened(2);
+    let rev = frame_views(&mut core)[1].rev;
+    ok(core.handle(Input::Fact(Fact::RenderFailed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        frame: FrameId::for_index(2),
+        rev,
+        problem: FileProblem::Other,
+    })));
+    ok(act(&mut core, 2, Action::Accept));
+}
+
+#[test]
 fn a_strip_accept_undoes_as_one() {
-    let mut core = opened(12);
+    let mut core = converted(12);
     ok(act(&mut core, 2, Action::ToggleSkip));
     let out = ok(command(&mut core, decide(1..=3, Decision::Accept)));
     assert_eq!(
@@ -456,7 +510,7 @@ fn random_sessions_undo_to_where_they_started() {
     };
     for seed in 0..20 {
         let mut rng = SplitMix64(seed);
-        let mut core = opened(9);
+        let mut core = converted(9);
         let start = (frames(&mut core), variant_view(&mut core));
         // The frame each change was made from, when it changed anything.
         let mut done: Vec<u32> = Vec::new();
@@ -606,7 +660,7 @@ fn offline_scans_refuse_edits() {
 
 #[test]
 fn a_frames_setting_changes_it_and_opens_it_again() {
-    let mut core = opened(2);
+    let mut core = converted(2);
     ok(act(&mut core, 1, Action::Accept));
     let out = ok(act(&mut core, 1, control(Control::Rotate, cycle(true))));
     assert_eq!(

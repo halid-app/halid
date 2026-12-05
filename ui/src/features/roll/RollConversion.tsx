@@ -18,7 +18,7 @@ export function RollConversion() {
   if (!rows.length) return null;
   return (
     <div data-component="RollConversion" className="flex flex-col">
-      <DetailControls rows={rows} className="pt-0.75 pr-1 pb-1 pl-0.75" />
+      <DetailControls rows={rows} />
     </div>
   );
 }

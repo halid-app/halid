@@ -424,9 +424,11 @@ class MockShell implements Transport {
     }
   }
 
-  private exporting = new Map<number, { timer: ReturnType<typeof setTimeout>; frame: FrameId | null }>();
+  /** Each running job's frames not ended yet, the one being written first. */
+  private exporting = new Map<number, { timer: ReturnType<typeof setTimeout>; frames: FrameId[] }>();
 
   private exportJob(job: ExportJob) {
+    const left = (i: number) => job.frames.slice(i).map((f) => f.render.frame);
     const step = (i: number) => {
       const f = job.frames[i];
       if (!f) {
@@ -437,26 +439,23 @@ class MockShell implements Transport {
       this.run({ kind: 'fact', input: { type: 'exportFrameStarted', job: job.job, frame } });
       const timer = setTimeout(() => {
         const outcome = this.disk.writeExport(`${job.destination}/${f.name}`, job.ifExists);
-        this.exporting.set(job.job, { timer, frame: null });
+        this.exporting.set(job.job, { timer, frames: left(i + 1) });
         this.run({ kind: 'fact', input: { type: 'exportFrameEnded', job: job.job, frame, outcome } });
         step(i + 1);
       }, EXPORT_MS);
-      this.exporting.set(job.job, { timer, frame });
+      this.exporting.set(job.job, { timer, frames: left(i) });
     };
     step(0);
   }
 
-  /** The frame being written ends cancelled: the core cancelled the rest. */
+  /** As the engine: the frame being written ends cancelled, and so does each one never started. */
   private cancelExport(job: number) {
     const running = this.exporting.get(job);
     if (!running) return;
     clearTimeout(running.timer);
     this.exporting.delete(job);
-    if (running.frame)
-      this.run({
-        kind: 'fact',
-        input: { type: 'exportFrameEnded', job, frame: running.frame, outcome: { type: 'cancelled' } },
-      });
+    for (const frame of running.frames)
+      this.run({ kind: 'fact', input: { type: 'exportFrameEnded', job, frame, outcome: { type: 'cancelled' } } });
   }
 
   private reading: ReturnType<typeof setTimeout> | null = null;

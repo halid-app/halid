@@ -74,6 +74,14 @@ async function waitForAnalysis(folder: string) {
   );
 }
 
+/** In Review: an accept waits for the frames on show to have converted (§5.3). */
+export async function waitForConverted() {
+  await browser.waitUntil(async () => !(await browser.$('[data-component="Converting"]').isExisting()), {
+    timeout: slow(60_000),
+    timeoutMsg: 'the frames on show never converted',
+  });
+}
+
 /** A roll found blank in every frame (FR-LAB-19) never gets levels: that fails at once. */
 export async function waitForExportable(scan: ScanId, timeout = slow(60_000)) {
   let plan: ExportPlan | undefined;

@@ -49,7 +49,7 @@ export function SuggestField({ field, value, onText, onBlur, names, roll, ...res
           hi={list.hi}
           itemKey={(item) => item}
           onTake={takeSuggestion}
-          className="top-8.5"
+          className="top-full mt-0.5"
         >
           {(item) => <span className="min-w-0 flex-1 truncate text-control text-fg">{item}</span>}
         </CompletionList>

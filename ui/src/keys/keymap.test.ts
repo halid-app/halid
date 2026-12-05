@@ -102,14 +102,15 @@ describe('hint lines match the handoff', () => {
     ).toEqual(['accept', 'skip']);
   });
 
-  it('Edit', () => {
+  it('Edit: frame and undo before accept, which the frame panel shows', () => {
     expect(keysOf(scanHints(true, 'grid'))).toEqual([
       'WER SDF',
       'UIO JKL',
       '⇧',
+      '← →',
+      'Ctrl Z',
       '↵',
       'Space',
-      'Ctrl Z',
       '\\',
       'Tab',
       'C',
@@ -118,11 +119,15 @@ describe('hint lines match the handoff', () => {
       'H',
       'P',
       'Ctrl = −',
-      '← →',
       '1–5',
       'Z',
       '?',
     ]);
+  });
+
+  it('Edit on B&W: only the steps it has, D and K', () => {
+    const hints = scanHints(true, 'grid', null, true, 1, 'bw');
+    expect(hints.slice(0, 2).map((h) => `${h.k} ${h.t}`)).toEqual(['WE SD D K ±', '⇧ ×4']);
   });
 
   it('Edit leaves Tab out where it has no controls to go to: the Lab tab, the sidebar hidden', () => {
@@ -235,9 +240,9 @@ describe('Numpad hint lines', () => {
       'Num pad',
       'Num pad',
       '⇧',
-      'Num Enter ↵',
-      'Space',
+      '← →',
       'Ctrl Z',
+      'Num Enter ↵',
     ]);
     expect(keysOf(scanHints(false, 'grid')).slice(2, 7)).toEqual(['Num Enter ↵', 'X', 'Z', 'N', '⇧↵']);
   });
