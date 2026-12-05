@@ -109,8 +109,6 @@ describe('contrast (NFR-ACC-01)', () => {
     expect(below(HIGH, all, ['selected'], 4.5)).toEqual([]);
     // The film's edge print, where it's printed: on the film and the page.
     expect(below(HIGH, ['edge'], ['film-base', 'app', 'panel', 'raised'], 7)).toEqual([]);
-    // The date picker's days of the months around: quieter than the month's, AA.
-    expect(below(HIGH, ['out-of-month'], GROUNDS, 4.5)).toEqual([]);
     // What says "not now" stays apart from the ground: 3:1.
     expect(below(HIGH, ['fg-disabled', 'inactive', 'cap-inactive'], ['app', 'panel', 'raised'], 3)).toEqual([]);
   });

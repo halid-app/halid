@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import { cn } from '../lib/cn';
+import { CapsLabel } from './Text';
 
 interface ReadoutProps {
   /** The header's one line, or the bar's taller values: every value in a row is as high, so the labels line up. */
@@ -46,10 +47,10 @@ export function Readout({
         className,
       )}
     >
-      <span className="flex h-3.5 min-w-0 items-center gap-1.5 font-mono text-micro leading-none font-semibold tracking-[.12em] whitespace-nowrap text-fg-muted uppercase">
+      <CapsLabel as="span" className="flex h-3.5 min-w-0 items-center gap-1.5 leading-none whitespace-nowrap">
         {label}
         {keyName && <span className="text-fg-tertiary normal-case">{keyName}</span>}
-      </span>
+      </CapsLabel>
       <div
         ref={valueRef}
         className={cn(

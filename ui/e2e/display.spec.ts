@@ -158,6 +158,41 @@ for (const [name, size] of [
   });
 }
 
+test('a footer short of room drops its hints from the end, whole (#589)', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  // A roll's export under way: the queue's hints for it run past its width.
+  for (const k of ['Enter', 'Enter', 'Control+KeyE', 'Enter', 'Control+KeyJ']) await page.keyboard.press(k);
+  const shown = await page
+    .locator('[data-component="ExportQueue"] [data-component="HintText"] > div')
+    .evaluate((line) => {
+      const box = line.getBoundingClientRect();
+      return [...line.children].map((h) => {
+        const r = h.getBoundingClientRect();
+        if (r.top >= box.bottom) return 'gone';
+        return r.right <= box.right + 0.5 ? 'whole' : 'cut';
+      });
+    });
+  expect(shown).toContain('gone');
+  expect(shown.join(' ')).toMatch(/^(whole )+(gone ?)+$/);
+});
+
+test('the roll page at 960×500 keeps the variant j k select in sight', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  await page.keyboard.press('KeyJ'); // Portra: Scan 2 (neutral, warm), Scan 1 (default)
+  await page.keyboard.press('Enter');
+  const selected = page.locator('[data-component="ScanList"] [aria-current="true"]');
+  for (const [key, name] of [
+    ['KeyJ', 'warm'],
+    ['KeyJ', 'default'],
+    ['KeyK', 'warm'],
+    ['KeyK', 'neutral'],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(selected).toContainText(name);
+    await expect(selected).toBeInViewport({ ratio: 1 });
+  }
+});
+
 /** A bar whose content runs past its edge: its overflow hides what doesn't fit. */
 const overflowing = (page: Page) =>
   page.evaluate(() =>
@@ -214,5 +249,29 @@ test.describe(() => {
       expect(await cut(page)).toEqual([]);
     }
     expect(await tabThrough(page, 8, 1)).toEqual([]);
+  });
+});
+
+test.describe('the UI scale from the palette', () => {
+  const status = (page: Page) => page.locator('[data-component="StatusLine"]');
+  const palette = async (page: Page, words: string) => {
+    await page.keyboard.press('Shift+Semicolon');
+    await page.keyboard.type(words);
+    await page.keyboard.press('Enter');
+  };
+
+  test('steps it on the library and in Edit, and Preferences shows it', async ({ page }) => {
+    await palette(page, 'bigger');
+    await expect(status(page)).toHaveText(/^UI scale 125% · 100% in Preferences/);
+    await page.keyboard.press('KeyO');
+    await page.keyboard.press('KeyZ');
+    await expect(page.locator('[data-component="EditSidebar"]')).toBeVisible();
+    await palette(page, 'bigger');
+    await expect(status(page)).toHaveText(/^UI scale 150% · 100% in Preferences/);
+    await page.keyboard.press('Control+Comma');
+    await expect(page.locator('[data-ctl="uiScale"] [aria-pressed="true"]')).toHaveText('150%');
+    await page.keyboard.press('Escape');
+    await palette(page, 'interface back');
+    await expect(status(page)).toHaveText(/^UI scale 100% · in Preferences /);
   });
 });

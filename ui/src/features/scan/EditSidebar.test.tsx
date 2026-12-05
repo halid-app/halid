@@ -265,6 +265,21 @@ describe('the frame panel', () => {
     await press('Escape');
     expect(live()).toEqual(['Accept on', 'Prev on', 'Skip on', 'Reset on']);
   });
+
+  it('says once the roll’s last frame is decided, and how to export it, as Review’s button turns orange (#594)', async () => {
+    await openEdit(); // frame 16: it and every frame after it are still to decide
+    const last = d().open!.frameIds.length - 1;
+    for (let i = 15; i < last; i++) await press('Enter');
+    expect(s().active).toBe(last);
+    expect(s().toastMsg ?? '').not.toMatch(/Every frame/);
+    await press('KeyX');
+    expect(s().toastMsg).toBe(`Every frame decided · ${keyLabel('export.open')} exports`);
+    // Only a decision that ends the roll says it: ↵ on the skipped frame leaves every frame decided, as it was.
+    await act(async () => s().toast('Something else'));
+    await press('Enter');
+    expect(frame().edit.state).not.toBe('auto');
+    expect(s().toastMsg).toBe('Something else');
+  });
 });
 
 describe('the Preferences sheet', () => {

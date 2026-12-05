@@ -210,7 +210,7 @@ export function ExportQueue() {
         <HintText
           spaced
           hints={resolveHints(hints(jobs[chosen]), overlayScopes('queue'))}
-          className="h-8.5 flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-tertiary"
+          className="h-8.5 flex-none border-t border-line-sheet px-4 text-fg-tertiary"
         />
       </div>
     </DialogShell>

@@ -3,16 +3,16 @@ import Markdown, { type Components } from 'react-markdown';
 import { backend } from '../../backend';
 import { linkTarget, type ChangelogVersion } from '../../domain/changelog';
 import { showDay } from '../../domain/dates';
-import { Badge } from '../../ui';
+import { Badge, CapsLabel } from '../../ui';
 
 const TEXT = 'text-control leading-[1.6] text-pretty text-fg-secondary';
 
-function SectionLabel({ children }: { children?: ReactNode }) {
+function SectionHeading({ children }: { children?: ReactNode }) {
   return (
-    <h4 className="flex items-center gap-3 pt-1 font-mono text-label font-semibold tracking-[.16em] text-fg-muted uppercase">
+    <CapsLabel as="h4" className="flex items-center gap-3 pt-1">
       {children}
       <span aria-hidden className="h-px flex-1 bg-line-subtle" />
-    </h4>
+    </CapsLabel>
   );
 }
 
@@ -24,7 +24,7 @@ const COMPONENTS: Components = {
   // Knope writes `###` for the sections and `####` for a change with a body; a change file's own headings sit under it.
   h1: ChangeHeading,
   h2: ChangeHeading,
-  h3: SectionLabel,
+  h3: SectionHeading,
   h4: ChangeHeading,
   h5: ChangeHeading,
   h6: ChangeHeading,

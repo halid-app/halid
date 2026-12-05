@@ -110,9 +110,9 @@
   --text-body--font-weight: 400;
   --text-small: 12px;
   --text-small--font-weight: 400;
-  --text-label: 10.5px;
+  --text-label: 10px;
   --text-label--font-weight: 600;
-  --text-label--letter-spacing: 0.16em;
+  --text-label--letter-spacing: 0.12em;
   --text-badge: 9.5px;
   --text-badge--font-weight: 600;
   --text-badge--letter-spacing: 0.08em;
@@ -229,7 +229,6 @@
   --color-highlight: #ffffff;
   --color-inactive: #6a6a68;
   --color-cap-inactive: #7a7a78;
-  --color-out-of-month: #a0a09d;
   --color-tick-auto: #9a9a98;
   --color-well: #050505;
   --color-well-line: #4a4a4a;

@@ -5,7 +5,7 @@ import { key, keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, KeyText, SectionLabel, RadioCards } from '../../ui';
+import { Button, ButtonKey, KeyText, CapsLabel, RadioCards } from '../../ui';
 import { DetailControls } from '../controls/DetailControls';
 import { SheetDialog } from '../app/SheetDialog';
 import { closeDialog } from '../app/Dialog';
@@ -15,7 +15,7 @@ const PRESET_ROWS = new Set(['keyPreset', 'keyDeck']);
 function Point({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <SectionLabel>{title}</SectionLabel>
+      <CapsLabel>{title}</CapsLabel>
       <span className="text-control leading-normal text-pretty text-fg-secondary">{children}</span>
     </div>
   );
@@ -89,7 +89,7 @@ export function WelcomeDialog() {
           />
         </Point>
         <div className="flex flex-col gap-1.5">
-          <SectionLabel>YOUR CORRECTION KEYS</SectionLabel>
+          <CapsLabel>YOUR CORRECTION KEYS</CapsLabel>
           <DetailControls rows={rows} labelWidth="basis-27.5" />
         </div>
         <Point title="A FLAT-FIELD HELPS">

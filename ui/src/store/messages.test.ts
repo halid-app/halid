@@ -27,3 +27,13 @@ describe('saved settings that can’t be read (NFR-REL-02)', () => {
     );
   });
 });
+
+describe('an accept that waits for a conversion (§5.3)', () => {
+  const text = (frames: number[]) => errorText({ type: 'converting', frames });
+
+  it('names the frame, the run of them, or how many', () => {
+    expect(text([14])).toBe('Frame 14 is still converting — accept it once done');
+    expect(text([5, 6])).toBe('Frames 5–6 are still converting — accept them once done');
+    expect(text([3, 8, 21])).toBe('3 frames are still converting — accept them once done');
+  });
+});

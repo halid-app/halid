@@ -111,6 +111,13 @@ impl ScanDocs {
         Some(FrameProblem::NotRendered { problem })
     }
 
+    /// Showing the camera's preview while its conversion is on the way: one that can't come isn't.
+    fn converting(&self, variant: &VariantId, frame: &FrameId) -> bool {
+        self.stats(variant, frame).is_none()
+            && !self.missing.contains(frame)
+            && self.problem(variant, frame).is_none()
+    }
+
     fn analysis(&self, variant: &VariantId) -> Option<AnalysisProblem> {
         self.sessions.get(variant)?.analysis
     }
@@ -984,7 +991,11 @@ impl Core {
             }
             Command::SuggestRollName { stock, shot } => {
                 let (name, seq) = names::suggest(stock.as_ref(), &shot, &self.rolls);
-                Ok(Reply::RollName { name, seq })
+                Ok(Reply::RollName {
+                    bare: name == names::UNNAMED,
+                    name,
+                    seq,
+                })
             }
             Command::SuggestNames { field, typed, roll } => Ok(Reply::Suggestions {
                 names: suggest::suggest(&self.rolls, roll.as_ref(), &field, &typed),

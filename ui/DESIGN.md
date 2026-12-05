@@ -72,7 +72,6 @@ colors:
   highlight: "#d9d9d6"
   inactive: "#333332"
   cap-inactive: "#454544"
-  out-of-month: "#3f3f3d"
   tick-auto: "#62625f"
   well: "#101010"
   well-line: "#1f1f1f"
@@ -115,9 +114,9 @@ typography:
     fontWeight: 400
   label:
     fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
-    fontSize: "10.5px"
+    fontSize: "10px"
     fontWeight: 600
-    letterSpacing: "0.16em"
+    letterSpacing: "0.12em"
   badge:
     fontFamily: "'IBM Plex Mono', ui-monospace, monospace"
     fontSize: "9.5px"
@@ -210,13 +209,14 @@ From SPEC.md §10, *Visual direction*:
 - **Headers are readouts, the same on every page.** A small caps label over each value, set apart by space alone: no lines between them, no boxes round keys or notes.
   - A key is a plain letter beside its label (*Sort S*), and a setting is a menu: its value, then ▾.
   - Notes that need attention are plain caps (NO FLAT-FIELD, OFFLINE).
+  - The small caps label is set one way wherever it names what's beside it: over a readout's value, heading a group, a section or a month, the import's steps. It's the type scale's `label`.
   - Back is a `‹` first, the shortcut sheet's `?` last, and the header's buttons have no border, except the orange primary.
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
 - **Display (NFR-ACC-01).**
   - The theme is Auto, Standard or High contrast. Auto is high contrast while the system asks for more contrast.
   - In the standard theme, every text a reader needs (names, values, notes, key hints, readouts) is 4.5:1 or more, as WCAG AA asks. Small caps labels are 3:1 or more, and so are marks that are seen but not read: a separator, an outline, the roll navigator's ticks.
   - High contrast has a black ground, brighter lines, every text grey at 7:1 or more, and a 2 px focus ring. What touches a photo doesn't change: the surrounds, the marks drawn on it, and the negative's own colours.
-  - The UI's scale is 100% to 200%, in steps of 25, and it is the webview's zoom. No key changes it.
+  - The UI's scale is 100% to 200%, in steps of 25, and it is the webview's zoom. Preferences sets it, and so does the palette: bigger, smaller, or back to 100%, saying the new scale and where Preferences keeps it. No key changes it: `Ctrl =` and `Ctrl −` are Edit's picture zoom, and the scale is set once and left.
   - Every page is made to fit 960×500 CSS pixels: a 1920×1080 screen at 200%, less the system's bars. The window's minimum is that size at the UI's scale.
   - Where a bar runs out of room, its key hints or its labels drop from the end, whole. Its actions stay.
 - **The key-hint line** runs along the bottom of every page: Help (`⌘?` on macOS, `F1` elsewhere; FR-HELP-03) first, then the page's keys, then the status line, then the exports' progress (§10.6).
@@ -244,7 +244,7 @@ Each colour is a Tailwind utility of the same name (`bg-app`, `text-fg-muted`, `
 - **Colour hints: the dots on the correction keys (never next to a photo):** `hint-cyan`, `hint-red`, `hint-magenta`, `hint-green`, `hint-yellow`, `hint-blue`
 - **Scope tags (ALL), tooltips, the frame panel:** `scope-tag`, `scope-tag-border`, `tooltip-bg`, `tooltip-border`, `tooltip-underline`, `frame-panel`
 - **Export (v7): the blocked box, the chosen job in the queue, progress bars:** `blocked`, `job-selected`, `progress-fill`, `progress-track`
-- **Greys outside design-tokens.json, in index.css:** `fg-soft` (unselected roll names, sheet rows), `cap` (key-cap glyphs (not `keycap`: that name is a type size)), `step-zero` (a zero step in a small readout), `highlight` (active-frame outline, ACCEPTED fill, picked dates), `inactive` (B&W C/M/Y in the large readout), `cap-inactive`, `out-of-month`, `tick-auto` (roll navigator: AUTO tick, 3:1 as a graphic), `well` (histogram wells, offline banner), `well-line`, `row-hover`, `row-selected`, `press` (button hover, active caption cell), `toast`, `line-card`, `line-page`, `line-popover`, `line-sheet`, `line-badge` (a setup's flat-field badge), `perforation-empty`
+- **Greys outside design-tokens.json, in index.css:** `fg-soft` (unselected roll names, sheet rows), `cap` (key-cap glyphs (not `keycap`: that name is a type size)), `step-zero` (a zero step in a small readout), `highlight` (active-frame outline, ACCEPTED fill, picked dates), `inactive` (B&W C/M/Y in the large readout), `cap-inactive`, `tick-auto` (roll navigator: AUTO tick, 3:1 as a graphic), `well` (histogram wells, offline banner), `well-line`, `row-hover`, `row-selected`, `press` (button hover, active caption cell), `toast`, `line-card`, `line-page`, `line-popover`, `line-sheet`, `line-badge` (a setup's flat-field badge), `perforation-empty`
 
 ## Typography
 
@@ -258,7 +258,7 @@ Each step is a `text-<step>` utility that sets its size and, where it has them, 
 - `heading`: sans
 - `body`: sans
 - `small`: sans
-- `label`: mono, uppercase
+- `label`: mono, uppercase. The small caps label, in one spelling: a readout's, a group's or a section's heading, a month's, the import's steps.
 - `badge`: mono
 - `edge-print`: mono
 - `keycap`: mono

@@ -1,14 +1,13 @@
 import { useEffect, useRef } from 'react';
-import type { Process, Stock } from '../../backend/contract.gen';
+import type { Stock } from '../../backend/contract.gen';
 import { PROCESS_LABELS, PROCESS_NOTICES, pickerStocks, stockText } from '../../domain/stocks';
+import { processChoice, segmented } from '../../controls/choices';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import type { CustomStockDraft } from '../../store/pickers';
 import { useData } from '../../store/data';
-import { Badge, Button, ButtonKey, Segmented, SectionLabel, TextField } from '../../ui';
-
-const PROCESSES = (Object.keys(PROCESS_LABELS) as Process[]).map((value) => ({ value, label: PROCESS_LABELS[value] }));
+import { Badge, Button, ButtonKey, Segmented, CapsLabel, TextField } from '../../ui';
 
 /** "+ Add custom stock": its name, process and ISO (FR-LIB-03). */
 function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
@@ -27,7 +26,7 @@ function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
       }}
       className="flex flex-col gap-3 p-3"
     >
-      <SectionLabel>NEW CUSTOM STOCK</SectionLabel>
+      <CapsLabel>NEW CUSTOM STOCK</CapsLabel>
       <div className="grid grid-cols-[--spacing(16)_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-control">
         <span className="text-fg-tertiary">Name</span>
         <TextField
@@ -39,11 +38,8 @@ function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
         />
         <span className="text-fg-tertiary">Process</span>
         <Segmented
-          options={PROCESSES}
-          value={draft.process}
-          onChange={(process) => stockCustomSet({ process })}
+          {...segmented(processChoice(draft.process, (process) => stockCustomSet({ process })))}
           className="justify-self-start"
-          aria-label="Process"
         />
         <span className="text-fg-tertiary">ISO</span>
         <TextField
@@ -120,7 +116,7 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
           role={picker.custom ? 'group' : 'listbox'}
           // Not a Tab stop (Chromium makes a scroller one): the search field keeps focus, and ↑ ↓ move through it.
           tabIndex={-1}
-          className="absolute inset-x-0 top-9 z-30 overflow-auto rounded-control border border-line-popover bg-raised shadow-popover"
+          className="absolute inset-x-0 top-full z-30 mt-1 overflow-auto rounded-control border border-line-popover bg-raised shadow-popover"
           style={{ maxHeight }}
           // Except in a text field, a click keeps focus: WebKit focuses nothing for a button, so it would leave the picker.
           onMouseDown={(e) => {

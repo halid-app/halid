@@ -9,16 +9,19 @@ interface HintTextProps {
   className?: string;
 }
 
+/** One line: a narrow one drops hints from the end, whole, as they wrap out of sight. */
 export function HintText({ hints, spaced = false, className }: HintTextProps) {
-  return spaced ? (
-    <div className={cn('flex gap-4 font-mono text-hint', className)}>
-      {hints.map((h) => (
-        <span key={h.t}>
-          {h.k} {h.t}
-        </span>
-      ))}
+  return (
+    <div data-component="HintText" className={cn('flex min-w-0 items-center font-mono text-hint', className)}>
+      <div className={cn('flex h-lh min-w-0 flex-wrap overflow-hidden', spaced && 'gap-x-4')}>
+        {hints.map((h, i) => (
+          // The separator goes with the hint after it, so none is left at the end.
+          <span key={h.t} className="whitespace-pre">
+            {!spaced && i > 0 && ' · '}
+            {h.k} {h.t}
+          </span>
+        ))}
+      </div>
     </div>
-  ) : (
-    <span className={cn('font-mono text-hint', className)}>{hints.map((h) => `${h.k} ${h.t}`).join(' · ')}</span>
   );
 }

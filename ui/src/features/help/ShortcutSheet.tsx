@@ -3,7 +3,7 @@ import { sheetFor, type SheetGroup } from '../../keys/sheet';
 import { commandTitle } from '../../commands';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
-import { KeyCap, KeyCaps, SectionLabel } from '../../ui';
+import { KeyCap, KeyCaps, CapsLabel } from '../../ui';
 import { SheetDialog } from '../app/SheetDialog';
 
 /** The keys of where it was opened first, then the rest (FR-KEY-03). */
@@ -48,7 +48,7 @@ export function ShortcutSheet() {
         {here.length > 0 && <Groups part="here" groups={here} />}
         {others.length > 0 && (
           <>
-            {here.length > 0 && <SectionLabel className="pt-7 pb-4 text-badge">ALL OTHER KEYS</SectionLabel>}
+            {here.length > 0 && <CapsLabel className="pt-7 pb-4">ALL OTHER KEYS</CapsLabel>}
             <Groups part="others" groups={others} />
           </>
         )}
@@ -70,7 +70,7 @@ function Groups({ part, groups }: { part: 'here' | 'others'; groups: SheetGroup[
           data-group={g.title}
           className="grid grid-cols-[minmax(--spacing(28),min-content)_minmax(0,1fr)] content-start gap-x-3 gap-y-2"
         >
-          <SectionLabel className="col-span-2 border-b border-line-sheet pb-1">{g.title}</SectionLabel>
+          <CapsLabel className="col-span-2 border-b border-line-sheet pb-1">{g.title}</CapsLabel>
           {g.rows.map(({ caps, label }) => (
             <div key={label} className="col-span-2 grid grid-cols-subgrid items-center text-control text-fg-soft">
               <KeyCaps keys={caps} />

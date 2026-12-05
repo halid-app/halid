@@ -95,7 +95,7 @@ export function Histogram({ h, bw, className }: { h: HistogramData; bw: boolean;
       data-layout="parade"
       className={cn('flex min-h-0 min-w-0 flex-col gap-2', className)}
     >
-      <div className="flex items-baseline gap-2 font-mono text-label font-medium tracking-[.08em] text-fg-muted">
+      <div className="flex items-baseline gap-2 font-mono text-label text-fg-muted">
         <span>HISTOGRAM</span>
         <span>{bw ? 'LUMINANCE' : 'R · G · B'}</span>
         <div className="flex-1" />

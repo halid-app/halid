@@ -86,7 +86,8 @@ export const libraryCommands = defineCommands({
     },
   },
   'library.setView': {
-    title: 'Library view',
+    title: 'Library layout',
+    keywords: ['view'],
     run: (a: { view: LibView }) => (toLibrary(), s().setLibView(a.view)),
   },
   'library.setSort': { title: 'Sort library', run: (a: { sort: Sort }) => (toLibrary(), s().setSort(a.sort)) },
@@ -114,7 +115,7 @@ export const libraryCommands = defineCommands({
   'library.first': { title: 'First roll', enabled: hasRolls, run: () => select(0) },
   'library.last': { title: 'Last roll', enabled: hasRolls, run: () => select(Number.MAX_SAFE_INTEGER) },
   'library.toggleView': {
-    title: 'Strips ↔ sleeves',
+    title: 'Library layout: strips ↔ sleeves',
     enabled: hasRolls,
     run: () => s().setLibView(s().libView === 'sleeve' ? 'strips' : 'sleeve'),
   },
