@@ -1,6 +1,6 @@
 // The named libraries' commands: recipes and export presets.
 import { useApp } from '../store/app';
-import { IDS, resetField } from '../store/dom';
+import { blurActive, IDS, resetField } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -16,14 +16,19 @@ export const namedCommands = defineCommands({
   'named.enter': { title: 'Edit its name', run: () => s().enterNamed() },
   'named.delete': { title: 'Delete it (asks first)', run: () => void s().deleteNamed() },
   // Its name field: ↵ keeps the name (leaving the field renames it), Esc puts it back.
-  'nameField.keep': { title: 'Keep the name', run: () => nameField()?.blur() },
+  'nameField.keep': {
+    title: 'Keep the name',
+    run: () => {
+      if (nameField()) blurActive();
+    },
+  },
   'nameField.revert': {
     title: 'Put the name back',
     run: () => {
       const field = nameField();
       if (!field) return;
       resetField(field.id);
-      field.blur();
+      blurActive();
     },
   },
 });
