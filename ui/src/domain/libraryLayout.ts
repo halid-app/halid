@@ -20,20 +20,80 @@ const STRIPS = {
 /** Sprocket bands (35mm) or a plain edge (120) round the frames, then the edge print; 120 sits `plainLead` lower. */
 export const THUMB_STRIP = { sprockets: 13, plainEdge: 8, edgePrint: 16, plainLead: 5 } as const;
 
-/** The sleeves view: pages at least `min` wide fill each row of the grid. */
+/** The sleeves view: every page's film at one height, each page as wide as its own film, rows filled left to right. */
 export const SLEEVES = {
-  min: 340,
   gapX: 28,
   gapY: 32,
   padX: 24,
   padTop: 28,
   padBottom: 48,
   label: 30,
-  /** A page's width over its height. */
-  aspect: 1.2,
-  caption: 17,
-  captionGap: 10,
+  film: 280,
+  /** Round the film, inside the page's border. */
+  pad: 10,
+  /** A strip's black round its frames, between strips, and between frames. */
+  stripPad: 4,
+  stripGap: 7,
+  thumbGap: 3,
+  /** Two lines: the name, then the dates and progress. */
+  caption: 36,
+  captionGap: 8,
 } as const;
+
+/** A page's width with its border, its strips stacked `SLEEVES.film` high; no wider than the row. */
+function pageWidth(format: FormatSpec, frames: number, room: number) {
+  const { film, pad, stripPad, stripGap, thumbGap } = SLEEVES;
+  const strips = Math.max(1, Math.ceil(frames / format.per));
+  const thumbHeight = (film - (strips - 1) * stripGap) / strips - 2 * stripPad;
+  const filmWidth = format.per * thumbHeight * format.ar + (format.per - 1) * thumbGap + 2 * stripPad;
+  return Math.min(room, filmWidth + 2 * (pad + 1));
+}
+
+/** Every page's width, for a view `width` wide. */
+export const pageWidths = (pages: readonly { format: FormatSpec; frames: number }[], width: number) =>
+  pages.map((p) => pageWidth(p.format, p.frames, width - 2 * SLEEVES.padX));
+
+/** A page's height with its border. */
+const PAGE_HEIGHT = SLEEVES.film + 2 * (SLEEVES.pad + 1);
+
+/** The pages' rows, from their widths: as many pages as the view holds, left to right, at least one. */
+export function sleeveRowsOf(widths: readonly number[], width: number) {
+  const room = width - 2 * SLEEVES.padX;
+  const rows: { first: number; count: number; widths: number[] }[] = [];
+  let used = 0;
+  widths.forEach((w, i) => {
+    const row = rows.at(-1);
+    if (row && used + SLEEVES.gapX + w <= room) {
+      row.count++;
+      row.widths.push(w);
+      used += SLEEVES.gapX + w;
+    } else {
+      rows.push({ first: i, count: 1, widths: [w] });
+      used = w;
+    }
+  });
+  return rows;
+}
+
+/** `j` / `k` in sleeves: the page in the row below or above whose middle is nearest across; the same one at either end. */
+export function sleeveRowStep(widths: readonly number[], width: number, at: number, direction: 1 | -1) {
+  const rows = sleeveRowsOf(widths, width);
+  const r = rows.findIndex((row) => at < row.first + row.count);
+  const to = rows[r + direction];
+  if (r < 0 || !to) return at;
+  const middles = (row: (typeof rows)[number]) => {
+    let x = 0;
+    return row.widths.map((w) => {
+      const m = x + w / 2;
+      x += w + SLEEVES.gapX;
+      return m;
+    });
+  };
+  const here = middles(rows[r])[at - rows[r].first];
+  const there = middles(to);
+  const j = there.reduce((best, m, k) => (Math.abs(m - here) < Math.abs(there[best] - here) ? k : best), 0);
+  return to.first + j;
+}
 
 /** A thumbnail's size in a library strip: 35mm's are smaller, so a strip shows more. */
 export function stripThumb(format: FormatSpec) {
@@ -112,15 +172,7 @@ export function stripsLayout(rows: readonly StripRow[], months: readonly Month[]
   return { bands: list.bands, columns: 1, total: list.top + STRIPS.padBottom, rollBand: list.rollBand };
 }
 
-export const sleeveColumns = (width: number) =>
-  Math.max(1, Math.floor((width - 2 * SLEEVES.padX + SLEEVES.gapX) / (SLEEVES.min + SLEEVES.gapX)));
-
-export function sleeveWidth(width: number) {
-  const n = sleeveColumns(width);
-  return (width - 2 * SLEEVES.padX - (n - 1) * SLEEVES.gapX) / n;
-}
-
-/** The months in a row of pages, `first` on: the columns each spans, and whether it starts there. */
+/** The months in a row of pages, `first` on: the pages each spans, and whether it starts there. */
 export function rowMonths(months: readonly Month[] | null, first: number, count: number) {
   return (months ?? []).flatMap((m, month) => {
     const from = Math.max(m.first, first);
@@ -129,15 +181,19 @@ export function rowMonths(months: readonly Month[] | null, first: number, count:
   });
 }
 
-/** The sleeves view: a row where a month starts has its name over the month's pages. */
-export function sleevesLayout(count: number, width: number, months: readonly Month[] | null = null): LibraryLayout {
-  const columns = sleeveColumns(width);
-  const height = sleeveWidth(width) / SLEEVES.aspect + SLEEVES.captionGap + SLEEVES.caption;
+/** The sleeves view, from the pages' widths: a row where a month starts has its name over the month's pages. */
+export function sleevesLayout(
+  widths: readonly number[],
+  width: number,
+  months: readonly Month[] | null = null,
+): LibraryLayout {
+  const height = PAGE_HEIGHT + SLEEVES.captionGap + SLEEVES.caption;
   const list = stack(SLEEVES.padTop);
-  for (let first = 0; first < count; first += columns) {
-    const n = Math.min(columns, count - first);
-    const label = rowMonths(months, first, n).some((m) => m.starts) ? SLEEVES.label : 0;
-    list.add(label + height, null, first, n, SLEEVES.gapY);
+  let columns = 1;
+  for (const { first, count } of sleeveRowsOf(widths, width)) {
+    columns = Math.max(columns, count);
+    const label = rowMonths(months, first, count).some((m) => m.starts) ? SLEEVES.label : 0;
+    list.add(label + height, null, first, count, SLEEVES.gapY);
   }
   const last = list.bands.at(-1);
   const end = last ? last.top + last.height : SLEEVES.padTop;

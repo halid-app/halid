@@ -1,9 +1,10 @@
 // Library and sleeve-page commands.
 import type { Filters, RollId, Sort } from '../backend/contract.gen';
 import { SORT_KEYS } from '../domain/library';
-import { sleeveColumns } from '../domain/libraryLayout';
+import { fmt } from '../domain/formats';
+import { pageWidths, sleeveRowStep } from '../domain/libraryLayout';
 import { libraryMonths, monthOf } from '../domain/months';
-import { isOffline, scansOf, variantOf } from '../domain/rolls';
+import { isOffline, scansOf, summaryFrames, variantOf } from '../domain/rolls';
 import type { LibView } from '../domain/types';
 import { clampIndex, cycle } from '../lib/lists';
 import { useApp } from '../store/app';
@@ -22,9 +23,21 @@ const months = () => libraryMonths(useData.getState().view);
 const hasMonths = () => (months()?.length ?? 0) > 1;
 const jump = (i: number) => s().setLibSel(i, true);
 
-/** j/k move by roll, or by grid row in the sleeves view. */
+/** Every listed roll's page width, as the sleeves view lays them out. */
+const sleeveWidths = () => {
+  const d = useData.getState();
+  const pages = list().map((r) => {
+    const { scan, variant } = variantOf(scansOf(r, d.setups, d.flats), r.pick);
+    return { format: fmt(r.format), frames: summaryFrames(scan, variant).length };
+  });
+  return pageWidths(pages, s().libWidth);
+};
+
+/** j/k move by roll, or to the nearest page of the row below or above in the sleeves view. */
 const vertical = (direction: 1 | -1) =>
-  select(s().libSel + direction * (s().libView === 'sleeve' ? sleeveColumns(s().libWidth) : 1));
+  s().libView === 'sleeve'
+    ? select(sleeveRowStep(sleeveWidths(), s().libWidth, s().libSel, direction))
+    : select(s().libSel + direction);
 
 /** [ and ]: the next month's first roll, or back to this month's first, then the one before. */
 const monthStep = (direction: 1 | -1) => {
