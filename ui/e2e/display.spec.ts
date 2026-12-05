@@ -48,6 +48,8 @@ for (const theme of ['standard', 'high'] as const) {
     // Preferences.
     await page.keyboard.press('Control+Comma');
     expect(await tabThrough(page, 30, width)).toEqual([]);
+    // Esc would let go of a control first (§7.4).
+    await blur(page);
     await page.keyboard.press('Escape');
     // Review, then Edit's sidebar, its controls on each tab: of the first roll, as Tab selected the roll it stopped on.
     await blur(page);
