@@ -54,7 +54,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   notFound: (e) => GONE[e.what],
   offline: () => OFFLINE.edit,
   noOpenScan: () => 'No scan is open',
-  inactive: (e) => `${e.control.toUpperCase()} is inactive on B&W rolls`,
+  inactive: () => 'A B&W roll has no colour',
   lastVariant: () => 'A scan needs at least one variant',
   emptyName: () => 'A name can’t be empty',
   nameTaken: (e) => `“${e.name}” is taken — choose another name`,

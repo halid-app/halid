@@ -128,7 +128,7 @@ impl Core {
     ) -> Result<ExportPlan> {
         let roll = self.roll_of(scan)?;
         // Offline, and never read: there's nothing to plan from.
-        if self.offline.contains(scan) && !self.docs.contains_key(scan) {
+        if self.offline.contains_key(scan) && !self.docs.contains_key(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
         }
         let entry = &self.rolls[self.roll_index(&roll)?];
@@ -180,7 +180,7 @@ impl Core {
             .first()
             .or(states.first().map(|(f, _)| f))
             .and_then(|f| self.name_preview(scan, variant, f));
-        let blocked = if self.offline.contains(scan) {
+        let blocked = if self.offline.contains_key(scan) {
             Some(ExportBlock::Offline)
         } else if look.base.rgb.is_none()
             || (look.levels.mode == halid_core::model::LevelsMode::Roll

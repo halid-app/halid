@@ -36,7 +36,7 @@ impl Core {
         let (from, to) = moved(&old, path);
         self.scans()
             .into_iter()
-            .filter(|(s, _)| s != scan && self.offline.contains(s))
+            .filter(|(s, _)| s != scan && self.offline.contains_key(s))
             .filter_map(|(s, p)| Some((s, to.join(p.strip_prefix(&from).ok()?))))
             .collect()
     }
@@ -56,7 +56,7 @@ impl Core {
             // Only a folder with its own saved state: no guesses about RAW files.
             let theirs = matches!(&other.folder.state, FolderState::Saved { scan } if scan.file.scan.id == other.scan);
             if &other.scan != scan
-                && self.offline.contains(&other.scan)
+                && self.offline.contains_key(&other.scan)
                 && theirs
                 && self.relink_to(&other.scan, other.folder, tx).is_ok()
             {
@@ -144,7 +144,7 @@ impl Core {
 
     /// Files loaded meanwhile are newer than the folder's, so they're written back.
     pub(super) fn scan_available(&mut self, scan: &ScanId, tx: &mut Tx) {
-        let was_offline = self.set_offline(scan, false, tx);
+        let was_offline = self.set_online(scan, tx);
         let Some(docs) = self.docs.get(scan) else {
             return;
         };
@@ -265,17 +265,17 @@ impl Core {
         let FolderCheck {
             scan,
             folder: looked,
-            there,
+            gone,
             holds,
             files,
         } = check;
         let Some(folder) = self.folder(&scan).filter(|f| *f == looked) else {
             return;
         };
-        let there = there && self.is_its_folder(&scan, holds.as_ref(), files.as_deref());
+        let there = gone.is_none() && self.is_its_folder(&scan, holds.as_ref(), files.as_deref());
         match (
             there,
-            self.offline.contains(&scan),
+            self.offline.contains_key(&scan),
             self.docs.contains_key(&scan),
         ) {
             (true, true, true) => self.scan_available(&scan, tx),
@@ -284,9 +284,8 @@ impl Core {
                 scan: scan.clone(),
                 folder,
             }),
-            (false, false, _) => {
-                self.set_offline(&scan, true, tx);
-            }
+            // Again when offline already: where it went may have changed.
+            (false, _, _) => self.set_offline(&scan, gone, tx),
             _ => {}
         }
         if let (true, Some(files)) = (there, files) {
@@ -299,22 +298,33 @@ impl Core {
             .scans()
             .into_iter()
             .map(|(scan, _)| scan)
-            .filter(|scan| !self.offline.contains(scan))
+            .filter(|scan| !self.offline.contains_key(scan))
             .collect();
         tx.effects.push(Effect::SaveAgain { scans });
     }
 
     /// Whether that's news; the UI is told when it is.
-    pub(super) fn set_offline(&mut self, scan: &ScanId, offline: bool, tx: &mut Tx) -> bool {
-        let news = if offline {
-            self.offline.insert(scan.clone())
-        } else {
-            self.offline.remove(scan)
-        };
+    /// Offline, with the topmost folder of its path that's gone while its folder isn't there; the view follows a new one.
+    pub(super) fn set_offline(&mut self, scan: &ScanId, gone: Option<PathBuf>, tx: &mut Tx) {
+        let was = self.offline.insert(scan.clone(), gone.clone());
+        if was.is_none() {
+            tx.events.push(Event::ScanStatus {
+                scan: scan.clone(),
+                offline: true,
+            });
+        }
+        if was != Some(gone) {
+            tx.view = true;
+        }
+    }
+
+    /// Whether that's news; the UI is told when it is.
+    pub(super) fn set_online(&mut self, scan: &ScanId, tx: &mut Tx) -> bool {
+        let news = self.offline.remove(scan).is_some();
         if news {
             tx.events.push(Event::ScanStatus {
                 scan: scan.clone(),
-                offline,
+                offline: false,
             });
             tx.view = true;
         }
@@ -330,7 +340,7 @@ impl Core {
     ) -> Result<Reply> {
         self.scan_entry(&scan)
             .ok_or_else(|| not_found(Thing::Scan, &scan))?;
-        self.set_offline(&scan, false, tx);
+        self.set_online(&scan, tx);
         if self.unreadable.get(&scan) != Some(&problem) {
             tx.events.push(Event::ScanUnreadable {
                 scan: scan.clone(),

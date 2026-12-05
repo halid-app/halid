@@ -754,7 +754,10 @@ fn a_folder_whose_state_cant_be_read_isnt_imported() {
 #[test]
 fn a_scan_whose_state_cant_be_read_doesnt_open() {
     let mut core = unloaded();
-    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable {
+        scan: SCAN.into(),
+        gone: None,
+    })));
     let out = ok(core.handle(Input::Fact(Fact::ScanUnreadable {
         scan: SCAN.into(),
         problem: newer(),
@@ -1386,7 +1389,10 @@ fn earlier_settings_come_back_only_when_they_can() {
             scan: "s-00000000ccc2".into()
         })
     );
-    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable {
+        scan: SCAN.into(),
+        gone: None,
+    })));
     assert!(matches!(
         brought_back_to(&mut core, SCAN, &brief("s-00000000beef"), &files),
         Err(CommandError::Offline { .. })
@@ -1500,7 +1506,10 @@ fn only_a_damaged_scan_starts_over() {
         CommandError::NotDamaged { scan: scan.clone() }
     );
     let mut core = unloaded();
-    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable {
+        scan: SCAN.into(),
+        gone: None,
+    })));
     assert_eq!(
         refused(&mut core, files.clone()),
         CommandError::Offline { scan: scan.clone() }
@@ -1632,7 +1641,7 @@ fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
             folders: vec![FolderCheck {
                 scan: SCAN.into(),
                 folder: "/scans/portra".into(),
-                there: true,
+                gone: None,
                 holds: Some(SCAN.into()),
                 files: Some(files.to_vec()),
             }],

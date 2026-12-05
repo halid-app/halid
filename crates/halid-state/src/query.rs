@@ -1,6 +1,7 @@
 //! The library query (FR-LIB-09, -10): what each filter matches; how it's labelled is the UI's.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use halid_core::model::{Date, FilmSize, Process, RollEntry, RollId, ScanId};
 use serde::{Deserialize, Serialize};
@@ -76,7 +77,21 @@ pub struct LibraryView {
     pub camera_shown: Vec<RollId>,
     /// Of the whole library, as a page may show a roll filtered out (FR-LIB-11).
     pub offline: Vec<RollId>,
+    /// Offline rolls said once, by the place they went with: a drive not connected, or a folder gone with more than one roll (FR-LIB-11).
+    pub gone: Vec<GonePlace>,
     pub values: FilterValues,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GonePlace {
+    /// The topmost folder of their scans' paths that's gone.
+    pub path: PathBuf,
+    /// The drive's name ("ARCHIVE-02", "E:") when it's a drive's own folder.
+    pub drive: Option<String>,
+    /// In the library's order.
+    pub rolls: Vec<RollId>,
 }
 
 /// The next `rolls` of the view fall in this month (FR-LIB-14).
@@ -115,9 +130,60 @@ pub struct StockValue {
     pub name: String,
 }
 
+/// Its scans offline, each with the topmost folder of its path that's gone, when its folder isn't there (FR-LIB-11).
+pub type Offline = BTreeMap<ScanId, Option<PathBuf>>;
+
 /// One of its scans' folders isn't found (FR-LIB-11).
-fn is_offline(roll: &RollEntry, offline: &dyn Fn(&ScanId) -> bool) -> bool {
-    roll.scans.iter().any(|s| offline(&s.id))
+fn is_offline(roll: &RollEntry, offline: &Offline) -> bool {
+    roll.scans.iter().any(|s| offline.contains_key(&s.id))
+}
+
+/// Where systems mount drives, and how many folders down (a user's): macOS, then Linux's.
+const MOUNTS: [(&str, usize); 5] = [
+    ("/Volumes", 0),
+    ("/media", 0),
+    ("/media", 1),
+    ("/run/media", 1),
+    ("/mnt", 0),
+];
+
+/// A gone folder that is a drive's own: where drives mount, or a root (Windows' `E:\`).
+fn drive(gone: &Path) -> Option<String> {
+    let Some(parent) = gone.parent() else {
+        let root = gone.to_string_lossy();
+        return Some(root.trim_end_matches(['\\', '/']).to_owned()).filter(|r| !r.is_empty());
+    };
+    MOUNTS
+        .iter()
+        .any(|&(mount, down)| parent.ancestors().nth(down) == Some(Path::new(mount)))
+        .then(|| gone.file_name())
+        .flatten()
+        .map(|name| name.to_string_lossy().into_owned())
+}
+
+fn gone_places(rolls: &[RollEntry], offline: &Offline) -> Vec<GonePlace> {
+    let mut places: BTreeMap<&Path, Vec<RollId>> = BTreeMap::new();
+    for roll in rolls {
+        let gone: BTreeSet<&Path> = roll
+            .scans
+            .iter()
+            .filter_map(|s| offline.get(&s.id)?.as_deref())
+            .collect();
+        for path in gone {
+            places.entry(path).or_default().push(roll.meta.id.clone());
+        }
+    }
+    places
+        .into_iter()
+        .filter_map(|(path, rolls)| {
+            let drive = drive(path);
+            (drive.is_some() || rolls.len() > 1).then(|| GonePlace {
+                path: path.to_owned(),
+                drive,
+                rolls,
+            })
+        })
+        .collect()
 }
 
 /// Shot the same day as another of `rolls` from a different camera, whatever its case or accents.
@@ -154,11 +220,7 @@ fn pick_counts(roll: &RollEntry) -> Option<halid_core::model::StateCounts> {
         .map(|v| v.counts())
 }
 
-pub fn view(
-    rolls: &[RollEntry],
-    offline: &dyn Fn(&ScanId) -> bool,
-    query: &LibraryQuery,
-) -> LibraryView {
+pub fn view(rolls: &[RollEntry], offline: &Offline, query: &LibraryQuery) -> LibraryView {
     let words: Vec<String> = fold(&query.search)
         .split_whitespace()
         .map(str::to_owned)
@@ -224,6 +286,7 @@ pub fn view(
             .filter(|r| is_offline(r, offline))
             .map(|r| r.meta.id.clone())
             .collect(),
+        gone: gone_places(rolls, offline),
         values: values(rolls),
     }
 }
@@ -460,7 +523,7 @@ mod tests {
     }
 
     fn run(lib: &[RollEntry], q: LibraryQuery) -> LibraryView {
-        view(lib, &|s: &ScanId| s.as_str() == "s-hp2", &q)
+        view(lib, &Offline::from([("s-hp2".into(), None)]), &q)
     }
 
     #[test]
@@ -728,6 +791,56 @@ mod tests {
             v.offline.iter().map(|r| r.as_str()).collect::<Vec<_>>(),
             ["hp2"]
         );
+    }
+
+    #[test]
+    fn a_drive_not_connected_or_a_folder_gone_with_more_than_one_roll_is_said_once() {
+        let gone = |p: &str| Some(PathBuf::from(p));
+        let offline = Offline::from([
+            ("s-pt".into(), gone("/Volumes/ARCHIVE-02")),
+            ("s-hp".into(), gone("/Volumes/ARCHIVE-02")),
+            ("s-hp2".into(), gone("/data/film/2026")),
+            ("s-cs".into(), gone("/data/film/2026")),
+        ]);
+        let places = |offline: &Offline| {
+            view(&library(), offline, &LibraryQuery::default())
+                .gone
+                .into_iter()
+                .map(|p| (p.path, p.drive, p.rolls.len()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            places(&offline),
+            [
+                ("/Volumes/ARCHIVE-02".into(), Some("ARCHIVE-02".into()), 2),
+                ("/data/film/2026".into(), None, 2)
+            ]
+        );
+        // A folder gone alone, or there but not its scan's, is its roll's own: its row says so.
+        let alone = Offline::from([
+            ("s-pt".into(), gone("/data/film/2026")),
+            ("s-hp".into(), None),
+            ("s-cs".into(), gone("/Volumes/ARCHIVE-02")),
+        ]);
+        assert_eq!(
+            places(&alone),
+            [("/Volumes/ARCHIVE-02".into(), Some("ARCHIVE-02".into()), 1)]
+        );
+    }
+
+    #[test]
+    fn a_gone_folder_is_a_drive_where_systems_mount_them() {
+        let named = |p: &str| drive(Path::new(p));
+        assert_eq!(named("/Volumes/ARCHIVE-02").as_deref(), Some("ARCHIVE-02"));
+        assert_eq!(named("/media/ana/ARCHIVE").as_deref(), Some("ARCHIVE"));
+        assert_eq!(named("/run/media/ana/ARCHIVE").as_deref(), Some("ARCHIVE"));
+        assert_eq!(named("/media/ARCHIVE").as_deref(), Some("ARCHIVE"));
+        assert_eq!(named("/mnt/nas").as_deref(), Some("nas"));
+        assert_eq!(named("/Volumes/ARCHIVE-02/2026"), None);
+        assert_eq!(named("/Users/ana/Film"), None);
+        assert_eq!(named("/"), None);
+        #[cfg(windows)]
+        assert_eq!(named("E:\\").as_deref(), Some("E:"));
     }
 
     #[test]

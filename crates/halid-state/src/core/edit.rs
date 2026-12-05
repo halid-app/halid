@@ -66,7 +66,7 @@ impl Core {
         tx: &mut Tx,
     ) -> Result<Reply> {
         let docs = self.docs.get(&scan).ok_or_else(|| {
-            if self.offline.contains(&scan) {
+            if self.offline.contains_key(&scan) {
                 CommandError::Offline { scan: scan.clone() }
             } else if self.scan_entry(&scan).is_some() {
                 self.not_loaded(&scan)
@@ -116,7 +116,7 @@ impl Core {
             variant: VariantView::of(&scan, v, docs.analysis(&variant)),
             frames,
             frames_per_strip: docs.file.roll.format.frames_per_strip(),
-            offline: self.offline.contains(&scan),
+            offline: self.offline.contains_key(&scan),
             kept_at: docs.kept_at.clone(),
         })
     }

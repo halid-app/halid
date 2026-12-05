@@ -49,7 +49,10 @@ for (const theme of ['standard', 'high'] as const) {
     await page.keyboard.press('Control+Comma');
     expect(await tabThrough(page, 30, width)).toEqual([]);
     await page.keyboard.press('Escape');
-    // Review, then Edit's sidebar, its controls on each tab.
+    // Review, then Edit's sidebar, its controls on each tab: of the first roll, as Tab selected the roll it stopped on.
+    await blur(page);
+    await page.keyboard.press('g');
+    await page.keyboard.press('g');
     await page.keyboard.press('o');
     expect(await tabThrough(page, 20, width)).toEqual([]);
     await blur(page);

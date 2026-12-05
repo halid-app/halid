@@ -14,7 +14,7 @@ impl Core {
         self.last_setups = self.setup_views();
         tx.events.push(Event::Library {
             rolls: self.rolls.clone(),
-            offline: self.offline.iter().cloned().collect(),
+            offline: self.offline.keys().cloned().collect(),
             unreadable: self
                 .unreadable
                 .iter()
