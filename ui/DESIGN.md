@@ -215,7 +215,7 @@ From SPEC.md §10, *Visual direction*:
   - The theme is Auto, Standard or High contrast. Auto is high contrast while the system asks for more contrast.
   - In the standard theme, every text a reader needs (names, values, notes, key hints, readouts) is 4.5:1 or more, as WCAG AA asks. Small caps labels are 3:1 or more, and so are marks that are seen but not read: a separator, an outline, the roll navigator's ticks.
   - High contrast has a black ground, brighter lines, every text grey at 7:1 or more, and a 2 px focus ring. What touches a photo doesn't change: the surrounds, the marks drawn on it, and the negative's own colours.
-  - The UI's scale is 100% to 200%, in steps of 25, and it is the webview's zoom. No key changes it.
+  - The UI's scale is 100% to 200%, in steps of 25, and it is the webview's zoom. Preferences sets it, and so does the palette: bigger, smaller, or back to 100%, saying the new scale and where Preferences keeps it. No key changes it: `Ctrl =` and `Ctrl −` are Edit's picture zoom, and the scale is set once and left.
   - Every page is made to fit 960×500 CSS pixels: a 1920×1080 screen at 200%, less the system's bars. The window's minimum is that size at the UI's scale.
   - Where a bar runs out of room, its key hints or its labels drop from the end, whole. Its actions stay.
 - **The key-hint line** runs along the bottom of every page: Help (`⌘?` on macOS, `F1` elsewhere; FR-HELP-03) first, then the page's keys, then the status line, then the exports' progress (§10.6).

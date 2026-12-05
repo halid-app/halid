@@ -233,3 +233,27 @@ test.describe(() => {
     expect(await tabThrough(page, 8, 1)).toEqual([]);
   });
 });
+
+test.describe('the UI scale from the palette', () => {
+  const status = (page: Page) => page.locator('[data-component="StatusLine"]');
+  const palette = async (page: Page, words: string) => {
+    await page.keyboard.press('Shift+Semicolon');
+    await page.keyboard.type(words);
+    await page.keyboard.press('Enter');
+  };
+
+  test('steps it on the library and in Edit, and Preferences shows it', async ({ page }) => {
+    await palette(page, 'bigger');
+    await expect(status(page)).toHaveText(/^UI scale 125% · 100% in Preferences/);
+    await page.keyboard.press('KeyO');
+    await page.keyboard.press('KeyZ');
+    await expect(page.locator('[data-component="EditSidebar"]')).toBeVisible();
+    await palette(page, 'bigger');
+    await expect(status(page)).toHaveText(/^UI scale 150% · 100% in Preferences/);
+    await page.keyboard.press('Control+Comma');
+    await expect(page.locator('[data-ctl="uiScale"] [aria-pressed="true"]')).toHaveText('150%');
+    await page.keyboard.press('Escape');
+    await palette(page, 'interface back');
+    await expect(status(page)).toHaveText(/^UI scale 100% · in Preferences /);
+  });
+});
