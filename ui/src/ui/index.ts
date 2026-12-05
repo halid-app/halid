@@ -14,6 +14,7 @@ export { KeyText } from './KeyText';
 export { MenuValue } from './MenuValue';
 export { RadioCards } from './RadioCard';
 export { Readout } from './Readout';
+export { NavigatorLegend, RollNavigator } from './RollNavigator';
 export { ScreenLayout } from './ScreenLayout';
 export { GroupHeading, Section } from './Section';
 export { Segmented } from './Segmented';

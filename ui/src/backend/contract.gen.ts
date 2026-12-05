@@ -860,6 +860,10 @@ cameraShown: Array<RollId>,
  */
 offline: Array<RollId>, 
 /**
+ * Rolls in progress, of the whole library: the header counts them, whatever the filters (FR-LIB-10).
+ */
+inProgress: number, 
+/**
  * Offline rolls said once, by the place they went with: a drive not connected, or a folder gone with more than one roll (FR-LIB-11).
  */
 gone: Array<GonePlace>, values: FilterValues, };

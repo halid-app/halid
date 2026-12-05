@@ -7,6 +7,7 @@ import { paletteContext, paletteItems, visiblePalette } from '../commands/palett
 import { curRoll, useApp } from '../store/app';
 import { importProgress } from '../store/import';
 import { useData } from '../store/data';
+import { giveFocus } from '../store/dom';
 import { chordFromEvent } from './chord';
 import { listenForClipboard } from './clipboard';
 import { onBlur, onKeyDown, onKeyUp, resolve } from './dispatcher';
@@ -1046,6 +1047,85 @@ describe('dispatcher', () => {
     expect(pressOn(button, 'Escape', 'Escape')).toBe(true);
     expect(s().mode).toBeNull();
     button.remove();
+  });
+
+  describe('Esc in a dialog', () => {
+    /** `el` inside an element standing for the dialog, as DialogShell's content is. */
+    function inDialog<T extends HTMLElement>(el: T) {
+      const dialog = document.body.appendChild(document.createElement('div'));
+      dialog.dataset.dlg = '1';
+      dialog.tabIndex = -1;
+      dialog.appendChild(el);
+      return { el, dialog };
+    }
+    const control = () => {
+      const c = document.createElement('div');
+      c.dataset.keyScope = 'controls';
+      c.tabIndex = 0;
+      return c;
+    };
+
+    afterEach(() => document.querySelectorAll('[data-dlg]').forEach((d) => d.remove()));
+
+    it.each([
+      ['a control', control],
+      ['a text field', () => document.createElement('input')],
+    ])('on %s lets go of it, focus staying in the dialog; a second Esc closes it', async (_, make) => {
+      s().openRoll('pt');
+      s().openOverlay('prefs');
+      const { el, dialog } = inDialog(make());
+      el.focus();
+      expect(pressOn(el, 'Escape', 'Escape')).toBe(true);
+      expect([document.activeElement, s().overlay]).toEqual([dialog, 'prefs']);
+      expect(pressOn(dialog, 'Escape', 'Escape')).toBe(true);
+      expect([s().overlay, s().screen]).toEqual([null, 'roll']);
+    });
+
+    it('lets go of a control in a dialog opened over a mode, whose keys are the dialog’s', async () => {
+      await openCineStill('detail');
+      runCommand('edit.crop');
+      s().openOverlay('prefs');
+      const { el, dialog } = inDialog(control());
+      el.focus();
+      expect(pressOn(el, 'Escape', 'Escape')).toBe(true);
+      expect([document.activeElement, s().overlay, s().mode?.kind]).toEqual([dialog, 'prefs', 'crop']);
+    });
+
+    it('on a button among its controls closes it, as Cancel', () => {
+      s().openRoll('pt');
+      s().openOverlay('export');
+      const button = document.createElement('button');
+      button.dataset.keyScope = 'controls';
+      inDialog(button);
+      button.focus();
+      expect(pressOn(button, 'Escape', 'Escape')).toBe(true);
+      expect(s().overlay).toBeNull();
+    });
+
+    it('where the dialog put focus as it opened closes it; once focus has moved, it lets go', () => {
+      s().openRoll('pt');
+      s().openOverlay('prefs');
+      const { el: first, dialog } = inDialog(control());
+      const second = dialog.appendChild(control());
+      giveFocus(first);
+      expect(pressOn(first, 'Escape', 'Escape')).toBe(true);
+      expect(s().overlay).toBeNull();
+      s().openOverlay('prefs');
+      giveFocus(first);
+      second.focus();
+      first.focus();
+      expect(pressOn(first, 'Escape', 'Escape')).toBe(true);
+      expect([document.activeElement, s().overlay]).toEqual([dialog, 'prefs']);
+    });
+
+    it('in the command palette’s field closes the palette: the field is the palette', () => {
+      s().openPalette();
+      const { el: input, dialog } = inDialog(document.createElement('input'));
+      dialog.dataset.keyScope = 'palette';
+      input.focus();
+      expect(pressOn(input, 'Escape', 'Escape')).toBe(true);
+      expect(s().palette.open).toBe(false);
+    });
   });
 
   // WebKit ends the composition before the keydown of the ↵ that confirms it: only keyCode 229 says so.

@@ -2,6 +2,7 @@ import { runCommand } from '../../commands';
 import { activeFilterCount, SORT_KEYS, SORTS } from '../../domain/library';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey, MenuValue, Readout } from '../../ui';
 import { HeaderActions, PageHeader } from '../app/PageHeader';
@@ -20,6 +21,8 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
   const search = useApp((s) => s.query.search);
   const filters = useApp((s) => s.libFilters);
   const n = useApp((s) => activeFilterCount(s.query.filters));
+  const inProgress = useData((d) => d.view?.inProgress ?? 0);
+  const onlyInProgress = useApp((s) => s.query.filters.status === 'inProgress');
   const setSearch = useApp.getState().setSearch;
   // Sort and the search are the header's inputs, Tab stops; the rest is clicked or keyed (SPEC FR-KEY-10).
   return (
@@ -29,6 +32,16 @@ export function TopBar({ count, empty = false }: { count: string; empty?: boolea
       </Readout>
       {!empty && (
         <>
+          <Readout
+            label="In progress"
+            part="inProgress"
+            title={onlyInProgress ? 'Show every roll' : 'Show only the rolls in progress'}
+            pressed={onlyInProgress}
+            onClick={() => runCommand('library.filter', { status: onlyInProgress ? null : 'inProgress' })}
+            valueClassName="tabular-nums"
+          >
+            <span className={onlyInProgress ? 'text-accent' : undefined}>{inProgress || 'None'}</span>
+          </Readout>
           <Readout label="Layout" keyName={keyLabel('library.toggleView')} part="layout">
             <MenuValue
               label="Library layout"

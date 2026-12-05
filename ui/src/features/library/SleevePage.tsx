@@ -71,7 +71,7 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, width, 
           <SelectionMarker on={selected} className="w-auto" />
           <span
             title={roll.name}
-            className={cn('min-w-0 truncate font-semibold', selected ? 'text-fg' : 'text-fg-soft')}
+            className={cn('min-w-0 truncate font-semibold', selected ? 'text-fg' : 'text-fg-secondary')}
           >
             {roll.name}
           </span>

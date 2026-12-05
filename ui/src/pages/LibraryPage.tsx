@@ -172,13 +172,18 @@ export function LibraryPage() {
     { keys: ['library.search'], family: 'named', label: 'search' },
     show('library.toggleFilters', 'filters'),
   ];
-  // The way into every other command drops last, after Help.
+  // The way into every other command drops last, after Help; then the keys nobody guesses, before the ones learnt on the first press.
   const hints: HintSpec[] = isEmpty
     ? [commands, keys]
     : list.length === 0
       ? [commands, ...finding, keys]
       : [
           commands,
+          ...finding,
+          show('library.toggleView', libView === 'sleeve' ? 'strips' : 'sleeves'),
+          show('library.openRoll', 'roll page'),
+          show('library.openScan', 'scan'),
+          show('library.openSleeve', 'sleeve'),
           { keys: ['library.down', 'library.up'], family: 'letter', label: 'roll' },
           {
             keys: ['library.left', 'library.right'],
@@ -189,23 +194,13 @@ export function LibraryPage() {
           ...(months && months.length > 1
             ? [{ keys: ['library.previousMonth', 'library.nextMonth'], label: 'month' } as const]
             : []),
-          show('library.openRoll', 'roll page'),
-          show('library.openScan', 'scan'),
-          show('library.openSleeve', 'sleeve'),
-          show('library.toggleView', libView === 'sleeve' ? 'strips' : 'sleeves'),
-          ...finding,
           keys,
         ];
 
   return (
     <ScreenLayout
       label="Library"
-      header={
-        <>
-          <TopBar count={countText(list.length, total, totalFrames, isFiltered(query))} empty={isEmpty} />
-          {!isEmpty && filtersShown && <FilterBar />}
-        </>
-      }
+      header={<TopBar count={countText(list.length, total, totalFrames, isFiltered(query))} empty={isEmpty} />}
       banner={view?.gone.map((place) => (
         <GoneBanner key={place.path} place={place} onLocate={() => runCommand('roll.locate', { id: place.rolls[0] })} />
       ))}
@@ -213,6 +208,8 @@ export function LibraryPage() {
         <KeyHintLine help={helpHint()} hints={resolveHints(hints, SCREEN_SCOPES.library)} status={<StatusLine />} />
       }
     >
+      {/* The view's first stops, so Tab goes into the filters before the rolls (SPEC FR-KEY-10). */}
+      {!isEmpty && filtersShown && <FilterBar />}
       {isEmpty ? (
         <EmptyLibrary />
       ) : list.length === 0 ? (

@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { runCommand } from '../../commands';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { FrameSummary, LibraryRoll } from '../../domain/rolls';
@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn';
 import { keyLabel } from '../../keys/describe';
 import { useKeymap } from '../../keys/keymap';
 import { useApp } from '../../store/app';
-import { Badge, Button, ButtonKey, SelectionMarker } from '../../ui';
+import { Badge, Button, ButtonKey, RollNavigator, SelectionMarker } from '../../ui';
 import { EdgeFades, useOutOfView } from './EdgeFades';
 import { ThumbStrip } from './Thumbs';
 
@@ -35,7 +35,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   still = true,
 }: LibraryRollRowProps) {
   useKeymap();
-  const { setLibSel, openScan } = useApp.getState();
+  const { setLibSel, openScan, markLibFrame } = useApp.getState();
   const { roll, frames, offline, info, format: F } = row;
   // Its pick.
   const scan = row.scan?.id;
@@ -43,6 +43,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   const thumb = stripThumb(F);
   const parts = stripRowParts({ format: F, tight: info.tight, headed });
   const note = roll.notes.split('\n')[0];
+  const states = useMemo(() => frames.map((f) => f.state), [frames]);
   const [out, watchStrip] = useOutOfView();
   const name = useRef<HTMLButtonElement>(null);
   // The focused roll is the selected one: a key that moves the selection takes focus along from another roll.
@@ -78,7 +79,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
             }}
             className={cn(
               'min-w-0 flex-[0_1_auto] truncate p-0 text-subheading font-semibold hover:underline',
-              selected ? 'text-fg' : 'text-fg-soft',
+              selected ? 'text-fg' : 'text-fg-secondary',
             )}
           >
             {roll.name}
@@ -111,12 +112,28 @@ export const LibraryRollRow = memo(function LibraryRollRow({
             </span>
           )}
           <div className="flex-1" />
+          {/* Review's ticks, a frame each: what's decided and where the roll stopped. */}
+          <div
+            className="w-40 flex-none self-center max-lg:hidden"
+            title="One tick a frame, by strip: tall accepted, half corrected, low auto, hollow skipped"
+          >
+            <RollNavigator
+              states={states}
+              per={F.per}
+              active={marked ?? -1}
+              onGo={(i) => {
+                setLibSel(idx);
+                markLibFrame(roll.id, i);
+              }}
+              height={14}
+            />
+          </div>
           <span className="flex-none font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
-            {progressText(frames.map((f) => f.state))}
+            {progressText(states)}
           </span>
         </div>
       </div>
-      <div className="relative" style={{ height: parts.lead + parts.strip }}>
+      <div className={cn('relative', selected && 'bg-row-selected')} style={{ height: parts.lead + parts.strip }}>
         {/* It scrolls sideways by keys and the library's wheel, not as a scroller of its own (LibraryPage). */}
         <div
           ref={watchStrip}
@@ -141,7 +158,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
             />
           )}
         </div>
-        <EdgeFades out={out} />
+        <EdgeFades out={out} on={selected ? 'selected' : 'app'} />
       </div>
     </div>
   );

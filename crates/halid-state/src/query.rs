@@ -77,6 +77,8 @@ pub struct LibraryView {
     pub camera_shown: Vec<RollId>,
     /// Of the whole library, as a page may show a roll filtered out (FR-LIB-11).
     pub offline: Vec<RollId>,
+    /// Rolls in progress, of the whole library: the header counts them, whatever the filters (FR-LIB-10).
+    pub in_progress: u32,
     /// Offline rolls said once, by the place they went with: a drive not connected, or a folder gone with more than one roll (FR-LIB-11).
     pub gone: Vec<GonePlace>,
     pub values: FilterValues,
@@ -286,6 +288,7 @@ pub fn view(rolls: &[RollEntry], offline: &Offline, query: &LibraryQuery) -> Lib
             .filter(|r| is_offline(r, offline))
             .map(|r| r.meta.id.clone())
             .collect(),
+        in_progress: rolls.iter().filter(|r| !is_done(r)).count() as u32,
         gone: gone_places(rolls, offline),
         values: values(rolls),
     }
@@ -605,6 +608,15 @@ mod tests {
             )),
             ["cs", "hp2"]
         );
+        // Counted over the whole library, whatever the filter.
+        let done = run(
+            &lib,
+            q(Filters {
+                status: Some(Status::Done),
+                ..Default::default()
+            }),
+        );
+        assert_eq!(done.in_progress, 2);
         assert_eq!(
             ids(&run(
                 &lib,

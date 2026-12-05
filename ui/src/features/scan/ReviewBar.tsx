@@ -10,14 +10,13 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { selectedCount } from '../../store/selection';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Badge, Button, ButtonKey, KeyHintLine, Readout } from '../../ui';
+import { Badge, Button, ButtonKey, KeyHintLine, NavigatorLegend, Readout, RollNavigator } from '../../ui';
 import { StatusLine } from '../app/StatusLine';
 import { ExposureVerdict, MiniHistogram } from './Histogram';
 import { FrameNotes } from './FrameNotes';
 import { StateBadge } from './StateBadge';
 import { correctionsText } from '../../domain/steps';
 import { EFFECTS, tryText } from '../../domain/exposure';
-import { NavigatorLegend, RollNavigator } from './RollNavigator';
 import { scanHints } from './scanHints';
 
 const { go } = useApp.getState();
