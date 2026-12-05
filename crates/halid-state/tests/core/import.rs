@@ -91,6 +91,26 @@ fn importing_a_new_roll() {
         .any(|e| matches!(e, Event::LibraryView { view } if view.rolls.len() == 2)));
 }
 
+#[test]
+fn a_named_import_keeps_its_name_and_its_place_in_the_day() {
+    let mut core = opened(1);
+    flats_found(&mut core, &[FLAT]);
+    let mut m = RollMeta::new("ignored".into(), "  Harbour  ");
+    m.stock = Some(stock("kodak-ektar-100"));
+    m.shot = ShotDates {
+        start: Some("2026-08-12".parse().unwrap()),
+        end: None,
+    };
+    ok(import(&mut core, ImportTarget::NewRoll { meta: m }, 36));
+    let rolls = library(&mut core);
+    assert_eq!(rolls[0].meta.name, "Harbour", "trimmed, as the roll page");
+    assert_eq!(
+        rolls[0].meta.seq,
+        Some(2),
+        "shot the same day as the Portra roll"
+    );
+}
+
 fn setup_of(core: &Core, out: &Output) -> Option<String> {
     scan_files(core, out)
         .first()

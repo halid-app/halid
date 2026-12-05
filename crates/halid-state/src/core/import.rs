@@ -70,11 +70,13 @@ impl Core {
             (ImportTarget::NewRoll { mut meta }, _) => {
                 meta.id = RollId::generate(self.ids.as_mut());
                 meta.shot = halid_core::model::ShotDates::new(meta.shot.start, meta.shot.end);
-                if meta.name.trim().is_empty() {
-                    let (name, seq) = names::suggest(meta.stock.as_ref(), &meta.shot, &self.rolls);
-                    meta.name = name;
-                    meta.seq = meta.seq.or(seq);
-                }
+                // A typed name is kept as the roll page sets it; the same-day order is the roll's either way.
+                let (name, seq) = names::suggest(meta.stock.as_ref(), &meta.shot, &self.rolls);
+                meta.name = match meta.name.trim() {
+                    "" => name,
+                    typed => typed.to_owned(),
+                };
+                meta.seq = meta.seq.or(seq);
                 if let Some(stock) = &meta.stock {
                     self.remember_stock(&stock.clone(), tx);
                 }

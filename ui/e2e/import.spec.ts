@@ -1,7 +1,7 @@
-// FR-IMP-01's Format, FR-IMP-09, FR-IMP-10 and FR-DATA-08 in the browser build, on the mock picker's sample folders.
+// FR-IMP-01's Format, FR-IMP-07's name, FR-IMP-09, FR-IMP-10 and FR-DATA-08 in the browser build, on the mock picker's sample folders.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { tab } from './tab';
+import { shiftTab, tab } from './tab';
 
 const dialog = (page: Page) => page.locator('[data-component="FolderSettingsDialog"]');
 const step = (page: Page) => page.locator('[data-component="Stepper"] [aria-current="step"]');
@@ -146,4 +146,27 @@ test('the metadata step’s Format is one Tab stop, and the arrows move it (FR-I
   await tab(page);
   expect(await page.evaluate(() => document.activeElement?.closest('[data-choice="format"]'))).toBeNull();
   await expect(page.locator('input:focus')).toHaveCount(1);
+});
+
+test('a roll named at import has that name in the library (FR-IMP-07)', async ({ page }) => {
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-component="FolderContents"] [data-component="Frame"]')).toHaveCount(37);
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  await expect(name).toHaveAttribute('placeholder', 'Roll');
+  // A Tab stop, before the film stock's.
+  await page.getByPlaceholder('Search film stocks…').focus();
+  await shiftTab(page);
+  await expect(name).toBeFocused();
+  await page.keyboard.type('Dunes at dusk');
+  await expect(page.locator('[data-part="import-summary"]')).toContainText('new roll “Dunes at dusk”');
+  // Esc leaves the field and nothing else.
+  await page.keyboard.press('Escape');
+  await expect(name).not.toBeFocused();
+  await expect(step(page)).toContainText('Folder');
+  await name.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Open roll/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-component="LibraryRollRow"]', { hasText: 'Dunes at dusk' })).toHaveCount(1);
 });

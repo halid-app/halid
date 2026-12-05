@@ -143,6 +143,39 @@ describe('the metadata step', () => {
   });
 });
 
+describe('the roll’s name (FR-IMP-07)', () => {
+  it('shows the name it would get, and a name typed is the summary’s and the roll’s', async () => {
+    await importing();
+    await press('Enter');
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+    expect(name.value).toBe('');
+    expect(name.placeholder).toBe('Roll');
+    act(() => s().impSet({ from: '3 Mar 2025' }));
+    await settle();
+    expect(name.placeholder).toBe('Roll · Mar 2025');
+    act(() => s().impSet({ stock: d().rolls[d().order[0]].stock }));
+    await settle();
+    expect(name.placeholder).toBe('400D · Mar 2025');
+    expect(part('import-summary')).toContain('new roll “400D · Mar 2025” · ');
+    act(() => name.focus());
+    fireEvent.change(name, { target: { value: 'Harbour' } });
+    expect(part('import-summary')).toContain('new roll “Harbour” · ');
+    await press('Enter');
+    await settle();
+    expect(d().rolls[s().imp.imported!.roll].name).toBe('Harbour');
+  });
+
+  it('isn’t asked of a new scan of a roll, which keeps its name', async () => {
+    await importing();
+    await toStep('roll');
+    await press('KeyJ');
+    expect(s().imp.mode).toBe('existing');
+    await press('Enter');
+    expect(s().imp.step).toBe('metadata');
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+  });
+});
+
 describe('the metadata step’s Format', () => {
   it('is one Tab stop: the arrows move it, round its ends, and ↵ goes on', async () => {
     await importing(true);
