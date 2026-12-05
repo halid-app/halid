@@ -18,6 +18,7 @@ use crate::export::Exports;
 use crate::files::{self, Dirs};
 use crate::folder;
 use crate::previews::{Previews, SampleError};
+use crate::writer::Writer;
 
 pub type OnBatch = Box<dyn FnMut(Batch) + Send>;
 
@@ -25,6 +26,7 @@ pub struct Shell {
     core: Core,
     dirs: Dirs,
     autosave: Autosave,
+    writer: Writer,
     previews: Arc<Previews>,
     exports: Arc<Exports>,
     on_batch: OnBatch,
@@ -52,6 +54,7 @@ impl Shell {
     /// A scan's files are read when a command needs them.
     pub fn start(
         dirs: Dirs,
+        writer: Writer,
         previews: Arc<Previews>,
         exports: Arc<Exports>,
         folders: folder::Reader,
@@ -65,6 +68,7 @@ impl Shell {
             core: Core::new(init, Box::new(RandomIds)),
             dirs,
             autosave: Autosave::default(),
+            writer,
             previews,
             exports,
             on_batch,
@@ -330,6 +334,9 @@ impl Shell {
     fn carry_out(&mut self, effects: Vec<Effect>) {
         let now = Instant::now();
         for effect in effects {
+            if touches_saved_state(&effect) {
+                self.writer.settle();
+            }
             match effect {
                 Effect::Write { doc } => self.autosave.schedule(doc, now),
                 Effect::ReadScan {
@@ -627,48 +634,102 @@ impl Shell {
         self.save(due);
     }
 
-    /// When a scan closes or the app quits.
+    /// When a scan closes or the app quits: a failed save is tried again.
     pub fn save_all(&mut self) {
+        self.settle();
         let all = self.autosave.take_all();
         self.save(all);
+        self.settle();
     }
 
-    /// One gone since is skipped; a scan whose folder has gone, or holds another's, goes offline.
+    /// The content now, written on the writer's thread; one gone since is skipped.
     fn save(&mut self, docs: Vec<DocRef>) {
         for key in docs {
-            if let Err(e) = self.save_one(&key) {
-                self.autosave.failed(key.clone());
-                match (&e, scan_of(&key)) {
-                    // Its folder has gone: the core puts it offline.
-                    (StoreError::Missing { .. } | StoreError::NotThisScan { .. }, Some(scan)) => {
-                        let scan = scan.clone();
-                        self.run(Input::Fact(Fact::ScanUnavailable { scan }));
-                    }
-                    _ => {
-                        log::warn!("couldn't save {key:?}: {e}");
-                        self.run(Input::Fact(Fact::SaveFailed {
-                            doc: key,
-                            problem: save_problem(&e),
-                        }));
-                    }
-                }
+            if let Some(doc) = self.core.document(&key) {
+                self.writer.save(key, doc);
             }
         }
     }
 
-    /// Telling the core where a scan's state went.
-    fn save_one(&mut self, key: &DocRef) -> Result<(), StoreError> {
-        let Some(doc) = self.core.document(key) else {
-            return Ok(());
-        };
-        let kept_at = files::save(&self.dirs, &doc)?;
-        if let DocRef::Scan { scan } = key {
-            self.run(Input::Fact(Fact::KeptAt {
-                scan: scan.clone(),
-                at: kept_at,
-            }));
+    fn settle(&mut self) {
+        self.writer.settle();
+        self.saved();
+    }
+
+    /// Where a scan's state went, or why it couldn't be saved.
+    pub fn saved(&mut self) {
+        for (key, result) in self.writer.take_done() {
+            match result.unwrap_or_else(|panic| std::panic::resume_unwind(panic)) {
+                Ok(at) => {
+                    if let DocRef::Scan { scan } = key {
+                        self.run(Input::Fact(Fact::KeptAt { scan, at }));
+                    }
+                }
+                Err(e) => self.save_failed(key, e),
+            }
         }
-        Ok(())
+    }
+
+    /// A scan whose folder has gone, or holds another's, goes offline.
+    fn save_failed(&mut self, key: DocRef, e: StoreError) {
+        self.autosave.failed(key.clone());
+        match (&e, scan_of(&key)) {
+            // Its folder has gone: the core puts it offline.
+            (StoreError::Missing { .. } | StoreError::NotThisScan { .. }, Some(scan)) => {
+                let scan = scan.clone();
+                self.run(Input::Fact(Fact::ScanUnavailable { scan }));
+            }
+            _ => {
+                log::warn!("couldn't save {key:?}: {e}");
+                self.run(Input::Fact(Fact::SaveFailed {
+                    doc: key,
+                    problem: save_problem(&e),
+                }));
+            }
+        }
+    }
+}
+
+/// What reads, moves or deletes a scan's saved state waits for the saves in hand.
+fn touches_saved_state(effect: &Effect) -> bool {
+    match effect {
+        Effect::ReadScan { .. }
+        | Effect::DeleteVariant { .. }
+        | Effect::PeekEarlier { .. }
+        | Effect::BringBack { .. }
+        | Effect::SwapBack { .. }
+        | Effect::ReadImport { .. }
+        | Effect::ReadRelink { .. }
+        | Effect::ListFolder { .. }
+        | Effect::ReadEarlier { .. }
+        | Effect::SetAside { .. } => true,
+        // A look before every command is only whether the folder is there: it never waits.
+        Effect::LookFor { .. }
+        | Effect::Write { .. }
+        | Effect::SaveAll
+        | Effect::SaveAgain { .. }
+        | Effect::CheckDestination { .. }
+        | Effect::KeepThumbs { .. }
+        | Effect::DropPreviews { .. }
+        | Effect::Analyse { .. }
+        | Effect::Render { .. }
+        | Effect::FrameFiles { .. }
+        | Effect::CheckFlats { .. }
+        | Effect::FindFlats { .. }
+        | Effect::CheckFlat { .. }
+        | Effect::WriteKeyMap { .. }
+        | Effect::ReadKeyMap { .. }
+        | Effect::SampleNeutral { .. }
+        | Effect::SampleBase { .. }
+        | Effect::CheckFolders { .. }
+        | Effect::StartOver { .. }
+        | Effect::ReadCamera { .. }
+        | Effect::CheckImportFlat { .. }
+        | Effect::ReadFolder { .. }
+        | Effect::StopReadingFolder
+        | Effect::ShowFolder { .. }
+        | Effect::Export { .. }
+        | Effect::CancelExport { .. } => false,
     }
 }
 
