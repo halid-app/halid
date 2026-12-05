@@ -209,6 +209,23 @@ test.describe(() => {
   });
 });
 
+test('with the filters open, Tab goes into them before the rolls (FR-KEY-10)', async ({ page }) => {
+  await page.keyboard.press('KeyF');
+  await tab(page);
+  await expect(page.locator('[data-component="FilterBar"]').getByRole('combobox', { name: 'Process' })).toBeFocused();
+});
+
+test('with a filter on, Tab goes to Clear first (FR-KEY-10)', async ({ page }) => {
+  await page.keyboard.press('Shift+Semicolon');
+  await page.keyboard.type('filter b&w');
+  await page.keyboard.press('Enter');
+  const clear = page.locator('[data-component="FilterBar"]').getByRole('button', { name: 'Clear' });
+  await expect(clear).toHaveText('Clear1');
+  await expect(page.locator('[data-component="CommandPalette"]')).toHaveCount(0);
+  await tab(page);
+  await expect(clear).toBeFocused();
+});
+
 test('command palette runs a filter', async ({ page }) => {
   await page.keyboard.press('Shift+Semicolon');
   await page.keyboard.type('filter b&w');
