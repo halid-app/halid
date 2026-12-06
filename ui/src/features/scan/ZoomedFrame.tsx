@@ -232,6 +232,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             width={x.size}
             height={y.size}
             style={{ outline: 'none' }}
+            progressive
             latestRender={frame.stats}
             onShown={(img) => {
               shown(frame.id, 'detail');

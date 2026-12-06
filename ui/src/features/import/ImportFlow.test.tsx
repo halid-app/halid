@@ -155,8 +155,8 @@ describe('the roll’s name (FR-IMP-07)', () => {
     expect(name.placeholder).toBe('Roll · Mar 2025');
     act(() => s().impSet({ stock: d().rolls[d().order[0]].stock }));
     await settle();
-    expect(name.placeholder).toBe('400D · Mar 2025');
-    expect(part('import-summary')).toContain('new roll “400D · Mar 2025” · ');
+    expect(name.placeholder).toBe('CineStill 400D · Mar 2025');
+    expect(part('import-summary')).toContain('new roll “CineStill 400D · Mar 2025” · ');
     act(() => name.focus());
     fireEvent.change(name, { target: { value: 'Harbour' } });
     expect(part('import-summary')).toContain('new roll “Harbour” · ');

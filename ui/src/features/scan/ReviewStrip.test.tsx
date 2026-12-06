@@ -45,6 +45,17 @@ describe('Review tiles', () => {
     expect(new Set(renders)).toEqual(new Set(['f016']));
   });
 
+  it('a skipped frame keeps its brightness: its edge print strikes its number out and says SKIPPED', async () => {
+    await useApp.getState().openScan('cs', 15);
+    render(<ReviewGrid />);
+    // CineStill's frame 3 is skipped.
+    const edges = [...document.querySelectorAll('[data-component="EdgePrint"] > div')];
+    expect(edges[2].textContent).toMatch(/^3.*SKIPPED$/);
+    expect(edges[1].textContent).toMatch(/2A$/);
+    expect([...document.querySelectorAll('[data-component="EdgePrint"] s')].map((e) => e.textContent)).toEqual(['3']);
+    expect([...document.querySelectorAll('img')].filter((i) => i.style.opacity)).toEqual([]);
+  });
+
   it('moving the cursor re-renders only the frames it leaves and reaches', async () => {
     await useApp.getState().openScan('cs', 15);
     render(<ReviewGrid />);

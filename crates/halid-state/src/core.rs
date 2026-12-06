@@ -320,6 +320,10 @@ impl Tx {
         variant: &VariantId,
         frames: impl IntoIterator<Item = FrameId>,
     ) {
+        let mut frames = frames.into_iter().peekable();
+        if frames.peek().is_none() {
+            return;
+        }
         self.work
             .renders
             .entry((scan.clone(), variant.clone()))
@@ -793,7 +797,7 @@ impl Core {
             }
             Command::KeepScanSetup { scan } => self.keep_scan_setup(&scan, tx),
             Command::RelinkFlat { scan, flat } => self.relink_flat(&scan, flat, tx),
-            Command::CreateRecipe { name, steps } => self.create_recipe(&name, steps, tx),
+            Command::CreateRecipe { name, from } => self.create_recipe(&name, &from, tx),
             Command::UpdateRecipe { recipe, patch } => self.update_recipe(&recipe, patch, tx),
             Command::DeleteRecipe { recipe } => self.delete_recipe(&recipe, tx),
             Command::SetVariantRecipe {

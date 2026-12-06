@@ -100,6 +100,11 @@ fn opened(frames: u32) -> Core {
 
 /// A core with one roll in its library, its scan's files not read yet.
 fn unloaded() -> Core {
+    unloaded_with(Init::default())
+}
+
+/// [`unloaded`], starting from the rest of `init`: its recipes, say.
+fn unloaded_with(init: Init) -> Core {
     Core::new(
         Init {
             library: LibraryFile::new(vec![RollEntry {
@@ -114,7 +119,7 @@ fn unloaded() -> Core {
                     variant: VariantId::first(),
                 }),
             }]),
-            ..Default::default()
+            ..init
         },
         Box::new(CountingIds::default()),
     )
@@ -130,7 +135,11 @@ fn opening(frames: u32) -> (Core, u64) {
 }
 
 fn opening_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> (Core, u64) {
-    let mut core = unloaded();
+    opening_in(unloaded(), frames, edit)
+}
+
+/// [`opening_with`], in `core`.
+fn opening_in(mut core: Core, frames: u32, edit: impl FnOnce(&mut Variant)) -> (Core, u64) {
     let file = scan_file(frames);
     let mut v = variant("default", &file);
     edit(&mut v);

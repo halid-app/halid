@@ -52,7 +52,7 @@ export class MockDisk {
   library: RollEntry[];
   customStocks: Stock[] = [];
   setups: ScanSetup[] = SETUPS;
-  recipes: RecipesFile | undefined;
+  recipes: Pick<RecipesFile, 'recipes' | 'byStock'> | undefined;
   exportPresets: ExportPreset[] = [];
   preferences: Preferences | undefined;
   keymap: KeyOverride[] = [];

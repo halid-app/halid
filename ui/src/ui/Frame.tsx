@@ -5,7 +5,6 @@ import type { Crop, RenderStats } from '../backend/contract.gen';
 
 interface FrameProps {
   picture: Picture;
-  dim?: boolean;
   width?: number;
   height?: number;
   aspect?: number;
@@ -23,6 +22,8 @@ interface FrameProps {
   latestRender?: RenderStats | null;
   /** The placeholder's own, as a camera's preview is turned like the output. */
   placeholderClassName?: string;
+  /** Each new picture starts see-through over its placeholder: Edit's tile shows first after a change, then its detail. */
+  progressive?: boolean;
 }
 
 const at = (inset: Crop | undefined): CSSProperties | undefined =>
@@ -35,7 +36,6 @@ const at = (inset: Crop | undefined): CSSProperties | undefined =>
 
 export const Frame = memo(function Frame({
   picture,
-  dim = false,
   width,
   height,
   aspect,
@@ -50,6 +50,7 @@ export const Frame = memo(function Frame({
   onShown,
   latestRender,
   placeholderClassName,
+  progressive = false,
 }: FrameProps) {
   // A fallback is fetched only once its picture can't be.
   const [failed, setFailed] = useState<string | null>(null);
@@ -90,12 +91,11 @@ export const Frame = memo(function Frame({
           loading={lazy ? 'lazy' : undefined}
           decoding={lazy ? 'async' : undefined}
           className={cn('absolute inset-0 size-full object-cover', placeholderClassName)}
-          style={{ opacity: dim ? 0.28 : 1 }}
         />
       )}
       <img
-        // Over a placeholder a new image starts see-through, so the placeholder shows until it has loaded.
-        key={under ? `${attempt}:${picture.src}` : attempt}
+        // The same element: WebKit paints the picture on show until the next has loaded, then swaps it in one paint.
+        key={under && progressive ? `${attempt}:${picture.src}` : `${attempt}:picture`}
         src={picture.src || undefined}
         alt=""
         loading={lazy ? 'lazy' : undefined}
@@ -110,7 +110,7 @@ export const Frame = memo(function Frame({
           onShown?.(e.currentTarget);
         }}
         className="absolute inset-0 size-full object-cover"
-        style={{ filter: picture.filter, opacity: dim ? 0.28 : 1, ...at(picture.inset) }}
+        style={{ filter: picture.filter, ...at(picture.inset) }}
       />
       {picture.tint && (
         <div

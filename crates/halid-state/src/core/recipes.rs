@@ -10,14 +10,6 @@ use super::{not_found, Core, Record, Result, Tx};
 use crate::contract::*;
 use crate::names;
 
-fn in_range(steps: LabCorrection) -> LabCorrection {
-    let mut out = steps;
-    for c in halid_core::LabControl::ALL {
-        out.set(c, steps.get(c));
-    }
-    out
-}
-
 /// Frames with the recipe's steps as their own, as the one it was saved from, cleared: it gives them.
 fn given_twice(v: &Variant, recipe: LabCorrection, film: FilmType) -> Vec<(FrameId, FrameEdit)> {
     let active = || LabControl::ALL.into_iter().filter(|c| c.is_active(film));
@@ -68,18 +60,32 @@ impl Core {
         }
     }
 
+    /// A B&W frame keeps the C, M, Y and S it had on C-41 (FR-LAB-13), unseen: a recipe takes none.
+    fn steps_of(&self, frame: &FrameId) -> Result<LabCorrection> {
+        let (_, _, v) = self.opened()?;
+        let lab = v
+            .frame(frame)
+            .ok_or_else(|| not_found(Thing::Frame, frame))?
+            .lab;
+        let mut steps = LabCorrection::default();
+        for c in LabControl::ALL {
+            if c.is_active(v.meta.film_type) {
+                steps.set(c, lab.get(c));
+            }
+        }
+        Ok(steps)
+    }
+
     pub(super) fn create_recipe(
         &mut self,
         name: &str,
-        steps: LabCorrection,
+        from: &FrameId,
         tx: &mut Tx,
     ) -> Result<Reply> {
         let base = names::given(name)?;
+        let steps = self.steps_of(from)?;
         let name = names::numbered(&base, |n| self.name_free(n, None).is_err());
-        let recipe = Recipe {
-            name,
-            steps: in_range(steps),
-        };
+        let recipe = Recipe { name, steps };
         self.recipes.push(recipe.clone());
         self.recipes_changed(tx);
         Ok(Reply::Recipe { recipe })
@@ -98,8 +104,8 @@ impl Core {
             self.name_free(&new, Some(i))?;
             r.name = new;
         }
-        if let Some(steps) = patch.steps {
-            r.steps = in_range(steps);
+        if let Some(frame) = patch.from {
+            r.steps = self.steps_of(&frame)?;
         }
         if r == self.recipes[i] {
             return Ok(Reply::Done);

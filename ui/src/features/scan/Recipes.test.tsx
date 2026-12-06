@@ -4,14 +4,18 @@ import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
 import { backend } from '../../backend';
 import type { LabCorrection } from '../../backend/contract.gen';
+import { createMockBackend } from '../../backend/mock';
 import { runCommand } from '../../commands';
+import { startSession } from '../../store/session';
 import { d, frame, openEdit, press, s, settle, variant } from '../../test/edit';
 
 const LED: LabCorrection = { d: 1, c: 0, m: -2, y: 0, k: 3, s: 0 };
+const TUNGSTEN = { ...LED, y: -4 };
 
-async function recipe(name: string, steps = LED) {
-  await act(() => backend().call({ type: 'createRecipe', name, steps }));
-  await settle();
+/** A fresh start with LED panel, and Tungsten too, in the recipe library. */
+async function withRecipes(tungsten = false) {
+  const recipes = [{ name: 'LED panel', steps: LED }, ...(tungsten ? [{ name: 'Tungsten', steps: TUNGSTEN }] : [])];
+  await startSession(() => createMockBackend({ recipes }));
 }
 
 /** The CineStill roll's first scan and its variant, as the roll page selects them. */
@@ -48,8 +52,18 @@ describe('recipes', () => {
     expect(variant().recipe).toBeNull();
   });
 
+  it('Save steps as a recipe… on a B&W frame keeps its D and K, not the colour steps it kept from C-41 (#710)', async () => {
+    await openEdit(); // CineStill frame 16: D+2 M−1
+    await act(() => s().control('process', { type: 'set', value: 'bw' }));
+    await settle();
+    await act(async () => runCommand('recipes.save'));
+    await settle();
+    expect(frame().edit.lab).toMatchObject({ d: 2, m: -1 });
+    expect(d().recipes[0].steps).toEqual({ d: 2, c: 0, m: 0, y: 0, k: 0, s: 0 });
+  });
+
   it('chosen on the roll page, every frame keeps its own steps and state, and the header names it', async () => {
-    await recipe('LED panel');
+    await withRecipes();
     s().openRoll('cs');
     render(<App />);
     await settle();
@@ -60,8 +74,10 @@ describe('recipes', () => {
     expect(d().rollVariant?.recipe).toEqual({ name: 'LED panel', steps: LED });
     expect(d().recipeByStock).toEqual({ 'cinestill-400d': 'LED panel' });
     expect(document.querySelector('[data-component="RollConversion"]')?.textContent).toContain('D+1 M−2 K+3');
-    // The library's changes: the variant keeps its copy, and says so.
-    await act(() => backend().call({ type: 'updateRecipe', recipe: 'LED panel', patch: { steps: { ...LED, y: 2 } } }));
+    // The library's changes, to frame 16's steps: the variant keeps its copy, and says so.
+    await act(() => s().openScan('cs', 15));
+    await act(() => backend().call({ type: 'updateRecipe', recipe: 'LED panel', patch: { from: frame().id } }));
+    await act(async () => s().openRoll('cs'));
     await settle();
     expect(d().rollVariant?.recipe?.steps).toEqual(LED);
     expect(document.querySelector('[data-component="RollConversion"]')?.textContent).toContain(
@@ -79,8 +95,7 @@ describe('recipes', () => {
   });
 
   it('an import starts with the recipe last used with its stock; one chosen wins', async () => {
-    await recipe('LED panel');
-    await recipe('Tungsten', { ...LED, y: -4 });
+    await withRecipes(true);
     await act(() => backend().call({ type: 'setVariantRecipe', ...cs(), recipe: 'Tungsten' }));
     render(<App />);
     await settle();
@@ -111,8 +126,7 @@ describe('recipes', () => {
   });
 
   it('the library by keys: ↑ ↓ j k choose, T takes the frame’s steps, ⌫ twice deletes; variants keep theirs', async () => {
-    await recipe('LED panel');
-    await recipe('Tungsten', { ...LED, y: -4 });
+    await withRecipes(true);
     await act(() => backend().call({ type: 'setVariantRecipe', ...cs(), recipe: 'LED panel' }));
     await openEdit();
     await act(async () => runCommand('recipes.open'));
@@ -138,9 +152,7 @@ describe('recipes', () => {
   });
 
   it('↵ chooses the selected recipe for the variant on show, as the presets dialog’s does; R renames it (#609)', async () => {
-    const TUNGSTEN = { ...LED, y: -4 };
-    await recipe('LED panel');
-    await recipe('Tungsten', TUNGSTEN);
+    await withRecipes(true);
     await openEdit();
     await act(async () => runCommand('recipes.open'));
     await settle();

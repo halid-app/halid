@@ -83,7 +83,6 @@ export const Tile = memo(function Tile({ id, index, active, before, width, heigh
     <StripFrame
       picture={picture}
       output={output && { w: output[0], h: output[1] }}
-      dim={frame?.edit.state === 'skipped'}
       width={width}
       height={height}
       active={active}
@@ -126,6 +125,7 @@ const Label = memo(function Label({
       active={active}
       selected={selected}
       review
+      skipped={frame.edit.state === 'skipped'}
       middle={corrections ? correctionsText(film, frame.steps) : undefined}
     />
   );
