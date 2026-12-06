@@ -17,6 +17,7 @@ import type {
   FrameId,
   Input,
   Preferences,
+  Recipe,
   Response,
   ScanId,
   Surface,
@@ -593,6 +594,8 @@ interface MockOptions {
   updatedFrom?: string;
   /** Per file of a folder to import, in ms (the app takes 0.15 s or more for a roll); at once unless given. */
   glanceMs?: number;
+  /** The recipe library at start, used with no stock yet. */
+  recipes?: Recipe[];
 }
 
 function urlOptions(): MockOptions {
@@ -617,6 +620,7 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   if (fresh) disk.setups = [];
   // The rest are the core's defaults.
   if (updatedFrom) disk.preferences = { lastVersion: updatedFrom } as Preferences;
+  if (options.recipes) disk.recipes = { recipes: options.recipes, byStock: {} };
   inUse = disk;
   const shell = new MockShell(await loadCore(), disk, options.glanceMs);
   shell.start();

@@ -13,12 +13,43 @@ const LED: LabCorrection = LabCorrection {
     s: 0,
 };
 
-fn new_recipe(core: &mut Core, name: &str, steps: LabCorrection) -> Recipe {
+fn led() -> Recipe {
+    Recipe {
+        name: "LED panel".into(),
+        steps: LED,
+    }
+}
+
+/// [`unloaded`], these recipes in its library.
+fn with_recipes(recipes: Vec<Recipe>) -> Core {
+    unloaded_with(Init {
+        recipes,
+        ..Default::default()
+    })
+}
+
+/// [`opened`], its frames' own steps these, from frame 1.
+fn opened_with_steps(core: Core, steps: &[LabCorrection]) -> Core {
+    let edit = |v: &mut Variant| {
+        for (i, lab) in (1..).zip(steps) {
+            let edit = FrameEdit {
+                state: FrameState::Corrected,
+                lab: *lab,
+                ..Default::default()
+            };
+            v.frames.insert(FrameId::for_index(i), edit);
+        }
+    };
+    opening_in(core, steps.len() as u32, edit).0
+}
+
+/// Of frame `from`'s own steps.
+fn new_recipe(core: &mut Core, name: &str, from: u32) -> Recipe {
     let Outcome::Ok(Reply::Recipe { recipe }) = command(
         core,
         Command::CreateRecipe {
             name: name.into(),
-            steps,
+            from: FrameId::for_index(from),
         },
     )
     .response
@@ -98,17 +129,10 @@ fn portra() -> (String, String) {
 
 #[test]
 fn a_recipe_chosen_at_import_renders_the_roll_with_it_and_every_frame_reads_step_0() {
-    let mut core = unloaded();
+    let mut core = opened_with_steps(unloaded(), &[LED]);
     flats_found(&mut core, &[FLAT]);
-    let recipe = new_recipe(&mut core, "  LED   panel ", LED);
-    assert_eq!(
-        recipe,
-        Recipe {
-            name: "LED panel".into(),
-            steps: LED
-        },
-        "its name tidied"
-    );
+    let recipe = new_recipe(&mut core, "  LED   panel ", 1);
+    assert_eq!(recipe, led(), "frame 1's steps, its name tidied");
     let out = ok(import_with_recipe(&mut core, Some("LED panel")));
     let scan = imported(&out);
     assert_eq!(
@@ -155,15 +179,15 @@ fn a_recipe_chosen_at_import_renders_the_roll_with_it_and_every_frame_reads_step
 
 #[test]
 fn editing_or_deleting_a_recipe_leaves_every_variant_as_it_was() {
-    let mut core = unloaded();
-    let recipe = new_recipe(&mut core, "LED panel", LED);
-    let scan = imported(&ok(import_with_recipe(&mut core, Some("LED panel"))));
     let steps = LabCorrection { y: 4, ..LED };
+    let mut core = opened_with_steps(with_recipes(vec![led()]), &[steps]);
+    let recipe = led();
+    let scan = imported(&ok(import_with_recipe(&mut core, Some("LED panel"))));
     for c in [
         Command::UpdateRecipe {
             recipe: "LED panel".into(),
             patch: RecipePatch {
-                steps: Some(steps),
+                from: Some(FrameId::for_index(1)),
                 ..Default::default()
             },
         },
@@ -218,7 +242,7 @@ fn editing_or_deleting_a_recipe_leaves_every_variant_as_it_was() {
 
 #[test]
 fn a_variants_recipe_renders_every_frame_again_keeps_their_states_and_is_one_undo() {
-    let mut core = opened_with(3, |v| {
+    let (mut core, _) = opening_in(with_recipes(vec![led()]), 3, |v| {
         let accepted = FrameEdit {
             state: FrameState::Accepted,
             lab: LabCorrection {
@@ -229,7 +253,7 @@ fn a_variants_recipe_renders_every_frame_again_keeps_their_states_and_is_one_und
         };
         v.frames.insert(FrameId::for_index(2), accepted);
     });
-    let recipe = new_recipe(&mut core, "LED panel", LED);
+    let recipe = led();
     let set = |recipe: Option<&str>| Command::SetVariantRecipe {
         scan: SCAN.into(),
         variant: VariantId::first(),
@@ -305,33 +329,39 @@ fn a_variants_recipe_renders_every_frame_again_keeps_their_states_and_is_one_und
 }
 
 #[test]
-fn a_recipe_needs_a_name_of_its_own_and_steps_in_range() {
-    let mut core = unloaded();
-    new_recipe(&mut core, "LED panel", LED);
+fn a_recipe_needs_a_name_of_its_own_an_open_frame_and_steps_in_range() {
+    let create = |name: &str, from: u32| Command::CreateRecipe {
+        name: name.into(),
+        from: FrameId::for_index(from),
+    };
     assert_eq!(
-        err(&command(
-            &mut core,
-            Command::CreateRecipe {
-                name: "   ".into(),
-                steps: LED
-            }
-        )),
+        err(&command(&mut unloaded(), create("LED panel", 1))),
+        &CommandError::NoOpenScan
+    );
+    let wild = LabCorrection {
+        d: 1000,
+        s: -1000,
+        ..Default::default()
+    };
+    let mut core = opened_with_steps(unloaded(), &[LED, wild]);
+    new_recipe(&mut core, "LED panel", 1);
+    assert_eq!(
+        err(&command(&mut core, create("   ", 1))),
         &CommandError::EmptyName
     );
     assert_eq!(
-        new_recipe(&mut core, " LED  panel", LED).name,
+        err(&command(&mut core, create("Tungsten", 9))),
+        &CommandError::NotFound {
+            what: Thing::Frame,
+            id: FrameId::for_index(9).to_string()
+        }
+    );
+    assert_eq!(
+        new_recipe(&mut core, " LED  panel", 1).name,
         "LED panel 2",
         "made unique, as a new setup's is"
     );
-    let wild = new_recipe(
-        &mut core,
-        "Wild",
-        LabCorrection {
-            d: 1000,
-            s: -1000,
-            ..Default::default()
-        },
-    );
+    let wild = new_recipe(&mut core, "Wild", 2);
     assert_eq!(
         (wild.steps.d, wild.steps.s),
         (LabControl::D.limit(), -LabControl::S.limit()),
@@ -418,7 +448,7 @@ fn a_recipe_chosen_for_the_roll_its_steps_came_from_isnt_given_twice() {
         v.frames
             .insert(FrameId::for_index(3), edit(FrameState::Corrected, d2));
     });
-    new_recipe(&mut core, "Portra on the Kaiser", own);
+    new_recipe(&mut core, "Portra on the Kaiser", 2);
     let out = ok(command(
         &mut core,
         Command::SetVariantRecipe {
@@ -473,7 +503,7 @@ fn a_recipe_chosen_for_the_roll_its_steps_came_from_isnt_given_twice() {
 
 #[test]
 fn on_bw_a_frame_gives_up_only_the_steps_the_recipe_has_there() {
-    let mut core = opened_with(1, |v| {
+    let (mut core, _) = opening_in(with_recipes(vec![led()]), 1, |v| {
         v.meta.film_type = FilmType::Bw;
         v.frames.insert(
             FrameId::for_index(1),
@@ -484,7 +514,6 @@ fn on_bw_a_frame_gives_up_only_the_steps_the_recipe_has_there() {
             },
         );
     });
-    new_recipe(&mut core, "LED panel", LED);
     ok(command(
         &mut core,
         Command::SetVariantRecipe {
@@ -506,4 +535,40 @@ fn on_bw_a_frame_gives_up_only_the_steps_the_recipe_has_there() {
         ),
         "its D and K go; the colour steps C-41 keeps stay hidden"
     );
+}
+
+#[test]
+fn a_recipe_from_a_bw_frame_takes_its_d_and_k_not_the_colour_steps_it_keeps() {
+    // #710: the C, M, Y and S a B&W frame keeps from C-41 are unseen, so a recipe takes none.
+    let (mut core, _) = opening_in(with_recipes(vec![led()]), 1, |v| {
+        v.meta.film_type = FilmType::Bw;
+        let edit = FrameEdit {
+            state: FrameState::Corrected,
+            lab: LabCorrection {
+                c: 2,
+                y: -3,
+                s: 4,
+                ..LED
+            },
+            ..Default::default()
+        };
+        v.frames.insert(FrameId::for_index(1), edit);
+    });
+    let dk = LabCorrection {
+        d: LED.d,
+        k: LED.k,
+        ..Default::default()
+    };
+    assert_eq!(new_recipe(&mut core, "HP5", 1).steps, dk, "a new one");
+    ok(command(
+        &mut core,
+        Command::UpdateRecipe {
+            recipe: "LED panel".into(),
+            patch: RecipePatch {
+                from: Some(FrameId::for_index(1)),
+                ..Default::default()
+            },
+        },
+    ));
+    assert_eq!(recipes(&mut core).0[0].steps, dk, "one that takes them");
 }
