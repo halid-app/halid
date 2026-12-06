@@ -4,7 +4,7 @@ import { writeKeysAsMac } from './platform';
 import { SCREEN_SCOPES, type Scope } from './scopes';
 import { sheetFor, shortcutSheet } from './sheet';
 
-const UNDO = 'Undo / redo  ·  in Review, an accept or skip';
+const UNDO = 'Undo / redo  ·  in Review, an accept or skip  ·  in the library, a deleted variant';
 const titles = (gs: { title: string }[]) => gs.map((g) => g.title);
 const labels = (gs: { rows: { label: string }[] }[]) => gs.flatMap((g) => g.rows.map((r) => r.label));
 const group = (gs: { title: string; rows: { label: string }[] }[], title: string) =>
@@ -36,6 +36,16 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
     expect(keys).toContain('Open scanning');
     expect(keys).not.toContain('Edit roll fields (roll page)');
     expect(keys).not.toContain('Previous step (import)');
+  });
+
+  it('in the library, on a sleeve page and on a roll page: their undo with their keys (#687)', () => {
+    for (const context of [
+      SCREEN_SCOPES.library,
+      ['sleeve', 'libraryPages', 'global'] satisfies Scope[],
+      SCREEN_SCOPES.roll,
+    ])
+      expect(group(sheetFor(context).here, 'GO')).toContain(UNDO);
+    expect(group(sheetFor(SCREEN_SCOPES.import).others, 'GO')).toContain(UNDO);
   });
 
   it('on the roll page: the roll page’s keys', () => {

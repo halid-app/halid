@@ -103,9 +103,13 @@ export function shortcutSheet(): SheetGroup[] {
         row(['export.open'], 'Export'),
         row(['import.open'], 'Import'),
         // The frame's history in Edit, its accepts and skips in Review, the library's on its pages: the same keys.
-        row(['frame.undo', 'frame.redo'], 'Undo / redo  ·  in Review, an accept or skip', {
-          also: ['review.undo', 'review.redo'],
-        }),
+        row(
+          ['frame.undo', 'frame.redo'],
+          'Undo / redo  ·  in Review, an accept or skip  ·  in the library, a deleted variant',
+          {
+            also: ['review.undo', 'review.redo', 'library.undo', 'library.redo'],
+          },
+        ),
         titled('library.search', { family: 'ctrl' }),
         row(['roll.setPick'], 'Set as pick (roll page)'),
       ],
