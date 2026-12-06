@@ -859,7 +859,13 @@ impl Core {
             session.lesson = Some(Lesson { frame, placed: 0 });
         }
         let ids: Vec<FrameId> = recorded.iter().map(|(id, _, _)| id.clone()).collect();
-        for id in &ids {
+        // An accept or a skip changes no picture: a new revision would only swap each for the same.
+        let redrawn: Vec<FrameId> = recorded
+            .iter()
+            .filter(|(_, before, after)| before.as_rendered() != after.as_rendered())
+            .map(|(id, _, _)| id.clone())
+            .collect();
+        for id in &redrawn {
             self.new_rev(scan, variant, id);
         }
         if offer && self.is_open(scan, variant) {
@@ -869,7 +875,7 @@ impl Core {
         }
         // Only the open variant's frames are on show; others change without a word to the view.
         self.show_frames(scan, variant, &ids, tx);
-        tx.render(scan, variant, ids);
+        tx.render(scan, variant, redrawn);
         if reanalyse {
             tx.analyse(scan, variant);
         }
