@@ -21,7 +21,7 @@ fn an_action_changes_the_frame_and_says_so() {
         ),
         ("f002", FrameState::Accepted, true)
     );
-    // Saved (the variant, and the library's summary counts), and re-rendered.
+    // Saved (the variant, and the library's summary counts); its picture is the same, so not rendered.
     assert_eq!(
         writes(&out),
         [
@@ -32,7 +32,7 @@ fn an_action_changes_the_frame_and_says_so() {
             }
         ]
     );
-    assert!(out.effects.iter().any(|e| matches!(e, Effect::Render { frames, .. } if frames.len() == 1 && frames[0].rev == changed[0].rev)));
+    assert!(renders(&out).is_empty());
     assert!(
         out.batch
             .events
