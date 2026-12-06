@@ -1,8 +1,9 @@
 // The shortcut sheet by context (FR-KEY-03): where `?` is pressed, its keys come first; it can be searched.
 import { describe, expect, it } from 'vitest';
+import { useData } from '../store/data';
 import { writeKeysAsMac } from './platform';
 import { SCREEN_SCOPES, type Scope } from './scopes';
-import { sheetFor, shortcutSheet } from './sheet';
+import { sheetFor, shortcutSheet, type SheetGroup } from './sheet';
 
 const UNDO = 'Undo / redo  ·  in Review, an accept or skip  ·  in the library, a deleted variant';
 const titles = (gs: { title: string }[]) => gs.map((g) => g.title);
@@ -104,6 +105,38 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
     } finally {
       writeKeysAsMac(false);
     }
+  });
+
+  describe('a row for an action each place runs as its own command, rebound in one place (#725)', () => {
+    const rebind = (scope: Scope, command: string, keys: string) =>
+      useData.setState({ keymap: [{ preset: 'letters', scope, command, keys: [keys] }] });
+    const caps = (gs: SheetGroup[], label: string) =>
+      gs
+        .flatMap((g) => g.rows)
+        .find((r) => r.label === label)
+        ?.caps.map((c) => c.join(' '));
+
+    it('becomes a row for each place, with that place’s keys', () => {
+      rebind('edit', 'frame.redo', 'Ctrl+Alt+Shift+NumEnter');
+      const { here, others } = sheetFor(SCREEN_SCOPES.library);
+      expect([...labels(here), ...labels(others)]).not.toContain(UNDO);
+      expect(caps(here, 'Undo / redo a deleted variant (library)')).toEqual(['Ctrl Z', 'Ctrl ⇧ Z']);
+      expect(caps(others, 'Undo / redo an accept or skip (Review)')).toEqual(['Ctrl Z', 'Ctrl ⇧ Z']);
+      expect(caps(others, 'Undo / redo on this frame (Edit)')).toEqual(['Ctrl Z', 'Ctrl Alt ⇧ Num Enter']);
+      expect(caps(sheetFor(SCREEN_SCOPES.detail).here, 'Undo / redo on this frame (Edit)')).toEqual([
+        'Ctrl Z',
+        'Ctrl Alt ⇧ Num Enter',
+      ]);
+    });
+
+    it('says the keys of each place for the layouts and the arrows too', () => {
+      rebind('library', 'library.toggleView', 'Shift+V');
+      expect(caps(sheetFor(SCREEN_SCOPES.library).here, 'Library layout: strips ↔ sleeves')).toEqual(['⇧ V']);
+      expect(caps(sheetFor(SCREEN_SCOPES.scan).here, 'Review layout: overview → strip → single')).toEqual(['V']);
+      rebind('roll', 'roll.down', 'm');
+      expect(caps(sheetFor(SCREEN_SCOPES.roll).here, 'Down / up (roll page, same as ↑)')).toEqual(['m', 'k']);
+      expect(caps(sheetFor(SCREEN_SCOPES.library).here, 'Down / up (library, same as ↓ ↑)')).toEqual(['j', 'k']);
+    });
   });
 
   it('is searched by action or by key, every word', () => {
