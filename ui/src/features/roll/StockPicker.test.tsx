@@ -5,9 +5,11 @@ import { backend } from '../../backend';
 import { listenForKeys } from '../../keys/dispatcher';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
+import { stopIfLate } from '../../test/late';
 import { StockPicker } from './StockPicker';
 
 const settle = async () => {
+  stopIfLate();
   await backend().idle();
   await new Promise((r) => setTimeout(r, 0));
 };

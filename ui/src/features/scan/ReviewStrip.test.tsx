@@ -7,6 +7,7 @@ import { keyLabel } from '../../keys/describe';
 import { onKeyDown } from '../../keys/dispatcher';
 import { useApp } from '../../store/app';
 import { applyBatch, useData } from '../../store/data';
+import { stopIfLate } from '../../test/late';
 import { ReviewFocus } from './ReviewFocus';
 import { ReviewGrid } from './ReviewGrid';
 import { ScanHeader } from './ScanHeader';
@@ -25,6 +26,7 @@ vi.mock('../../store/hooks', async (importOriginal) => {
 });
 
 const settle = async () => {
+  stopIfLate();
   await backend().idle();
   await new Promise((r) => setTimeout(r, 0));
 };
