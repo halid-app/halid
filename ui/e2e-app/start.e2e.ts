@@ -2,8 +2,10 @@
 import { browser, expect } from '@wdio/globals';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { crash, logText, relaunch } from './app';
+import { APP_ARGS } from './driver';
 
 describe('a start on a file it can’t read', function () {
   this.timeout(5 * 60_000);
@@ -48,6 +50,37 @@ describe('a start on a file it can’t read', function () {
       expect(logText()).toMatch(/Halid couldn't start: .*another copy of Halid has this library open/);
     } finally {
       other.kill();
+    }
+  });
+});
+
+// Where the user's library is, on each system.
+const HOME_VARS = [
+  'HOME',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'XDG_DATA_HOME',
+  'XDG_CONFIG_HOME',
+  'XDG_CACHE_HOME',
+  'XDG_STATE_HOME',
+];
+
+// macOS reopens a crashed test build with none of the tests' environment: it must not reach the user's library (#705).
+describe('a test build', () => {
+  it('starts only on a library of its own', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-e2e-home-'));
+    // A port no test uses, should it start anyway.
+    const env: NodeJS.ProcessEnv = { ...process.env, TAURI_WEBDRIVER_PORT: '0' };
+    for (const v of HOME_VARS) env[v] = home;
+    delete env.HALID_DIR;
+    const app = spawn(process.env.FC_E2E_APP!, APP_ARGS, { env, stdio: 'ignore' });
+    try {
+      await browser.waitUntil(() => app.exitCode !== null, { timeout: 30_000, timeoutMsg: 'it started' });
+      expect(app.exitCode).toBe(2);
+      expect(fs.readdirSync(home)).toEqual([]);
+    } finally {
+      app.kill('SIGKILL');
+      fs.rmSync(home, { recursive: true, force: true });
     }
   });
 });

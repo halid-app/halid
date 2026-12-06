@@ -242,9 +242,21 @@ export const timedInEdit = (steps: readonly string[], mode: 'gpu' | 'cpu', until
     until,
   );
 
-/** Kill the app at once, as a crash would, with no chance to save (an `e2e` build's command). */
+/** Kill the app at once, as a crash would, with no chance to save; killed, it leaves macOS no crash to reopen it from. */
 export async function crash() {
-  await browser.execute(() => window.__TAURI_INTERNALS__.invoke('e2e_crash')).catch(() => undefined);
+  const pid = (await browser.execute(() => window.__TAURI_INTERNALS__.invoke('e2e_pid'))) as number;
+  process.kill(pid, 'SIGKILL');
+  // Before a new one starts: this one's port and library lock go with it.
+  await browser.waitUntil(() => !running(pid), { timeout: 10_000, timeoutMsg: 'the app never died' });
+}
+
+function running(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The test starts it, as the embedded driver is the app's; resolves to when, in `Date.now()` time. */
