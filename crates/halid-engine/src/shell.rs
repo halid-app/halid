@@ -364,6 +364,13 @@ impl Shell {
                             .collect(),
                     });
                 }
+                Effect::LookAfter { scan, folder } => {
+                    let look = self.look.clone();
+                    self.previews.aside(move |report| {
+                        let gone = (!look(&folder)).then(|| files::gone_from(&folder, &*look));
+                        report(Fact::LookedAfter { scan, folder, gone });
+                    });
+                }
                 Effect::CheckDestination { folder, names } => {
                     let writable = files::writable(&folder);
                     let existing = names
@@ -714,8 +721,9 @@ fn touches_saved_state(effect: &Effect) -> bool {
         | Effect::ListFolder { .. }
         | Effect::ReadEarlier { .. }
         | Effect::SetAside { .. } => true,
-        // A look before every command is only whether the folder is there: it never waits.
+        // A look is only whether the folder is there: it never waits.
         Effect::LookFor { .. }
+        | Effect::LookAfter { .. }
         | Effect::Write { .. }
         | Effect::SaveAll
         | Effect::SaveAgain { .. }

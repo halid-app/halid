@@ -70,6 +70,8 @@ class MockShell implements Transport {
   private listed: FolderListing | null = null;
   /** Told the core after the batch of the input that asked. */
   private answers: Fact[] = [];
+  /** What the app answers off its thread: told once the input has its reply. */
+  private aside: Fact[] = [];
 
   constructor(
     private core: WasmCore,
@@ -161,6 +163,7 @@ class MockShell implements Transport {
       const answered = this.run({ kind: 'fact', input: answer });
       if (response.outcome.status === 'ok' && response.outcome.value.type === 'pending') response = answered;
     }
+    for (const fact of this.aside.splice(0)) this.run({ kind: 'fact', input: fact });
     return response;
   }
 
@@ -181,6 +184,16 @@ class MockShell implements Transport {
           gone: folders
             .filter((f) => !this.disk.exists(f.folder))
             .map((f) => ({ scan: f.scan, gone: this.disk.goneFrom(f.folder) })),
+        }),
+    },
+    lookAfter: {
+      phase: 0,
+      run: ({ scan, folder }) =>
+        this.aside.push({
+          type: 'lookedAfter',
+          scan,
+          folder,
+          gone: this.disk.exists(folder) ? null : this.disk.goneFrom(folder),
         }),
     },
     checkDestination: {

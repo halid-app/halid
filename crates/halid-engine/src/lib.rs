@@ -449,35 +449,25 @@ mod tests {
         assert!(text.contains("Lomo 400"), "tried again on quitting: {text}");
     }
 
-    /// On a share that's mounted but doesn't answer, no command waits for a look (FR-LIB-11).
-    #[test]
-    fn a_look_that_never_answers_holds_up_no_command() {
-        use halid_core::model::{LibraryFile, RollEntry, RollMeta, ScanEntry};
-        use halid_state::{Outcome, Reply};
-        use std::sync::Condvar;
+    /// Looks taken and answered, and whether the test lets them answer.
+    #[derive(Default)]
+    struct Looks {
+        taken: usize,
+        answered: usize,
+        go: bool,
+    }
 
-        let root = tempfile::tempdir().unwrap();
-        let dirs = Dirs::under(root.path());
-        let folder = root.path().join("scans/portra");
-        std::fs::create_dir_all(&folder).unwrap();
-        let library = LibraryFile::new(vec![RollEntry {
-            meta: RollMeta::new("r-000000000aaa".into(), "Portra 400"),
-            scans: vec![ScanEntry {
-                id: "s-000000000bbb".into(),
-                path: folder,
-                summary: None,
-            }],
-            pick: None,
-        }]);
-        halid_io::library_store::save(&dirs.data, &library).unwrap();
-        // Looks taken and answered, and whether the test lets them answer.
-        #[derive(Default)]
-        struct Looks {
-            taken: usize,
-            answered: usize,
-            go: bool,
-        }
-        let gate = Arc::new((Mutex::new(Looks::default()), Condvar::new()));
+    type LookGate = Arc<(Mutex<Looks>, std::sync::Condvar)>;
+
+    /// A look that answers only once the test lets it: a share that's mounted but doesn't answer.
+    fn gated(go: bool) -> (LookGate, files::Look) {
+        let gate: LookGate = Arc::new((
+            Mutex::new(Looks {
+                go,
+                ..Looks::default()
+            }),
+            Default::default(),
+        ));
         let held = gate.clone();
         let look: files::Look = Arc::new(move |_| {
             let (looks, changed) = &*held;
@@ -493,6 +483,30 @@ mod tests {
             changed.notify_all();
             true
         });
+        (gate, look)
+    }
+
+    /// On a share that's mounted but doesn't answer, no command waits for a look (FR-LIB-11).
+    #[test]
+    fn a_look_that_never_answers_holds_up_no_command() {
+        use halid_core::model::{LibraryFile, RollEntry, RollMeta, ScanEntry};
+        use halid_state::{Outcome, Reply};
+
+        let root = tempfile::tempdir().unwrap();
+        let dirs = Dirs::under(root.path());
+        let folder = root.path().join("scans/portra");
+        std::fs::create_dir_all(&folder).unwrap();
+        let library = LibraryFile::new(vec![RollEntry {
+            meta: RollMeta::new("r-000000000aaa".into(), "Portra 400"),
+            scans: vec![ScanEntry {
+                id: "s-000000000bbb".into(),
+                path: folder,
+                summary: None,
+            }],
+            pick: None,
+        }]);
+        halid_io::library_store::save(&dirs.data, &library).unwrap();
+        let (gate, look) = gated(false);
         let at = dirs.clone();
         let engine = Engine::start_io(
             dirs,
@@ -532,5 +546,85 @@ mod tests {
         changed.notify_all();
         assert!(engine.wait_idle(Duration::from_secs(30)).unwrap());
         assert_eq!(counts(), (2, 2), "one look at a time, and one more after");
+    }
+
+    /// #713: on a share, a key on the open scan waits for no look at its folder; it's looked for after.
+    #[test]
+    fn a_key_on_the_open_scan_waits_for_no_look() {
+        use halid_core::model::{FrameId, RollMeta, VariantId};
+        use halid_core::LabControl;
+        use halid_state::{Action, Direction, ImportTarget, Outcome, Reply};
+
+        let root = tempfile::tempdir().unwrap();
+        let dirs = Dirs::under(root.path());
+        let folder = root.path().join("scans/portra");
+        std::fs::create_dir_all(&folder).unwrap();
+        for i in 1..=2 {
+            std::fs::write(folder.join(format!("DSC_{i:04}.NEF")), b"raw").unwrap();
+        }
+        let (gate, look) = gated(true);
+        let at = dirs.clone();
+        let engine = Engine::start_io(
+            dirs,
+            Options {
+                workers: 1,
+                ..Options::default()
+            },
+            look,
+            Arc::new(move |doc| files::save(&at, doc)),
+            |_| {},
+        )
+        .unwrap();
+        let ok = |command| match engine.dispatch(command).unwrap().outcome {
+            Outcome::Ok(reply) => reply,
+            other => panic!("{other:?}"),
+        };
+        let Reply::Imported { scan, .. } = ok(Command::ImportScan {
+            settings: None,
+            path: folder,
+            target: ImportTarget::NewRoll {
+                meta: RollMeta::new("".into(), ""),
+            },
+            setup: None,
+            recipe: None,
+            scan_date: None,
+            upside_down: false,
+        }) else {
+            panic!("not imported")
+        };
+        ok(Command::OpenScan {
+            scan,
+            variant: VariantId::first(),
+        });
+        assert!(engine.wait_idle(Duration::from_secs(60)).unwrap());
+        let (looks, changed) = &*gate;
+        let answered = {
+            let mut l = looks.lock().unwrap();
+            l.go = false;
+            l.answered
+        };
+        ok(Command::ApplyAction {
+            frame: FrameId::for_index(1),
+            action: Action::Step {
+                control: LabControl::D,
+                direction: Direction::Increase,
+                coarse: false,
+                run: None,
+            },
+            moves_to: None,
+        });
+        assert_eq!(
+            looks.lock().unwrap().answered,
+            answered,
+            "answered while its folder's look is under way"
+        );
+        looks.lock().unwrap().go = true;
+        changed.notify_all();
+        assert!(engine.wait_idle(Duration::from_secs(30)).unwrap());
+        assert_eq!(
+            looks.lock().unwrap().answered,
+            answered + 1,
+            "looked for after"
+        );
     }
 }

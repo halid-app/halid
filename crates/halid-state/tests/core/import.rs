@@ -1894,7 +1894,16 @@ fn closing_the_import_folder_stops_its_read_and_forgets_its_listing() {
             &Event::FolderListed { listing: None }
         ]
     );
-    assert_eq!(out.effects, [Effect::StopReadingFolder]);
+    assert_eq!(
+        out.effects,
+        [
+            Effect::LookAfter {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+            },
+            Effect::StopReadingFolder
+        ]
+    );
     let late = ok(core.handle(Input::Fact(Fact::FolderRead {
         rev,
         files: glances(&["b1.NEF"]),
