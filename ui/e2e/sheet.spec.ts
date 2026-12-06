@@ -119,8 +119,9 @@ for (const [platform, userAgent] of PLATFORMS)
       await press(page, 'Escape', 'Escape', 'Escape');
       await expect(keys).toBeHidden();
       await press(page, 'Shift+Slash');
-      // From the library, where undo is the library's: the row is with its keys (#687).
-      const go = sheet(page).locator('[data-part="here"] [data-group="GO"]');
+      // From the library, whose undo keeps its keys: Edit's has a row of its own with the others (#725).
+      await expect(sheet(page).locator('[data-part="here"] [data-group="GO"]')).not.toContainText('Num Enter');
+      const go = sheet(page).locator('[data-part="others"] [data-group="GO"]');
       await expect(go).toContainText('Num Enter');
       const actionAt = (text: string) =>
         go
@@ -132,8 +133,8 @@ for (const [platform, userAgent] of PLATFORMS)
               action.getBoundingClientRect().left - action.closest('[data-group]')!.getBoundingClientRect().left,
           );
       // The group's actions still line up, past the long chord: the column is wider than its 112 px and the gap.
-      expect(await actionAt('Search library')).toBeGreaterThan(112 + 12);
-      expect(await actionAt('Undo / redo')).toBe(await actionAt('Search library'));
+      expect(await actionAt('Set as pick')).toBeGreaterThan(112 + 12);
+      expect(await actionAt('Undo / redo on this frame')).toBe(await actionAt('Set as pick'));
       for (const size of SIZES) {
         await page.setViewportSize(size);
         expect((await keysOnSheet(page)).broken).toEqual([]);
