@@ -493,6 +493,42 @@ fn skipping_asks_for_new_roll_levels_and_keeps_every_frames_steps() {
 }
 
 #[test]
+fn a_skip_or_an_accept_renders_nothing_until_the_analysis_moves_the_roll() {
+    let mut core = analysed(3);
+    convert(&mut core);
+    let looks = |core: &mut Core| {
+        library(core).remove(0).scans[0]
+            .summary
+            .clone()
+            .unwrap()
+            .variants[0]
+            .looks
+            .clone()
+    };
+    let before = looks(&mut core);
+    let out = ok(act(&mut core, 2, Action::ToggleSkip));
+    assert_eq!(changed_frames(&out)[0].edit.state, FrameState::Skipped);
+    assert!(renders(&out).is_empty(), "skipped, its picture is the same");
+    let rev = analysis(&out);
+    assert!(renders(&ok(act(&mut core, 1, Action::Accept))).is_empty());
+    assert_eq!(looks(&mut core), before, "the thumbnails keep their names");
+    // Without frame 2 the roll's base and levels come out where they were: no frame renders.
+    let same = Input::Fact(Fact::Analysed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev,
+        base: Some([0.8, 0.5, 0.3]),
+        exposure: Default::default(),
+        roll: Some(Levels {
+            lo: [0.0; 3],
+            hi: [1.2; 3],
+        }),
+        blanks: Vec::new(),
+    });
+    assert!(renders(&ok(core.handle(same))).is_empty());
+}
+
+#[test]
 fn a_frame_that_cant_be_read_or_rendered_says_why() {
     let mut core = opened(2);
     let f = FrameId::for_index;

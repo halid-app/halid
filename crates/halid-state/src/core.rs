@@ -320,6 +320,10 @@ impl Tx {
         variant: &VariantId,
         frames: impl IntoIterator<Item = FrameId>,
     ) {
+        let mut frames = frames.into_iter().peekable();
+        if frames.peek().is_none() {
+            return;
+        }
         self.work
             .renders
             .entry((scan.clone(), variant.clone()))
