@@ -43,7 +43,6 @@ export const Thumb = memo(function Thumb({
   return (
     <StripFrame
       picture={picture}
-      dim={frame.state === 'skipped'}
       active={active}
       {...place}
       lazy={lazy}
@@ -114,7 +113,13 @@ export const ThumbStrip = memo(function ThumbStrip({
         />
       )}
       label={(i) => (
-        <EdgeLabel n={frames[i].index} width={width} right={edgeRight?.(frames[i])} active={i === active} />
+        <EdgeLabel
+          n={frames[i].index}
+          width={width}
+          right={edgeRight?.(frames[i])}
+          active={i === active}
+          skipped={frames[i].state === 'skipped'}
+        />
       )}
     />
   );

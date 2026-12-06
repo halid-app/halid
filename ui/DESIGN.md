@@ -202,6 +202,7 @@ From SPEC.md §10, *Visual direction*:
 - **Film is the visual language.**
   - Frames sit in black film strips: sprocket holes on 35mm, a plain edge on 120.
   - Edge print (frame numbers such as `12` and `12A`, the stock name, and Review's corrections on the edge) is in a muted orange, like real edge markings. Only the active frame's marker and number there are in the accent.
+  - A skipped frame is struck out on the film, as a lab strikes a frame out on a sleeve: its number in the edge print is struck through, and SKIPPED takes the place of the film's own ("17A"), in Review, the library's strips, the full-size sleeve page and the roll page. Its picture isn't dimmed and nothing is drawn on it. Edit, with no edge print, says it in the frame panel, and the small sleeve pages count it in their caption.
   - Restrained, not skeuomorphic.
 - **Type.** Tabular or monospace figures for step readouts, dates and counts. States are always written as text (AUTO, CORRECTED, ACCEPTED, SKIPPED), never shown by color alone (NFR-ACC-01).
 - **Headers are readouts, the same on every page.** A small caps label over each value, set apart by space alone: no lines between them, no boxes round keys or notes.
@@ -308,6 +309,7 @@ The shared components are in ui/src/ui, each with the design handoff’s `data-c
 - Accent never touches a photo: no orange borders, glows or fills around or behind a frame.
 - Active frame is marked in the edge print (▲ + frame number in accent) and by a thin neutral line a few pixels clear of the picture, never with a coloured border. Edit shows the frame alone on the surround.
 - States are always text: AUTO, CORRECTED, ACCEPTED, SKIPPED.
+- A skipped frame is never dimmed: its number in the edge print is struck through, and SKIPPED takes the place of the film's own ("17A").
 - Non-zero step values use accent, except on the film: Review's edge print sets them in the edge colour, like the frame numbers, so only the active frame's marker is orange there. Zero uses text.primary (large) or #8a8a87 (small); inactive B&W channels use text.disabled.
 - Histograms are neutral grey per channel (parade or stacked) — no RGB hues.
 - Everything drawn on a photo (crop box, handles, corners, sample rectangles, clipping patterns, zoom viewport) is neutral #f2f2f2 with a dark outline — never orange.
