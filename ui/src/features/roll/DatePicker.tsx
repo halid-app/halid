@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import { useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { calendarGrid, formatDay, isSameDay, monthTitle } from '../../domain/dates';
 import { dateKeys } from '../../keys/describe';
 import { cn } from '../../lib/cn';
@@ -25,6 +25,12 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
   const { dpMove, dpPick, dpSet } = useApp.getState();
   const keys = dateKeys();
   const now = today();
+  const box = useRef<HTMLDivElement>(null);
+  const day = useRef<HTMLButtonElement>(null);
+  // A short window's scroller hides its last weeks (#699): it shows whole where there's room, never at the cost of its field, and the cursor's day always.
+  useLayoutEffect(() => {
+    for (const el of [box.current, box.current?.parentElement, day.current]) el?.scrollIntoView({ block: 'nearest' });
+  }, [dp]);
   const hold = (fn: () => void) => (e: MouseEvent) => {
     e.preventDefault();
     fn();
@@ -37,6 +43,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
 
   return (
     <div
+      ref={box}
       data-component="DatePicker"
       onMouseDown={(e) => e.preventDefault()}
       className={cn(
@@ -83,6 +90,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
           return (
             <button
               key={date.getTime()}
+              ref={cursor ? day : undefined}
               type="button"
               onMouseDown={hold(() => dpPick(date))}
               className={cn(
