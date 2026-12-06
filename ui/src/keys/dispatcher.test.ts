@@ -1052,7 +1052,7 @@ describe('dispatcher', () => {
     button.remove();
   });
 
-  describe('Esc in a dialog', () => {
+  describe('Esc, ↵ and Space in a dialog', () => {
     /** `el` inside an element standing for the dialog, as DialogShell's content is. */
     function inDialog<T extends HTMLElement>(el: T) {
       const dialog = document.body.appendChild(document.createElement('div'));
@@ -1092,6 +1092,23 @@ describe('dispatcher', () => {
       el.focus();
       expect(pressOn(el, 'Escape', 'Escape')).toBe(true);
       expect([document.activeElement, s().overlay, s().mode?.kind]).toEqual([dialog, 'prefs', 'crop']);
+    });
+
+    it.each([
+      ['↵', 'Enter', {}],
+      ['Space', 'Space', {}],
+      ['⇧↵', 'Enter', { shiftKey: true }],
+    ])('leaves %s to a choice in a dialog opened over a mode (#715)', async (_, code, init) => {
+      await openCineStill('detail');
+      runCommand('edit.crop');
+      s().openOverlay('prefs');
+      const { el } = inDialog(control());
+      el.dataset.ctl = 'uiScale';
+      el.focus();
+      const before = d().preferenceValues.uiScale;
+      expect(pressOn(el, KEYS[code], code, init)).toBe(true);
+      await settle();
+      expect([d().preferenceValues.uiScale === before, s().overlay, s().mode?.kind]).toEqual([false, 'prefs', 'crop']);
     });
 
     it('on a button among its controls closes it, as Cancel', () => {
