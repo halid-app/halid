@@ -115,6 +115,21 @@ mod tests {
     }
 
     #[test]
+    fn a_stock_whose_name_is_a_code_keeps_its_maker() {
+        // #723: "800T · Sep 2026" was hard to place in a library of many stocks.
+        assert_eq!(
+            suggest(Some(&stock("cinestill-800t")), &shot("2026-09-12"), &[]).0,
+            "CineStill 800T · Sep 2026"
+        );
+        let mut meta = RollMeta::new("r-1".into(), "800T · Sep 2026");
+        meta.stock = Some(stock("cinestill-800t"));
+        assert!(
+            !says_stock(&meta),
+            "an older default name leaves the stock to its row"
+        );
+    }
+
+    #[test]
     fn nothing_to_name_it_by() {
         let none = ShotDates::default();
         assert_eq!(suggest(None, &none, &[]), (UNNAMED.into(), None));
