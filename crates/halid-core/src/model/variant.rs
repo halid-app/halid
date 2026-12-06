@@ -195,6 +195,16 @@ impl FrameEdit {
         self.levels.is_none() && self.fine_tune.is_zero() && self.geometry.is_default()
     }
 
+    /// What its render sees: whether it's accepted or skipped, and by whom, isn't drawn.
+    pub fn as_rendered(&self) -> Self {
+        // At Auto, so a frame nobody has touched keeps its thumbnails' names.
+        Self {
+            state: FrameState::Auto,
+            skip_by: SkipBy::Nobody,
+            ..self.clone()
+        }
+    }
+
     /// §5.2: step 0 always means "as auto-corrected".
     pub fn open_state(&self) -> FrameState {
         if self.lab.is_zero() && self.settings_are_default() {
@@ -465,7 +475,7 @@ impl VariantLook {
         crate::digest::digest(&(
             crate::pipeline::VERSION,
             self,
-            edit,
+            edit.as_rendered(),
             lab_config,
             flat,
             optics,

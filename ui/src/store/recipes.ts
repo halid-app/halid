@@ -30,7 +30,7 @@ export function recipeActions(host: RecipeHost): RecipeActions {
     async saveRecipe() {
       const frame = host.frame();
       if (!frame) return;
-      const r = await host.send({ type: 'createRecipe', name: 'New recipe', steps: frame.edit.lab });
+      const r = await host.send({ type: 'createRecipe', name: 'New recipe', from: frame.id });
       if (r?.type !== 'recipe') return;
       host.openNamed('recipes', r.recipe.name);
       editName();
@@ -39,7 +39,7 @@ export function recipeActions(host: RecipeHost): RecipeActions {
       const recipe = selected();
       const frame = host.frame();
       if (!recipe || !frame) return;
-      if (await host.send({ type: 'updateRecipe', recipe: recipe.name, patch: { steps: frame.edit.lab } }))
+      if (await host.send({ type: 'updateRecipe', recipe: recipe.name, patch: { from: frame.id } }))
         host.toast(`“${recipe.name}” takes frame ${frame.index}’s steps — rolls that use it keep theirs`);
     },
     async chooseSelectedRecipe() {
