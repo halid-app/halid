@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 interface EdgeLabelProps {
   n: number;
   width: number;
-  /** Right-hand text: "12A" on film, or a state on the roll page. */
+  /** Right-hand text: "12A" on film, or a state on the roll page; empty, nothing, skipped too (a narrow frame's number alone). */
   right?: string;
   /** The corrections in Overview and Single ("D−2 C+2"), in the edge's own colour, as the accent stays off the film; even "" keeps the numbers at the edges. */
   middle?: string;
@@ -48,7 +48,7 @@ export const EdgeLabel = memo(function EdgeLabel({
           {middle}
         </span>
       )}
-      <span>{skipped ? STATE_LABELS.skipped : (right ?? `${n}A`)}</span>
+      <span>{skipped && right !== '' ? STATE_LABELS.skipped : (right ?? `${n}A`)}</span>
     </div>
   );
 });

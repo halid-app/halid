@@ -56,14 +56,14 @@ function ZoomControl({ zoom, text, load }: ZoomControlProps) {
       data-component="ZoomControl"
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      className="flex flex-none items-center gap-0.5 rounded-control border border-line bg-app p-0.5 font-mono text-caption font-medium"
+      className="flex min-w-0 items-center gap-0.5 rounded-control border border-line bg-app p-0.5 font-mono text-caption font-medium"
     >
       {button('FIT', 'view.zoomFit', 'Zoom to fit', zoom === 'fit')}
       {button('100%', 'view.zoom100', '100%', zoom === 1)}
       {button('−', 'view.zoomOut', 'Zoom out')}
       <span className="min-w-18.5 text-center text-fg tabular-nums">{text}</span>
       {button('+', 'view.zoomIn', 'Zoom in')}
-      <span className="px-2 tracking-[.06em] text-fg-tertiary">{load}</span>
+      <span className="min-w-0 truncate px-2 tracking-[.06em] text-fg-tertiary">{load}</span>
     </div>
   );
 }

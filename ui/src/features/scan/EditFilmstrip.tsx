@@ -14,7 +14,15 @@ const NARROW = 64;
 const Edge = memo(function Edge({ id, width, active }: { id: FrameId; width: number; active: boolean }) {
   const frame = useFrame(id);
   if (!frame) return null;
-  return <EdgeLabel n={frame.index} width={width} active={active} right={width < NARROW ? '' : undefined} />;
+  return (
+    <EdgeLabel
+      n={frame.index}
+      width={width}
+      active={active}
+      right={width < NARROW ? '' : undefined}
+      skipped={frame.edit.state === 'skipped'}
+    />
+  );
 });
 
 /** Edit's filmstrip (FR-LAB-01): the roll as film under the picture, cut as its strips are, the active frame in the middle. */
@@ -53,7 +61,7 @@ export function EditFilmstrip() {
       onWheel={(e) => {
         if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
       }}
-      className="flex flex-none items-center gap-2 overflow-x-auto overflow-y-hidden border-t border-line-subtle bg-app px-4 [scrollbar-width:none]"
+      className="flex flex-none [scrollbar-width:none] items-center gap-2 overflow-x-auto overflow-y-hidden border-t border-line-subtle bg-app px-4"
       style={{ height: filmstripHeight(winH, F.sp) }}
     >
       {strips.map((ids, s) => (

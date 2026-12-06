@@ -195,7 +195,7 @@ From SPEC.md §10, *Visual direction*:
 - **One accent: orange,** used sparingly: keyboard focus, the active-frame marker, primary actions, and values that differ from their default (non-zero steps, for example).
 - **No orange touching the photos.** No orange borders, glows or fills around or behind a frame.
   - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
-  - The active frame is marked on the film edge instead, with a thin neutral line a few pixels clear of the picture (Review). Edit shows the frame alone on the surround (§5.1).
+  - The active frame is marked on the film edge instead, with a thin neutral line a few pixels clear of the picture (Review, and Edit's filmstrip). Edit shows the frame itself alone on the surround (§5.1).
   - Anything drawn on a photo (a crop box, handles, corners, sample rectangles, clipping patterns) is neutral white with a dark outline.
   - The one exception to "photos and orange": small colour-hint dots on the correction keys, which show which way each key moves the colour (cyan or red, and so on). They sit on the Lab tab's step buttons and on the keys Preferences and the welcome draw: never next to a photo.
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.

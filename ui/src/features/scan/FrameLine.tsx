@@ -39,7 +39,7 @@ export function FrameLine() {
       >
         {text}
       </span>
-      <div ref={setSlot} className="ml-auto flex-none pl-3" />
+      <div ref={setSlot} className="ml-auto flex flex-none pl-3" />
     </div>
   );
 }

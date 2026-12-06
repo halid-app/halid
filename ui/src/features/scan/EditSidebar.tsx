@@ -243,9 +243,12 @@ function SidebarFrame() {
           </span>
         )}
       </div>
+      {/* The hint keeps some room: the zoom's progress gives way first. */}
       <div className="-mt-1.5 flex min-w-0 items-center gap-2.5">
-        <ExposureHint verdict={verdict} />
-        <div ref={setSlot} className="ml-auto flex-none" />
+        <div className="min-w-0 shrink-0 grow basis-24">
+          <ExposureHint verdict={verdict} />
+        </div>
+        <div ref={setSlot} className="flex min-w-0 justify-end" />
       </div>
       <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
       <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
