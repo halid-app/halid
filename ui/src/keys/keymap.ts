@@ -8,7 +8,7 @@ import type { ArgsTuple, CommandId } from '../commands';
 import { preferences, useData } from '../store/data';
 import { parseKeys, sameChord, withModifier, type KeySequence, type Modifier } from './chord';
 import { isMac } from './platform';
-import type { Scope } from './scopes';
+import { REBINDABLE, type Scope } from './scopes';
 
 export interface Action {
   scope: Scope;
@@ -24,8 +24,9 @@ export interface Binding extends Action {
 
 export const actionOf = (b: Binding): Action => ({ scope: b.scope, command: b.command, args: b.args });
 
-export const actionKey = (a: { scope: string; command: string; args?: unknown }) =>
-  `${a.scope} ${a.command} ${JSON.stringify(a.args ?? null)}`;
+const commandKey = (a: { command: string; args?: unknown }) => `${a.command} ${JSON.stringify(a.args ?? null)}`;
+
+export const actionKey = (a: { scope: string; command: string; args?: unknown }) => `${a.scope} ${commandKey(a)}`;
 
 const bind = <C extends CommandId>(
   scope: Scope,
@@ -501,7 +502,7 @@ function preset(rows: CorrectionRows, frameKeys: Binding[], overrides: readonly 
 }
 
 export function keymapFor(name: KeyPreset, overrides: readonly KeyOverride[] = []): readonly Binding[] {
-  const own = usable(overrides, name);
+  const own = usable(overrides, name).map((o) => ({ ...o, scope: scopeToday({ ...o, preset: name }) }));
   return name === 'letters'
     ? preset(LETTER_ROWS, [], own)
     : preset(NUMPAD_ROWS, [bind('scan', 'NumEnter', 'frame.accept')], own);
@@ -512,6 +513,22 @@ export const NUMPAD = keymapFor('numpad');
 
 /** The presets as they ship. */
 export const KEYMAPS = { letters: LETTERS, numpad: NUMPAD } as const satisfies Record<KeyPreset, readonly Binding[]>;
+
+function scopesOf(keymap: readonly Binding[]): Map<string, Set<string>> {
+  const scopes = new Map<string, Set<string>>();
+  for (const b of keymap)
+    if (b.hint && REBINDABLE.includes(b.scope))
+      scopes.set(commandKey(b), (scopes.get(commandKey(b)) ?? new Set()).add(b.scope));
+  return scopes;
+}
+
+const SCOPES = { letters: scopesOf(LETTERS), numpad: scopesOf(NUMPAD) };
+
+/** A key the user changed follows its action to the one scope that binds it now; keymap.test.ts lists those bound in several. */
+export function scopeToday(o: Pick<KeyOverride, 'preset' | 'scope' | 'command' | 'args'>): string {
+  const scopes = SCOPES[o.preset].get(commandKey(o));
+  return !scopes || scopes.has(o.scope) || scopes.size > 1 ? o.scope : [...scopes][0];
+}
 
 let made: { name: KeyPreset; overrides: readonly KeyOverride[]; mac: boolean; keymap: readonly Binding[] } | null =
   null;

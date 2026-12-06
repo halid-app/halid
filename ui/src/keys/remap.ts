@@ -16,31 +16,18 @@ import {
   type KeySequence,
 } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
-import { actionKey, actionOf, COARSE, keymapFor, type Action, type Binding } from './keymap';
+import { actionKey, actionOf, COARSE, keymapFor, scopeToday, type Action, type Binding } from './keymap';
 import { MENU_COMMANDS, MENU_ITEMS } from './menuKeys';
-import { DIALOG_SCOPES, IMPORT_SCOPES, STATE_CHAINS, type Scope } from './scopes';
+import { IMPORT_SCOPES, REBINDABLE, STATE_CHAINS, type Scope } from './scopes';
 import { shortcutSheet } from './sheet';
-
-/** Not the components' own keys (FR-KEY-07), nor the Keys dialog's, so no change can lock it. */
-const REBINDABLE: readonly Scope[] = [
-  'global',
-  'library',
-  'roll',
-  'libraryPages',
-  ...IMPORT_SCOPES,
-  'sleeve',
-  'selection',
-  'scan',
-  'review',
-  'edit',
-  'mode',
-  ...DIALOG_SCOPES.filter((d) => d !== 'dialog.keymap' && d !== 'dialog.replaceKeys'),
-];
 
 /** Bindings the key map makes that give way to a real one: Review's reminder to edit in Edit, a focused control's silence. */
 const YIELDING: ReadonlySet<CommandId> = new Set(['review.pointToEdit', 'control.ignore']);
 
-const sameAction = (a: Action | KeyOverride, b: Action | KeyOverride) => actionKey(a) === actionKey(b);
+/** An override names its action where the preset binds it today. */
+const today = (a: Action | KeyOverride) => ('preset' in a ? { ...a, scope: scopeToday(a) } : a);
+
+const sameAction = (a: Action | KeyOverride, b: Action | KeyOverride) => actionKey(today(a)) === actionKey(today(b));
 
 /** The same keys, or one starting the other ("g" and "g g"). */
 const collide = (a: KeySequence, b: KeySequence) => a.slice(0, b.length).every((c, i) => !b[i] || sameChord(c, b[i]));

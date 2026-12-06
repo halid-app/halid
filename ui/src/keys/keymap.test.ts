@@ -5,7 +5,7 @@ import { keyLabel } from './describe';
 import { resolve } from './dispatcher';
 import { resolveHints } from './hints';
 import { actionOf, KEYMAPS, LETTERS } from './keymap';
-import { clashes } from './remap';
+import { clashes, rebindable } from './remap';
 import { writeKeysAsMac } from './platform';
 import { SCREEN_SCOPES } from './scopes';
 import { shortcutSheet } from './sheet';
@@ -48,6 +48,21 @@ describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
         expect([b.scope, c.scope], what).toContain('global');
         expect(TAKEN_FROM_EVERYWHERE, what).toContain(formatKeys(b.keys));
       }
+  });
+
+  it('binds few commands in more than one scope: a key the user changed follows the rest to another (#679)', () => {
+    const scopes = new Map<string, Set<string>>();
+    for (const { action: a } of rebindable(keymap))
+      scopes.set(a.command, (scopes.get(a.command) ?? new Set()).add(a.scope));
+    // Moving one of these to another scope loses a key the user gave it, as nothing says which it was.
+    expect(Object.fromEntries([...scopes].filter(([, s]) => s.size > 1).map(([c, s]) => [c, [...s]]))).toEqual({
+      'frame.previous': ['scan', 'review'],
+      'frame.next': ['scan', 'review'],
+      'named.up': ['dialog.recipes', 'dialog.presets'],
+      'named.down': ['dialog.recipes', 'dialog.presets'],
+      'named.delete': ['dialog.recipes', 'dialog.presets'],
+      'named.enter': ['dialog.recipes', 'dialog.presets'],
+    });
   });
 
   it('gives the date picker the keys its footer names (arrows day · PgUp/Dn month · ↵)', () => {

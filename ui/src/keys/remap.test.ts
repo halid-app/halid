@@ -134,6 +134,40 @@ describe('remapping (FR-KEY-06)', () => {
     expect(on(map, 'edit', 'W')).toEqual([]);
   });
 
+  it('keeps a key the user changed when a later version binds its action in another scope (#679)', () => {
+    // Saved before T moved to the import's turn step (#678), and Esc's clear to a selection (#358).
+    const saved: KeyOverride[] = [
+      { preset: 'letters', scope: 'import', command: 'import.turnUpsideDown', keys: ['Y'] },
+      { preset: 'letters', scope: 'review', command: 'select.clear', keys: ['Q'] },
+    ];
+    const map = keymapFor('letters', saved);
+    expect(on(map, 'importTurn', 'Y')).toEqual(['import.turnUpsideDown']);
+    expect(on(map, 'importTurn', 'T')).toEqual([]);
+    expect(on(map, 'selection', 'Q')).toEqual(['select.clear']);
+    // Keys shows it as the user's, and a change or a reset takes the old one's place.
+    const turn = action('importTurn', 'import.turnUpsideDown');
+    const row = keyGroups('letters', saved)
+      .flatMap((g) => g.rows)
+      .find((r) => r.action.command === turn.command)!;
+    expect([row.changed, row.caps]).toEqual([true, [['Y']]]);
+    expect(withKeys(saved, 'letters', turn, ['G'])).toEqual([
+      saved[1],
+      { ...saved[0], scope: 'importTurn', keys: ['G'] },
+    ]);
+    expect(withPresetKeys(saved, 'letters', turn)).toEqual([saved[1]]);
+    // A file exported before the move still imports.
+    expect(importable(saved).kept).toEqual(saved);
+  });
+
+  it('keeps the scope a key was saved with where several bind its command', () => {
+    const o = (scope: string): KeyOverride => ({ preset: 'letters', scope, command: 'frame.previous', keys: ['Y'] });
+    // Review's h and the scan's ←: each its own.
+    expect(on(keymapFor('letters', [o('review')]), 'scan', 'Left')).toEqual(['frame.previous']);
+    expect(on(keymapFor('letters', [o('review')]), 'review', 'Y')).toEqual(['frame.previous']);
+    // Nowhere to tell which: it changes nothing.
+    expect(keymapFor('letters', [o('edit')])).toEqual(LETTERS);
+  });
+
   it('can rebind every key of a page, a mode, a dialog or everywhere, and no focused component’s', () => {
     const scopes = new Set(rebindable(LETTERS).map((a) => a.action.scope));
     expect([...scopes]).toEqual(
