@@ -201,8 +201,8 @@ fn sequence_numbers_count_inputs() {
     )
     .response
     .seq;
-    // Each command, and the look for the open scan's folder before it.
-    assert_eq!((b, c), (a + 2, a + 4), "refused commands count too");
+    // Each command, and the look before one that acts on its scan's folder at once.
+    assert_eq!((b, c), (a + 1, a + 3), "refused commands count too");
 }
 
 #[test]
@@ -230,10 +230,16 @@ fn a_command_that_needs_io_asks_the_shell_and_replies_with_its_answer() {
     assert_eq!(out.response.outcome, Outcome::Ok(Reply::Pending));
     assert_eq!(
         out.effects,
-        [Effect::WriteKeyMap {
-            path: "/keys.json".into(),
-            overrides: vec![]
-        }]
+        [
+            Effect::LookAfter {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+            },
+            Effect::WriteKeyMap {
+                path: "/keys.json".into(),
+                overrides: vec![]
+            }
+        ]
     );
     let answered = core.handle(Input::Fact(Fact::KeyMapWritten {
         path: "/keys.json".into(),
@@ -266,4 +272,53 @@ fn a_command_that_needs_io_asks_the_shell_and_replies_with_its_answer() {
         ok(command(&mut core, Command::ScanCamera)).response.outcome,
         Outcome::Ok(Reply::ScanCamera { camera: None })
     );
+}
+
+/// #713: a key waits for no look at its scan's folder, kept on a share; it's looked for after (FR-LIB-11).
+#[test]
+fn a_key_runs_at_once_and_its_scans_folder_is_looked_for_after_it() {
+    let mut core = opened(2);
+    let after = Effect::LookAfter {
+        scan: SCAN.into(),
+        folder: "/scans/portra".into(),
+    };
+    let looked = |folder: &str, gone: Option<&str>| {
+        Input::Fact(Fact::LookedAfter {
+            scan: SCAN.into(),
+            folder: folder.into(),
+            gone: gone.map(Into::into),
+        })
+    };
+    let offline = |out: &Output| {
+        out.batch
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::ScanStatus { offline: true, .. }))
+    };
+    let out = ok(act(&mut core, 1, step(LabControl::D, true)));
+    assert!(!out
+        .effects
+        .iter()
+        .any(|e| matches!(e, Effect::LookFor { .. })));
+    assert_eq!(out.effects.iter().filter(|e| **e == after).count(), 1);
+    // One look at a time, and one more after it for the keys meanwhile.
+    let out = ok(act(&mut core, 2, step(LabControl::D, true)));
+    assert!(!out.effects.contains(&after));
+    assert_eq!(
+        ok(core.handle(looked("/scans/portra", None))).effects,
+        std::slice::from_ref(&after)
+    );
+    // A look at a folder the scan has left since says nothing of it.
+    assert!(!offline(&ok(
+        core.handle(looked("/elsewhere", Some("/elsewhere")))
+    )));
+    // Gone: offline, and the next edit is refused.
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    assert!(offline(&ok(
+        core.handle(looked("/scans/portra", Some("/scans")))
+    )));
+    assert!(matches!(
+        err(&act(&mut core, 1, step(LabControl::D, true))),
+        CommandError::Offline { .. }
+    ));
 }

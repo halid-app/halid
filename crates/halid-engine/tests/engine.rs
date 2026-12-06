@@ -1107,15 +1107,20 @@ fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_m
     assert!(scan_json.contains("Back from the lab"), "{scan_json}");
 }
 
+/// #713: a key waits for no look; the folder is looked for after it, and the next edit is refused.
 #[test]
-fn an_edit_after_the_folder_went_is_refused_at_once_and_makes_no_folder() {
+fn an_edit_after_the_folder_went_is_kept_the_next_refused_and_no_folder_made() {
     let lab = Lab::new();
     let folder = lab.folder("portra", 2);
     let app = lab.start();
     let (_, scan) = import(&app, &folder, None);
     app.open(&scan, "default");
-    move_folder(&folder, lab.root.join("unplugged"));
+    let away = lab.root.join("unplugged");
+    move_folder(&folder, &away);
     // No CheckScans: the window hasn't had focus since.
+    app.act(1, STEP_D);
+    assert!(app.engine.wait_idle(Duration::from_secs(60)).unwrap());
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
     assert_eq!(
         app.send(Command::ApplyAction {
             frame: FrameId::for_index(1),
@@ -1124,9 +1129,12 @@ fn an_edit_after_the_folder_went_is_refused_at_once_and_makes_no_folder() {
         }),
         Err(CommandError::Offline { scan: scan.clone() })
     );
-    assert_eq!(app.offline(), std::slice::from_ref(&scan));
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     assert!(!folder.exists(), "no folder made in its place");
+    // Back: the edit made before it was found out is saved.
+    move_folder(&away, &folder);
+    app.check_scans();
+    saved_with(&folder.join(".halid/variants/default.json"), "\"d\": 1");
 }
 
 #[test]
