@@ -59,7 +59,23 @@ type DialogScope = `dialog.${OverlayId}`;
 
 export type Scope = (typeof FOCUS_SCOPES)[number] | (typeof STATE_SCOPES)[number] | DialogScope;
 
-export const DIALOG_SCOPES: readonly DialogScope[] = OVERLAY_IDS.map((o) => `dialog.${o}` as const);
+const DIALOG_SCOPES: readonly DialogScope[] = OVERLAY_IDS.map((o) => `dialog.${o}` as const);
+
+/** Where the user can rebind keys (FR-KEY-06): not the components' own (FR-KEY-07), nor the Keys dialog's, so no change can lock it. */
+export const REBINDABLE: readonly Scope[] = [
+  'global',
+  'library',
+  'roll',
+  'libraryPages',
+  ...IMPORT_SCOPES,
+  'sleeve',
+  'selection',
+  'scan',
+  'review',
+  'edit',
+  'mode',
+  ...DIALOG_SCOPES.filter((d) => d !== 'dialog.keymap' && d !== 'dialog.replaceKeys'),
+];
 
 const SCOPES: ReadonlySet<string> = new Set<Scope>([...FOCUS_SCOPES, ...STATE_SCOPES, ...DIALOG_SCOPES]);
 
