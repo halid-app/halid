@@ -13,7 +13,6 @@ type StripFrameProps = Place & {
   picture: Picture;
   /** Until the core has said it, the picture on show tells its shape. */
   output?: Size | null;
-  dim?: boolean;
   active?: boolean;
   lazy?: boolean;
   title?: string;
@@ -31,7 +30,6 @@ export const StripFrame = memo(function StripFrame({
   width,
   height,
   aspect,
-  dim,
   active,
   lazy,
   title,
@@ -65,7 +63,6 @@ export const StripFrame = memo(function StripFrame({
     >
       <Frame
         picture={picture}
-        dim={dim}
         active={active}
         lazy={lazy}
         className="absolute"

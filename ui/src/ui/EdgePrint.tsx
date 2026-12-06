@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from 'react';
+import { STATE_LABELS } from '../domain/states';
 import { cn } from '../lib/cn';
 
 interface EdgeLabelProps {
@@ -12,6 +13,8 @@ interface EdgeLabelProps {
   /** One of several frames selected (FR-ROLL-03): underlined, in grey. */
   selected?: boolean;
   review?: boolean;
+  /** Its number struck through, as a lab strikes a frame out, and SKIPPED in place of `right`: the picture keeps its brightness. */
+  skipped?: boolean;
 }
 
 export const EdgeLabel = memo(function EdgeLabel({
@@ -22,6 +25,7 @@ export const EdgeLabel = memo(function EdgeLabel({
   active = false,
   selected = false,
   review = false,
+  skipped = false,
 }: EdgeLabelProps) {
   return (
     <div
@@ -34,7 +38,7 @@ export const EdgeLabel = memo(function EdgeLabel({
     >
       <span className={cn(active && 'font-semibold text-accent')}>
         {active ? '▲ ' : ''}
-        {n}
+        {skipped ? <s>{n}</s> : n}
       </span>
       {middle !== undefined && (
         <span
@@ -44,7 +48,7 @@ export const EdgeLabel = memo(function EdgeLabel({
           {middle}
         </span>
       )}
-      <span>{right ?? `${n}A`}</span>
+      <span>{skipped ? STATE_LABELS.skipped : (right ?? `${n}A`)}</span>
     </div>
   );
 });
