@@ -23,6 +23,8 @@ interface FrameProps {
   latestRender?: RenderStats | null;
   /** The placeholder's own, as a camera's preview is turned like the output. */
   placeholderClassName?: string;
+  /** Each new picture starts see-through over its placeholder: Edit's tile shows first after a change, then its detail. */
+  progressive?: boolean;
 }
 
 const at = (inset: Crop | undefined): CSSProperties | undefined =>
@@ -50,6 +52,7 @@ export const Frame = memo(function Frame({
   onShown,
   latestRender,
   placeholderClassName,
+  progressive = false,
 }: FrameProps) {
   // A fallback is fetched only once its picture can't be.
   const [failed, setFailed] = useState<string | null>(null);
@@ -94,8 +97,8 @@ export const Frame = memo(function Frame({
         />
       )}
       <img
-        // Over a placeholder a new image starts see-through, so the placeholder shows until it has loaded.
-        key={under ? `${attempt}:${picture.src}` : attempt}
+        // The same element: WebKit paints the picture on show until the next has loaded, then swaps it in one paint.
+        key={under && progressive ? `${attempt}:${picture.src}` : `${attempt}:picture`}
         src={picture.src || undefined}
         alt=""
         loading={lazy ? 'lazy' : undefined}
