@@ -633,6 +633,12 @@ pub enum Fact {
     LookedFor {
         gone: Vec<GoneScan>,
     },
+    /// The open scan's folder, looked for after a command: `gone` is the topmost folder of its path that's gone.
+    LookedAfter {
+        scan: ScanId,
+        folder: PathBuf,
+        gone: Option<PathBuf>,
+    },
     /// Which scans' folders are there: the core decides what follows.
     FoldersChecked {
         folders: Vec<FolderCheck>,
@@ -2403,6 +2409,11 @@ pub enum Effect {
     /// [`Fact::LookedFor`] at once, so a folder gone since is offline before the command.
     LookFor {
         folders: Vec<ScanToLoad>,
+    },
+    /// [`Fact::LookedAfter`], off the thread: a key on a scan kept on a share waits for no look (FR-LIB-11).
+    LookAfter {
+        scan: ScanId,
+        folder: PathBuf,
     },
     /// [`Fact::DestinationChecked`] at once, creating nothing (FR-EXP-10); `names` are relative to `folder`.
     CheckDestination {

@@ -343,6 +343,16 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     assert_eq!(out.response.outcome, Outcome::Ok(Reply::Pending));
     assert_eq!(
         out.effects,
+        [Effect::LookFor {
+            folders: vec![ScanToLoad {
+                scan: SCAN.into(),
+                folder: "/scans/portra".into(),
+            }]
+        }]
+    );
+    let out = core.handle(Input::Fact(Fact::LookedFor { gone: Vec::new() }));
+    assert_eq!(
+        out.effects,
         [Effect::ReadScan {
             scan: SCAN.into(),
             folder: "/scans/portra".into(),

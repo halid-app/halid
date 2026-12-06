@@ -418,6 +418,8 @@ pub struct Core {
     /// The shell answers what it needs before its next input.
     held: Option<Held>,
     folder_look: FolderLook,
+    /// The open scan's folder, looked for after a command ([`Effect::LookAfter`]).
+    open_look: FolderLook,
     /// The GPU, as the UI reported it (FR-VIEW-05).
     gpu: GpuStatus,
     /// The flat-field files the shell has checked, and those it is checking.
@@ -453,6 +455,89 @@ fn not_found(what: Thing, id: impl ToString) -> CommandError {
     }
 }
 
+/// The scan whose folder a command reads or writes at once; an edit's waits for its save.
+fn at_once(command: &Command) -> Option<&ScanId> {
+    match command {
+        Command::OpenScan { scan, .. }
+        | Command::StartOver { scan }
+        | Command::BringBack { scan, .. }
+        | Command::EarlierSettings { scan }
+        | Command::DeleteVariant { scan, .. }
+        | Command::PlanExport { scan, .. }
+        | Command::Export { scan, .. } => Some(scan),
+        Command::Snapshot
+        | Command::GetCatalog
+        | Command::CheckFlat { .. }
+        | Command::ExportKeyMap { .. }
+        | Command::ReadKeyMap { .. }
+        | Command::ScanCamera
+        | Command::ImportScan { .. }
+        | Command::RelinkScan { .. }
+        | Command::CheckScans
+        | Command::ScanFolder { .. }
+        | Command::PickNeutral { .. }
+        | Command::SampleBase { .. }
+        | Command::SetLibraryQuery { .. }
+        | Command::SuggestRollName { .. }
+        | Command::SuggestNames { .. }
+        | Command::UpdateRollMeta { .. }
+        | Command::AddCustomStock { .. }
+        | Command::SetPreferences { .. }
+        | Command::SetPreference { .. }
+        | Command::SetKeyMap { .. }
+        | Command::CreateSetup { .. }
+        | Command::UpdateSetup { .. }
+        | Command::SetSetupFlat { .. }
+        | Command::DeleteSetup { .. }
+        | Command::SetScanSetup { .. }
+        | Command::KeepScanSetup { .. }
+        | Command::CreateRecipe { .. }
+        | Command::UpdateRecipe { .. }
+        | Command::DeleteRecipe { .. }
+        | Command::SetVariantRecipe { .. }
+        | Command::CreateExportPreset { .. }
+        | Command::RenameExportPreset { .. }
+        | Command::SaveExportPreset { .. }
+        | Command::DeleteExportPreset { .. }
+        | Command::ChooseExportPreset { .. }
+        | Command::RelinkFlat { .. }
+        | Command::CreateVariant { .. }
+        | Command::GetVariant { .. }
+        | Command::SetRollVariant { .. }
+        | Command::VariantControl { .. }
+        | Command::RenameVariant { .. }
+        | Command::SetPick { .. }
+        | Command::RemoveFromLibrary { .. }
+        | Command::LibraryUndo
+        | Command::LibraryRedo
+        | Command::CloseFolder
+        | Command::ChangeImport { .. }
+        | Command::CheckImportFlat
+        | Command::CloseScan
+        | Command::ApplyAction { .. }
+        | Command::CopySettings { .. }
+        | Command::Paste { .. }
+        | Command::Decide { .. }
+        | Command::Sync { .. }
+        | Command::ApplyGeometry { .. }
+        | Command::FitCrop { .. }
+        | Command::FitCorners { .. }
+        | Command::DetectAgain { .. }
+        | Command::FlipScan { .. }
+        | Command::TurnScan { .. }
+        | Command::Undo { .. }
+        | Command::Redo { .. }
+        | Command::SetActiveFrame { .. }
+        | Command::NamePreview { .. }
+        | Command::CancelJob { .. }
+        | Command::CancelAll
+        | Command::RetryJob { .. }
+        | Command::ClearJobs
+        | Command::GpuFixtures
+        | Command::ReportGpu { .. } => None,
+    }
+}
+
 impl Core {
     pub fn new(init: Init, ids: Box<dyn IdSource + Send>) -> Self {
         let mut rolls = init.library.rolls;
@@ -485,6 +570,7 @@ impl Core {
             aside: None,
             held: None,
             folder_look: FolderLook::Idle,
+            open_look: FolderLook::Idle,
             folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
@@ -500,23 +586,37 @@ impl Core {
         }
     }
 
-    /// The scan a command opens, and the one open, which it may edit, unless offline (FR-LIB-11).
+    /// The folder a command reads or writes at once, unless its scan is offline (FR-LIB-11).
     fn look_for(&self, command: &Command) -> Vec<ScanToLoad> {
-        let opening = match command {
-            Command::OpenScan { scan, .. } => Some(scan),
-            _ => None,
-        };
-        opening
-            .into_iter()
-            .chain(self.open.as_ref().map(|(scan, _)| scan))
+        at_once(command)
             .filter(|scan| !self.offline.contains_key(*scan))
-            .filter_map(|scan| {
+            .and_then(|scan| {
                 Some(ScanToLoad {
                     scan: scan.clone(),
                     folder: self.folder(scan)?,
                 })
             })
+            .into_iter()
             .collect()
+    }
+
+    /// The open scan's, which a command may have edited; one look at a time ([`FolderLook`]).
+    fn look_after(&mut self, tx: &mut Tx) {
+        if self.open_look != FolderLook::Idle {
+            self.open_look = FolderLook::Again;
+            return;
+        }
+        let Some((scan, folder)) = self
+            .open
+            .as_ref()
+            .map(|(scan, _)| scan)
+            .filter(|scan| !self.offline.contains_key(*scan))
+            .and_then(|scan| Some((scan.clone(), self.folder(scan)?)))
+        else {
+            return;
+        };
+        self.open_look = FolderLook::UnderWay;
+        tx.effects.push(Effect::LookAfter { scan, folder });
     }
 
     fn needs_files(&self, command: &Command) -> Needs {
@@ -594,6 +694,8 @@ impl Core {
         let looking = !look_for.is_empty();
         if looking {
             tx.effects.push(Effect::LookFor { folders: look_for });
+        } else {
+            self.look_after(tx);
         }
         self.held = Some(Held {
             command,
@@ -1130,6 +1232,17 @@ impl Core {
                     if self.scan_entry(&scan).is_some() {
                         self.set_offline(&scan, Some(gone), tx);
                     }
+                }
+                Ok(Reply::Done)
+            }
+            Fact::LookedAfter { scan, folder, gone } => {
+                let again = std::mem::take(&mut self.open_look) == FolderLook::Again;
+                // Relinked or removed meanwhile, the scan isn't at that folder any more.
+                if let Some(gone) = gone.filter(|_| self.folder(&scan) == Some(folder)) {
+                    self.set_offline(&scan, Some(gone), tx);
+                }
+                if again {
+                    self.look_after(tx);
                 }
                 Ok(Reply::Done)
             }
