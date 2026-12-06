@@ -57,7 +57,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
       data-roll-row={idx}
       data-component="LibraryRollRow"
       aria-current={selected || undefined}
-      onClick={() => setLibSel(idx)}
+      onPointerDown={() => setLibSel(idx)}
       onFocus={() => setLibSel(idx)}
       style={{ paddingTop: parts.gap, paddingBottom: parts.below }}
     >
