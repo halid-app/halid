@@ -87,7 +87,11 @@ pub enum Step {
         from: FrameId,
         changes: Vec<(FrameId, FrameEdit, FrameEdit)>,
     },
-    Variant(VariantLook),
+    /// With the frames changed along with it.
+    Variant {
+        look: VariantLook,
+        changes: Vec<(FrameId, FrameEdit, FrameEdit)>,
+    },
 }
 
 /// The newest change, made on `from`, moved the cursor on to `at`.
@@ -220,6 +224,18 @@ impl History {
         self.push_variant(before, after, None);
     }
 
+    /// Frames the latest change changed too, so one step undoes them all.
+    pub fn record_with_latest(&mut self, changes: &[(FrameId, FrameEdit, FrameEdit)]) {
+        for (id, before, after) in changes {
+            self.frames.entry(id.clone()).or_default().push(Entry {
+                batch: self.next_batch,
+                run: None,
+                before: before.clone(),
+                after: after.clone(),
+            });
+        }
+    }
+
     fn push_variant(&mut self, before: VariantLook, after: VariantLook, run: Option<RunId>) {
         self.landed = None;
         self.next_batch += 1;
@@ -248,15 +264,15 @@ impl History {
         self.next(frame, false).is_some()
     }
 
-    /// The batch to step, its run, and whether it's the variant's.
-    fn next(&self, frame: &FrameId, undo: bool) -> Option<(u64, Option<RunId>, bool)> {
+    /// The batch to step, and its run.
+    fn next(&self, frame: &FrameId, undo: bool) -> Option<(u64, Option<RunId>)> {
         let own = self
             .frames
             .get(frame)
             .and_then(|s| s.top(undo))
-            .map(|e| (e.batch, e.run, false));
-        let variant = self.variant.top(undo).map(|e| (e.batch, e.run, true));
-        let pick = |a: (u64, Option<RunId>, bool), b: (u64, Option<RunId>, bool)| {
+            .map(|e| (e.batch, e.run));
+        let variant = self.variant.top(undo).map(|e| (e.batch, e.run));
+        let pick = |a: (u64, Option<RunId>), b: (u64, Option<RunId>)| {
             if (a.0 > b.0) == undo {
                 a
             } else {
@@ -287,7 +303,8 @@ impl History {
             }
             _ => frame.clone(),
         };
-        let (batch, made_by, variant) = self.next(&from, undo)?;
+        let (batch, made_by) = self.next(&from, undo)?;
+        let variant = self.variant.top(undo).is_some_and(|e| e.batch == batch);
         let in_batch = |s: &Stacks<FrameEdit>| s.top(undo).is_some_and(|e| e.batch == batch);
         let allowed = match only {
             None => true,
@@ -306,11 +323,6 @@ impl History {
             return None;
         }
         self.landed = None;
-        if variant {
-            return Some(Step::Variant(
-                self.variant.shift(undo).restores(undo).clone(),
-            ));
-        }
         let mut changes = Vec::new();
         for (id, stacks) in &mut self.frames {
             if !in_batch(stacks) {
@@ -323,6 +335,10 @@ impl History {
             }
         }
         changes.sort_by(|a, b| a.0.cmp(&b.0));
+        if variant {
+            let look = self.variant.shift(undo).restores(undo).clone();
+            return Some(Step::Variant { look, changes });
+        }
         Some(Step::Frames { from, changes })
     }
 }
@@ -359,9 +375,16 @@ mod tests {
                 .into_iter()
                 .map(|(id, before, after)| (id, if undo { before } else { after }))
                 .collect(),
-            Some(Step::Variant(_)) => panic!("a variant step"),
+            Some(Step::Variant { .. }) => panic!("a variant step"),
             None => Vec::new(),
         }
+    }
+
+    fn variant(look: VariantLook) -> Option<Step> {
+        Some(Step::Variant {
+            look,
+            changes: Vec::new(),
+        })
     }
 
     fn undone(step: Option<Step>) -> Vec<(FrameId, FrameEdit)> {
@@ -455,16 +478,16 @@ mod tests {
         let mut h = History::default();
         h.record_variant_run(look(0.001), look(0.002), RUN);
         h.record_variant_run(look(0.002), look(0.003), RUN);
-        assert_eq!(h.undo(&id(1), None), Some(Step::Variant(look(0.001))));
+        assert_eq!(h.undo(&id(1), None), variant(look(0.001)));
         assert!(!h.can_undo(&id(1)));
         // A frame's change in between: the drag step is its own change.
         h.record_variant_run(look(0.001), look(0.002), RunId(2));
         h.record(None, &[(id(1), steps(0), steps(1))]);
         h.record_variant_run(look(0.002), look(0.004), RunId(2));
-        assert_eq!(h.undo(&id(1), None), Some(Step::Variant(look(0.002))));
+        assert_eq!(h.undo(&id(1), None), variant(look(0.002)));
         // Nor does another run's step amend it.
         h.record_variant_run(look(0.004), look(0.005), RunId(3));
-        assert_eq!(h.undo(&id(1), None), Some(Step::Variant(look(0.004))));
+        assert_eq!(h.undo(&id(1), None), variant(look(0.004)));
     }
 
     #[test]
@@ -538,12 +561,12 @@ mod tests {
         h.record(None, &[(id(2), steps(0), steps(2))]);
         // Frame 2's own change is its newest; frame 1's is the variant's.
         assert_eq!(undone(h.undo(&id(2), None)), [(id(2), steps(0))]);
-        assert_eq!(h.undo(&id(1), None), Some(Step::Variant(look(0.1))));
+        assert_eq!(h.undo(&id(1), None), variant(look(0.1)));
         assert_eq!(undone(h.undo(&id(1), None)), [(id(1), steps(0))]);
         assert!(!h.can_undo(&id(1)) && !h.can_undo(&id(2)));
         // Redo: the one undone last first.
         assert_eq!(redone(h.redo(&id(1), None)), [(id(1), steps(1))]);
-        assert_eq!(h.redo(&id(1), None), Some(Step::Variant(look(0.2))));
+        assert_eq!(h.redo(&id(1), None), variant(look(0.2)));
         assert_eq!(redone(h.redo(&id(2), None)), [(id(2), steps(2))]);
     }
 
@@ -604,7 +627,7 @@ mod tests {
             &id(3),
         );
         h.record_variant(VariantLook::default(), VariantLook::default());
-        assert!(matches!(h.undo(&id(3), None), Some(Step::Variant(_))));
+        assert!(matches!(h.undo(&id(3), None), Some(Step::Variant { .. })));
         assert_eq!(h.undo(&id(3), None), None);
         // A decision that changed nothing leaves the one before standing.
         h.record_moved(
