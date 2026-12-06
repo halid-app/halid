@@ -5,7 +5,6 @@ import type { Crop, RenderStats } from '../backend/contract.gen';
 
 interface FrameProps {
   picture: Picture;
-  dim?: boolean;
   width?: number;
   height?: number;
   aspect?: number;
@@ -37,7 +36,6 @@ const at = (inset: Crop | undefined): CSSProperties | undefined =>
 
 export const Frame = memo(function Frame({
   picture,
-  dim = false,
   width,
   height,
   aspect,
@@ -93,7 +91,6 @@ export const Frame = memo(function Frame({
           loading={lazy ? 'lazy' : undefined}
           decoding={lazy ? 'async' : undefined}
           className={cn('absolute inset-0 size-full object-cover', placeholderClassName)}
-          style={{ opacity: dim ? 0.28 : 1 }}
         />
       )}
       <img
@@ -113,7 +110,7 @@ export const Frame = memo(function Frame({
           onShown?.(e.currentTarget);
         }}
         className="absolute inset-0 size-full object-cover"
-        style={{ filter: picture.filter, opacity: dim ? 0.28 : 1, ...at(picture.inset) }}
+        style={{ filter: picture.filter, ...at(picture.inset) }}
       />
       {picture.tint && (
         <div

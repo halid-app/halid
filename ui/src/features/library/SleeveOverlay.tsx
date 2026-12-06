@@ -139,7 +139,7 @@ function FullPage({ roll, meta, scan, variant, frames }: FullPageProps) {
               <div className="flex h-4 items-center gap-1.25">
                 {row.frames.map(({ f }) => (
                   <span key={f.id} className="flex flex-1 justify-between font-mono text-badge font-medium text-edge">
-                    {f.index}
+                    {f.state === 'skipped' ? <s>{f.index}</s> : f.index}
                     {f.state === 'skipped' && <span>{STATE_LABELS.skipped}</span>}
                   </span>
                 ))}

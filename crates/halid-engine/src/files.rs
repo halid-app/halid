@@ -118,13 +118,19 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Option<PathBuf>, StoreError> {
         Doc::ExportPresets { file } => library_store::save(&dirs.config, file).map(app),
         Doc::Preferences { file } => library_store::save(&dirs.config, file).map(app),
         Doc::KeyMap { file } => library_store::save(&dirs.config, file).map(app),
-        Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(|at| scan(folder, at)),
+        Doc::Scan { folder, file } => dirs
+            .scan(folder)
+            .of_frames(&file.scan.frames, raw_files)
+            .save_scan(file)
+            .map(|at| scan(folder, at)),
         Doc::Variant {
             folder,
             scan: id,
+            frames,
             variant,
         } => dirs
             .scan(folder)
+            .of_frames(frames, raw_files)
             .save_variant(id, variant)
             .map(|at| scan(folder, at)),
     }

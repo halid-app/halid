@@ -2353,6 +2353,8 @@ pub enum Doc {
     Variant {
         folder: PathBuf,
         scan: ScanId,
+        /// The scan's, which a folder with no saved state must hold the RAW files of (FR-LIB-11).
+        frames: Vec<ScanFrame>,
         variant: Variant,
     },
 }

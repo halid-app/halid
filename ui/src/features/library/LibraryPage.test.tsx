@@ -80,18 +80,22 @@ describe('the library', () => {
     expect(s().libSel).toBe(sel + 1);
   });
 
-  it('a skipped frame says so on the strip’s edge, and on its sleeve page, not only by dimming (#590)', async () => {
+  it('a skipped frame is struck out on the strip’s edge and on its sleeve page, its picture not dimmed (#590)', async () => {
     render(<App />);
     await settle();
     // CineStill, the first roll: frame 3 is skipped.
-    const edge = () => [...document.querySelectorAll('[data-roll-row="0"] [data-component="EdgePrint"] > div')];
+    const row = () => document.querySelector('[data-roll-row="0"]')!;
+    const edge = () => [...row().querySelectorAll('[data-component="EdgePrint"] > div')];
     expect(edge()[2].textContent).toBe('3SKIPPED');
     expect(edge()[1].textContent).toBe('22A');
     expect(edge().filter((e) => e.textContent?.includes('SKIPPED'))).toHaveLength(1);
+    expect([...row().querySelectorAll('s')].map((e) => e.textContent)).toEqual(['3']);
+    expect([...row().querySelectorAll('img')].filter((i) => i.style.opacity)).toEqual([]);
     await press('Space');
-    const page = document.getElementById('sleeve-page')!.textContent!;
-    expect(page.match(/SKIPPED/g)).toHaveLength(1);
-    expect(page).toContain('3SKIPPED');
+    const sleeve = document.getElementById('sleeve-page')!;
+    expect(sleeve.textContent!.match(/SKIPPED/g)).toHaveLength(1);
+    expect(sleeve.textContent).toContain('3SKIPPED');
+    expect([...sleeve.querySelectorAll('s')].map((e) => e.textContent)).toEqual(['3']);
   });
 
   it('opens the sleeve page as a dialog: focus on the page, Esc closes it', async () => {

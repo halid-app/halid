@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { runCommand } from '../../commands';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
-import type { FrameSummary, LibraryRoll } from '../../domain/rolls';
-import { progressText, STATE_LABELS } from '../../domain/states';
+import type { LibraryRoll } from '../../domain/rolls';
+import { progressText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { keyLabel } from '../../keys/describe';
 import { useKeymap } from '../../keys/keymap';
@@ -10,9 +10,6 @@ import { useApp } from '../../store/app';
 import { Badge, Button, ButtonKey, RollNavigator, SelectionMarker } from '../../ui';
 import { EdgeFades, useOutOfView } from './EdgeFades';
 import { ThumbStrip } from './Thumbs';
-
-// A state written, not only dimmed (NFR-ACC-01); the others' edge print stays the film's own.
-const skippedEdge = (f: FrameSummary) => (f.state === 'skipped' ? STATE_LABELS.skipped : undefined);
 
 interface LibraryRollRowProps {
   row: LibraryRoll;
@@ -150,7 +147,6 @@ export const LibraryRollRow = memo(function LibraryRollRow({
               width={thumb.width}
               height={thumb.height}
               gap={thumb.gap}
-              edgeRight={skippedEdge}
               still={still}
               className="align-top"
               active={marked}

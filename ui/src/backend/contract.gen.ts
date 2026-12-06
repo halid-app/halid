@@ -172,7 +172,11 @@ export type Destination = "beside" | "folder";
 
 export type Direction = "increase" | "decrease";
 
-export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customStocks", file: StocksFile, } | { "type": "setups", file: SetupsFile, } | { "type": "recipes", file: RecipesFile, } | { "type": "exportPresets", file: ExportPresetsFile, } | { "type": "preferences", file: PreferencesFile, } | { "type": "keyMap", file: KeyMapFile, } | { "type": "scan", folder: string, file: ScanFile, } | { "type": "variant", folder: string, scan: ScanId, variant: Variant, };
+export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customStocks", file: StocksFile, } | { "type": "setups", file: SetupsFile, } | { "type": "recipes", file: RecipesFile, } | { "type": "exportPresets", file: ExportPresetsFile, } | { "type": "preferences", file: PreferencesFile, } | { "type": "keyMap", file: KeyMapFile, } | { "type": "scan", folder: string, file: ScanFile, } | { "type": "variant", folder: string, scan: ScanId, 
+/**
+ * The scan's, which a folder with no saved state must hold the RAW files of (FR-LIB-11).
+ */
+frames: Array<ScanFrame>, variant: Variant, };
 
 export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "type": "setups" } | { "type": "recipes" } | { "type": "exportPresets" } | { "type": "preferences" } | { "type": "keyMap" } | { "type": "scan", scan: ScanId, } | { "type": "variant", scan: ScanId, variant: VariantId, };
 

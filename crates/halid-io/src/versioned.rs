@@ -38,16 +38,24 @@ pub enum StoreError {
         path: PathBuf,
     },
     /// It isn't this scan's folder any more, and the other's isn't written over (FR-LIB-11).
-    #[error("{path}: the folder holds scan {found}'s state")]
+    #[error("{path}: the folder holds {}", holding(.found))]
     NotThisScan {
         path: PathBuf,
-        found: ScanId,
+        /// The scan whose state it holds; none when it holds other RAW files and no state.
+        found: Option<ScanId>,
     },
     /// Another copy of Halid holds the data directory: they'd write over each other.
     #[error("{path}: another copy of Halid has this library open")]
     InUse {
         path: PathBuf,
     },
+}
+
+fn holding(found: &Option<ScanId>) -> String {
+    match found {
+        Some(scan) => format!("scan {scan}'s state"),
+        None => "other RAW files and no saved state".into(),
+    }
 }
 
 impl StoreError {

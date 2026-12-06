@@ -5,7 +5,8 @@ use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
 use halid_core::model::{
-    IdSource, ScanFile, ScanId, Variant, VariantFile, VariantId, SCHEMA_VERSION,
+    found_in, IdSource, RawFile, ScanFile, ScanFrame, ScanId, Variant, VariantFile, VariantId,
+    SCHEMA_VERSION,
 };
 
 use crate::dirs::Renamed;
@@ -20,6 +21,9 @@ pub const VARIANTS_DIR: &str = "variants";
 /// M0's file, and the name it is kept under after migration.
 pub const V1_FILE: &str = "roll.json";
 pub const V1_KEPT: &str = "roll.json.v1";
+
+/// A folder's RAW files, told apart as FR-DATA-07 does: the engine reads their capture times.
+pub type Identify = fn(&Path, &[ScanFrame]) -> Vec<RawFile>;
 
 pub fn parse_variant(
     bytes: &[u8],
@@ -39,6 +43,8 @@ pub struct ScanStore {
     v1_fallback: Option<PathBuf>,
     /// Earlier settings, set aside as `<dir>.<name>`, this store reads; none for the folder's own.
     earlier: Option<String>,
+    /// The scan's: a folder with no saved state takes it only while it holds their RAW files.
+    frames: Option<(Vec<ScanFrame>, Identify)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +78,15 @@ impl ScanStore {
             v1_fallback: data_dir.map(|d| d.join("rolls").join(&key)),
             folder,
             earlier: None,
+            frames: None,
+        }
+    }
+
+    /// Folders can change hands between two looks: one with no saved state may be another roll's (FR-LIB-11).
+    pub fn of_frames(self, frames: &[ScanFrame], identify: Identify) -> Self {
+        Self {
+            frames: Some((frames.to_vec(), identify)),
+            ..self
         }
     }
 
@@ -82,6 +97,7 @@ impl ScanStore {
             fallback: self.fallback.as_deref().map(|f| named(f, name)),
             v1_fallback: self.v1_fallback.as_deref().map(|f| named(f, name)),
             earlier: Some(name.to_owned()),
+            frames: None,
         }
     }
 
@@ -260,15 +276,25 @@ impl ScanStore {
         Some(file.scan.id)
     }
 
-    /// A folder holding another scan's isn't this scan's any more (FR-LIB-11): it's left alone.
+    /// A folder holding another scan's, or none and other RAW files, isn't this scan's any more (FR-LIB-11): it's left alone.
     fn holds(&self, scan: &ScanId) -> Result<(), StoreError> {
-        match self.holder() {
-            Some(found) if &found != scan => Err(StoreError::NotThisScan {
+        let refused = |found| {
+            Err(StoreError::NotThisScan {
                 path: self.folder.clone(),
                 found,
-            }),
+            })
+        };
+        match self.holder() {
+            Some(found) if &found != scan => refused(Some(found)),
+            None if !self.has_its_files() => refused(None),
             _ => Ok(()),
         }
+    }
+
+    fn has_its_files(&self) -> bool {
+        self.frames
+            .as_ref()
+            .is_none_or(|(frames, identify)| found_in(frames, &identify(&self.folder, frames)))
     }
 
     /// Its flat-field where it is.
@@ -770,7 +796,7 @@ mod tests {
         let before = store.load(&mut CountingIds::default()).unwrap();
         let mut mine = file.clone();
         mine.scan.id = "s-000000000099".into();
-        let refused = |e: Option<StoreError>| matches!(e, Some(StoreError::NotThisScan { found, .. }) if found == SCAN.into());
+        let refused = |e: Option<StoreError>| matches!(e, Some(StoreError::NotThisScan { found, .. }) if found == Some(SCAN.into()));
         assert!(refused(store.save_scan(&mine).err()));
         assert!(refused(store.save_variant(&mine.scan.id, &v).err()));
         assert!(refused(
@@ -787,6 +813,44 @@ mod tests {
         store.save_variant(&mine.scan.id, &v).unwrap();
         store.save_scan(&mine).unwrap();
         assert_eq!(store.holder(), Some(mine.scan.id));
+    }
+
+    /// Every file by its name and size: the sample's frames name no capture time.
+    fn by_name(folder: &Path, _: &[ScanFrame]) -> Vec<RawFile> {
+        std::fs::read_dir(folder)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().is_file())
+            .map(|e| RawFile {
+                name: e.file_name().to_string_lossy().into_owned(),
+                identity: halid_core::model::RawIdentity {
+                    size: e.metadata().unwrap().len(),
+                    captured: None,
+                },
+            })
+            .collect()
+    }
+
+    /// #568: a folder with no state, put where the scan's was, may be another roll's: it gets nothing.
+    #[test]
+    fn a_folder_with_no_state_takes_only_the_scan_whose_raw_files_it_holds() {
+        let (theirs, mine) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (file, v) = sample(mine.path());
+        for i in 1..=3 {
+            std::fs::write(theirs.path().join(format!("IMG_{i:04}.CR3")), b"raw").unwrap();
+            std::fs::write(mine.path().join(format!("DSC_{i:04}.NEF")), b"raw").unwrap();
+        }
+        let store = |dir: &Path| ScanStore::new(dir, None).of_frames(&file.scan.frames, by_name);
+        let refused =
+            |e: Option<StoreError>| matches!(e, Some(StoreError::NotThisScan { found: None, .. }));
+        assert!(refused(
+            store(theirs.path()).save_variant(&SCAN.into(), &v).err()
+        ));
+        assert!(refused(store(theirs.path()).save_scan(&file).err()));
+        assert!(!theirs.path().join(STATE_DIR).exists());
+        store(mine.path()).save_variant(&SCAN.into(), &v).unwrap();
+        store(mine.path()).save_scan(&file).unwrap();
+        assert_eq!(store(mine.path()).holder(), Some(SCAN.into()));
     }
 
     #[test]
