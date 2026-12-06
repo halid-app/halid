@@ -1579,11 +1579,15 @@ impl Core {
                 folder: self.folder(scan)?,
                 file: Box::new(self.docs.get(scan)?.file.clone()),
             },
-            DocRef::Variant { scan, variant } => Doc::Variant {
-                folder: self.folder(scan)?,
-                scan: scan.clone(),
-                variant: self.docs.get(scan)?.variant(variant)?.clone(),
-            },
+            DocRef::Variant { scan, variant } => {
+                let docs = self.docs.get(scan)?;
+                Doc::Variant {
+                    folder: self.folder(scan)?,
+                    scan: scan.clone(),
+                    frames: docs.file.scan.frames.clone(),
+                    variant: docs.variant(variant)?.clone(),
+                }
+            }
         })
     }
 

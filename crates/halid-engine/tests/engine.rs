@@ -1349,6 +1349,44 @@ fn a_folder_of_other_raw_files_put_where_a_scans_was_takes_it_offline() {
     assert!(app.offline().is_empty());
 }
 
+/// #568: another roll's folder, never imported, put where the scan's was while a change is due.
+#[test]
+fn a_change_still_to_save_when_a_folder_of_other_raw_files_takes_its_place_isnt_written_there() {
+    let lab = Lab::new();
+    let folder = lab.folder("roll-01", 2);
+    let app = lab.start();
+    let (roll, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    std::thread::sleep(AUTOSAVE_DELAY * 2);
+    // A variant's change and the scan's, both still to save when the folders move.
+    app.act(1, STEP_D);
+    app.ok(Command::UpdateRollMeta {
+        roll,
+        patch: RollPatch {
+            notes: Some("Back from the lab".into()),
+            ..Default::default()
+        },
+    });
+    let moved = lab.root.join("scans/2026/roll-01");
+    std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    move_folder(&folder, &moved);
+    never_imported(&folder, ["IMG_0001.CR3", "IMG_0002.CR3"]);
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!folder.join(".halid").exists(), "nothing written there");
+    app.check_scans();
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    assert_eq!(
+        app.relink(&scan, &moved),
+        Ok(Reply::Relinked {
+            scan: scan.clone(),
+            others: vec![],
+            wrote_state: false
+        })
+    );
+    saved_with(&moved.join(".halid/variants/default.json"), "\"d\": 1");
+    saved_with(&moved.join(".halid/scan.json"), "Back from the lab");
+}
+
 /// Two DNGs named `DSC_0001.NEF` and `DSC_0002.NEF` in a new folder, captured at `hour`.
 fn shot_at(folder: &Path, hour: u8, width: usize) {
     std::fs::create_dir_all(folder).unwrap();

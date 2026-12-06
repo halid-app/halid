@@ -41,7 +41,7 @@ pub use preferences::{
 };
 pub use recipe::Recipe;
 pub use roll::{Pick, RollMeta, ShotDates};
-pub use scan::{FrameRemap, RawFile, RawIdentity, Reconciled, Scan, ScanFrame};
+pub use scan::{found_in, FrameRemap, RawFile, RawIdentity, Reconciled, Scan, ScanFrame};
 pub use settings::ConversionSettings;
 pub use setup::ScanSetup;
 pub use stock::{CatalogStock, Process, ProcessNotice, Stock};
