@@ -15,7 +15,7 @@ import { listenForTrackpad, type TrackpadCan } from '../../lib/trackpad';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useBefore } from '../../store/hooks';
-import { Frame } from '../../ui';
+import { CapsLabel, Frame } from '../../ui';
 import { ClipOverlay } from './ClipOverlay';
 import { RegionTool } from './RegionTool';
 import { ZoomNavigator } from './ZoomNavigator';
@@ -33,19 +33,19 @@ interface ZoomControlProps {
   text: string;
   /** How far the full-resolution tiles have come: "DETAIL 40%", "FULL RESOLUTION". */
   load: string;
+  /** On the frame's line, on the surround: in the white of the marks drawn on a photo. */
+  onPhoto: boolean;
 }
 
-function ZoomControl({ zoom, text, load }: ZoomControlProps) {
-  const button = (label: string, command: CommandId, title: string, on?: boolean) => (
+/** A readout, as the frame panel's others are: the zoom, then each step as plain text, zoom in and out by their keys. */
+function ZoomControl({ zoom, text, load, onPhoto }: ZoomControlProps) {
+  const ink = (strong: boolean) => (onPhoto ? 'text-on-photo' : strong ? 'text-fg' : 'text-fg-tertiary hover:text-fg');
+  const button = (label: string, command: CommandId, title: string, on = false) => (
     <button
       type="button"
       title={`${title} · ${keyLabel(command)}`}
       onClick={() => runCommand(command)}
-      className={cn(
-        'h-5.5 rounded-badge text-caption',
-        on === undefined ? 'w-5.5 text-fg-secondary' : 'px-2 text-fg',
-        on && 'bg-selected',
-      )}
+      className={cn('flex-none', ink(on), on && 'font-semibold')}
     >
       {label}
     </button>
@@ -56,14 +56,24 @@ function ZoomControl({ zoom, text, load }: ZoomControlProps) {
       data-component="ZoomControl"
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      className="flex min-w-0 items-center gap-0.5 rounded-control border border-line bg-app p-0.5 font-mono text-caption font-medium"
+      className="flex min-w-0 flex-1 items-baseline gap-2.5 font-mono text-caption font-medium whitespace-nowrap"
     >
+      <CapsLabel as="span" className={cn('flex-none', onPhoto && 'text-on-photo')}>
+        ZOOM
+      </CapsLabel>
+      <span data-part="zoom" className={cn('min-w-18.5 flex-none tabular-nums', ink(true))}>
+        {text}
+      </span>
+      {button(keyLabel('view.zoomOut'), 'view.zoomOut', 'Zoom out')}
+      {button(keyLabel('view.zoomIn'), 'view.zoomIn', 'Zoom in')}
       {button('FIT', 'view.zoomFit', 'Zoom to fit', zoom === 'fit')}
       {button('100%', 'view.zoom100', '100%', zoom === 1)}
-      {button('−', 'view.zoomOut', 'Zoom out')}
-      <span className="min-w-18.5 text-center text-fg tabular-nums">{text}</span>
-      {button('+', 'view.zoomIn', 'Zoom in')}
-      <span className="min-w-0 truncate px-2 tracking-[.06em] text-fg-tertiary">{load}</span>
+      <span
+        data-part="load"
+        className={cn('ml-auto min-w-0 truncate tracking-[.06em]', onPhoto ? 'text-on-photo' : 'text-fg-tertiary')}
+      >
+        {load}
+      </span>
     </div>
   );
 }
@@ -295,7 +305,15 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
       </div>
       {onPhoto &&
         slot &&
-        createPortal(<ZoomControl zoom={zoom} text={layout ? zoomText(zoom, view) : 'FIT'} load={load} />, slot)}
+        createPortal(
+          <ZoomControl
+            zoom={zoom}
+            text={layout ? zoomText(zoom, view) : 'FIT'}
+            load={load}
+            onPhoto={slot.dataset.onPhoto !== undefined}
+          />,
+          slot,
+        )}
       {onPhoto && zoom !== 'fit' && view.overflows && (
         <ZoomNavigator
           picture={tile}

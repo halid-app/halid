@@ -2,7 +2,6 @@ import { useContext, useEffect, type MouseEvent } from 'react';
 import { commandTitle, invocation, runCommand, type CommandId } from '../../commands';
 import { useSidebarTabs } from '../../controls/live';
 import type { SidebarTabView } from '../../controls/sidebar';
-import { stripInfo } from '../../domain/ranges';
 import { recipeSteps } from '../../domain/recipes';
 import { correctionCommand } from '../../domain/steps';
 import type { DetailTab } from '../../domain/types';
@@ -229,10 +228,6 @@ function SidebarFrame() {
     >
       <div className="flex flex-wrap items-center gap-2">
         <FrameHeading frame={frame} />
-        <div className="flex-1" />
-        <span className="font-mono text-hint font-medium text-fg-tertiary">
-          {stripInfo(states.length, per, active)}
-        </span>
       </div>
       <div className="flex min-w-0 items-baseline gap-2.5">
         <ExposureReadout ev={rendered ? hist.ev : null} verdict={verdict} />
@@ -243,13 +238,8 @@ function SidebarFrame() {
           </span>
         )}
       </div>
-      {/* The hint keeps some room: the zoom's progress gives way first. */}
-      <div className="-mt-1.5 flex min-w-0 items-center gap-2.5">
-        <div className="min-w-0 shrink-0 grow basis-24">
-          <ExposureHint verdict={verdict} />
-        </div>
-        <div ref={setSlot} className="flex min-w-0 justify-end" />
-      </div>
+      <ExposureHint verdict={verdict} />
+      <div ref={setSlot} className="flex min-w-0 empty:hidden" />
       <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
       <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
         {FRAME_BUTTONS.map(({ label, command, primary }) => (

@@ -32,13 +32,27 @@ describe('the filmstrip', () => {
 
   it('strikes out a skipped frame’s number, and says SKIPPED where its thumbnail has room', async () => {
     await openEdit('Lab', 2);
-    const skipped = () => edges()[2];
-    expect(skipped().querySelector('s')?.textContent).toBe('3');
-    expect(skipped().textContent).toBe('▲ 3SKIPPED');
+    expect(edges()[2].querySelector('s')?.textContent).toBe('3');
+    expect(edges()[2].textContent).toBe('▲ 3SKIPPED');
+  });
+
+  it('leaves SKIPPED and 5A off a square frame’s narrow edge', async () => {
+    await openEdit('Lab', 4, 'hp');
+    await press('KeyX');
+    expect(edges()[4].querySelector('s')?.textContent).toBe('5');
+    expect(edges()[4].textContent).toBe('5');
+  });
+
+  it('keeps a short window’s height for the picture, and says so when V asks for it', async () => {
+    await openEdit('Lab');
     const tall = window.innerHeight;
-    await windowHeight(500);
-    expect(skipped().textContent).toBe('▲ 3');
+    await windowHeight(600);
+    expect(strip()).toBeNull();
+    await press('KeyV');
+    expect(s().toastMsg).toBe('No room for the filmstrip in a window this short');
+    expect(preferences(d()).editFilmstrip).toBe(true);
     await windowHeight(tall);
+    expect(strip()).not.toBeNull();
   });
 
   it('V hides it and shows it again, kept as a preference', async () => {

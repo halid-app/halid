@@ -15,6 +15,7 @@ import type {
 } from '../backend/contract.gen';
 import { KEYS_CHANGED } from '../controls/preferences';
 import { isActive } from '../domain/exportJobs';
+import { FILMSTRIP_MIN_WINDOW } from '../domain/filmstrip';
 import { findScan, scansOf, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { REVIEW_PAGES } from '../domain/ranges';
@@ -587,6 +588,8 @@ export const useApp = create<Store>()((set, get) => {
       layout({ ...get().sidebar, width: clampWidth(w) });
     },
     async toggleFilmstrip() {
+      if (window.innerHeight < FILMSTRIP_MIN_WINDOW)
+        return get().toast('No room for the filmstrip in a window this short');
       await get().setPreference('editFilmstrip', { type: 'cycle', direction: 'increase' });
       get().toast(
         preferences().editFilmstrip

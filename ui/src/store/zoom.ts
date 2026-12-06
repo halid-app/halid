@@ -32,7 +32,7 @@ export function tableSize(s: TableState, win: Size = { w: window.innerWidth, h: 
   };
 }
 
-/** The filmstrip's height in a window `winH` high, as Edit shows the open scan (FR-LAB-01); none while it's hidden. */
+/** The filmstrip's height in a window `winH` high, as Edit shows the open scan (FR-LAB-01); none while it's hidden or there's no room. */
 export function filmstripRoom(d: Pick<DataState, 'preferences' | 'open' | 'rolls'>, winH: number): number {
   const roll = d.open && d.rolls[d.open.roll];
   return roll && preferences(d).editFilmstrip ? filmstripHeight(winH, fmt(roll.format).sp) : 0;

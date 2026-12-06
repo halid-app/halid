@@ -1,14 +1,19 @@
-// Edit's filmstrip (FR-LAB-01): the library's film, its thumbnails smaller in a short window.
+// Edit's filmstrip (FR-LAB-01): the library's film, under the picture in a window tall enough to spare its height.
 import { THUMB_STRIP } from './libraryLayout';
 
-const FILMSTRIP = { thumb: 52, shortThumb: 34, shortBelow: 700, pad: 12 } as const;
+const FILMSTRIP = { thumb: 52, pad: 12, minWindow: 700 } as const;
 
 /** A thumbnail's height. */
-export const filmstripThumb = (winH: number) => (winH < FILMSTRIP.shortBelow ? FILMSTRIP.shortThumb : FILMSTRIP.thumb);
+export const FILMSTRIP_THUMB = FILMSTRIP.thumb;
 
-/** The filmstrip's height: its thumbnails, the sprockets or plain edge, the edge print and its padding. */
+/** A window shorter than this, in CSS pixels, keeps its height for the picture. */
+export const FILMSTRIP_MIN_WINDOW = FILMSTRIP.minWindow;
+
+/** The filmstrip's height in a window `winH` high: its thumbnails, the sprockets or plain edge, the edge print and its padding; none in a short window. */
 export const filmstripHeight = (winH: number, sprockets: boolean) =>
-  filmstripThumb(winH) +
-  (sprockets ? 2 * THUMB_STRIP.sprockets : THUMB_STRIP.plainEdge) +
-  THUMB_STRIP.edgePrint +
-  FILMSTRIP.pad;
+  winH < FILMSTRIP.minWindow
+    ? 0
+    : FILMSTRIP.thumb +
+      (sprockets ? 2 * THUMB_STRIP.sprockets : THUMB_STRIP.plainEdge) +
+      THUMB_STRIP.edgePrint +
+      FILMSTRIP.pad;

@@ -29,7 +29,7 @@ export function ExposureHint({ verdict }: { verdict: Assessment }) {
     <div
       data-component="ExposureHint"
       title={text}
-      className={cn('h-4 min-w-0 truncate text-meta', verdict.warn ? 'text-fg-secondary' : 'text-fg-muted')}
+      className={cn('-mt-1.5 h-4 min-w-0 truncate text-meta', verdict.warn ? 'text-fg-secondary' : 'text-fg-muted')}
     >
       {text}
     </div>
