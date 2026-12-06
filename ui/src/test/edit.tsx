@@ -6,6 +6,7 @@ import { backend } from '../backend';
 import { RUN_MS } from '../domain/runs';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
+import { step, stopIfLate } from './late';
 
 export const s = () => useApp.getState();
 export const d = () => useData.getState();
@@ -31,7 +32,7 @@ const KEYS: Record<string, string> = {
 
 /** Until the backend is idle and the UI has applied what came back. */
 export const settle = () =>
-  act(async () => {
+  step(async () => {
     await backend().idle();
     // A macrotask: every chained continuation of the actions has run by then.
     if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
@@ -58,7 +59,7 @@ export async function press(combo: string) {
   const target = document.activeElement ?? document.body;
   // A browser clicks a focused button on Enter (and Space, on keyup) when no binding took the key; jsdom doesn't.
   const button = target instanceof HTMLButtonElement && !init.ctrlKey && !init.altKey ? target : null;
-  await act(async () => {
+  await step(async () => {
     const down = new KeyboardEvent('keydown', init);
     target.dispatchEvent(down);
     if (button && key === 'Enter' && !down.defaultPrevented) button.click();
@@ -70,7 +71,9 @@ export async function press(combo: string) {
 
 /** A CineStill frame in Edit (16, CORRECTED D+2 M−1, by default), on a tab. */
 export async function openEdit(tab?: string, index = 15) {
+  stopIfLate();
   await s().openScan('cs', index);
+  stopIfLate();
   useApp.setState({ screen: 'detail' });
   render(<App />);
   await settle();
@@ -85,7 +88,10 @@ export async function focusControl(id: string) {
 }
 
 /** Focus a control where Tab is the browser's, which jsdom doesn't move: a dialog's, a page's. */
-export const focusOn = (id: string) => act(() => document.querySelector<HTMLElement>(`[data-ctl="${id}"]`)!.focus());
+export const focusOn = (id: string) => {
+  stopIfLate();
+  return act(() => document.querySelector<HTMLElement>(`[data-ctl="${id}"]`)!.focus());
+};
 
 /** The clock held still, so keys pressed one after another are one run however slow the machine; `later` ends a run. */
 export function holdClock() {

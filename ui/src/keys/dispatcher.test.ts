@@ -8,6 +8,7 @@ import { curRoll, useApp } from '../store/app';
 import { importProgress } from '../store/import';
 import { useData } from '../store/data';
 import { giveFocus } from '../store/dom';
+import { stopIfLate } from '../test/late';
 import { chordFromEvent } from './chord';
 import { listenForClipboard } from './clipboard';
 import { onBlur, onKeyDown, onKeyUp, resolve } from './dispatcher';
@@ -36,6 +37,7 @@ const KEYS: Record<string, string> = {
 
 /** Until the backend is idle and the UI has applied what came back. */
 async function settle() {
+  stopIfLate();
   await backend().idle();
   // A macrotask: every chained continuation of the actions has run by then.
   if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
@@ -44,6 +46,7 @@ async function settle() {
 
 /** Press a key by physical code, e.g. "KeyQ", "Shift+Enter", "Ctrl+KeyZ", and wait for what it does. */
 async function press(combo: string) {
+  stopIfLate();
   const parts = combo.split('+');
   const code = parts.pop()!;
   const shift = parts.includes('Shift');
