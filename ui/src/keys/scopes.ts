@@ -123,7 +123,9 @@ function onScreen(st: StateFor): readonly Scope[] {
   return SCREEN_SCOPES[st.screen];
 }
 
-/** A control's ↵, Space, ⇧↵ and Esc are an open mode's (SPEC §7.4). */
+/** A control's ↵, Space, ⇧↵ and Esc are an open mode's (SPEC §7.4), unless a dialog over it has the keys. */
+const controlKeys = (st: StateFor) => !!st.overlay || !modeOpen(st);
+
 const BROUGHT: Partial<Record<Scope, readonly Scope[]>> = { controls: ['controlOptions', 'controlLeave'] };
 
 const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
@@ -133,9 +135,8 @@ const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
   importSetup: (st) => st.imp.step === 'setup' || fastImport(st.imp, useData.getState()),
   importRepeat: (st) => fastImport(st.imp, useData.getState()),
   importTurn: (st) => turnAsked(st.imp, useData.getState().importFolder.listing),
-  controlOptions: (st) => !modeOpen(st),
-  // A dialog over a mode has the keys.
-  controlLeave: (st) => !!st.overlay || !modeOpen(st),
+  controlOptions: controlKeys,
+  controlLeave: controlKeys,
   buttonLeave: (st) => !modeOpen(st) && !st.overlay,
 };
 
