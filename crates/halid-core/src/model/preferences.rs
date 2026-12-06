@@ -74,6 +74,8 @@ pub struct Preferences {
     pub before: BeforeShows,
     pub theme: Theme,
     pub ui_scale: UiScale,
+    /// The roll as film under Edit's picture (FR-LAB-01).
+    pub edit_filmstrip: bool,
     pub export: ExportSettings,
     /// Chosen last, by name (FR-EXP-08); the settings may have changed since.
     pub export_preset: Option<String>,
@@ -98,6 +100,7 @@ impl Default for Preferences {
             before: BeforeShows::default(),
             theme: Theme::default(),
             ui_scale: UiScale::default(),
+            edit_filmstrip: true,
             export: ExportSettings::default(),
             export_preset: None,
             welcome_seen: false,

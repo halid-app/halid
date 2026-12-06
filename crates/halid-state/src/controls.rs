@@ -60,6 +60,8 @@ pub enum Control {
     /// The theme and the UI's scale (NFR-ACC-01).
     Theme,
     UiScale,
+    /// Edit's filmstrip, shown or hidden (FR-LAB-01).
+    EditFilmstrip,
     SkipBlanks,
     /// Corners placed by hand teach their run of the roll (FR-GEO-11).
     TeachFromPlaced,
@@ -84,7 +86,7 @@ pub enum Control {
 }
 
 impl Control {
-    pub const ALL: [Control; 44] = [
+    pub const ALL: [Control; 45] = [
         Control::Process,
         Control::BwSource,
         Control::BaseMode,
@@ -115,6 +117,7 @@ impl Control {
         Control::BeforeShows,
         Control::Theme,
         Control::UiScale,
+        Control::EditFilmstrip,
         Control::SkipBlanks,
         Control::TeachFromPlaced,
         Control::CheckUpdates,
@@ -758,6 +761,10 @@ fn declaration(control: Control) -> Declaration {
                     )
                 },
             ),
+        ),
+        C::EditFilmstrip => pref(
+            Kind::Toggle { default: true },
+            field!(toggle edit_filmstrip),
         ),
         C::SkipBlanks => pref(Kind::Toggle { default: true }, field!(toggle skip_blanks)),
         C::TeachFromPlaced => pref(

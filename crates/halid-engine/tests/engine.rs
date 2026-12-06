@@ -251,6 +251,7 @@ fn preferences_come_back_after_quitting() {
         before: halid_core::model::BeforeShows::Uncorrected,
         theme: halid_core::model::Theme::HighContrast,
         ui_scale: halid_core::model::UiScale(150),
+        edit_filmstrip: false,
         welcome_seen: true,
         skip_blanks: false,
         teach_from_placed: true,
