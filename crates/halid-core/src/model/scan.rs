@@ -138,59 +138,11 @@ impl Scan {
 
     /// FR-DATA-07: a renamed file is taken only when exactly one fits and no other frame could.
     pub fn reconcile(&mut self, files: &[RawFile]) -> Reconciled {
-        let mut out = Reconciled::default();
-        let named: std::collections::HashSet<&str> =
-            self.frames.iter().map(|f| f.file.as_str()).collect();
-        let unnamed: Vec<&RawFile> = files
-            .iter()
-            .filter(|f| !named.contains(f.name.as_str()))
-            .collect();
-        let lost: Vec<RawIdentity> = self
-            .frames
-            .iter()
-            .filter(|f| !files.iter().any(|r| r.name == f.file))
-            .filter_map(|f| f.identity)
-            .collect();
-        for frame in &mut self.frames {
-            if let Some(file) = files.iter().find(|r| r.name == frame.file) {
-                if frame.identity != Some(file.identity) {
-                    frame.identity = Some(file.identity);
-                    out.changed = true;
-                }
-                continue;
-            }
-            let Some(id) = frame.identity.filter(|id| id.captured.is_some()) else {
-                out.missing.push(frame.id.clone());
-                continue;
-            };
-            let candidates: Vec<&&RawFile> = unnamed.iter().filter(|r| r.identity == id).collect();
-            let alike = lost.iter().filter(|other| **other == id).count();
-            match candidates.as_slice() {
-                [file] if alike == 1 => {
-                    out.renamed.push((
-                        frame.id.clone(),
-                        std::mem::replace(&mut frame.file, file.name.clone()),
-                    ));
-                    out.changed = true;
-                }
-                _ => out.missing.push(frame.id.clone()),
-            }
-        }
-        out
+        reconcile(&mut self.frames, files)
     }
 
-    /// Whether a folder's RAW files are this scan's: every frame's found (FR-DATA-07), none by its name captured at another time.
     pub fn found_in(&self, files: &[RawFile]) -> bool {
-        let captured = |id: Option<RawIdentity>| id.and_then(|id| id.captured);
-        let another = files.iter().any(|r| {
-            self.frames.iter().any(|f| {
-                f.file == r.name
-                    && captured(f.identity)
-                        .zip(r.identity.captured)
-                        .is_some_and(|(was, is)| was != is)
-            })
-        });
-        !another && self.clone().reconcile(files).missing.is_empty()
+        found_in(&self.frames, files)
     }
 
     /// A file already in the scan keeps its old ID in the mapping, so its edits follow it.
@@ -206,6 +158,60 @@ impl Scan {
             })
             .collect()
     }
+}
+
+fn reconcile(frames: &mut [ScanFrame], files: &[RawFile]) -> Reconciled {
+    let mut out = Reconciled::default();
+    let named: std::collections::HashSet<&str> = frames.iter().map(|f| f.file.as_str()).collect();
+    let unnamed: Vec<&RawFile> = files
+        .iter()
+        .filter(|f| !named.contains(f.name.as_str()))
+        .collect();
+    let lost: Vec<RawIdentity> = frames
+        .iter()
+        .filter(|f| !files.iter().any(|r| r.name == f.file))
+        .filter_map(|f| f.identity)
+        .collect();
+    for frame in frames.iter_mut() {
+        if let Some(file) = files.iter().find(|r| r.name == frame.file) {
+            if frame.identity != Some(file.identity) {
+                frame.identity = Some(file.identity);
+                out.changed = true;
+            }
+            continue;
+        }
+        let Some(id) = frame.identity.filter(|id| id.captured.is_some()) else {
+            out.missing.push(frame.id.clone());
+            continue;
+        };
+        let candidates: Vec<&&RawFile> = unnamed.iter().filter(|r| r.identity == id).collect();
+        let alike = lost.iter().filter(|other| **other == id).count();
+        match candidates.as_slice() {
+            [file] if alike == 1 => {
+                out.renamed.push((
+                    frame.id.clone(),
+                    std::mem::replace(&mut frame.file, file.name.clone()),
+                ));
+                out.changed = true;
+            }
+            _ => out.missing.push(frame.id.clone()),
+        }
+    }
+    out
+}
+
+/// Whether a folder's RAW files are these frames': every frame's found (FR-DATA-07), none by its name captured at another time.
+pub fn found_in(frames: &[ScanFrame], files: &[RawFile]) -> bool {
+    let captured = |id: Option<RawIdentity>| id.and_then(|id| id.captured);
+    let another = files.iter().any(|r| {
+        frames.iter().any(|f| {
+            f.file == r.name
+                && captured(f.identity)
+                    .zip(r.identity.captured)
+                    .is_some_and(|(was, is)| was != is)
+        })
+    });
+    !another && reconcile(&mut frames.to_vec(), files).missing.is_empty()
 }
 
 fn numbered(files: &[String]) -> Vec<ScanFrame> {
