@@ -105,3 +105,37 @@ test('keys bring the selection into view, and it is there again on the way back'
   await expect(roll(page, 0)).toBeInViewport();
   expect(await scroller(page).evaluate((el) => el.scrollTop)).toBe(0);
 });
+
+/** The first roll whose row the library's bottom edge cuts, and a point on its name. */
+async function cutRoll(page: Page) {
+  const view = (await scroller(page).boundingBox())!;
+  const bottom = view.y + view.height;
+  for (const row of await page.locator('[data-roll-row]').all()) {
+    const box = (await row.boundingBox())!;
+    const name = (await row.locator('button[title]').boundingBox())!;
+    if (box.y + box.height > bottom && name.y + name.height < bottom)
+      return { i: Number(await row.getAttribute('data-roll-row')), x: name.x + 8, y: name.y + name.height / 2 };
+  }
+  throw new Error('no roll cut by the bottom edge');
+}
+
+// #712: the selection scrolled into view under the pointer, so the click missed what it pressed.
+test('a click on the name of a roll the bottom edge cuts opens its roll page', async ({ page }) => {
+  const cut = await cutRoll(page);
+  await page.mouse.click(cut.x, cut.y);
+  await expect(page.locator('[data-component="ScanList"]')).toBeVisible();
+});
+
+test('a double-click on the row of a roll the bottom edge cuts selects it, and the list stays still', async ({
+  page,
+}) => {
+  const cut = await cutRoll(page);
+  const top = await scroller(page).evaluate((el) => el.scrollTop);
+  await page.mouse.dblclick(cut.x + 600, cut.y);
+  await expect(selected(page)).toHaveAttribute('data-roll-row', String(cut.i));
+  expect(await scroller(page).evaluate((el) => el.scrollTop)).toBe(top);
+  // A key still brings it into view.
+  await page.keyboard.press('j');
+  await page.keyboard.press('k');
+  await expect(roll(page, cut.i)).toBeInViewport({ ratio: 1 });
+});

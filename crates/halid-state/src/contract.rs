@@ -172,9 +172,10 @@ pub enum Command {
         scan: ScanId,
     },
     /// Recipes (FR-ADJ-06); variants keep their own copies, so none of these changes one.
+    /// A new recipe of an open frame's own steps, the ones its film has: D and K only on B&W.
     CreateRecipe {
         name: String,
-        steps: LabCorrection,
+        from: FrameId,
     },
     UpdateRecipe {
         recipe: String,
@@ -418,9 +419,10 @@ pub struct RecipePatch {
     #[cfg_attr(feature = "ts", ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// An open frame whose steps it takes, as `CreateRecipe` does.
     #[cfg_attr(feature = "ts", ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub steps: Option<LabCorrection>,
+    pub from: Option<FrameId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

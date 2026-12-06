@@ -147,6 +147,21 @@ export function LibraryPage() {
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
   }, [element]);
+  // A roll pressed is under the pointer: scrolling it into view would move it from under the click (#712).
+  const pressing = useRef(false);
+  useEffect(() => {
+    if (!element) return;
+    const press = () => (pressing.current = true);
+    const release = () => (pressing.current = false);
+    element.addEventListener('pointerdown', press, true);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      element.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, [element]);
   // Back where the view was; the selection comes into view only when it moves, the view switches or pages reflow.
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = scrolledTo[libView];
@@ -160,7 +175,9 @@ export function LibraryPage() {
     const to =
       jumps !== jumped.current
         ? scrollToTop(layout, span[0], size.height)
-        : scrollToShow(layout, span, el.scrollTop, size.height);
+        : pressing.current
+          ? null
+          : scrollToShow(layout, span, el.scrollTop, size.height);
     jumped.current = jumps;
     if (to !== null) el.scrollTop = to;
   });

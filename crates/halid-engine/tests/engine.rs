@@ -363,7 +363,6 @@ fn recipes_come_back_after_quitting_and_a_variant_keeps_its_copy() {
     let lab = Lab::new();
     let folder = lab.folder("portra", 2);
     let steps = halid_core::LabCorrection {
-        m: -2,
         d: 1,
         ..Default::default()
     };
@@ -374,24 +373,18 @@ fn recipes_come_back_after_quitting_and_a_variant_keeps_its_copy() {
         .stock();
     let scan = {
         let app = lab.start();
+        let (_, scan) = import(&app, &folder, Some(portra));
+        app.open(&scan, "default");
+        app.act(1, STEP_D);
         app.ok(Command::CreateRecipe {
             name: "LED panel".into(),
-            steps,
+            from: FrameId::for_index(1),
         });
-        let mut meta = RollMeta::new("".into(), "");
-        meta.stock = Some(portra);
-        let target = ImportTarget::NewRoll { meta };
-        let Reply::Imported { scan, .. } = app.ok(Command::ImportScan {
-            settings: None,
-            path: folder.clone(),
-            target,
-            setup: None,
+        app.ok(Command::SetVariantRecipe {
+            scan: scan.clone(),
+            variant: "default".into(),
             recipe: Some("LED panel".into()),
-            scan_date: None,
-            upside_down: false,
-        }) else {
-            panic!()
-        };
+        });
         app.engine.shutdown();
         scan
     };

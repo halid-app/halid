@@ -95,11 +95,25 @@ impl CatalogStock {
         }
     }
 
-    pub fn short_name(&self) -> &str {
+    fn model(&self) -> &str {
         self.name
             .strip_prefix(&self.manufacturer)
             .map(str::trim_start)
             .unwrap_or(&self.name)
+    }
+
+    /// Without the manufacturer, unless that leaves no word, only a code: "CineStill 800T".
+    pub fn short_name(&self) -> &str {
+        let model = self.model();
+        let chars = || model.chars();
+        let has_word = chars()
+            .zip(chars().skip(1))
+            .any(|(a, b)| a.is_alphabetic() && b.is_alphabetic());
+        if has_word {
+            model
+        } else {
+            &self.name
+        }
     }
 }
 
@@ -131,7 +145,7 @@ pub fn find_by_name(name: &str) -> Option<&'static CatalogStock> {
     }
     catalog()
         .iter()
-        .find(|c| norm(&c.name) == wanted || norm(c.short_name()) == wanted)
+        .find(|c| norm(&c.name) == wanted || norm(c.model()) == wanted)
 }
 
 #[cfg(test)]
@@ -175,8 +189,21 @@ mod tests {
         );
         assert_eq!(find_by_name("HP5 Plus").unwrap().id, "ilford-hp5-plus");
         assert_eq!(find_by_name("CineStill 400D").unwrap().id, "cinestill-400d");
+        assert_eq!(find_by_name("800t").unwrap().id, "cinestill-800t");
         assert!(find_by_name("Portra").is_none(), "no partial matches");
         assert!(find_by_name("").is_none());
+    }
+
+    #[test]
+    fn short_names_leave_the_manufacturer_out_unless_only_a_code_is_left() {
+        let whole: Vec<&str> = catalog()
+            .iter()
+            .filter(|c| c.short_name() == c.name)
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(whole, ["CineStill 400D", "CineStill 800T", "CineStill 50D"]);
+        let portra = catalog().iter().find(|c| c.id == "kodak-portra-400");
+        assert_eq!(portra.unwrap().short_name(), "Portra 400");
     }
 
     #[test]
