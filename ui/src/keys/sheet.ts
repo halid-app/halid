@@ -27,16 +27,18 @@ export interface SheetGroup {
   rows: SheetRow[];
 }
 
-/** `also`: commands the same keys run in another place. */
-const row = (
-  keys: readonly CommandRef[],
-  label: string,
-  { also = [], ...sel }: Selection & { range?: boolean; also?: CommandId[] } = {},
-): SheetRow => ({
+const row = (keys: readonly CommandRef[], label: string, sel: Selection & { range?: boolean } = {}): SheetRow => ({
   caps: capsFor(keys, sel),
   label,
-  commands: [...keys.map((k) => (typeof k === 'string' ? k : k.command)), ...also],
+  commands: keys.map((k) => (typeof k === 'string' ? k : k.command)),
 });
+/** An action each place runs as its own command: one row while their keys agree, else a row for each place. */
+function places(label: string, ...each: SheetRow[]): SheetRow[] {
+  const keys = (r: SheetRow) => JSON.stringify(r.commands?.map((c) => keysText([c])));
+  return each.every((r) => keys(r) === keys(each[0]))
+    ? [{ ...each[0], label, commands: each.flatMap((r) => r.commands ?? []) }]
+    : each;
+}
 const primary = (command: CommandId, label: string) => row([command], label, { first: true });
 const titled = (command: CommandId, sel?: Selection) => row([command], commandTitle(command), sel);
 
@@ -85,9 +87,11 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'VIEW',
       rows: [
-        row(['review.cycleLayout'], 'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)', {
-          also: ['library.toggleView'],
-        }),
+        ...places(
+          'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)',
+          titled('review.cycleLayout'),
+          titled('library.toggleView'),
+        ),
         row(['library.cycleSort'], 'Library sort: shot date → scan date → stock → name'),
         titled('view.toggleEdit'),
         titled('view.before'),
@@ -102,13 +106,11 @@ export function shortcutSheet(): SheetGroup[] {
         titled('nav.library'),
         row(['export.open'], 'Export'),
         row(['import.open'], 'Import'),
-        // The frame's history in Edit, its accepts and skips in Review, the library's on its pages: the same keys.
-        row(
-          ['frame.undo', 'frame.redo'],
+        ...places(
           'Undo / redo  ·  in Review, an accept or skip  ·  in the library, a deleted variant',
-          {
-            also: ['review.undo', 'review.redo', 'library.undo', 'library.redo'],
-          },
+          row(['frame.undo', 'frame.redo'], 'Undo / redo on this frame (Edit)'),
+          row(['review.undo', 'review.redo'], 'Undo / redo an accept or skip (Review)'),
+          row(['library.undo', 'library.redo'], 'Undo / redo a deleted variant (library)'),
         ),
         titled('library.search', { family: 'ctrl' }),
         row(['roll.setPick'], 'Set as pick (roll page)'),
@@ -138,10 +140,15 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'LIBRARY · ROLL · IMPORT · REVIEW',
       rows: [
-        row(['library.down', 'library.up'], `Down / up (same as ${named('library.down', 'library.up')})`, {
-          family: 'letter',
-          also: ['roll.down', 'roll.up'],
-        }),
+        ...places(
+          `Down / up (same as ${named('library.down', 'library.up')})`,
+          row(['library.down', 'library.up'], `Down / up (library, same as ${named('library.down', 'library.up')})`, {
+            family: 'letter',
+          }),
+          row(['roll.down', 'roll.up'], `Down / up (roll page, same as ${named('roll.down', 'roll.up')})`, {
+            family: 'letter',
+          }),
+        ),
         row(['library.left', 'library.right'], `Left / right (same as ${named('library.left', 'library.right')})`, {
           family: 'letter',
         }),
