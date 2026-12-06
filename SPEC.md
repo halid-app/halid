@@ -189,7 +189,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
 - **Edit's sidebar** (§10.2), on the right of the frame, holds:
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. A B&W roll's shows D and K alone (FR-LAB-13). The other tabs hold the base, the levels and the frame's geometry (§10.2).
   - An RGB histogram.
-  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout with its hint on a line of its own, the zoom's readout on the next (FR-VIEW-03), the roll navigator, and the Accept, Prev steps (`=`), Skip and Reset (`Backspace`) buttons, each named in full in its tooltip by its command.
+  - A frame panel, pinned at the bottom, its readouts in two columns: on the left the frame's number and state, how many frames are selected (FR-ROLL-03), and the exposure readout with its hint on a line of its own; on the right, level with them, the zoom (FR-VIEW-03), the frame's corners, detected or placed, and while the full resolution loads, how far it has come. Under them the roll navigator, and the Accept, Prev steps (`=`), Skip and Reset (`Backspace`) buttons, each named in full in its tooltip by its command.
 - **The end of a roll in Edit:** Edit has no export button in view, so a decision there that leaves no frame to decide says so on the status line, with the export key: "Every frame decided · ⌘E exports".
 - Both views end in a **key-hint line**, and each hint can be clicked; `\` (before) is held, so its hint isn't. Edit's names undo, and leaves `Tab` out with the sidebar hidden, where it has no controls to go to. It names only the steps the film has, so a B&W roll's shows D and K, not C, M, Y and S (FR-LAB-13). A narrow window drops hints from the end, so Edit's lead with the steps, the frame keys and undo, and its accept comes after them, as the frame panel's *Accept* names its key too.
 
@@ -359,7 +359,7 @@ The app is a converter, not an editor (§2): the Lab steps are its only tone and
 |---|---|---|
 | FR-VIEW-01 | Hold `\` for a before/after view: the auto result (every correction off, geometry kept), or the uncorrected inversion. Preferences chooses which. | P0 |
 | FR-VIEW-02 | An RGB histogram in the detail view's sidebar. | P0 |
-| FR-VIEW-03 | Zoom to fit and to 100%, plus zoom in and out in steps from 25% to 400%, and pan. 100% is the frame's full resolution. The zoom is a readout in Edit's frame panel (*ZOOM FIT · 28%*), with zoom out and in by their keys and *FIT* and *100%* as plain text beside it to click; with the sidebar hidden it ends the frame's line. It's never on the light table, so at fit the frame sits in its middle. With a pointer: a double click goes from fit to 100% at the point clicked, and back; a trackpad's pinch (or a Ctrl wheel) zooms smoothly about its point, from fit to 400%; two fingers pan when zoomed. | P0 |
+| FR-VIEW-03 | Zoom to fit and to 100%, plus zoom in and out in steps from 25% to 400%, and pan. 100% is the frame's full resolution. The zoom is a readout at the head of Edit's frame panel, level with the frame's number: *ZOOM − FIT · 28% +*. − and + step it, and a click on the zoom goes from fit to 100% and back, as a double click on the frame does. How far the full resolution has come (*DETAIL 40%*, *FULL RESOLUTION*) reads under the frame's corners. With the sidebar hidden, both end the frame's line. The zoom is never on the light table, so at fit the frame sits in its middle. With a pointer: a double click goes from fit to 100% at the point clicked, and back; a trackpad's pinch (or a Ctrl wheel) zooms smoothly about its point, from fit to 400%; two fingers pan when zoomed. | P0 |
 | FR-VIEW-04 | Clipping warnings overlaid on the image (`P`), in neutral patterns: stripes for clipped highlights, dots for clipped shadows. | P1 |
 | FR-VIEW-05 | **GPU-accelerated previews:** a *Preview rendering* preference of Auto (the default), GPU or CPU. Auto uses the GPU when a startup self-test passes and otherwise falls back to CPU. Export always uses the CPU path (§9.4). | P1 |
 | FR-VIEW-06 | **Surround** setting for color-critical work: the background behind photos is black (the default), dark grey or mid grey. A black surround makes photos look lighter and flatter than they will print (§10). Review and Edit each have their own: `B` cycles the one in view, and the command palette sets either. It is kept for the session. | P1 |
@@ -1063,9 +1063,9 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 |                                                                  |  0  0 +2   +1  0  0     |
 |                                                                  | (or the tab's controls) |
 |                                                                  +-------------------------+
-|                                                                  | Frame 14 · CORRECTED    |
-|                                                                  | EV −0.3  No clipping    |
-|                                                                  | ZOOM FIT · 28%  − + FIT |
+|                                                                  | FRAME 14 CORR  ZOOM − + |
+|                                                                  | EV −0.3   CORNERS DETECT|
+|                                                                  | No clipping             |
 |                                                                  | roll navigator          |
 +------------------------------------------------------------------+                         |
 | o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o | Accept  Prev  Skip  Auto|

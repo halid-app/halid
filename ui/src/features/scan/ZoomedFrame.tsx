@@ -31,21 +31,25 @@ const tileKey = (r: Crop, scale: number) => `${r.x.toFixed(5)},${r.y.toFixed(5)}
 interface ZoomControlProps {
   zoom: Zoom;
   text: string;
-  /** How far the full-resolution tiles have come: "DETAIL 40%", "FULL RESOLUTION". */
-  load: string;
+  /** How far the full-resolution tiles have come, where it's drawn with the readout (the frame's line). */
+  load: string | null;
   /** On the frame's line, on the surround: in the white of the marks drawn on a photo. */
   onPhoto: boolean;
 }
 
-/** A readout, as the frame panel's others are: the zoom, then each step as plain text, zoom in and out by their keys. */
+/** The zoom as a readout: − and + step it, and the zoom itself goes from fit to 100% and back, as a double click on the frame does. */
 function ZoomControl({ zoom, text, load, onPhoto }: ZoomControlProps) {
-  const ink = (strong: boolean) => (onPhoto ? 'text-on-photo' : strong ? 'text-fg' : 'text-fg-tertiary hover:text-fg');
-  const button = (label: string, command: CommandId, title: string, on = false) => (
+  const ink = onPhoto ? 'text-on-photo' : 'text-fg';
+  const back =
+    zoom === 'fit'
+      ? ({ command: 'view.zoom100', title: '100%' } as const)
+      : ({ command: 'view.zoomFit', title: 'Zoom to fit' } as const);
+  const step = (label: string, command: CommandId, title: string) => (
     <button
       type="button"
       title={`${title} · ${keyLabel(command)}`}
       onClick={() => runCommand(command)}
-      className={cn('flex-none', ink(on), on && 'font-semibold')}
+      className={cn('w-4 flex-none text-center', onPhoto ? 'text-on-photo' : 'text-fg-tertiary hover:text-fg')}
     >
       {label}
     </button>
@@ -56,27 +60,39 @@ function ZoomControl({ zoom, text, load, onPhoto }: ZoomControlProps) {
       data-component="ZoomControl"
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      className="flex min-w-0 flex-1 items-baseline gap-2.5 font-mono text-caption font-medium whitespace-nowrap"
+      className="flex flex-none items-baseline gap-1.5 font-mono text-caption font-medium whitespace-nowrap"
     >
-      <CapsLabel as="span" className={cn('flex-none', onPhoto && 'text-on-photo')}>
+      <CapsLabel as="span" className={cn('mr-1', onPhoto && 'text-on-photo')}>
         ZOOM
       </CapsLabel>
-      <span data-part="zoom" className={cn('min-w-18.5 flex-none tabular-nums', ink(true))}>
-        {text}
-      </span>
-      {button(keyLabel('view.zoomOut'), 'view.zoomOut', 'Zoom out')}
-      {button(keyLabel('view.zoomIn'), 'view.zoomIn', 'Zoom in')}
-      {button('FIT', 'view.zoomFit', 'Zoom to fit', zoom === 'fit')}
-      {button('100%', 'view.zoom100', '100%', zoom === 1)}
-      <span
-        data-part="load"
-        className={cn('ml-auto min-w-0 truncate tracking-[.06em]', onPhoto ? 'text-on-photo' : 'text-fg-tertiary')}
+      {step('−', 'view.zoomOut', 'Zoom out')}
+      <button
+        type="button"
+        data-part="zoom"
+        title={`${back.title} · ${keyLabel(back.command)}`}
+        onClick={() => runCommand(back.command)}
+        className={cn('min-w-18.5 text-center tabular-nums', ink)}
       >
-        {load}
-      </span>
+        {text}
+      </button>
+      {step('+', 'view.zoomIn', 'Zoom in')}
+      {load && <ZoomLoad load={load} onPhoto={onPhoto} />}
     </div>
   );
 }
+
+/** "DETAIL 40%", "FULL RESOLUTION": how far the full-resolution tiles have come. */
+const ZoomLoad = ({ load, onPhoto }: { load: string; onPhoto: boolean }) => (
+  <span
+    data-part="zoom-load"
+    className={cn(
+      'ml-2 font-mono text-badge font-medium tracking-[.06em] whitespace-nowrap',
+      onPhoto ? 'text-on-photo' : 'text-fg-tertiary',
+    )}
+  >
+    {load}
+  </span>
+);
 
 interface ZoomedFrameProps {
   frame: FrameView;
@@ -92,7 +108,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   const mode = useApp((s) => s.mode);
   const clipping = useApp((s) => s.clipping);
   const before = useBefore();
-  const { slot } = useContext(ZoomSlot);
+  const { slot, loadSlot } = useContext(ZoomSlot);
   const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
   // The detail on show, in pixels, once it has loaded: how sharp it is, and its shape.
   const [drawn, setDrawn] = useState<[number, number] | null>(null);
@@ -309,11 +325,12 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
           <ZoomControl
             zoom={zoom}
             text={layout ? zoomText(zoom, view) : 'FIT'}
-            load={load}
+            load={loadSlot ? null : load}
             onPhoto={slot.dataset.onPhoto !== undefined}
           />,
           slot,
         )}
+      {onPhoto && loadSlot && load && createPortal(<ZoomLoad load={load} onPhoto={false} />, loadSlot)}
       {onPhoto && zoom !== 'fit' && view.overflows && (
         <ZoomNavigator
           picture={tile}

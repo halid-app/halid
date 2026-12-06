@@ -36,7 +36,8 @@ export function ScanPage() {
   const grid = useApp((s) => s.reviewMode === 'grid');
   const label = detail ? 'Edit frame' : bw ? 'Review · B&W' : 'Review';
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const zoomSlot = useMemo(() => ({ slot, setSlot }), [slot]);
+  const [loadSlot, setLoadSlot] = useState<HTMLElement | null>(null);
+  const zoomSlot = useMemo(() => ({ slot, loadSlot, setSlot, setLoadSlot }), [slot, loadSlot]);
   return (
     <ScreenLayout label={label} header={<ScanHeader />} footer={detail ? <EditHints /> : <ReviewBar />}>
       {detail ? (
