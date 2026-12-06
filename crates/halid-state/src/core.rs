@@ -378,6 +378,8 @@ enum Record {
     Moved((FrameId, FrameEdit), FrameId),
     /// A step of a run, made from this frame: amending the change the run made.
     Run(RunId, (FrameId, FrameEdit)),
+    /// Part of the change just recorded, undone with it.
+    WithLatest,
 }
 
 pub struct Core {

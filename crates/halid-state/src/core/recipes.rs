@@ -1,9 +1,12 @@
 //! The recipe library (FR-ADJ-06): each variant keeps its own copy, so a change here changes none.
 
-use halid_core::model::{Recipe, ScanId, Stock, VariantId, VariantLook};
-use halid_core::LabCorrection;
+use halid_core::model::{
+    FilmType, FrameEdit, FrameId, FrameState, Recipe, ScanId, Stock, Variant, VariantId,
+    VariantLook,
+};
+use halid_core::{LabControl, LabCorrection};
 
-use super::{not_found, Core, Result, Tx};
+use super::{not_found, Core, Record, Result, Tx};
 use crate::contract::*;
 use crate::names;
 
@@ -13,6 +16,28 @@ fn in_range(steps: LabCorrection) -> LabCorrection {
         out.set(c, steps.get(c));
     }
     out
+}
+
+/// Frames with the recipe's steps as their own, as the one it was saved from, cleared: it gives them.
+fn given_twice(v: &Variant, recipe: LabCorrection, film: FilmType) -> Vec<(FrameId, FrameEdit)> {
+    let active = || LabControl::ALL.into_iter().filter(|c| c.is_active(film));
+    if active().all(|c| recipe.get(c) == 0) {
+        return Vec::new();
+    }
+    v.frames
+        .iter()
+        .filter(|(_, f)| active().all(|c| f.lab.get(c) == recipe.get(c)))
+        .map(|(id, f)| {
+            let mut f = f.clone();
+            for c in active() {
+                f.lab.set(c, 0);
+            }
+            if matches!(f.state, FrameState::Auto | FrameState::Corrected) {
+                f.state = f.open_state();
+            }
+            (id.clone(), f)
+        })
+        .collect()
 }
 
 impl Core {
@@ -118,10 +143,15 @@ impl Core {
             .variant(variant)
             .ok_or_else(|| not_found(Thing::Variant, variant))?;
         let look = VariantLook { recipe, ..v.look() };
+        let twice = match &look.recipe {
+            Some(r) if look != v.look() => given_twice(v, r.steps, look.film_type),
+            _ => Vec::new(),
+        };
         let stock = self
             .scan_entry(scan)
             .and_then(|(r, _)| r.meta.stock.clone());
         self.change_variant(scan, variant, look, None, tx);
+        self.change_frames(scan, variant, twice, Record::WithLatest, tx);
         self.recipe_used(stock.as_ref(), name, tx);
         self.variant_view(scan, variant)
             .map(|variant| Reply::Variant {

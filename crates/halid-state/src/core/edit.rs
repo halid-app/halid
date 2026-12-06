@@ -761,19 +761,16 @@ impl Core {
                 let frames = changes.iter().filter_map(|(id, ..)| scan.frame(id));
                 let frames = frames.map(|f| f.index).collect();
                 let change = change_of(&from, &changes, &self.prefs.steps);
-                let restored = changes
-                    .into_iter()
-                    .map(|(id, before, after)| (id, if undo { before } else { after }))
-                    .collect();
-                self.change_frames(&key.0, &key.1, restored, Record::Not, tx);
+                self.change_frames(&key.0, &key.1, restored(changes, undo), Record::Not, tx);
                 Ok(Reply::Stepped {
                     frame: from,
                     frames,
                     change,
                 })
             }
-            Some(Step::Variant(look)) => {
+            Some(Step::Variant { look, changes }) => {
                 self.set_look(&key.0, &key.1, look, tx);
+                self.change_frames(&key.0, &key.1, restored(changes, undo), Record::Not, tx);
                 Ok(Reply::Stepped {
                     frame: frame.clone(),
                     frames: Vec::new(),
@@ -784,7 +781,7 @@ impl Core {
     }
 
     /// The one way frames change: history, revisions, events, saving, renders and roll levels.
-    fn change_frames(
+    pub(super) fn change_frames(
         &mut self,
         scan: &ScanId,
         variant: &VariantId,
@@ -847,6 +844,7 @@ impl Core {
         let session = docs.session(variant).expect("open");
         match &record {
             Record::Not => {}
+            Record::WithLatest => session.history.record_with_latest(&recorded),
             Record::From((from, edit)) => session.history.record(Some((from, edit)), &recorded),
             Record::Moved((from, edit), to) => {
                 session.history.record_moved((from, edit), &recorded, to)
@@ -897,6 +895,16 @@ impl Core {
         }
         Ok(Reply::Done)
     }
+}
+
+fn restored(
+    changes: Vec<(FrameId, FrameEdit, FrameEdit)>,
+    undo: bool,
+) -> Vec<(FrameId, FrameEdit)> {
+    changes
+        .into_iter()
+        .map(|(id, before, after)| (id, if undo { before } else { after }))
+        .collect()
 }
 
 /// Described from the frame it was stepped from when that changed, or the first that did.

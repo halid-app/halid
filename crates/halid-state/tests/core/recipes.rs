@@ -394,3 +394,116 @@ fn pick_neutral_makes_up_what_the_recipe_leaves() {
     // Without a recipe the sample takes C 10, M −5, Y −5 (see `edit`).
     assert_eq!((lab.c, lab.m, lab.y, lab.d), (6, -3, -5, 0));
 }
+
+#[test]
+fn a_recipe_chosen_for_the_roll_its_steps_came_from_isnt_given_twice() {
+    // #700: frame 2's steps became the recipe; frame 3's only look like part of it.
+    let own = LabCorrection {
+        d: 2,
+        m: -1,
+        ..Default::default()
+    };
+    let d2 = LabCorrection {
+        d: 2,
+        ..Default::default()
+    };
+    let mut core = opened_with(3, |v| {
+        let edit = |state, lab| FrameEdit {
+            state,
+            lab,
+            ..Default::default()
+        };
+        v.frames
+            .insert(FrameId::for_index(2), edit(FrameState::Accepted, own));
+        v.frames
+            .insert(FrameId::for_index(3), edit(FrameState::Corrected, d2));
+    });
+    new_recipe(&mut core, "Portra on the Kaiser", own);
+    let out = ok(command(
+        &mut core,
+        Command::SetVariantRecipe {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            recipe: Some("Portra on the Kaiser".into()),
+        },
+    ));
+    assert_eq!(renders(&out).len(), 3, "every frame renders again");
+    let looks =
+        |core: &mut Core| -> Vec<_> { frames(core).iter().map(|f| (f.state, f.lab)).collect() };
+    let zero = LabCorrection::default();
+    assert_eq!(
+        looks(&mut core),
+        [
+            (FrameState::Auto, zero),
+            (FrameState::Accepted, zero),
+            (FrameState::Corrected, d2)
+        ],
+        "frame 2 has its steps once, from the recipe, and stays accepted"
+    );
+    let undo = |frame: u32| Command::Undo {
+        frame: FrameId::for_index(frame),
+        only: None,
+    };
+    ok(command(&mut core, undo(1)));
+    assert_eq!(variant_view(&mut core).recipe, None);
+    assert_eq!(
+        looks(&mut core)[1],
+        (FrameState::Accepted, own),
+        "one undo gives the steps back"
+    );
+    ok(command(
+        &mut core,
+        Command::Redo {
+            frame: FrameId::for_index(2),
+            only: None,
+        },
+    ));
+    assert!(variant_view(&mut core).recipe.is_some());
+    assert_eq!(
+        looks(&mut core)[1].1,
+        zero,
+        "and one redo, from that frame too"
+    );
+    ok(command(&mut core, undo(2)));
+    assert_eq!(
+        (variant_view(&mut core).recipe, looks(&mut core)[1].1),
+        (None, own)
+    );
+}
+
+#[test]
+fn on_bw_a_frame_gives_up_only_the_steps_the_recipe_has_there() {
+    let mut core = opened_with(1, |v| {
+        v.meta.film_type = FilmType::Bw;
+        v.frames.insert(
+            FrameId::for_index(1),
+            FrameEdit {
+                state: FrameState::Corrected,
+                lab: LabCorrection { c: 2, m: 5, ..LED },
+                ..Default::default()
+            },
+        );
+    });
+    new_recipe(&mut core, "LED panel", LED);
+    ok(command(
+        &mut core,
+        Command::SetVariantRecipe {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            recipe: Some("LED panel".into()),
+        },
+    ));
+    let f = frames(&mut core).remove(0);
+    assert_eq!(
+        (f.state, f.lab),
+        (
+            FrameState::Corrected,
+            LabCorrection {
+                c: 2,
+                m: 5,
+                ..Default::default()
+            }
+        ),
+        "its D and K go; the colour steps C-41 keeps stay hidden"
+    );
+}
