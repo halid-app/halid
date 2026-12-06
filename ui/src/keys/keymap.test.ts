@@ -191,8 +191,8 @@ describe('shortcut sheet', () => {
 
   it('has a row for every key of the library, the roll page, Review, Edit and its modes', () => {
     const onSheet = new Set(shortcutSheet().flatMap((g) => g.rows.flatMap((r) => r.commands ?? [])));
-    // Shown otherwise: the library's undo is the frame's row's keys; Shift+Tab is Tab's way back.
-    const elsewhere = new Set(['library.undo', 'library.redo', 'focus.previous', 'edit.focusControls']);
+    // Shown otherwise: Shift+Tab is Tab's way back.
+    const elsewhere = new Set(['focus.previous', 'edit.focusControls']);
     const main = ['global', 'library', 'roll', 'libraryPages', 'sleeve', 'selection', 'scan', 'review', 'edit', 'mode'];
     const missing = LETTERS.filter(
       (b) => b.hint && main.includes(b.scope) && !onSheet.has(b.command) && !elsewhere.has(b.command),
@@ -303,7 +303,10 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Ctrl', 'E'], 'Export'],
       [['Ctrl', 'I'], 'Import'],
       // Redo (Ctrl ⇧Z, SPEC §7.4) is new since the handoff.
-      [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo  ·  in Review, an accept or skip'],
+      [
+        ['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'],
+        'Undo / redo  ·  in Review, an accept or skip  ·  in the library, a deleted variant',
+      ],
       [['Ctrl', 'F'], 'Search library'],
       [['P'], 'Set as pick (roll page)'],
     ],

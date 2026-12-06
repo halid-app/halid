@@ -81,7 +81,7 @@ for (const [platform, userAgent] of PLATFORMS)
       await press(page, 'Shift+Slash');
       const undo = sheet(page)
         .locator('[data-group="GO"] > div')
-        .filter({ hasText: /Undo \/ redo\s+·\s+in Review, an accept or skip$/ })
+        .filter({ hasText: /Undo \/ redo\s+·\s+in Review, an accept or skip\s+·\s+in the library, a deleted variant$/ })
         .locator('[data-part="key"]');
       await expect(undo).toHaveText(platform === 'macOS' ? ['⌘Z/', '⌘⇧Z'] : ['CtrlZ/', 'Ctrl⇧Z']);
     });
@@ -119,7 +119,8 @@ for (const [platform, userAgent] of PLATFORMS)
       await press(page, 'Escape', 'Escape', 'Escape');
       await expect(keys).toBeHidden();
       await press(page, 'Shift+Slash');
-      const go = sheet(page).locator('[data-part="others"] [data-group="GO"]');
+      // From the library, where undo is the library's: the row is with its keys (#687).
+      const go = sheet(page).locator('[data-part="here"] [data-group="GO"]');
       await expect(go).toContainText('Num Enter');
       const actionAt = (text: string) =>
         go
@@ -131,8 +132,8 @@ for (const [platform, userAgent] of PLATFORMS)
               action.getBoundingClientRect().left - action.closest('[data-group]')!.getBoundingClientRect().left,
           );
       // The group's actions still line up, past the long chord: the column is wider than its 112 px and the gap.
-      expect(await actionAt('Library')).toBeGreaterThan(112 + 12);
-      expect(await actionAt('Undo / redo')).toBe(await actionAt('Library'));
+      expect(await actionAt('Search library')).toBeGreaterThan(112 + 12);
+      expect(await actionAt('Undo / redo')).toBe(await actionAt('Search library'));
       for (const size of SIZES) {
         await page.setViewportSize(size);
         expect((await keysOnSheet(page)).broken).toEqual([]);

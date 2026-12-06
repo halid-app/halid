@@ -41,6 +41,8 @@ describe('remapping (FR-KEY-06)', () => {
     expect(other.title).toBe('OTHER');
     expect(other.rows.find((r) => r.label === 'Quit and cancel the export')!.where).toBe('Quit while exporting');
     expect(other.rows.some((r) => r.where === 'the recipe library')).toBe(false);
+    // The library's undo is the frame's row's keys (#687).
+    expect(groups.find((g) => g.title === 'GO')!.rows.map((r) => r.action.command)).toContain('library.undo');
     // A search that leaves one row of a place keeps it in the place's group.
     expect(keyGroups('letters', [], 'take this frame').map((g) => g.title)).toEqual(['RECIPE LIBRARY']);
   });
