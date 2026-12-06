@@ -198,6 +198,51 @@ test('the roll page at 960×500 keeps the variant j k select in sight', async ({
   }
 });
 
+test('the date picker at 960×500 opens whole, and its keys bring it back in sight (#699)', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  await page.keyboard.press('KeyJ');
+  await page.keyboard.press('Enter'); // Portra's roll page, shot from 12 Aug 2026
+  await page.locator('#roll-from').click();
+  // Its last line: WebKit scrolls by whole pixels, so the box's own edge may stay a fraction of one cut.
+  const footer = page.locator('[data-component="DatePicker"]').getByRole('button', { name: 'Clear' });
+  await expect(footer).toBeInViewport({ ratio: 1 });
+  // The column scrolled back by hand: the next key brings the calendar back.
+  await page.mouse.move(200, 200);
+  await page.mouse.wheel(0, -400);
+  await expect(footer).not.toBeInViewport();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(
+    page.locator('[data-component="DatePicker"]').getByRole('button', { name: '26', exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(footer).toBeInViewport({ ratio: 1 });
+});
+
+test('the import’s date picker at 960×500, taller than its form, keeps the field and the cursor’s day in sight (#699)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-component="FolderContents"] [data-component="Frame"]').first()).toBeVisible();
+  await page.locator('#import-from').fill('12 Aug 2026');
+  await page.locator('#import-to').click(); // the calendar opens on the start's month
+  const field = page.locator('#import-to');
+  const day = (n: number) =>
+    page.locator('[data-component="DatePicker"]').getByRole('button', { name: String(n), exact: true });
+  await expect(day(12)).toBeInViewport({ ratio: 1 });
+  await expect(field).toBeInViewport({ ratio: 1 });
+  // Its fifth week is below the form's edge: the cursor brings it in.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(day(26)).toBeInViewport({ ratio: 1 });
+  // 26 Sep, in its month's fourth week: room for the field again.
+  await page.keyboard.press('PageDown');
+  await expect(page.locator('[data-component="DatePicker"]')).toContainText('September 2026');
+  await expect(day(26)).toBeInViewport({ ratio: 1 });
+  await expect(field).toBeInViewport({ ratio: 1 });
+});
+
 /** A bar whose content runs past its edge: its overflow hides what doesn't fit. */
 const overflowing = (page: Page) =>
   page.evaluate(() =>

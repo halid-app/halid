@@ -217,6 +217,7 @@ From SPEC.md §10, *Visual direction*:
   - The UI's scale is 100% to 200%, in steps of 25, and it is the webview's zoom. Preferences sets it, and so does the palette: bigger, smaller, or back to 100%, saying the new scale and where Preferences keeps it. No key changes it: `Ctrl =` and `Ctrl −` are Edit's picture zoom, and the scale is set once and left.
   - Every page is made to fit 960×500 CSS pixels: a 1920×1080 screen at 200%, less the system's bars. The window's minimum is that size at the UI's scale.
   - Where a bar runs out of room, its key hints or its labels drop from the end, whole. Its actions stay.
+  - A date's calendar opens whole where its column has room. Where it hasn't, its field and the day under its cursor stay in sight as the cursor moves.
 - **The key-hint line** runs along the bottom of every page: Help (`⌘?` on macOS, `F1` elsewhere; FR-HELP-03) first, then the page's keys, then the status line, then the exports' progress (§10.6).
   - **The status line** holds the last message, like a lab scanner's status display: a refusal and why, an error, or a short confirmation. It stays until the next message replaces it, or the page changes, as a message is about the page it was said on.
   - It keeps its place, at least a quarter of the line, and the page's hints give way to it. A message too long for it is cut off, and shows whole as a tip when it's hovered or reached with `Tab`.
