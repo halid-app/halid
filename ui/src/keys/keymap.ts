@@ -395,6 +395,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('edit', 'Shift+H', 'edit.flipScan'),
   bind('edit', 'Shift+]', 'edit.turnScan'),
   bind('edit', 'Ctrl+B', 'edit.toggleSidebar'),
+  bind('edit', 'V', 'edit.toggleFilmstrip'),
 
   bind('mode', 'Enter', 'mode.apply'),
   quiet(bind('mode', 'NumEnter', 'mode.apply')),
@@ -422,6 +423,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   // Another tab cancels it; the sidebar can still be hidden.
   ...DETAIL_TABS.map((tab, i) => quiet(bind('mode', String(i + 1), 'edit.tab', { tab }))),
   quiet(bind('mode', 'Ctrl+B', 'edit.toggleSidebar')),
+  quiet(bind('mode', 'V', 'edit.toggleFilmstrip')),
 
   bind('global', ':', 'palette.open'),
   bind('global', 'Ctrl+K', 'palette.open'),

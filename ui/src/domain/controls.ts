@@ -149,6 +149,11 @@ export const CONTROLS = {
     place: 'preferences',
     choices: { auto: 'Auto · corrections off', uncorrected: 'Uncorrected · plain inversion' },
   },
+  editFilmstrip: {
+    label: 'Filmstrip in Edit',
+    place: 'preferences',
+    tip: 'The roll as film under the picture, to see where you are and click to another frame. Hidden, the frame sits alone on its surround.',
+  },
   skipBlanks: {
     label: 'Skip blank frames',
     place: 'preferences',

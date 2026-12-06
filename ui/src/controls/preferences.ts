@@ -91,6 +91,9 @@ export function preferenceRows(
     group('DISPLAY & PREVIEW'),
     ...setting('theme'),
     ...setting('uiScale'),
+    // FR-LAB-01.
+    ...setting('editFilmstrip'),
+    note('editFilmstripNote', '', ['In Edit, ', key('edit.toggleFilmstrip'), ' hides and shows it'], 'tertiary', true),
     // FR-VIEW-01.
     ...setting('beforeShows', { label: 'Before shows' }),
     note(

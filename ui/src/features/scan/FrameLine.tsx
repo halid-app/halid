@@ -1,10 +1,12 @@
 import { formatEv } from '../../domain/exposure';
 import { stateLabel } from '../../domain/states';
 import { correctionsText } from '../../domain/steps';
+import { useContext } from 'react';
 import { SURROUNDS } from '../../domain/types';
 import { useApp } from '../../store/app';
 import { useActive, useActiveHistogram, useFrame, useOpen } from '../../store/hooks';
 import { underTable } from '../../store/zoom';
+import { ZoomSlot } from './zoomSlot';
 
 /** With the sidebar hidden, the frame's readout under the light table, on its surround, never on the picture (§10.2). */
 export function FrameLine() {
@@ -13,6 +15,7 @@ export function FrameLine() {
   const frame = useFrame(useActive().id);
   const film = useOpen()?.variant.meta.filmType ?? 'c41';
   const { hist, verdict, rendered } = useActiveHistogram();
+  const { setSlot } = useContext(ZoomSlot);
   if (!shown || !frame) return null;
   const text = [
     `FRAME ${frame.index}`,
@@ -31,11 +34,12 @@ export function FrameLine() {
     >
       {/* Neutral, as marks on a photo are: no accent beside the picture. */}
       <span
-        className="truncate font-mono text-small leading-5 font-medium whitespace-pre text-on-photo tabular-nums"
+        className="min-w-0 truncate font-mono text-small leading-5 font-medium whitespace-pre text-on-photo tabular-nums"
         style={{ textShadow: '0 0 2px var(--color-on-photo-outline), 0 0 1px var(--color-on-photo-outline)' }}
       >
         {text}
       </span>
+      <div ref={setSlot} className="ml-auto flex-none pl-3" />
     </div>
   );
 }

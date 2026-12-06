@@ -1,4 +1,4 @@
-import { useEffect, type MouseEvent } from 'react';
+import { useContext, useEffect, type MouseEvent } from 'react';
 import { commandTitle, invocation, runCommand, type CommandId } from '../../commands';
 import { useSidebarTabs } from '../../controls/live';
 import type { SidebarTabView } from '../../controls/sidebar';
@@ -22,6 +22,7 @@ import { LevelsHistogram } from './LevelsHistogram';
 import { StepReadoutLarge } from './StepReadoutLarge';
 import { ClipLegend } from './ClipOverlay';
 import { DetailControls } from '../controls/DetailControls';
+import { ZoomSlot } from './zoomSlot';
 
 const app = () => useApp.getState();
 
@@ -217,6 +218,7 @@ function SidebarFrame() {
   const { hist, verdict, rendered } = useActiveHistogram();
   // A button is live where its key is: in a mode, ↵ and ⌫ are the mode's.
   const scopes = useApp((s) => stateScopes(s).join(' ')).split(' ') as Scope[];
+  const { setSlot } = useContext(ZoomSlot);
   if (!open || !frame) return null;
   const per = open.framesPerStrip;
   const corners = frame.edit.geometry.corners?.origin;
@@ -241,7 +243,10 @@ function SidebarFrame() {
           </span>
         )}
       </div>
-      <ExposureHint verdict={verdict} />
+      <div className="-mt-1.5 flex min-w-0 items-center gap-2.5">
+        <ExposureHint verdict={verdict} />
+        <div ref={setSlot} className="ml-auto flex-none" />
+      </div>
       <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
       <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
         {FRAME_BUTTONS.map(({ label, command, primary }) => (

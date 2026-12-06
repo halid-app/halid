@@ -1,6 +1,8 @@
+import { useMemo, useState } from 'react';
 import { helpHint } from '../keys/hints';
 import { KeyHintLine, ScreenLayout } from '../ui';
 import { StatusLine } from '../features/app/StatusLine';
+import { EditFilmstrip } from '../features/scan/EditFilmstrip';
 import { EditSidebar } from '../features/scan/EditSidebar';
 import { FrameLine } from '../features/scan/FrameLine';
 import { LightTable } from '../features/scan/LightTable';
@@ -10,6 +12,7 @@ import { ReviewFocus } from '../features/scan/ReviewFocus';
 import { ReviewGrid } from '../features/scan/ReviewGrid';
 import { ScanHeader } from '../features/scan/ScanHeader';
 import { scanHints } from '../features/scan/scanHints';
+import { ZoomSlot } from '../features/scan/zoomSlot';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 
@@ -32,17 +35,22 @@ export function ScanPage() {
   const detail = useApp((s) => s.screen === 'detail');
   const grid = useApp((s) => s.reviewMode === 'grid');
   const label = detail ? 'Edit frame' : bw ? 'Review · B&W' : 'Review';
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const zoomSlot = useMemo(() => ({ slot, setSlot }), [slot]);
   return (
     <ScreenLayout label={label} header={<ScanHeader />} footer={detail ? <EditHints /> : <ReviewBar />}>
       {detail ? (
-        <div className="flex min-h-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <LightTable />
-            <ModeBar />
-            <FrameLine />
+        <ZoomSlot value={zoomSlot}>
+          <div className="flex min-h-0 flex-1">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <LightTable />
+              <ModeBar />
+              <FrameLine />
+              <EditFilmstrip />
+            </div>
+            <EditSidebar />
           </div>
-          <EditSidebar />
-        </div>
+        </ZoomSlot>
       ) : grid ? (
         <ReviewGrid />
       ) : (

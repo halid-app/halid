@@ -36,6 +36,7 @@ const edit = (controls: boolean, film: FilmType): HintSpec[] => [
   act('edit.flip', 'flip'),
   act('edit.toggleClipping', 'clipping'),
   { keys: ['view.zoomIn', 'view.zoomOut'], label: 'zoom', run: 'view.zoomIn' },
+  act('edit.toggleFilmstrip', 'filmstrip'),
   { keys: ['edit.tab'], range: true, label: 'tabs' },
   act('view.toggleEdit', 'review'),
   act('shortcuts.toggle', 'keys'),

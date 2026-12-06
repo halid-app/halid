@@ -201,6 +201,7 @@ export function shortcutSheet(): SheetGroup[] {
         titled('view.zoomFit'),
         titled('view.zoom100'),
         titled('edit.toggleSidebar'),
+        titled('edit.toggleFilmstrip'),
         row(['view.pan'], `Pan when zoomed (${modifierCap(COARSE)} further)`),
       ],
     },

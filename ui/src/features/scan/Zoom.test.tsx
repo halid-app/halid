@@ -53,6 +53,15 @@ async function detailLoaded(width: number) {
 }
 
 describe('zoom', () => {
+  it('has its control in the frame panel, and on the frame’s line with the sidebar hidden', async () => {
+    await openEdit('Lab');
+    expect(document.querySelector('[data-component="SidebarFrame"] [data-component="ZoomControl"]')).not.toBeNull();
+    await press('Ctrl+KeyB');
+    expect(document.querySelector('[data-component="FrameLine"] [data-component="ZoomControl"]')).not.toBeNull();
+    // Shown again: the window remembers it for the tests after.
+    await press('Ctrl+KeyB');
+  });
+
   it('Ctrl = and Ctrl − step through 25–400% and back to fit; Ctrl 1 is 100%, Ctrl 0 fits', async () => {
     await openEdit('Lab');
     expect(s().zoom).toBe('fit');

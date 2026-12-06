@@ -17,7 +17,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useActive, useBefore, useCurRoll, useFrame, useOpen } from '../../store/hooks';
-import { tableSize } from '../../store/zoom';
+import { filmstripRoom, tableSize } from '../../store/zoom';
 import { BeforeBadge, ButtonKey, Frame } from '../../ui';
 import { CaptureRegion } from './CaptureRegion';
 import { CornersOverlay } from './CornersOverlay';
@@ -35,7 +35,8 @@ function useTableSize() {
   const win = useWindowSize();
   const sidebar = useApp((s) => s.sidebar);
   const mode = useApp((s) => !!s.mode);
-  return useMemo(() => tableSize({ sidebar, mode }, win), [sidebar, mode, win]);
+  const filmstrip = useData((d) => filmstripRoom(d, win.h));
+  return useMemo(() => tableSize({ sidebar, mode, filmstrip }, win), [sidebar, mode, filmstrip, win]);
 }
 
 /** The largest box of this aspect that fits. */

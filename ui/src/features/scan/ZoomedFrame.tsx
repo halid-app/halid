@@ -1,5 +1,6 @@
 // Edit's frame at its zoom (FR-VIEW-03): the detail preview, and over it a picture at its own size or tiles (§9.4).
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { backend, type FrameRef, type Picture } from '../../backend';
 import type { Crop, FrameView } from '../../backend/contract.gen';
 import { shown } from '../../backend/latency';
@@ -20,6 +21,7 @@ import { RegionTool } from './RegionTool';
 import { ZoomNavigator } from './ZoomNavigator';
 import { GpuFrame } from './GpuFrame';
 import { ownAhead } from './ownAhead';
+import { ZoomSlot } from './zoomSlot';
 
 const app = () => useApp.getState();
 
@@ -49,10 +51,12 @@ function ZoomControl({ zoom, text, load }: ZoomControlProps) {
     </button>
   );
   return (
+    // Drawn in the frame panel, it's still the light table's child: a click on it neither pans nor zooms the frame.
     <div
       data-component="ZoomControl"
       onMouseDown={(e) => e.stopPropagation()}
-      className="absolute bottom-3 left-3.5 z-[4] flex items-center gap-0.5 rounded-control border border-line bg-app p-0.5 font-mono text-caption font-medium"
+      onDoubleClick={(e) => e.stopPropagation()}
+      className="flex flex-none items-center gap-0.5 rounded-control border border-line bg-app p-0.5 font-mono text-caption font-medium"
     >
       {button('FIT', 'view.zoomFit', 'Zoom to fit', zoom === 'fit')}
       {button('100%', 'view.zoom100', '100%', zoom === 1)}
@@ -78,6 +82,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   const mode = useApp((s) => s.mode);
   const clipping = useApp((s) => s.clipping);
   const before = useBefore();
+  const { slot } = useContext(ZoomSlot);
   const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
   // The detail on show, in pixels, once it has loaded: how sharp it is, and its shape.
   const [drawn, setDrawn] = useState<[number, number] | null>(null);
@@ -287,7 +292,9 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
         )}
         {mode?.kind === 'neutral' && <RegionTool region={mode.region} onSet={(r, run) => app().setRegion(r, run)} />}
       </div>
-      {onPhoto && <ZoomControl zoom={zoom} text={layout ? zoomText(zoom, view) : 'FIT'} load={load} />}
+      {onPhoto &&
+        slot &&
+        createPortal(<ZoomControl zoom={zoom} text={layout ? zoomText(zoom, view) : 'FIT'} load={load} />, slot)}
       {onPhoto && zoom !== 'fit' && view.overflows && (
         <ZoomNavigator
           picture={tile}

@@ -253,9 +253,10 @@ describe('the samplers', () => {
 
 describe('the frame panel', () => {
   const live = () =>
-    [...document.querySelectorAll<HTMLButtonElement>('[data-component="SidebarFrame"] button')].map(
-      (b) => `${b.textContent?.split(' ')[0]} ${b.disabled ? 'off' : 'on'}`,
-    );
+    [...document.querySelectorAll<HTMLButtonElement>('[data-component="SidebarFrame"] button')]
+      // The zoom's are the light table's, drawn here.
+      .filter((b) => !b.closest('[data-component="ZoomControl"]'))
+      .map((b) => `${b.textContent?.split(' ')[0]} ${b.disabled ? 'off' : 'on'}`);
 
   it('its buttons wait while a mode is open, whose ↵ and ⌫ they name (#626)', async () => {
     await openEdit();
