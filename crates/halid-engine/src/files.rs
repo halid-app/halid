@@ -33,13 +33,17 @@ pub struct Dirs {
 pub const DIR_VAR: &str = "HALID_DIR";
 
 impl Dirs {
-    /// Or `$HALID_DIR`'s `data`, `config`, `cache` and `logs` when that is set.
-    pub fn user() -> Option<Self> {
-        if let Some(root) = std::env::var_os(DIR_VAR)
+    /// `$HALID_DIR`'s `data`, `config`, `cache` and `logs`, when that is set.
+    pub fn from_var() -> Option<Self> {
+        std::env::var_os(DIR_VAR)
             .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-        {
-            return Some(Self::under(&root));
+            .map(|root| Self::under(Path::new(&root)))
+    }
+
+    /// The user's own, or `from_var`'s when `HALID_DIR` is set.
+    pub fn user() -> Option<Self> {
+        if let Some(dirs) = Self::from_var() {
+            return Some(dirs);
         }
         Some(Self {
             data: halid_io::dirs::data_dir()?,
@@ -51,10 +55,7 @@ impl Dirs {
 
     /// Directories with their old name are moved to the new one first; under `HALID_DIR` none.
     pub fn user_at_start() -> Option<Self> {
-        if std::env::var_os(DIR_VAR)
-            .filter(|v| !v.is_empty())
-            .is_none()
-        {
+        if Self::from_var().is_none() {
             halid_io::dirs::move_from_old_name();
         }
         Self::user()

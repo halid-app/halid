@@ -122,11 +122,11 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
-/// The real-app tests' crash (§12), with no chance to save.
+/// For the real-app tests to kill the app (§12): a crash of its own would bring macOS's Reopen.
 #[cfg(feature = "e2e")]
 #[tauri::command]
-fn e2e_crash() {
-    std::process::abort();
+fn e2e_pid() -> u32 {
+    std::process::id()
 }
 
 /// GPU parity's judge (§12): the RGBA read-back, top row first, against the CPU's render.
@@ -173,13 +173,22 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         updates::check_update,
         updates::install_update,
         #[cfg(feature = "e2e")]
-        e2e_crash,
+        e2e_pid,
         #[cfg(feature = "e2e")]
         e2e_parity
     ]
 }
 
 fn main() {
+    // A test build started by hand, or reopened by macOS, would open the user's own library.
+    #[cfg(feature = "e2e")]
+    if Dirs::from_var().is_none() {
+        eprintln!(
+            "halid: a test build starts only on a library of its own: set {}",
+            halid_engine::DIR_VAR
+        );
+        std::process::exit(2);
+    }
     // The log first, before a plugin can take the logger; the app goes on without one.
     let context = tauri::generate_context!();
     let version = context.package_info().version.to_string();
