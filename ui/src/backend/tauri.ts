@@ -1,12 +1,12 @@
 // The engine behind two Tauri commands (§9.3): `dispatch` one command, `subscribe` every batch, in order.
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { LogicalSize } from '@tauri-apps/api/dpi';
+import { LogicalSize, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { parentOf } from '../lib/paths';
-import { MIN_PAGE } from '../domain/display';
+import { MIN_PAGE, onScreen } from '../domain/display';
 import {
   createBackend,
   EngineNotStarted,
@@ -138,13 +138,26 @@ export async function createTauriBackend(): Promise<Backend> {
       },
       async setScale(factor) {
         await getCurrentWebview().setZoom(factor);
-        // Never smaller than the page the layout is made for, nor than the screen.
-        const monitor = await currentMonitor();
-        const screen = monitor?.workArea.size.toLogical(monitor.scaleFactor);
-        const fit = (want: number, room: number | undefined) => Math.min(want, room ?? want);
-        await getCurrentWindow().setMinSize(
-          new LogicalSize(fit(MIN_PAGE.width * factor, screen?.width), fit(MIN_PAGE.height * factor, screen?.height)),
+        const win = getCurrentWindow();
+        const [monitor, before, inner] = await Promise.all([currentMonitor(), win.outerSize(), win.innerSize()]);
+        // Never smaller than the page the layout is made for, nor than the screen less the window's own bars.
+        const area = monitor?.workArea.size;
+        const room =
+          area &&
+          new PhysicalSize(
+            area.width - (before.width - inner.width),
+            area.height - (before.height - inner.height),
+          ).toLogical(monitor.scaleFactor);
+        const fit = (want: number, most: number | undefined) => Math.min(want, most ?? want);
+        await win.setMinSize(
+          new LogicalSize(fit(MIN_PAGE.width * factor, room?.width), fit(MIN_PAGE.height * factor, room?.height)),
         );
+        if (!monitor) return;
+        // The minimum grows the window from its top-left corner, so a low window would run off the screen (#748).
+        const [size, at] = await Promise.all([win.outerSize(), win.outerPosition()]);
+        if (size.width <= before.width && size.height <= before.height) return;
+        const to = onScreen({ ...at, ...size }, { ...monitor.workArea.position, ...monitor.workArea.size });
+        if (to.x !== at.x || to.y !== at.y) await win.setPosition(new PhysicalPosition(to.x, to.y));
       },
       // The opener plugin's commands, as its JavaScript package calls them.
       openUrl: (url) => invoke('plugin:opener|open_url', { url }),
