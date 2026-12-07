@@ -18,7 +18,7 @@ const block = (group: readonly LabControl[], film: FilmType): HintSpec[] => {
   return [{ keys, block: true, label: `${on.map((k) => k.toUpperCase()).join(' ')} ±` }];
 };
 
-// Accept, Prev steps, Skip and Reset are the frame panel's buttons in Edit, so a narrow window drops accept before frame and undo. `controls`: Tab has some to go to; `steps`: the Lab tab's buttons, which print their keys, aren't on show; `filmstrip`: the window has room for it.
+// Accept, Prev steps, Skip and Reset are the frame panel's buttons in Edit, so a narrow window drops accept before frame and undo. `controls`: Tab has some to go to; `steps`: the sidebar is hidden, so the Lab tab's buttons don't print them, and the line stays the same from tab to tab; `filmstrip`: the window has room for it.
 const edit = (controls: boolean, film: FilmType, steps: boolean, filmstrip: boolean): HintSpec[] => [
   ...(steps ? [...block(STEP_GROUPS.tone, film), ...block(STEP_GROUPS.colour, film)] : []),
   { modifier: COARSE, label: `×${preferences().steps.coarseMultiplier}` },

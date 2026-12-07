@@ -21,18 +21,16 @@ import { useData } from '../store/data';
 /** Edit's key-hint line, across the whole window: a mode's keys while one is open. */
 function EditHints() {
   const mode = useApp((s) => s.mode?.kind ?? null);
-  // With the sidebar hidden, Tab has no controls to go to.
-  const controls = useApp((s) => !s.sidebar.hidden);
+  // With the sidebar hidden, Tab has no controls to go to, and nothing on screen prints the step keys.
+  const sidebar = useApp((s) => !s.sidebar.hidden);
   const film = useData((d) => d.open?.variant.meta.filmType);
-  // The Lab tab's step buttons print their keys: the line names them only where they aren't on show.
-  const steps = useApp((s) => s.sidebar.hidden || s.detailTab !== 'Lab');
   const filmstrip = useWindowSize().h >= FILMSTRIP_MIN_WINDOW;
   // The hints follow the step convention and the Shift multiplier.
   useData((d) => d.preferences);
   return (
     <KeyHintLine
       help={helpHint()}
-      hints={scanHints(true, 'grid', mode, controls, 1, film, steps, filmstrip)}
+      hints={scanHints(true, 'grid', mode, sidebar, 1, film, !sidebar, filmstrip)}
       status={<StatusLine />}
     />
   );

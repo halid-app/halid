@@ -155,7 +155,7 @@ describe('hint lines match the handoff', () => {
     expect(keysOf(scanHints(true, 'grid', null, true, 1, 'c41', true, false))).not.toContain('V');
   });
 
-  it('Edit leaves the steps out where the Lab tab’s buttons show their keys, and keeps Shift’s multiplier', () => {
+  it('Edit leaves the steps out while the sidebar, whose Lab tab prints them, is shown, and keeps Shift’s multiplier', () => {
     expect(keysOf(scanHints(true, 'grid', null, true, 1, 'c41', false)).slice(0, 3)).toEqual(['⇧', '← →', 'Ctrl Z']);
   });
 

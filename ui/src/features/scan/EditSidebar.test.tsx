@@ -442,3 +442,17 @@ describe('the histogram (FR-VIEW-02)', () => {
     expect(frame().stats?.histogram).toHaveLength(1);
   });
 });
+
+describe('the hint line', () => {
+  const line = () => document.querySelector('[data-component="KeyHintLine"]')?.textContent ?? '';
+
+  it('names the step keys only with the sidebar hidden, the same on every tab', async () => {
+    await openEdit('Frame');
+    expect(line()).not.toContain('D K S ±');
+    expect(line()).toContain('×4');
+    await press('Ctrl+KeyB');
+    expect(line()).toContain('D K S ±');
+    // Shown again: the window remembers it for the tests after.
+    await press('Ctrl+KeyB');
+  });
+});
