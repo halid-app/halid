@@ -106,6 +106,22 @@ describe('the roll page', () => {
     expect(document.activeElement).toBe(last);
   });
 
+  it('Tab on from the film stock closes its list at once: it covers Format otherwise', async () => {
+    await portra();
+    const stock = document.querySelector<HTMLElement>('[role="combobox"]')!;
+    act(() => stock.focus());
+    expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true });
+    act(() => void stock.dispatchEvent(tab));
+    expect(tab.defaultPrevented).toBe(false);
+    // The browser's Tab: Format is the next stop.
+    const format = document.querySelector<HTMLElement>('[data-ctl="rollFormat"]')!;
+    act(() => format.focus());
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(document.activeElement).toBe(format);
+    expect(d().rolls.pt.stock?.name).toBe('Kodak Portra 400');
+  });
+
   it('Export takes the selected variant, as Open does (FR-VER-03)', async () => {
     await portra();
     await press('KeyJ'); // warm

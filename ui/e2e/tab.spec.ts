@@ -99,3 +99,57 @@ test('the setup library’s Mirrored is one Tab stop (#649)', async ({ page, bro
   await oneStop(page, mirrored, { tabOut: browserName === 'chromium' });
   await expect(mirrored.locator('[aria-pressed="true"]')).toHaveText('Yes');
 });
+
+/** Tab from the film stock round to it again: each stop's name, whether its middle is in sight with nothing over it, and whether the stock list is up. */
+async function stopsAfterStock(page: Page) {
+  const stock = page.getByPlaceholder('Search film stocks…');
+  await stock.focus();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  const stops: { name: string; seen: boolean; list: boolean }[] = [];
+  for (let i = 0; i < 60; i++) {
+    await tab(page);
+    if (await stock.evaluate((el) => el === document.activeElement)) break;
+    stops.push(
+      await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement;
+        const box = el.getBoundingClientRect();
+        const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        const name = el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent ?? el.tagName;
+        const list = !!document.querySelector('[data-component="StockPicker"] [role="listbox"]');
+        return { name: name.trim().slice(0, 30), seen: !!at && el.contains(at), list };
+      }),
+    );
+  }
+  return stops;
+}
+
+/** Each stop's name, with its list closed, Format first: the list hung below the field and covered them (Chrome's 15, WebKit's 12). */
+async function noneUnderStockList(page: Page) {
+  const stops = await stopsAfterStock(page);
+  expect(stops[0].name).toBe('Format');
+  expect(stops.length).toBeGreaterThan(5);
+  expect(stops.filter((s) => !s.seen || s.list)).toEqual([]);
+}
+
+test.describe('at 960×500, Tab on from the film stock closes its list', () => {
+  test.use({ viewport: { width: 960, height: 500 } });
+
+  test('on the roll page', async ({ page }) => {
+    await page.keyboard.press('j');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
+    await noneUnderStockList(page);
+  });
+
+  test('in the import: the repeat roll’s page, and the Metadata step', async ({ page }) => {
+    await page.keyboard.press('Control+KeyI');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-component="FolderContents"] [data-component="Frame"]')).not.toHaveCount(0);
+    await noneUnderStockList(page);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyU');
+    await page.keyboard.press('Backspace');
+    await expect(page.locator('[data-component="Stepper"] [aria-current="step"]')).toContainText('Metadata');
+    await noneUnderStockList(page);
+  });
+});

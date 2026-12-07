@@ -94,11 +94,8 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
       // The list's keys, but while a custom stock is entered: then they're the form's.
       data-key-scope={custom ? undefined : 'stockPicker'}
       className="relative"
-      // It closes when focus has left it, not when focus moves into its custom-stock form.
-      onBlur={(e) => {
-        const el = e.currentTarget;
-        setTimeout(() => el.isConnected && !el.contains(document.activeElement) && stockClose(), 120);
-      }}
+      // At once, or a quick Tab lands under the list; focus moving into its custom-stock form, or the window losing it, leaves it open.
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget ?? document.activeElement) && stockClose()}
     >
       <TextField
         ref={search}
