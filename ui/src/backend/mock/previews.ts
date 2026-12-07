@@ -64,12 +64,12 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
     return px && { folder, edit, bw, px };
   };
 
-  const picture = (ref: FrameRef, before: BeforeShows | null, big: boolean): Picture => {
+  const picture = (ref: FrameRef, before: BeforeShows | null, big: boolean, rev?: number): Picture => {
     const r = resolve(ref);
     if (!r) return { src: '' };
     const aspect = formats(r.folder.file.roll.format)?.aspect ?? 1.5;
     return {
-      src: photoUrl(r.folder.pixels.photo, ref.index, aspect, big),
+      src: photoUrl(r.folder.pixels.photo, ref.index, aspect, big, rev),
       ...(before === 'uncorrected'
         ? plainInversion(r.bw)
         : look(r.px.cast, before ? null : r.edit.lab, r.bw, r.px.night)),
@@ -77,8 +77,8 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
   };
 
   const previews: Previews = {
-    frame: (ref, _rev, size, before, view = 'final') => {
-      const p = picture(ref, before, size !== 'tile');
+    frame: (ref, rev, size, before, view = 'final') => {
+      const p = picture(ref, before, size !== 'tile', rev);
       const r = resolve(ref);
       if (!r || (view !== 'negative' && view !== 'capture')) return p;
       const negative = view === 'negative';
@@ -95,10 +95,10 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
     },
     ahead: (ref, rev, px) => previews.frame(ref, rev, px, null),
     // The mock has no full resolution of the capture: the corners' loupe and zoom show its picture.
-    region: (ref, _rev, rect, _px, before, view = 'final') =>
+    region: (ref, rev, rect, _px, before, view = 'final') =>
       view === 'final'
         ? {
-            ...picture(ref, before, true),
+            ...picture(ref, before, true, rev),
             inset: { x: -rect.x / rect.w, y: -rect.y / rect.h, w: 1 / rect.w, h: 1 / rect.h },
           }
         : { src: '' },

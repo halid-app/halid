@@ -94,9 +94,10 @@ export function flatPictureUrl(path: string, portrait: boolean): string {
   return flatLight(w, h, [0.3, '#fff'], `rgb(${edge},${edge},${edge})`, `width="${w}" height="${h}"`);
 }
 
-export function photoUrl(photo: string, index: number, aspect: number, big = false): string {
+/** At a frame's revision, a new URL, as the app's (§9.4): picsum ignores the query and sends the same photo. */
+export function photoUrl(photo: string, index: number, aspect: number, big = false, rev?: number): string {
   const w = big ? 1600 : 720;
-  return `https://picsum.photos/seed/fc${photo}${index}/${w}/${Math.round(w / aspect)}`;
+  return `https://picsum.photos/seed/fc${photo}${index}/${w}/${Math.round(w / aspect)}${rev === undefined ? '' : `?rev=${rev}`}`;
 }
 
 /** 64 bins per channel over the output range. */
