@@ -52,11 +52,23 @@ impl Core {
         let export = &self.prefs.export;
         let mut preview = template::preview(&export.template, &naming, export.format.extension());
         preview.destination = self.export_destination(scan);
-        preview.writable = preview
-            .destination
-            .as_ref()
-            .and_then(|d| self.writable.get(d).copied());
         Some(preview)
+    }
+
+    /// Once for each folder: an export checks again before its plan.
+    pub(super) fn check_writable(&mut self, scan: &ScanId, tx: &mut Tx) {
+        if self.offline.contains_key(scan) {
+            return;
+        }
+        let Some(folder) = self
+            .export_destination(scan)
+            .filter(|f| !self.writable.contains_key(f))
+        else {
+            return;
+        };
+        if self.checking_writable.insert(folder.clone()) {
+            tx.effects.push(Effect::CheckWritable { folder });
+        }
     }
 
     pub(super) fn export_destination(&self, scan: &ScanId) -> Option<PathBuf> {

@@ -421,10 +421,8 @@ pub struct NamePreview {
     /// Extension included; none when the template fails.
     pub name: Option<String>,
     pub error: Option<TemplateError>,
-    /// The destination (FR-EXP-10); none while "A folder…" has none.
+    /// The destination (FR-EXP-10); none while "A folder…" has none. Whether it can be written to: [`crate::Event::Destination`].
     pub destination: Option<std::path::PathBuf>,
-    /// None until the shell has checked.
-    pub writable: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -449,14 +447,12 @@ pub fn preview(template: &str, naming: &Naming, extension: &str) -> NamePreview 
             name: Some(format!("{name}.{extension}")),
             error: None,
             destination: None,
-            writable: None,
         },
         Err(e) => NamePreview {
             tokens,
             name: None,
             error: Some(e),
             destination: None,
-            writable: None,
         },
     }
 }

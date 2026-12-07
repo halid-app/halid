@@ -130,6 +130,17 @@ fn an_export_writes_its_frames_named_and_placed_as_set() {
     let (root, app) = start();
     let folder = roll(&root.path().join("scans/portra"), 4, 900, 600);
     let scan = app.imported(&folder, Process::C41);
+    // The Export tab's preview: whether its folder can be written to comes after (FR-EXP-10).
+    app.ok(Command::NamePreview {
+        frame: FrameId::for_index(1),
+    });
+    assert!(app.wait_for(|e| match e {
+        Event::Destination {
+            folder: f,
+            writable,
+        } if *f == folder.join("export") => Some(*writable),
+        _ => None,
+    }));
     for f in [1, 3] {
         app.ok(Command::ApplyAction {
             frame: FrameId::for_index(f),

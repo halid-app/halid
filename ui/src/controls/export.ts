@@ -2,7 +2,7 @@
 import type { Control, ExportPreset, NamePreview, Op, TokenSpec } from '../backend/contract.gen';
 import { CONTROLS, tipOf } from '../domain/controls';
 import { keyLabel } from '../keys/describe';
-import type { Values } from '../store/data';
+import type { DataState, Values } from '../store/data';
 import { viewChoice, type Specs } from './model';
 import { controlRow, group, note, settingRows, type Row, type RowButton } from './rows';
 
@@ -11,6 +11,7 @@ export interface ExportInput {
   values: Values;
   tokens: TokenSpec[];
   preview: NamePreview | null;
+  writable: DataState['writable'];
   presets: { list: readonly ExportPreset[]; chosen: string | null; changed: boolean };
 }
 
@@ -47,7 +48,7 @@ function presetRows({ list, chosen, changed }: ExportInput['presets'], act: Expo
 }
 
 export function exportRows(
-  { specs, values, tokens, preview, presets }: ExportInput,
+  { specs, values, tokens, preview, writable, presets }: ExportInput,
   act: ExportActions,
   buttons = true,
 ): Row[] {
@@ -86,7 +87,7 @@ export function exportRows(
             key: 'destination',
             label: '',
             path,
-            warning: preview?.writable === false ? 'read-only drive' : undefined,
+            warning: writable[path] === false ? 'read-only drive' : undefined,
           },
         ]
       : folder

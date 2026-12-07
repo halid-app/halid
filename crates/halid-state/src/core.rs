@@ -435,6 +435,8 @@ pub struct Core {
     last_setups: Vec<SetupView>,
     /// Export destinations the shell checked, and whether each can be written to (FR-EXP-10).
     writable: BTreeMap<PathBuf, bool>,
+    /// Those it is checking for the Export tab ([`Effect::CheckWritable`]).
+    checking_writable: BTreeSet<PathBuf>,
     /// The file names last asked about in each destination that are there.
     existing: BTreeMap<PathBuf, BTreeSet<String>>,
     exports: crate::jobs::Queue,
@@ -582,6 +584,7 @@ impl Core {
             waiting: Work::default(),
             last_setups: Vec::new(),
             writable: BTreeMap::new(),
+            checking_writable: BTreeSet::new(),
             existing: BTreeMap::new(),
             exports: crate::jobs::Queue::default(),
             next_rev: 0,
@@ -674,8 +677,6 @@ impl Core {
     /// Where a command would export to, and the names a plan would write there.
     fn destination_check(&self, command: &Command) -> Option<(PathBuf, Vec<String>)> {
         let (scan, names) = match (command, &self.open) {
-            // The Export tab's preview: where the open scan's files would go.
-            (Command::NamePreview { .. }, Some((scan, _))) => (scan, Vec::new()),
             (
                 Command::PlanExport {
                     scan,
@@ -1090,6 +1091,8 @@ impl Core {
                 let preview = self
                     .name_preview(scan, &v.meta.id, &frame)
                     .ok_or_else(|| not_found(Thing::Frame, &frame))?;
+                let scan = scan.clone();
+                self.check_writable(&scan, tx);
                 Ok(Reply::NamePreview { preview })
             }
             Command::SetLibraryQuery { query } => {
@@ -1261,7 +1264,13 @@ impl Core {
                 writable,
                 existing,
             } => {
-                self.writable.insert(folder.clone(), writable);
+                self.checking_writable.remove(&folder);
+                if self.writable.insert(folder.clone(), writable) != Some(writable) {
+                    tx.events.push(Event::Destination {
+                        folder: folder.clone(),
+                        writable,
+                    });
+                }
                 self.existing.insert(folder, existing.into_iter().collect());
                 Ok(Reply::Done)
             }

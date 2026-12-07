@@ -110,6 +110,7 @@ const dataPart = (d: DataState, active: number) => {
     exportPresets: d.exportPresets,
     presetChanged: d.presetChanged,
     exportPreset: d.preferences?.exportPreset ?? null,
+    writable: d.writable,
   };
 };
 
@@ -161,7 +162,7 @@ export function usePreferenceRows(): Row[] {
 /** The Export tab's, without its buttons, named by the plan. */
 function dialogRows(
   plan: ExportPlan | null,
-  d: Pick<DataState, 'catalog' | 'preferenceValues' | 'exportPresets' | 'presetChanged' | 'preferences'>,
+  d: Pick<DataState, 'catalog' | 'preferenceValues' | 'exportPresets' | 'presetChanged' | 'preferences' | 'writable'>,
 ): Row[] {
   if (!plan) return [];
   const input = {
@@ -169,6 +170,7 @@ function dialogRows(
     values: d.preferenceValues,
     tokens: d.catalog.tokens,
     preview: plan.preview,
+    writable: d.writable,
     presets: presetsOf(d),
   };
   return exportRows(input, EXPORT_ACTIONS, false);
@@ -181,9 +183,10 @@ export function useExportDialogRows(): Row[] {
   const exportPresets = useData((d) => d.exportPresets);
   const presetChanged = useData((d) => d.presetChanged);
   const preferences = useData((d) => d.preferences);
+  const writable = useData((d) => d.writable);
   return useMemo(
-    () => dialogRows(plan, { catalog, preferenceValues, exportPresets, presetChanged, preferences }),
-    [plan, catalog, preferenceValues, exportPresets, presetChanged, preferences],
+    () => dialogRows(plan, { catalog, preferenceValues, exportPresets, presetChanged, preferences, writable }),
+    [plan, catalog, preferenceValues, exportPresets, presetChanged, preferences, writable],
   );
 }
 
