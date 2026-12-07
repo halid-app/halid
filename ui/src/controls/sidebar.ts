@@ -31,6 +31,7 @@ export interface SidebarInput {
   preferences: Values;
   tokens: TokenSpec[];
   namePreview: NamePreview | null;
+  writable: ExportInput['writable'];
   /** In Review: 1 without a selection (FR-ROLL-03). */
   selected: number;
   presets: ExportInput['presets'];
@@ -277,7 +278,14 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
 
     case 'Export':
       return exportRows(
-        { specs, values: input.preferences, tokens: input.tokens, preview: input.namePreview, presets: input.presets },
+        {
+          specs,
+          values: input.preferences,
+          tokens: input.tokens,
+          preview: input.namePreview,
+          writable: input.writable,
+          presets: input.presets,
+        },
         act.export,
       );
   }

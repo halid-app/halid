@@ -108,6 +108,8 @@ export interface DataState {
   catalog: Catalog;
   /** The export queue: running, waiting, then finished jobs (FR-EXP-05). */
   exports: JobView[];
+  /** Export destinations by folder, as the shell last found them: whether each can be written to (FR-EXP-10). */
+  writable: Record<string, boolean>;
 }
 
 /** Settings by control, as the registry reads them. */
@@ -139,6 +141,7 @@ export const emptyData = (): DataState => ({
   clipboard: null,
   catalog: { formats: [], stocks: [], rawExtensions: [], controls: [], tokens: [] },
   exports: [],
+  writable: {},
 });
 
 export const useData = create<DataState>()(emptyData);
@@ -215,6 +218,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, view: e.view };
     case 'exports':
       return { ...s, exports: e.jobs };
+    case 'destination':
+      return { ...s, writable: { ...s.writable, [e.folder]: e.writable } };
     case 'scanOpened': {
       const { snapshot: o } = e;
       return {

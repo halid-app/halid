@@ -383,6 +383,14 @@ impl Shell {
                         existing,
                     });
                 }
+                Effect::CheckWritable { folder } => self.previews.aside(move |report| {
+                    let writable = files::writable(&folder);
+                    report(Fact::DestinationChecked {
+                        folder,
+                        writable,
+                        existing: Vec::new(),
+                    });
+                }),
                 Effect::SaveAll => self.saving_all = true,
                 Effect::KeepThumbs { scans } => self.previews.keep_thumbs_of(&scans),
                 Effect::DropPreviews {
@@ -728,6 +736,7 @@ fn touches_saved_state(effect: &Effect) -> bool {
         | Effect::SaveAll
         | Effect::SaveAgain { .. }
         | Effect::CheckDestination { .. }
+        | Effect::CheckWritable { .. }
         | Effect::KeepThumbs { .. }
         | Effect::DropPreviews { .. }
         | Effect::Analyse { .. }

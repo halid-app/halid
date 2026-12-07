@@ -6,17 +6,18 @@ use super::*;
 #[test]
 fn a_frame_is_named_by_the_template() {
     let mut core = opened(12);
-    // The shell checks where it would go before the preview: `writable`.
-    let preview_checked = |core: &mut Core, writable| {
-        let out = core.handle(Input::Command(Command::NamePreview {
+    let preview = |core: &mut Core| match ok(command(
+        core,
+        Command::NamePreview {
             frame: FrameId::for_index(7),
-        }));
-        match ok(answer_first(core, out, writable)).response.outcome {
-            Outcome::Ok(Reply::NamePreview { preview }) => preview,
-            other => panic!("{other:?}"),
-        }
+        },
+    ))
+    .response
+    .outcome
+    {
+        Outcome::Ok(Reply::NamePreview { preview }) => preview,
+        other => panic!("{other:?}"),
     };
-    let preview = |core: &mut Core| preview_checked(core, true);
     let first = preview(&mut core);
     assert_eq!(
         first.name.as_deref(),
@@ -24,13 +25,9 @@ fn a_frame_is_named_by_the_template() {
         "{{original}} by default"
     );
     assert_eq!(
-        (first.destination.as_deref(), first.writable),
-        (
-            Some(std::path::Path::new("/scans/portra/export")),
-            Some(true)
-        )
+        first.destination.as_deref(),
+        Some(std::path::Path::new("/scans/portra/export"))
     );
-    assert_eq!(preview_checked(&mut core, false).writable, Some(false));
     let set = |core: &mut Core, control, value: ControlValue| {
         ok(command(
             core,
@@ -90,6 +87,70 @@ fn a_frame_is_named_by_the_template() {
     };
     assert_eq!(tokens.len(), Token::ALL.len());
     assert!(tokens.iter().any(|t| t.name == "shotDate"));
+}
+
+/// The Export tab's preview waits for no test write on a share (#742): its folder is checked after, once (FR-EXP-10).
+#[test]
+fn the_preview_replies_before_its_folder_is_checked() {
+    let mut core = opened(12);
+    let folder = std::path::PathBuf::from("/scans/portra/export");
+    let ask = |core: &mut Core| {
+        let out = core.handle(Input::Command(Command::NamePreview {
+            frame: FrameId::for_index(7),
+        }));
+        assert!(
+            matches!(out.response.outcome, Outcome::Ok(Reply::NamePreview { .. })),
+            "{:?}",
+            out.response.outcome
+        );
+        out.effects
+            .into_iter()
+            .filter(|e| matches!(e, Effect::CheckWritable { .. }))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ask(&mut core),
+        [Effect::CheckWritable {
+            folder: folder.clone()
+        }]
+    );
+    assert_eq!(ask(&mut core), [], "not again while it's checked");
+    let checked = |core: &mut Core, writable| {
+        ok(core.handle(Input::Fact(Fact::DestinationChecked {
+            folder: folder.clone(),
+            writable,
+            existing: Vec::new(),
+        })))
+        .batch
+        .events
+        .into_iter()
+        .filter(|e| matches!(e, Event::Destination { .. }))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        checked(&mut core, false),
+        [Event::Destination {
+            folder: folder.clone(),
+            writable: false
+        }]
+    );
+    assert_eq!(ask(&mut core), [], "once for each folder");
+    // An export's own check tells the tab only what changed.
+    assert_eq!(checked(&mut core, false), []);
+    assert_eq!(
+        checked(&mut core, true),
+        [Event::Destination {
+            folder: folder.clone(),
+            writable: true
+        }]
+    );
+    // Offline, its folder isn't checked.
+    let mut core = opened(12);
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable {
+        scan: SCAN.into(),
+        gone: None,
+    })));
+    assert_eq!(ask(&mut core), []);
 }
 
 fn plan(

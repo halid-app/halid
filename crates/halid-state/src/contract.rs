@@ -2165,6 +2165,11 @@ pub enum Event {
     KeyMap {
         overrides: Vec<KeyOverride>,
     },
+    /// When the shell first checks a destination, and whenever a check finds it changed (FR-EXP-10).
+    Destination {
+        folder: PathBuf,
+        writable: bool,
+    },
     /// Every export job: running, waiting, then finished (FR-EXP-05).
     Exports {
         jobs: Vec<JobView>,
@@ -2423,6 +2428,10 @@ pub enum Effect {
     CheckDestination {
         folder: PathBuf,
         names: Vec<String>,
+    },
+    /// [`Fact::DestinationChecked`] for no names, off the thread: the Export tab waits for no test write on a share.
+    CheckWritable {
+        folder: PathBuf,
     },
     /// [`Fact::SavedAll`] after the batch that asked (FR-DATA-03).
     SaveAll,
