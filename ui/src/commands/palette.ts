@@ -227,6 +227,7 @@ function listed({ rolls, roll: r, offline, values, months, prefs, teaches }: Pal
     item('Import', 'setups.import', { in: ['import'] }),
     // A mode keeps the sidebar's key.
     item('Frame', 'edit.toggleSidebar', { in: ['edit', 'mode'] }),
+    item('Frame', 'edit.toggleFilmstrip', { in: ['edit', 'mode'] }),
     item('Preferences', 'prefs.open'),
     item('Preferences', 'keymap.open'),
     // Listed, not only found: no key changes the scale (NFR-ACC-01).

@@ -1,9 +1,11 @@
 // Edit's zoom and pan (FR-VIEW-03): the centre is normalised to the frame's output, so it holds when the window changes.
 import type { Size } from '../domain/shape';
+import { filmstripHeight } from '../domain/filmstrip';
+import { fmt } from '../domain/formats';
 import { centreKeeping, doubleClicked, pinched, stepZoom, zoomView, type Zoom, type ZoomView } from '../domain/zoom';
 import tokens from '../styles/design-tokens.json';
 import { clampIndex } from '../lib/lists';
-import { useData } from './data';
+import { preferences, useData, type DataState } from './data';
 import type { SliceHost } from './slice';
 
 const { header, hintLine, modeBar, frameLine } = tokens.size;
@@ -11,10 +13,12 @@ const { header, hintLine, modeBar, frameLine } = tokens.size;
 interface TableState {
   sidebar: { width: number; hidden: boolean };
   mode: unknown;
+  /** The filmstrip's height under it: none while it's hidden. */
+  filmstrip: number;
 }
 
 /** What sits under the light table: a mode's bar, or with the sidebar hidden, the frame's line (§10.2). */
-export const underTable = (s: TableState): 'mode' | 'frame' | null =>
+export const underTable = (s: Pick<TableState, 'sidebar' | 'mode'>): 'mode' | 'frame' | null =>
   s.mode ? 'mode' : s.sidebar.hidden ? 'frame' : null;
 
 const UNDER = { mode: modeBar, frame: frameLine } as const;
@@ -24,8 +28,14 @@ export function tableSize(s: TableState, win: Size = { w: window.innerWidth, h: 
   const under = underTable(s);
   return {
     w: Math.max(100, win.w - (s.sidebar.hidden ? 0 : s.sidebar.width)),
-    h: Math.max(100, win.h - header - hintLine - (under ? UNDER[under] : 0)),
+    h: Math.max(100, win.h - header - hintLine - (under ? UNDER[under] : 0) - s.filmstrip),
   };
+}
+
+/** The filmstrip's height in a window `winH` high, as Edit shows the open scan (FR-LAB-01); none while it's hidden or there's no room. */
+export function filmstripRoom(d: Pick<DataState, 'preferences' | 'open' | 'rolls'>, winH: number): number {
+  const roll = d.open && d.rolls[d.open.roll];
+  return roll && preferences(d).editFilmstrip ? filmstripHeight(winH, fmt(roll.format).sp) : 0;
 }
 
 export interface ZoomState {
@@ -49,7 +59,7 @@ export interface ZoomActions {
   pinchAt(factor: number, point: [number, number]): void;
 }
 
-export type ZoomHost = SliceHost<ZoomState & TableState & { active: number }, Partial<ZoomState>>;
+export type ZoomHost = SliceHost<ZoomState & Omit<TableState, 'filmstrip'> & { active: number }, Partial<ZoomState>>;
 
 /** The active frame's output size in pixels, once a render has said. */
 function output(active: number): Size | null {
@@ -60,7 +70,7 @@ function output(active: number): Size | null {
 }
 
 export function zoomActions(host: ZoomHost): ZoomActions {
-  const table = () => tableSize(host.state());
+  const table = () => tableSize({ ...host.state(), filmstrip: filmstripRoom(useData.getState(), window.innerHeight) });
   /** The active frame at this zoom and centre, as the light table shows it now. */
   const view = (zoom: Zoom, centre: [number, number]): ZoomView | null => {
     const out = output(host.state().active);

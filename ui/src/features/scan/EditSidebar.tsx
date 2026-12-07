@@ -1,8 +1,7 @@
-import { useEffect, type MouseEvent } from 'react';
+import { useContext, useEffect, type MouseEvent } from 'react';
 import { commandTitle, invocation, runCommand, type CommandId } from '../../commands';
 import { useSidebarTabs } from '../../controls/live';
 import type { SidebarTabView } from '../../controls/sidebar';
-import { stripInfo } from '../../domain/ranges';
 import { recipeSteps } from '../../domain/recipes';
 import { correctionCommand } from '../../domain/steps';
 import type { DetailTab } from '../../domain/types';
@@ -22,6 +21,7 @@ import { LevelsHistogram } from './LevelsHistogram';
 import { StepReadoutLarge } from './StepReadoutLarge';
 import { ClipLegend } from './ClipOverlay';
 import { DetailControls } from '../controls/DetailControls';
+import { ZoomSlot } from './zoomSlot';
 
 const app = () => useApp.getState();
 
@@ -217,6 +217,7 @@ function SidebarFrame() {
   const { hist, verdict, rendered } = useActiveHistogram();
   // A button is live where its key is: in a mode, ↵ and ⌫ are the mode's.
   const scopes = useApp((s) => stateScopes(s).join(' ')).split(' ') as Scope[];
+  const { setSlot, setLoadSlot } = useContext(ZoomSlot);
   if (!open || !frame) return null;
   const per = open.framesPerStrip;
   const corners = frame.edit.geometry.corners?.origin;
@@ -225,12 +226,10 @@ function SidebarFrame() {
       data-component="SidebarFrame"
       className="flex min-w-0 flex-none flex-col gap-2.25 border-t border-line-subtle bg-frame-panel px-4.5 pt-3 pb-3.5"
     >
+      {/* Two columns: what the frame is on the left; how it's shown, and its corners, on the right. */}
       <div className="flex flex-wrap items-center gap-2">
         <FrameHeading frame={frame} />
-        <div className="flex-1" />
-        <span className="font-mono text-hint font-medium text-fg-tertiary">
-          {stripInfo(states.length, per, active)}
-        </span>
+        <div ref={setSlot} className="ml-auto flex empty:hidden" />
       </div>
       <div className="flex min-w-0 items-baseline gap-2.5">
         <ExposureReadout ev={rendered ? hist.ev : null} verdict={verdict} />
@@ -241,7 +240,10 @@ function SidebarFrame() {
           </span>
         )}
       </div>
-      <ExposureHint verdict={verdict} />
+      <div className="-mt-1.5 flex min-w-0 items-baseline gap-2.5">
+        <ExposureHint verdict={verdict} />
+        <div ref={setLoadSlot} className="ml-auto flex empty:hidden" />
+      </div>
       <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
       <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
         {FRAME_BUTTONS.map(({ label, command, primary }) => (

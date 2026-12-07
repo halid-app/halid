@@ -17,11 +17,11 @@ describe('zoomView', () => {
     expect(zoomText('fit', v)).toBe('FIT · 17%');
   });
 
-  it('keeps a frame that fills the height clear of the zoom control under it', () => {
+  it('leaves as much room over a frame that fills the height as under it', () => {
     const tall = { w: 1600, h: 600 };
     const v = zoomView('fit', [0.5, 0.5], output, tall);
     expect(v.top).toBeCloseTo(14);
-    expect(tall.h - (v.top + v.h)).toBeCloseTo(44);
+    expect(tall.h - (v.top + v.h)).toBeCloseTo(14);
     expect(v.overflows).toBe(false);
   });
 

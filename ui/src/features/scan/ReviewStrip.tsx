@@ -52,9 +52,11 @@ interface TileProps {
   before: BeforeShows | null;
   width: number;
   height: number;
+  /** Edit's filmstrip: a click only goes to it, and it stays at the tile's size, so a correction renders the picture, not its thumbnail again. */
+  inEdit?: boolean;
 }
 
-const Tile = memo(function Tile({ id, index, active, before, width, height }: TileProps) {
+export const Tile = memo(function Tile({ id, index, active, before, width, height, inEdit = false }: TileProps) {
   useKeymap();
   const frame = useFrame(id);
   const scan = useData((d) => d.open?.scan.id);
@@ -67,7 +69,7 @@ const Tile = memo(function Tile({ id, index, active, before, width, height }: Ti
   const rendered = !!frame?.stats;
   const output = frame?.layout?.outputSize;
   // Once its shape is known, the frame at its own size, over its tile until it comes (SPEC §9.4).
-  const px = ownSize(output, width, height);
+  const px = inEdit ? null : ownSize(output, width, height);
   const [pw, ph] = [px?.w ?? 0, px?.h ?? 0];
   const picture = useMemo(() => {
     if (!scan || !variant) return { src: '' };
@@ -84,12 +86,12 @@ const Tile = memo(function Tile({ id, index, active, before, width, height }: Ti
       width={width}
       height={height}
       active={active}
-      title={`Double-click or ${keyLabel('view.toggleEdit', ['scan'])} to edit`}
+      title={inEdit ? undefined : `Double-click or ${keyLabel('view.toggleEdit', ['scan'])} to edit`}
       onClick={(e) => {
         e.stopPropagation();
         pickFrame(index, e.shiftKey);
       }}
-      onDoubleClick={() => editFrame(index)}
+      onDoubleClick={inEdit ? undefined : () => editFrame(index)}
       onShown={() => shown(id, 'tile')}
       latestRender={frame?.stats}
       // The camera's preview, standing in, as the scan turns its captures; a render has its own turns.

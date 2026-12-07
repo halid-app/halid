@@ -15,6 +15,7 @@ import type {
 } from '../backend/contract.gen';
 import { KEYS_CHANGED } from '../controls/preferences';
 import { isActive } from '../domain/exportJobs';
+import { FILMSTRIP_MIN_WINDOW } from '../domain/filmstrip';
 import { findScan, scansOf, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { REVIEW_PAGES } from '../domain/ranges';
@@ -26,7 +27,7 @@ import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type 
 import { selfTest } from '../gpu/selftest';
 import { clampIndex, cycle } from '../lib/lists';
 import { keyLabel } from '../keys/describe';
-import { frameAt, openStates, rollOnShow, useData, type OnShow } from './data';
+import { frameAt, openStates, preferences, rollOnShow, useData, type OnShow } from './data';
 import { errorText, undoable } from './messages';
 import { hideFocusTip } from './tip';
 import {
@@ -193,6 +194,8 @@ export interface Actions
   setClipping(on: boolean): void;
   setSidebarWidth(w: number): void;
   toggleSidebar(): void;
+  /** Edit's filmstrip shown or hidden, remembered as a preference (FR-LAB-01). */
+  toggleFilmstrip(): Promise<void>;
 
   /** Review and Edit's Ctrl ⇧ D: a copy of the variant on show, which is shown then. */
   duplicateOpen(): Promise<void>;
@@ -583,6 +586,16 @@ export const useApp = create<Store>()((set, get) => {
     },
     setSidebarWidth(w) {
       layout({ ...get().sidebar, width: clampWidth(w) });
+    },
+    async toggleFilmstrip() {
+      if (window.innerHeight < FILMSTRIP_MIN_WINDOW)
+        return get().toast('No room for the filmstrip in a window this short');
+      await get().setPreference('editFilmstrip', { type: 'cycle', direction: 'increase' });
+      get().toast(
+        preferences().editFilmstrip
+          ? 'Filmstrip shown'
+          : `Filmstrip hidden · ${keyLabel('edit.toggleFilmstrip')} shows it`,
+      );
     },
     toggleSidebar() {
       const hidden = !get().sidebar.hidden;

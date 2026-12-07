@@ -18,10 +18,9 @@ const block = (group: readonly LabControl[], film: FilmType): HintSpec[] => {
   return [{ keys, block: true, label: `${on.map((k) => k.toUpperCase()).join(' ')} ±` }];
 };
 
-// Accept, Prev steps, Skip and Reset are the frame panel's buttons in Edit, so a narrow window drops accept before frame and undo. `controls`: Tab has some to go to.
-const edit = (controls: boolean, film: FilmType): HintSpec[] => [
-  ...block(STEP_GROUPS.tone, film),
-  ...block(STEP_GROUPS.colour, film),
+// Accept, Prev steps, Skip and Reset are the frame panel's buttons in Edit, so a narrow window drops accept before frame and undo. `controls`: Tab has some to go to; `steps`: the sidebar is hidden, so the Lab tab's buttons don't print them, and the line stays the same from tab to tab; `filmstrip`: the window has room for it.
+const edit = (controls: boolean, film: FilmType, steps: boolean, filmstrip: boolean): HintSpec[] => [
+  ...(steps ? [...block(STEP_GROUPS.tone, film), ...block(STEP_GROUPS.colour, film)] : []),
   { modifier: COARSE, label: `×${preferences().steps.coarseMultiplier}` },
   { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
   act('frame.undo', 'undo'),
@@ -29,6 +28,9 @@ const edit = (controls: boolean, film: FilmType): HintSpec[] => [
   act('frame.toggleAccept', 'toggle accept'),
   // Held, not clicked: a click would leave it showing.
   { keys: ['view.before'], label: 'hold: before' },
+  // What's round the picture, with the before view: the keys that give it room.
+  act('edit.toggleSidebar', 'sidebar'),
+  ...(filmstrip ? [act('edit.toggleFilmstrip', 'filmstrip')] : []),
   ...(controls ? [act('edit.focusControls', 'controls')] : []),
   act('edit.crop', 'crop'),
   act('edit.corners', 'corners'),
@@ -120,9 +122,11 @@ export const scanHints = (
   controls = true,
   selected = 1,
   film: FilmType = 'c41',
+  steps = true,
+  filmstrip = true,
 ): KeyHint[] =>
   open && detail
     ? resolveHints(mode(open), ['mode'])
     : detail
-      ? resolveHints(edit(controls, film), SCREEN_SCOPES.detail)
+      ? resolveHints(edit(controls, film, steps, filmstrip), SCREEN_SCOPES.detail)
       : resolveHints(review(reviewMode, selected), SCREEN_SCOPES.scan);

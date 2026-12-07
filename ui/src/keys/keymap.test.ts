@@ -127,6 +127,8 @@ describe('hint lines match the handoff', () => {
       '↵',
       'Space',
       '\\',
+      'Ctrl B',
+      'V',
       'Tab',
       'C',
       '⇧C',
@@ -147,6 +149,14 @@ describe('hint lines match the handoff', () => {
 
   it('Edit leaves Tab out where it has no controls to go to: the Lab tab, the sidebar hidden', () => {
     expect(keysOf(scanHints(true, 'grid', null, false))).not.toContain('Tab');
+  });
+
+  it('Edit leaves V out in a window too short for the filmstrip', () => {
+    expect(keysOf(scanHints(true, 'grid', null, true, 1, 'c41', true, false))).not.toContain('V');
+  });
+
+  it('Edit leaves the steps out while the sidebar, whose Lab tab prints them, is shown, and keeps Shift’s multiplier', () => {
+    expect(keysOf(scanHints(true, 'grid', null, true, 1, 'c41', false)).slice(0, 3)).toEqual(['⇧', '← →', 'Ctrl Z']);
   });
 
   it('a sampler', () => {
@@ -395,6 +405,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Ctrl', '0'], 'Zoom to fit'],
       [['Ctrl', '1'], 'Zoom 100%'],
       [['Ctrl', 'B'], 'Hide / show the sidebar'],
+      [['V'], 'Hide / show the filmstrip'],
       [['Alt', 'arrows'], 'Pan when zoomed (⇧ further)'],
     ],
   },

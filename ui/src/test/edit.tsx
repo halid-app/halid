@@ -69,10 +69,10 @@ export async function press(combo: string) {
   await settle();
 }
 
-/** A CineStill frame in Edit (16, CORRECTED D+2 M−1, by default), on a tab. */
-export async function openEdit(tab?: string, index = 15) {
+/** A CineStill frame in Edit (16, CORRECTED D+2 M−1, by default), on a tab; or another roll's (`hp`: HP5, 6×6). */
+export async function openEdit(tab?: string, index = 15, roll = 'cs') {
   stopIfLate();
-  await s().openScan('cs', index);
+  await s().openScan(roll, index);
   stopIfLate();
   useApp.setState({ screen: 'detail' });
   render(<App />);

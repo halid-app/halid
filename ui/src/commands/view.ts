@@ -40,6 +40,11 @@ export const viewCommands = defineCommands({
   },
   'edit.tab': { title: 'Edit tab', run: (a: { tab: DetailTab }) => s().setDetailTab(a.tab) },
   'edit.toggleSidebar': { title: 'Hide / show the sidebar', run: () => s().toggleSidebar() },
+  'edit.toggleFilmstrip': {
+    title: 'Hide / show the filmstrip',
+    keywords: ['strip', 'thumbnails', 'roll'],
+    run: () => void s().toggleFilmstrip(),
+  },
   // Edit's Tab is a console: from the image into the open tab's controls, Lab's steps too, and round them.
   'edit.focusControls': {
     title: 'Into the sidebar’s controls',

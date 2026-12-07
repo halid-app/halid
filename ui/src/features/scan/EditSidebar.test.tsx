@@ -253,9 +253,10 @@ describe('the samplers', () => {
 
 describe('the frame panel', () => {
   const live = () =>
-    [...document.querySelectorAll<HTMLButtonElement>('[data-component="SidebarFrame"] button')].map(
-      (b) => `${b.textContent?.split(' ')[0]} ${b.disabled ? 'off' : 'on'}`,
-    );
+    [...document.querySelectorAll<HTMLButtonElement>('[data-component="SidebarFrame"] button')]
+      // The zoom's are the light table's, drawn here.
+      .filter((b) => !b.closest('[data-component="ZoomControl"]'))
+      .map((b) => `${b.textContent?.split(' ')[0]} ${b.disabled ? 'off' : 'on'}`);
 
   it('its buttons wait while a mode is open, whose ↵ and ⌫ they name (#626)', async () => {
     await openEdit();
@@ -439,5 +440,19 @@ describe('the histogram (FR-VIEW-02)', () => {
     await settle();
     expect(parade()?.textContent).toContain('LUMINANCE');
     expect(frame().stats?.histogram).toHaveLength(1);
+  });
+});
+
+describe('the hint line', () => {
+  const line = () => document.querySelector('[data-component="KeyHintLine"]')?.textContent ?? '';
+
+  it('names the step keys only with the sidebar hidden, the same on every tab', async () => {
+    await openEdit('Frame');
+    expect(line()).not.toContain('D K S ±');
+    expect(line()).toContain('×4');
+    await press('Ctrl+KeyB');
+    expect(line()).toContain('D K S ±');
+    // Shown again: the window remembers it for the tests after.
+    await press('Ctrl+KeyB');
   });
 });

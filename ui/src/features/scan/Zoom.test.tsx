@@ -5,9 +5,9 @@ import { backend } from '../../backend';
 import { useData } from '../../store/data';
 import { frame, openEdit, press, s, settle } from '../../test/edit';
 
-const readout = () => document.querySelector('[data-component="ZoomControl"] span')?.textContent;
+const readout = () => document.querySelector('[data-component="ZoomControl"] [data-part="zoom"]')?.textContent;
 const navigator = () => document.querySelector('[data-component="ZoomNavigator"]');
-const loadText = () => document.querySelector('[data-component="ZoomControl"] span:last-child')?.textContent;
+const loadText = () => document.querySelector('[data-part="zoom-load"]')?.textContent ?? '';
 const output = () => frame().layout!.outputSize;
 
 /** Hold a key down (no key up), as `\` is held. */
@@ -53,6 +53,21 @@ async function detailLoaded(width: number) {
 }
 
 describe('zoom', () => {
+  it('has its control in the frame panel, and on the frame’s line with the sidebar hidden', async () => {
+    await openEdit('Lab');
+    expect(document.querySelector('[data-component="SidebarFrame"] [data-component="ZoomControl"]')).not.toBeNull();
+    // The zoom itself goes to 100% from fit, and back, as a double click on the frame does.
+    const zoom = () => document.querySelector<HTMLButtonElement>('[data-component="ZoomControl"] [data-part="zoom"]')!;
+    act(() => zoom().click());
+    expect(s().zoom).toBe(1);
+    act(() => zoom().click());
+    expect(s().zoom).toBe('fit');
+    await press('Ctrl+KeyB');
+    expect(document.querySelector('[data-component="FrameLine"] [data-component="ZoomControl"]')).not.toBeNull();
+    // Shown again: the window remembers it for the tests after.
+    await press('Ctrl+KeyB');
+  });
+
   it('Ctrl = and Ctrl − step through 25–400% and back to fit; Ctrl 1 is 100%, Ctrl 0 fits', async () => {
     await openEdit('Lab');
     expect(s().zoom).toBe('fit');
