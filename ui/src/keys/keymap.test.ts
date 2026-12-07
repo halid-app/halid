@@ -127,6 +127,8 @@ describe('hint lines match the handoff', () => {
       '↵',
       'Space',
       '\\',
+      'Ctrl B',
+      'V',
       'Tab',
       'C',
       '⇧C',
@@ -134,7 +136,6 @@ describe('hint lines match the handoff', () => {
       'H',
       'P',
       'Ctrl = −',
-      'V',
       '1–5',
       'Z',
       '?',
@@ -148,6 +149,14 @@ describe('hint lines match the handoff', () => {
 
   it('Edit leaves Tab out where it has no controls to go to: the Lab tab, the sidebar hidden', () => {
     expect(keysOf(scanHints(true, 'grid', null, false))).not.toContain('Tab');
+  });
+
+  it('Edit leaves V out in a window too short for the filmstrip', () => {
+    expect(keysOf(scanHints(true, 'grid', null, true, 1, 'c41', true, false))).not.toContain('V');
+  });
+
+  it('Edit leaves the steps out where the Lab tab’s buttons show their keys, and keeps Shift’s multiplier', () => {
+    expect(keysOf(scanHints(true, 'grid', null, true, 1, 'c41', false)).slice(0, 3)).toEqual(['⇧', '← →', 'Ctrl Z']);
   });
 
   it('a sampler', () => {

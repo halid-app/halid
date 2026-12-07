@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { FILMSTRIP_MIN_WINDOW } from '../domain/filmstrip';
+import { useWindowSize } from '../hooks/useWindowSize';
 import { helpHint } from '../keys/hints';
 import { KeyHintLine, ScreenLayout } from '../ui';
 import { StatusLine } from '../features/app/StatusLine';
@@ -22,10 +24,17 @@ function EditHints() {
   // With the sidebar hidden, Tab has no controls to go to.
   const controls = useApp((s) => !s.sidebar.hidden);
   const film = useData((d) => d.open?.variant.meta.filmType);
+  // The Lab tab's step buttons print their keys: the line names them only where they aren't on show.
+  const steps = useApp((s) => s.sidebar.hidden || s.detailTab !== 'Lab');
+  const filmstrip = useWindowSize().h >= FILMSTRIP_MIN_WINDOW;
   // The hints follow the step convention and the Shift multiplier.
   useData((d) => d.preferences);
   return (
-    <KeyHintLine help={helpHint()} hints={scanHints(true, 'grid', mode, controls, 1, film)} status={<StatusLine />} />
+    <KeyHintLine
+      help={helpHint()}
+      hints={scanHints(true, 'grid', mode, controls, 1, film, steps, filmstrip)}
+      status={<StatusLine />}
+    />
   );
 }
 
