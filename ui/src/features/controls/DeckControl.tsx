@@ -2,7 +2,6 @@ import { commitField } from '../../commands/controls';
 import type { ControlModel } from '../../controls/model';
 import { controlKeys } from '../../keys/describe';
 import { cn } from '../../lib/cn';
-import { useApp } from '../../store/app';
 import { ScopeTag } from './ScopeTag';
 import { Segmented, Slider } from '../../ui';
 import { LabelTip, labelTipOnFocus } from '../app/LabelTip';
@@ -92,13 +91,9 @@ function ChoiceControl({ c }: { c: ControlModel }) {
       control={{ id: c.id, disabled: c.disabled }}
       aria-label={c.label}
       size="sm"
-      options={c.options.map((o, i) => ({ value: String(i), label: o.label, why: o.why }))}
+      options={c.options.map((o, i) => ({ value: String(i), label: o.label }))}
       value={String(at)}
-      onChange={(i) => {
-        const o = c.options[Number(i)];
-        if (o.why) useApp.getState().toast(o.why);
-        else c.change({ type: 'set', value: o.value });
-      }}
+      onChange={(i) => c.change({ type: 'set', value: c.options[Number(i)].value })}
       accentSelected={() => c.changed}
       className="max-w-full flex-[0_1_auto] flex-wrap"
     />

@@ -28,8 +28,6 @@ export interface ControlText {
   toggle?: { on: string; off: string };
   /** A line under the control on what its value does, by value. */
   notes?: ByValue;
-  /** Choices shown but not offered, the registry not having them, and why: E-6. */
-  unavailable?: Readonly<Record<string, { label: string; why: string }>>;
 }
 
 const POINT = { place: 'levels' } as const;
@@ -42,7 +40,6 @@ export const CONTROLS = {
     label: 'Process',
     place: 'conversion',
     choices: { c41: 'C-41', bw: 'B&W' },
-    unavailable: { e6: { label: 'E-6 · not supported yet', why: 'E-6 slide film is not supported yet' } },
   },
   bwSource: {
     label: 'B&W made from',
@@ -321,16 +318,11 @@ export function valueText(control: Control, kind: ControlKind, value: ControlVal
 export interface ControlOption {
   value: ControlValue;
   label: string;
-  /** Shown but not offered: why not. */
-  why?: string;
 }
 
 /** A choice's or toggle's options, as a segmented control lists them: a toggle's default first. */
 export function optionsOf(control: Control, kind: ControlKind): ControlOption[] {
-  if (kind.type === 'choice') {
-    const unavailable = Object.entries(text(control).unavailable ?? {}).map(([value, u]) => ({ value, ...u }));
-    return [...kind.choices.map((c) => ({ value: c, label: choiceLabel(control, c) ?? c })), ...unavailable];
-  }
+  if (kind.type === 'choice') return kind.choices.map((c) => ({ value: c, label: choiceLabel(control, c) ?? c }));
   if (kind.type === 'toggle')
     return [kind.default, !kind.default].map((on) => ({ value: on, label: toggleLabel(control, on) }));
   return [];

@@ -6,13 +6,11 @@ import { useData } from '../store/data';
 export const PROCESS_LABELS = {
   c41: 'C-41',
   bw: 'B&W',
-  e6: 'E-6',
   ecn2: 'ECN-2',
 } as const satisfies Record<Process, string>;
 
 /** What picking a stock of this process tells the user. */
 export const PROCESS_NOTICES: Partial<Record<Process, string>> = {
-  e6: 'E-6 slide film is not supported yet — conversion will treat it as C-41',
   ecn2: 'ECN-2 motion-picture film is converted as C-41',
 };
 

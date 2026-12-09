@@ -991,7 +991,7 @@ fallback: boolean, status: GpuStatus, };
 
 export type PreviewRendering = "auto" | "gpu" | "cpu";
 
-export type Process = "c41" | "bw" | "e6" | "ecn2";
+export type Process = "c41" | "bw" | "ecn2";
 
 export type RawFile = { name: string, identity: RawIdentity, };
 

@@ -26,7 +26,7 @@ describe('the roll page', () => {
     const section = () => document.querySelector('[data-component="RollConversion"]')?.textContent ?? '';
     // It names the variant it changes, and that it changes all its frames.
     expect(section()).toContain('CONVERSION · SCAN 2 · NEUTRAL · ALL 36 FRAMES');
-    expect(section()).toContain('E-6 · not supported yet');
+    expect(section()).not.toContain('E-6');
     expect(section()).not.toContain('B&W made from');
     // Process: ↑ to B&W, and the B&W source shows with what it does.
     act(() => (document.querySelector('[data-ctl="process"]') as HTMLElement).focus());
@@ -34,10 +34,6 @@ describe('the roll page', () => {
     expect(d().rollVariant?.meta.filmType).toBe('bw');
     expect(section()).toContain('B&W made from');
     expect(section()).toContain('All three camera channels, weighted like the eye — the most natural grey.');
-    // E-6 is shown, not offered.
-    fireEvent.click(document.querySelector('[data-ctl="process"] button[aria-disabled="true"]')!);
-    expect(s().toastMsg).toBe('E-6 slide film is not supported yet');
-    expect(d().rollVariant?.meta.filmType).toBe('bw');
     // Another variant shows its own.
     await press('Escape');
     await press('KeyJ'); // warm

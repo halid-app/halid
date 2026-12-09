@@ -13,16 +13,8 @@ use super::FilmType;
 pub enum Process {
     C41,
     Bw,
-    /// Slide film: can be recorded, but isn't converted yet.
-    E6,
     /// Motion-picture negative: converted as C-41 for now.
     Ecn2,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProcessNotice {
-    NotSupportedYet,
-    ConvertsAsC41,
 }
 
 impl Process {
@@ -30,15 +22,7 @@ impl Process {
     pub fn film_type(self) -> FilmType {
         match self {
             Process::Bw => FilmType::Bw,
-            Process::C41 | Process::E6 | Process::Ecn2 => FilmType::C41,
-        }
-    }
-
-    pub fn notice(self) -> Option<ProcessNotice> {
-        match self {
-            Process::C41 | Process::Bw => None,
-            Process::E6 => Some(ProcessNotice::NotSupportedYet),
-            Process::Ecn2 => Some(ProcessNotice::ConvertsAsC41),
+            Process::C41 | Process::Ecn2 => FilmType::C41,
         }
     }
 }
@@ -171,8 +155,7 @@ mod tests {
             assert!(!c.formats.is_empty() && c.iso > 0, "{}", c.id);
             assert!(!c.id.starts_with("custom-"), "{}", c.id);
         }
-        // Every process is represented, so each notice can be exercised.
-        for p in [Process::C41, Process::Bw, Process::E6, Process::Ecn2] {
+        for p in [Process::C41, Process::Bw, Process::Ecn2] {
             assert!(cat.iter().any(|c| c.process == p), "{p:?}");
         }
     }
@@ -207,12 +190,9 @@ mod tests {
     }
 
     #[test]
-    fn film_type_and_notices_follow_the_process() {
+    fn film_type_follows_the_process() {
         assert_eq!(Process::Bw.film_type(), FilmType::Bw);
         assert_eq!(Process::Ecn2.film_type(), FilmType::C41);
-        assert_eq!(Process::E6.notice(), Some(ProcessNotice::NotSupportedYet));
-        assert_eq!(Process::Ecn2.notice(), Some(ProcessNotice::ConvertsAsC41));
-        assert_eq!(Process::C41.notice(), None);
     }
 
     #[test]
