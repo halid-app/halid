@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the app's own commands (dispatch, subscribe, quit, log_ui, app_info, third_party_notices), the folder picker for import and export, the key map's open and save pickers, showing an export's folder, the UI's scale: the webview's zoom and the window's minimum size, and Halid's GitHub in the browser, when asked: Report a problem's new-issue page, and the pages the changelog links to; no other site.",
+  "description": "The main window: the app's own commands (dispatch, subscribe, quit, log_ui, app_info, third_party_notices), the folder picker for import and export, the key map's open and save pickers, showing an export's folder, the UI's scale: the webview's zoom, the window's minimum size, and its place when that minimum grows it past the screen's edge, and Halid's GitHub in the browser, when asked: Report a problem's new-issue page, and the pages the changelog links to; no other site.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "core:webview:allow-set-webview-zoom",
     "core:window:allow-set-min-size",
+    "core:window:allow-set-position",
     "dialog:allow-open",
     "dialog:allow-save",
     "opener:allow-reveal-item-in-dir",

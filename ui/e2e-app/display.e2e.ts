@@ -48,4 +48,27 @@ describe('the UI scale', () => {
     expect(back.ratio).toBeCloseTo(at100.ratio, 2);
     expect(Math.abs(back.width - back.window)).toBeLessThanOrEqual(1);
   });
+
+  it('brings a window 200% grows past the screen’s edge back onto it (#748)', async () => {
+    const area = await browser.execute(() => {
+      const s = screen as Screen & { availLeft: number; availTop: number };
+      return { x: s.availLeft, y: s.availTop, width: s.availWidth, height: s.availHeight };
+    });
+    // In the bottom-right corner at 100%'s minimum, so 200%'s grows it past both edges.
+    const { width, height } = MIN_PAGE;
+    await browser.setWindowRect(area.x + area.width - width, area.y + area.height - height, width, height);
+    await scale('200');
+    await browser.waitUntil(async () => (await browser.getWindowRect()).height > height, {
+      timeoutMsg: 'the window never grew',
+    });
+    await browser.waitUntil(
+      async () => {
+        const at = await browser.getWindowRect();
+        const inside = (from: number, size: number, start: number, room: number) =>
+          from >= start && from + size <= start + room;
+        return inside(at.x, at.width, area.x, area.width) && inside(at.y, at.height, area.y, area.height);
+      },
+      { timeoutMsg: 'the window stayed past the screen’s edge' },
+    );
+  });
 });

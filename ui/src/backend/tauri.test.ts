@@ -38,8 +38,36 @@ vi.mock('@tauri-apps/api/webview', () => ({
       drops.push(handler);
       return () => unlistened++;
     },
+    setZoom: async () => {},
   }),
 }));
+// In device pixels, on a MacBook's screen: its work area starts below the menu bar.
+const frame = { x: 0, y: 0, width: 0, height: 0 };
+let titleBar = 0;
+const moves: [number, number][] = [];
+vi.mock('@tauri-apps/api/window', async () => {
+  const { PhysicalPosition, PhysicalSize } = await import('@tauri-apps/api/dpi');
+  return {
+    currentMonitor: async () => ({
+      scaleFactor: 2,
+      workArea: { position: new PhysicalPosition(0, 64), size: new PhysicalSize(3024, 1900) },
+    }),
+    getCurrentWindow: () => ({
+      outerSize: async () => new PhysicalSize(frame.width, frame.height),
+      innerSize: async () => new PhysicalSize(frame.width, frame.height - titleBar),
+      outerPosition: async () => new PhysicalPosition(frame.x, frame.y),
+      // As tao meets a minimum for the inside: the window grows, its top-left corner kept.
+      setMinSize: async (min: { width: number; height: number }) => {
+        frame.width = Math.max(frame.width, min.width * 2);
+        frame.height = Math.max(frame.height, min.height * 2 + titleBar);
+      },
+      setPosition: async (to: { x: number; y: number }) => {
+        moves.push([to.x, to.y]);
+        Object.assign(frame, { x: to.x, y: to.y });
+      },
+    }),
+  };
+});
 
 describe('the desktop app backend', () => {
   it('says why the engine refused a command: it stopped, or never started and why (NFR-REL-03)', async () => {
@@ -110,5 +138,21 @@ describe('the desktop app backend', () => {
     expect(got).toEqual(['/Volumes/SCANS/roll 13']);
     stop();
     expect(unlistened).toBe(1);
+  });
+
+  it('keeps a window the scale grows on the screen, and leaves one it doesn’t grow where it is (#748)', async () => {
+    const { createTauriBackend } = await import('./tauri');
+    const b = await createTauriBackend();
+    // Low on the screen, its title bar outside the page as on Windows: 200%'s minimum is the work area less the bar.
+    titleBar = 64;
+    Object.assign(frame, { x: 200, y: 600, width: 2880, height: 1800 });
+    await b.platform.setScale(2);
+    expect(frame).toEqual({ x: 0, y: 64, width: 3024, height: 1900 });
+    // Partly off the screen by hand, and already bigger than 100%'s minimum.
+    titleBar = 0;
+    Object.assign(frame, { x: 2000, y: 1500, width: 2000, height: 1200 });
+    moves.length = 0;
+    await b.platform.setScale(1);
+    expect(moves).toEqual([]);
   });
 });
