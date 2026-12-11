@@ -59,7 +59,7 @@ export function relinkActions(host: RelinkHost): RelinkActions {
       }
       host.close();
       const files = findScan(data().rolls, scan)?.entry.summary?.frames.length ?? 0;
-      host.toast(reply.wroteState ? stateWrittenText(name, files) : backOnlineText(name, path));
+      host.say(reply.wroteState ? stateWrittenText(name, files) : backOnlineText(name, path));
     } catch (e) {
       if (!(e instanceof CommandFailure)) throw e;
       if (e.error.type === 'notThisScan') {
@@ -69,7 +69,7 @@ export function relinkActions(host: RelinkHost): RelinkActions {
       }
       host.close();
       const text = errorText(e.error);
-      if (text) host.toast(text);
+      if (text) host.say(text);
     }
   };
 

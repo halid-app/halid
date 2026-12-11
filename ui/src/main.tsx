@@ -25,7 +25,7 @@ try {
   await startSession();
   catchFailures(
     (f) => useApp.getState().fail(f),
-    (msg) => useApp.getState().toast(msg),
+    (msg) => useApp.getState().say(msg),
   );
   root.render(
     <StrictMode>

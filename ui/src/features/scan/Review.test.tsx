@@ -27,17 +27,17 @@ describe('accept strip', () => {
     await settle();
     expect(states(15, 18)).toEqual(['accepted', 'accepted', 'accepted', 'auto']);
     expect(s().active).toBe(18);
-    expect(s().toastMsg).toBe('Accepted frames 16–18 · Ctrl Z undoes');
+    expect(s().status).toBe('Accepted frames 16–18 · Ctrl Z undoes');
     await press('KeyV'); // Single: frame 19 alone
     await press('Shift+Enter');
     await settle();
     expect(states(18, 19)).toEqual(['accepted', 'auto']);
-    expect(s().toastMsg).toBe('Accepted frame 19 · Ctrl Z undoes');
+    expect(s().status).toBe('Accepted frame 19 · Ctrl Z undoes');
     await press('KeyV'); // Overview: the strip of frames 19–24
     await press('Shift+Enter');
     await settle();
     expect(states(18, 24)).toEqual(['accepted', 'accepted', 'accepted', 'accepted', 'accepted', 'accepted', 'auto']);
-    expect(s().toastMsg).toBe('Accepted 5 of frames 19–24: the rest were accepted or skipped already · Ctrl Z undoes');
+    expect(s().status).toBe('Accepted 5 of frames 19–24: the rest were accepted or skipped already · Ctrl Z undoes');
   });
 });
 

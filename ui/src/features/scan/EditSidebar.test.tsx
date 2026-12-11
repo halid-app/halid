@@ -170,7 +170,7 @@ describe('the samplers', () => {
     for (let i = 0; i < 3; i++) await press('Shift+ArrowUp');
     expect(sampler().probe).toMatchObject({ on: 'holder' });
     await press('Enter');
-    expect(s().toastMsg).toMatch(/sample the unexposed film edge/);
+    expect(s().status).toMatch(/sample the unexposed film edge/);
     expect(variant().base.mode).toBe('auto');
     // Back down onto the rebate; N and Ctrl = change the view.
     for (let i = 0; i < 3; i++) await press('Shift+ArrowDown');
@@ -184,7 +184,7 @@ describe('the samplers', () => {
     await press('Enter');
     expect(s().mode).toBeNull();
     expect(variant().base).toMatchObject({ mode: 'manual', frame: 16 });
-    expect(s().toastMsg).toBe('Film base from frame 16’s rebate, for every frame');
+    expect(s().status).toBe('Film base from frame 16’s rebate, for every frame');
   });
 
   it('Ctrl+Z undoes the rectangle’s moves, a run at a time; how the capture shows stays', async () => {
@@ -231,7 +231,7 @@ describe('the samplers', () => {
     await press('ArrowLeft');
     await press('Enter');
     expect(s().mode).toBeNull();
-    expect(s().toastMsg).toMatch(/^Neutral picked: C[+−0]/);
+    expect(s().status).toMatch(/^Neutral picked: C[+−0]/);
     const { c, m, y } = frame().steps;
     expect({ c, m, y }).toEqual(probe?.kind === 'neutral' && { c: probe.steps.c, m: probe.steps.m, y: probe.steps.y });
   });
@@ -273,14 +273,14 @@ describe('the frame panel', () => {
     const last = d().open!.frameIds.length - 1;
     for (let i = 15; i < last; i++) await press('Enter');
     expect(s().active).toBe(last);
-    expect(s().toastMsg ?? '').not.toMatch(/Every frame/);
+    expect(s().status ?? '').not.toMatch(/Every frame/);
     await press('KeyX');
-    expect(s().toastMsg).toBe(`Every frame decided · ${keyLabel('export.open')} exports`);
+    expect(s().status).toBe(`Every frame decided · ${keyLabel('export.open')} exports`);
     // Only a decision that ends the roll says it: ↵ on the skipped frame leaves every frame decided, as it was.
-    await act(async () => s().toast('Something else'));
+    await act(async () => s().say('Something else'));
     await press('Enter');
     expect(frame().edit.state).not.toBe('auto');
-    expect(s().toastMsg).toBe('Something else');
+    expect(s().status).toBe('Something else');
   });
 });
 
@@ -297,10 +297,10 @@ describe('the Preferences sheet', () => {
     // ↓ stops at the first choice: the preset stays, and nothing is said.
     await press('ArrowDown');
     expect(d().preferences!.keys).toBe('letters');
-    expect(s().toastMsg).toBeNull();
+    expect(s().status).toBeNull();
     await press('ArrowUp');
     expect(d().preferences!.keys).toBe('numpad');
-    expect(s().toastMsg).toMatch(/^Numpad keys: Num 7 is \+D · Letters again in Preferences/);
+    expect(s().status).toMatch(/^Numpad keys: Num 7 is \+D · Letters again in Preferences/);
     await focusOn('stepDensity');
     await press('ArrowUp');
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.055);

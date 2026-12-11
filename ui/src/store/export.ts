@@ -11,7 +11,7 @@ import type {
   RollId,
 } from '../backend/contract.gen';
 import { choiceLabel } from '../domain/controls';
-import { cancelledToast, canReveal, folderKeptToast, isActive, startedToast } from '../domain/exportJobs';
+import { cancelledText, canReveal, folderKeptText, isActive, startedText } from '../domain/exportJobs';
 import { completion, insertToken } from '../domain/template';
 import { keyLabel } from '../keys/describe';
 import { clampIndex } from '../lib/lists';
@@ -126,7 +126,7 @@ const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
 const data = () => useData.getState();
 
 export function watchExport(app: typeof useApp) {
-  // A job that has just finished says so (ExportToast); a cancelled one, in a plain toast.
+  // A job that has just finished says so (ExportToast); a cancelled one, in the status line.
   useData.subscribe((d, prev) => {
     if (d.exports === prev.exports) return;
     const before = new Map(prev.exports.map((j) => [j.job, j.state.type]));
@@ -134,7 +134,7 @@ export function watchExport(app: typeof useApp) {
       const was = before.get(job.job);
       if (was !== 'running' && was !== 'waiting') continue;
       if (job.state.type === 'done') app.getState().showExportToast(job);
-      else if (job.state.type === 'cancelled') app.getState().toast(cancelledToast(job));
+      else if (job.state.type === 'cancelled') app.getState().say(cancelledText(job));
     }
   });
   // The export dialog follows the settings: changed in it, or anywhere else.
@@ -170,7 +170,7 @@ export function exportActions(host: ExportHost): ExportActions {
     const reply = await host.send({ type: 'planExport', ...subject, scope: planScope }, { offline: OFFLINE.export });
     if (reply?.type !== 'exportPlan') return;
     if (reply.plan.blocked?.type === 'offline') {
-      host.toast(OFFLINE.export);
+      host.say(OFFLINE.export);
       return;
     }
     host.open('export', {
@@ -222,8 +222,8 @@ export function exportActions(host: ExportHost): ExportActions {
       case 'notWritable': {
         const folder = await pickExportFolder();
         if (folder && plan.settings.destination === 'beside')
-          host.toast(
-            folderKeptToast(
+          host.say(
+            folderKeptText(
               folder,
               choiceLabel('exportDestination', 'beside') ?? 'beside',
               keyLabel('export.toggleSettings', ['dialog.export']),
@@ -290,7 +290,7 @@ export function exportActions(host: ExportHost): ExportActions {
           data().exports.findIndex((x) => x.job === reply.job),
         ),
       });
-      host.toast(startedToast(j.retry, j.title.destination, busy, keyLabel('queue.toggle')));
+      host.say(startedText(j.retry, j.title.destination, busy, keyLabel('queue.toggle')));
     },
     async revealJob(id) {
       const j = job(id);
@@ -332,7 +332,7 @@ export function exportActions(host: ExportHost): ExportActions {
       // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
       const reply = await host.send({ type: 'export', scan: plan.scan, variant: plan.variant, offer: offer.offer });
       if (reply?.type === 'exportStarted')
-        host.toast(startedToast(offer.count, plan.destination ?? '', busy, keyLabel('queue.toggle')));
+        host.say(startedText(offer.count, plan.destination ?? '', busy, keyLabel('queue.toggle')));
     },
     refreshNamePreview,
     beginTemplateEdit(text, caret) {

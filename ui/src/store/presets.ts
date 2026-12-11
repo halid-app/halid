@@ -15,7 +15,7 @@ export interface PresetActions {
 }
 
 export interface PresetHost
-  extends Pick<SliceHost<unknown>, 'send' | 'toast'>, Pick<OverlayHost<'presets', never>, 'close'> {
+  extends Pick<SliceHost<unknown>, 'send' | 'say'>, Pick<OverlayHost<'presets', never>, 'close'> {
   openNamed(kind: NamedKind, select?: number | string): void;
   chosen(): string | null;
   /** The presets dialog's selected one. */
@@ -31,12 +31,12 @@ export function presetActions(host: PresetHost): PresetActions {
       const preset = host.selected();
       if (!preset || !(await host.send({ type: 'chooseExportPreset', preset }))) return;
       host.close();
-      host.toast(`Every export setting is “${preset}”’s now`);
+      host.say(`Every export setting is “${preset}”’s now`);
     },
     async savePreset() {
       const preset = host.chosen();
       if (preset && (await host.send({ type: 'saveExportPreset', preset })))
-        host.toast(`The settings in use are “${preset}” now`);
+        host.say(`The settings in use are “${preset}” now`);
     },
     async savePresetAs() {
       const r = await host.send({ type: 'createExportPreset', name: 'New preset' });

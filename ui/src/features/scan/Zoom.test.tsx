@@ -93,7 +93,7 @@ describe('zoom', () => {
   it('Alt+arrows pan when zoomed (⇧ further), and keep the view on the frame', async () => {
     await openEdit('Lab');
     await press('Alt+ArrowRight');
-    expect(s().toastMsg).toBe('Zoom in first — Ctrl = or Ctrl 1');
+    expect(s().status).toBe('Zoom in first — Ctrl = or Ctrl 1');
     await press('Ctrl+Digit1');
     expect(s().centre).toEqual([0.5, 0.5]);
     await press('Alt+ArrowRight');

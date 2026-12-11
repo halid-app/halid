@@ -18,12 +18,12 @@ describe('copy and paste', () => {
   it('copies frame 16 and pastes it onto 17, every group', async () => {
     await openEdit('Lab'); // CineStill 16: D+2 M−1
     expect(await clipboard('copy')).toBe(true);
-    expect(s().toastMsg).toBe("Copied frame 16's settings · Ctrl V pastes · Ctrl ⇧V chooses what");
+    expect(s().status).toBe("Copied frame 16's settings · Ctrl V pastes · Ctrl ⇧V chooses what");
     expect(d().clipboard?.index).toBe(16);
     await press('ArrowRight');
     await clipboard('paste');
     expect(frame().edit.lab).toMatchObject({ d: 2, m: -1 });
-    expect(s().toastMsg).toBe('Pasted to frame 17: Lab, levels, straighten, rotate, flip · Ctrl Z undoes');
+    expect(s().status).toBe('Pasted to frame 17: Lab, levels, straighten, rotate, flip · Ctrl Z undoes');
   });
 
   it('Ctrl ⇧ V shows what was copied and pastes only what is chosen, which Ctrl V then reuses', async () => {
@@ -40,7 +40,7 @@ describe('copy and paste', () => {
     await press('Enter');
     expect(s().overlay).toBeNull();
     expect(frame().edit.lab.d).toBe(0);
-    expect(s().toastMsg).toBe('Pasted to frame 17: levels, straighten, rotate, flip · Ctrl Z undoes');
+    expect(s().status).toBe('Pasted to frame 17: levels, straighten, rotate, flip · Ctrl Z undoes');
     // Ctrl V takes the same choice.
     await press('ArrowRight');
     await clipboard('paste');
@@ -58,7 +58,7 @@ describe('copy and paste', () => {
     await press('Ctrl+Shift+KeyV');
     expect(dialog()).toContain('Paste settings to frames 17–19');
     await press('Enter');
-    expect(s().toastMsg).toBe('Pasted to frames 17–19: Lab, levels, straighten, rotate, flip · Ctrl Z undoes');
+    expect(s().status).toBe('Pasted to frames 17–19: Lab, levels, straighten, rotate, flip · Ctrl Z undoes');
   });
 
   it('copies in Review, but pastes only in Edit: in Review, Paste points to Edit (FR-LAB-20)', async () => {
@@ -70,7 +70,7 @@ describe('copy and paste', () => {
     await press('ArrowRight');
     expect(await clipboard('paste')).toBe(true);
     expect(frame().edit.lab).toMatchObject({ d: 0, m: 0 });
-    expect(s().toastMsg).toBe('Review — press Z to edit frame 17');
+    expect(s().status).toBe('Review — press Z to edit frame 17');
     await press('KeyZ');
     await clipboard('paste');
     expect(frame().edit.lab).toMatchObject({ d: 2, m: -1 });
@@ -79,7 +79,7 @@ describe('copy and paste', () => {
   it('pastes nothing before a copy, and leaves text fields their own Copy and Paste', async () => {
     await openEdit('Lab');
     await clipboard('paste');
-    expect(s().toastMsg).toBe('Nothing copied yet — Ctrl C copies the active frame’s settings');
+    expect(s().status).toBe('Nothing copied yet — Ctrl C copies the active frame’s settings');
     const input = document.createElement('input');
     document.body.append(input);
     input.focus();

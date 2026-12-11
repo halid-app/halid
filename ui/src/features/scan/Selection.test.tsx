@@ -46,7 +46,7 @@ describe('several frames', () => {
       [2, -1],
       [2, -1],
     ]);
-    expect(s().toastMsg).toMatch(/^Pasted to frames 20–23/);
+    expect(s().status).toMatch(/^Pasted to frames 20–23/);
     await press('Ctrl+KeyZ');
     expect(steps(19, 22)).toEqual([
       [0, 0],
@@ -121,7 +121,7 @@ describe('several frames', () => {
     expect(screen.getByRole('button', { name: 'The 2 selected' }).textContent).not.toContain('ALL');
     fireEvent.click(screen.getByRole('button', { name: /^Every frame/ }));
     await settle();
-    expect(s().toastMsg).toBe('Frame 17’s crop and rotation on every frame · Ctrl Z undoes');
+    expect(s().status).toBe('Frame 17’s crop and rotation on every frame · Ctrl Z undoes');
     expect(edits(0, d().open!.frameIds.length - 1).every((e) => e.geometry.rotate90 === 1)).toBe(true);
     // Undo from the frame it came from takes back every frame's: the selection's stay.
     await press('Ctrl+KeyZ');

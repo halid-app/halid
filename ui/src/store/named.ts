@@ -107,7 +107,7 @@ export function namedActions(host: NamedHost): NamedActions {
       if (l.armed !== name) return patch({ armed: name });
       if (!(await host.send(KINDS[l.kind].remove(name)))) return;
       patch({ selected: clamp(l.kind, l.selected), armed: null });
-      host.toast(KINDS[l.kind].deleted(name));
+      host.say(KINDS[l.kind].deleted(name));
     },
   };
 }

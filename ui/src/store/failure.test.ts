@@ -1,4 +1,4 @@
-// NFR-REL-03: what nothing else caught goes in the log and a toast; the engine stopping takes the window.
+// NFR-REL-03: what nothing else caught goes in the log and the status line; the engine stopping takes the window.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineStopped } from '../backend';
 import { recorded } from '../backend/mock';
@@ -16,10 +16,10 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('failures', () => {
   it('logs what nothing caught and says so; the engine stopping takes the window', () => {
-    const stop = catchFailures(s().fail, s().toast);
+    const stop = catchFailures(s().fail, s().say);
     rejected(new Error('a bug'));
     expect(recorded.logged.at(-1)).toMatch(/a bug/);
-    expect(s().toastMsg).toMatch(/^Something went wrong — it’s in the log/);
+    expect(s().status).toMatch(/^Something went wrong — it’s in the log/);
     expect(s().failure).toBeNull();
     rejected(new EngineStopped());
     expect(s().failure).toEqual({ kind: 'stopped' });
@@ -32,6 +32,6 @@ describe('failures', () => {
     await s().openScan('cs', 0);
     await s().copyDiagnostics();
     expect(writeText.mock.calls[0][0]).toMatch(/^Halid mock on browser\n[^]*Camera: Nikon Z 6II\nLog: none$/);
-    expect(s().toastMsg).toBe('Diagnostics copied — paste them into your report');
+    expect(s().status).toBe('Diagnostics copied — paste them into your report');
   });
 });

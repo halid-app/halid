@@ -139,7 +139,7 @@ describe('recipes', () => {
     await press('KeyK');
     await press('KeyT');
     expect(d().recipes[0].steps).toEqual(frame().edit.lab);
-    expect(s().toastMsg).toBe('“LED panel” takes frame 16’s steps — rolls that use it keep theirs');
+    expect(s().status).toBe('“LED panel” takes frame 16’s steps — rolls that use it keep theirs');
     expect(variant().recipe?.steps).toEqual(LED);
     await press('Backspace');
     expect(d().recipes).toHaveLength(2);
@@ -163,7 +163,7 @@ describe('recipes', () => {
     await press('Enter');
     expect(dialog()).toBeNull();
     expect(variant().recipe).toEqual({ name: 'Tungsten', steps: TUNGSTEN });
-    expect(s().toastMsg).toBe('Scan 1 · neutral uses “Tungsten” now');
+    expect(s().status).toBe('Scan 1 · neutral uses “Tungsten” now');
     expect(badge()).toBe('RECIPE · Tungsten');
     // On the roll page, the variant selected there.
     await act(async () => s().openRoll('cs'));
@@ -178,6 +178,6 @@ describe('recipes', () => {
     expect(dialog()?.textContent).toContain('Open a roll to use one');
     await press('Enter');
     expect(dialog()).not.toBeNull();
-    expect(s().toastMsg).toBe('Open a roll to use a recipe: in Review, Edit or on its roll page');
+    expect(s().status).toBe('Open a roll to use a recipe: in Review, Edit or on its roll page');
   });
 });

@@ -40,26 +40,26 @@ export function clipboardActions(host: ClipboardHost): ClipboardActions {
       const frame = host.frame();
       if (!frame || !(await host.send({ type: 'copySettings', frame }))) return;
       const index = clipboard()?.index ?? host.state().active + 1;
-      host.toast(copiedText(index, clipboardLabel('paste'), keyLabel('frame.pasteChoose')));
+      host.say(copiedText(index, clipboardLabel('paste'), keyLabel('frame.pasteChoose')));
     },
     async pasteSettings(groups) {
       const frame = host.frame();
       const copied = clipboard();
       if (!copied) {
         host.close();
-        host.toast(errorText({ type: 'nothingCopied' }) ?? '');
+        host.say(errorText({ type: 'nothingCopied' }) ?? '');
         return;
       }
       const chosen = groups ?? copied.groups;
       if (!chosen.length) {
-        host.toast('Nothing chosen to paste');
+        host.say('Nothing chosen to paste');
         return;
       }
       const frames = selectedFrames(host.state());
       if (!frame || !(await host.send({ type: 'paste', frames, groups: chosen }))) return;
       host.close();
       const [lo, hi] = selectedRange(host.state());
-      host.toast(undoable(pastedText(lo + 1, chosen, hi + 1)));
+      host.say(undoable(pastedText(lo + 1, chosen, hi + 1)));
     },
     openPaste() {
       host.open('paste', { pasteChoice: clipboard()?.groups ?? [...PASTE_ALL] });

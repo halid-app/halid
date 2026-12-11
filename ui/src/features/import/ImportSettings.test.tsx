@@ -76,7 +76,7 @@ describe('a folder that has Halid settings', () => {
     await press('Enter');
     expect(s().screen).toBe('roll');
     expect(s().rowSel).toEqual({ scan: 'cs-1', variant: 'default' });
-    expect(s().toastMsg).toBe('CineStill 400D · Sep 2026 is back, with its settings');
+    expect(s().status).toBe('CineStill 400D · Sep 2026 is back, with its settings');
   });
 
   it('starts over: back on the folder step as a new folder, told before, the settings set aside and the folder imported as new', async () => {

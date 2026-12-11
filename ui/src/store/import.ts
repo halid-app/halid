@@ -430,7 +430,7 @@ export function importActions(host: ImportHost): ImportActions {
     const { roll, scan, adopted } = imp.imported;
     if (adopted) {
       host.openRoll(roll, rowOf(data().rolls, roll, scan));
-      host.toast(`${data().rolls[roll]?.name ?? 'The roll'} is back, with its settings`);
+      host.say(`${data().rolls[roll]?.name ?? 'The roll'} is back, with its settings`);
       return;
     }
     const ref = { scan, variant: 'default' };
@@ -438,7 +438,7 @@ export function importActions(host: ImportHost): ImportActions {
       await host.openVariant(roll, ref, 0);
     } else {
       host.openRoll(imp.target, ref);
-      host.toast('New scan added');
+      host.say('New scan added');
     }
   };
 
@@ -504,7 +504,7 @@ export function importActions(host: ImportHost): ImportActions {
       const im = host.state().imp;
       const { action, refusal } = importNext(im, data(), importProgress(im, data().imports).finished);
       if (action) await next[action]();
-      else if (refusal) host.toast(refusal);
+      else if (refusal) host.say(refusal);
     },
     impPrev() {
       const prev = prevStep(host.state().imp.step);

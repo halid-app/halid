@@ -124,7 +124,7 @@ describe('the scan-setup library', () => {
     await click('Use this flat');
     expect(setup('Copy stand · LED').flatField).toBe(PICKED_FLATS[1]);
     expect(copyOf('pt-2').flatField).toBe('/Users/eva/Scans/flats/flat_2026-08.NEF');
-    expect(s().toastMsg).toBe(
+    expect(s().status).toBe(
       'New flat-field for “Copy stand · LED panel · 60mm macro 1:1” — scans made with it ask whether to use it when they’re next opened',
     );
   });
@@ -137,7 +137,7 @@ describe('the scan-setup library', () => {
     await click('Delete — 1 scan keeps its copy');
     expect(d().setups.map((x) => x.id)).toEqual(['led', 'old']);
     expect(copyOf('cs-1').name).toBe('Copy stand · Valoi');
-    expect(s().toastMsg).toBe('Deleted “Copy stand · Valoi” — scans made with it keep their own copy');
+    expect(s().status).toBe('Deleted “Copy stand · Valoi” — scans made with it keep their own copy');
   });
 });
 
@@ -150,7 +150,7 @@ describe('a scan’s setup on the roll page', () => {
     expect(library()?.textContent).toContain('Change setup · Scan 2');
     expect(s().setupLib?.selected).toBe('led');
     await press('Enter');
-    expect(s().toastMsg).toBe('Scan 2 already uses this setup');
+    expect(s().status).toBe('Scan 2 already uses this setup');
     await press('ArrowDown');
     await press('ArrowDown');
     await press('Enter');
@@ -164,7 +164,7 @@ describe('a scan’s setup on the roll page', () => {
     expect(copyOf('pt-2').mirrored).toBe(true);
     const cards = [...document.querySelectorAll('[data-component="ScanCard"]')];
     expect(cards.map((c) => c.textContent?.includes('0.8× · mirrored'))).toEqual([true, true]);
-    expect(s().toastMsg).toBe('Scan 2 now uses “Old light box” — rendering 36 frames × 2 variants');
+    expect(s().status).toBe('Scan 2 now uses “Old light box” — rendering 36 frames × 2 variants');
     expect(d().setups[0].id).toBe('old');
   });
 
@@ -182,12 +182,12 @@ describe('a scan’s setup on the roll page', () => {
     expect(dialog).toContain('flat-field, distortion and mirror');
     await press('Enter');
     expect(copyOf('pt-2').mirrored).toBe(true);
-    expect(s().toastMsg).toBe(
+    expect(s().status).toBe(
       'Scan 2 now uses “Copy stand · LED panel · 60mm macro 1:1” as it is — rendering 36 frames × 2 variants',
     );
     await press('KeyU');
     await press('Enter');
-    expect(s().toastMsg).toBe('Scan 2 already uses this setup');
+    expect(s().status).toBe('Scan 2 already uses this setup');
   });
 
   it('a missing flat-field shows, and Locate… points the scan to where it is', async () => {
@@ -199,7 +199,7 @@ describe('a scan’s setup on the roll page', () => {
     await click('Locate flat-field…');
     expect(copyOf('pt-1').flatField).toBe(PICKED_FLATS[0]);
     expect(card()).not.toContain('MISSING');
-    expect(s().toastMsg).toMatch(/^Found flat_2026-10-02\.NEF — Scan 1 relinked\. Underexposed/);
+    expect(s().status).toMatch(/^Found flat_2026-10-02\.NEF — Scan 1 relinked\. Underexposed/);
   });
 });
 
@@ -214,7 +214,7 @@ describe('the import’s setup', () => {
     await press('ArrowDown');
     await press('Enter');
     expect(d().importView?.setup).toBe('Copy stand · Valoi');
-    expect(s().toastMsg).toBe('Setup for this import: Copy stand · Valoi');
+    expect(s().status).toBe('Setup for this import: Copy stand · Valoi');
     expect(library()).toBeNull();
   });
 });

@@ -18,10 +18,10 @@ describe('the status line', () => {
     render(<App />);
     await settle();
     expect(said()).toEqual(['']);
-    act(() => s().toast('Removed from library — files untouched'));
+    act(() => s().say('Removed from library — files untouched'));
     act(() => vi.advanceTimersByTime(60_000));
     expect(said()).toEqual(['Removed from library — files untouched']);
-    act(() => s().toast('Nothing to export'));
+    act(() => s().say('Nothing to export'));
     expect(said()).toEqual(['Nothing to export']);
     // The import has the line too, empty: the message was the library's.
     act(() => s().goImport());
@@ -29,7 +29,7 @@ describe('the status line', () => {
     // Said on arriving, it's this page's.
     act(() => {
       s().goLibrary();
-      s().toast('Welcome back');
+      s().say('Welcome back');
     });
     expect(said()).toEqual(['Welcome back']);
   });
@@ -37,7 +37,7 @@ describe('the status line', () => {
   it('can be reached with Tab, and shows a message cut off whole as a tip', async () => {
     render(<App />);
     await settle();
-    act(() => s().toast('A message too long for its place'));
+    act(() => s().say('A message too long for its place'));
     const text = lines()[0].querySelector('button')!;
     expect(text.tabIndex).toBe(0);
     // jsdom lays nothing out: a message wider than its box, as a narrow window cuts it.
@@ -76,7 +76,7 @@ describe('the status line', () => {
     expect(document.querySelector('[data-component="FocusTip"]')).toBeNull();
     // A message said meanwhile takes the line.
     act(() => screen.getByRole('button', { name: 'Shadows' }).focus());
-    act(() => s().toast('Nothing to export'));
+    act(() => s().say('Nothing to export'));
     expect(document.querySelector('[data-component="FocusTip"]')).toBeNull();
     expect(document.querySelector('[data-component="StatusLine"]')?.textContent).toBe('Nothing to export');
     // Its row taken away with focus still in it, as when the page changes: no blur comes.

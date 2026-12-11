@@ -35,8 +35,7 @@ export const frameCommands = defineCommands({
   'review.pointToEdit': {
     title: 'Changes are made in Edit',
     // Review never edits: the keys that change a frame point to Edit instead, naming its key.
-    run: (): void =>
-      s().toast(`Review — press ${keyLabel('view.toggleEdit', ['scan'])} to edit frame ${s().active + 1}`),
+    run: (): void => s().say(`Review — press ${keyLabel('view.toggleEdit', ['scan'])} to edit frame ${s().active + 1}`),
   },
   'frame.accept': { title: 'Accept frame', run: () => s().accept() },
   'frame.toggleAccept': { title: 'Toggle accepted', run: () => s().toggleAccept() },

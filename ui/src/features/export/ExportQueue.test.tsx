@@ -91,7 +91,7 @@ describe('the export dialog (v7)', () => {
     expect(d().preferenceValues.exportDestination).toBe('beside');
     await press('Enter');
     expect(d().preferenceValues.exportDestination).toBe('folder');
-    expect(s().toastMsg).toBe(
+    expect(s().status).toBe(
       'Every export goes to …/Pictures/film now, from any roll · to export beside the RAW files again, choose “Beside the RAW files” in the settings (S)',
     );
     expect(s().exportPlan).toMatchObject({ blocked: null, destination: '/Users/eva/Pictures/film' });
@@ -184,7 +184,7 @@ describe('the export queue (v7)', () => {
     // The waiting one: dropped, nothing written.
     await press('KeyJ');
     await press('Backspace');
-    expect(s().toastMsg).toBe('Removed CineStill 400D · Sep 2026 from the queue — nothing was written');
+    expect(s().status).toBe('Removed CineStill 400D · Sep 2026 from the queue — nothing was written');
     // The running one: a second press stops it, and what's written stays.
     await press('KeyK');
     await vi.advanceTimersByTimeAsync(EXPORT_MS * 3);
@@ -192,7 +192,7 @@ describe('the export queue (v7)', () => {
     expect(d().exports[0].state.type).toBe('running');
     expect(panel()).toContain('Stop it? Press again');
     await press('Backspace');
-    expect(s().toastMsg).toMatch(
+    expect(s().status).toMatch(
       /^Export cancelled · the \d+ frames already written stay in …\/2026-09 cinestill\/export$/,
     );
     expect(d().exports.map((j) => j.state.type)).toEqual(['cancelled', 'cancelled']);

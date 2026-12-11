@@ -202,7 +202,7 @@ export function finishedToast(j: JobView): { title: string; extra: string[] } {
 }
 
 /** An export that has joined the queue, running at once or after the others; `queueKey` shows the queue. */
-export const startedToast = (frames: number, destination: string, queued: boolean, queueKey: string) =>
+export const startedText = (frames: number, destination: string, queued: boolean, queueKey: string) =>
   queued
     ? `Queued — waits its turn · ${plural(frames, 'frame')} · ${queueKey} shows the queue`
     : `Exporting ${plural(frames, 'frame')} → ${tailPath(destination)} · keep working · ${queueKey} shows progress`;
@@ -212,10 +212,10 @@ export const retryLabel = (j: JobView) =>
   j.retry === 1 ? 'Export the frame not written' : `Export the ${j.retry} not written`;
 
 /** A folder chosen in place of the scan's: it stays the destination for every roll, until `beside` is chosen again. */
-export const folderKeptToast = (folder: string, beside: string, settingsKey: string) =>
+export const folderKeptText = (folder: string, beside: string, settingsKey: string) =>
   `Every export goes to ${tailPath(folder)} now, from any roll · to export beside the RAW files again, choose “${beside}” in the settings (${settingsKey})`;
 
-export const cancelledToast = (j: JobView) =>
+export const cancelledText = (j: JobView) =>
   ran(j)
     ? `Export cancelled · the ${plural(j.written, 'frame')} already written stay in ${tailPath(j.title.destination)}`
     : `Removed ${j.title.rollName} from the queue — nothing was written`;

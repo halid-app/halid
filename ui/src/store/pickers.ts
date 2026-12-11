@@ -135,7 +135,7 @@ export function pickerActions(host: PickerHost): PickerActions {
     targets[stock().target].setStock(st);
     host.set({ stock: { ...stock(), open: false, q: '', custom: null } });
     const notice = PROCESS_NOTICES[st.process];
-    if (notice) host.toast(notice);
+    if (notice) host.say(notice);
     blurActive();
   };
 
@@ -170,7 +170,7 @@ export function pickerActions(host: PickerHost): PickerActions {
       const reply = await host.send({ type: 'addCustomStock', name: draft.name, process: draft.process, iso });
       if (reply?.type !== 'stock') return;
       stockPick(reply.stock);
-      host.toast(`Added custom stock “${reply.stock.name}”`);
+      host.say(`Added custom stock “${reply.stock.name}”`);
     },
     stockCustomCancel() {
       host.set({ stock: { ...stock(), custom: null } });

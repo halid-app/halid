@@ -23,10 +23,10 @@ describe('GPU previews', () => {
     expect(document.querySelector('[data-component="PreferencesSheet"]')?.textContent).toContain(
       'UNAVAILABLE · WebGL2 isn’t available — previews use the CPU',
     );
-    // Run again from the sheet: the same, said in a toast.
+    // Run again from the sheet: the same, in the status line.
     fireEvent.click(screen.getByRole('button', { name: 'Run the self-test again' }));
     await settle();
-    expect(s().toastMsg).toBe('GPU self-test failed — previews use the CPU');
+    expect(s().status).toBe('GPU self-test failed — previews use the CPU');
     await act(() => s().setPreference('previewRendering', { type: 'set', value: 'cpu' }));
     await settle();
     expect(d().preview.fallback).toBe(false);

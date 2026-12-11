@@ -24,10 +24,10 @@ export function briefText(brief: ScanBrief, named: (scan: ScanId) => string): st
   return `${who} — ${files}${captured}`;
 }
 
-/** The toast when a scan is back, and the others found with it aren't. */
+/** Said when a scan is back, and the others found with it aren't. */
 export const backOnlineText = (roll: string, path: string) => `${roll} is back online · ${path}`;
 
-/** The toast when its state was written into a folder of its RAW files. */
+/** Said when its state was written into a folder of its RAW files. */
 export const stateWrittenText = (roll: string, files: number) =>
   `${roll} relinked — no saved state in the folder, but its ${files} RAW files match this scan`;
 

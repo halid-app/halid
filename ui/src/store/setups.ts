@@ -110,7 +110,7 @@ export function setupActions(host: SetupHost): SetupActions {
     if (l.pickFor === 'import') {
       void host.changeImport({ setup: setup.name });
       host.close();
-      return host.toast(`Setup for this import: ${setup.name}`);
+      return host.say(`Setup for this import: ${setup.name}`);
     }
     const { scan, name } = l.pickFor;
     // Its own setup again takes the library's edits since, as a recipe does (FR-ADJ-06): when they render it differently.
@@ -118,7 +118,7 @@ export function setupActions(host: SetupHost): SetupActions {
     if (again) {
       const reply = await host.send({ type: 'setScanSetup', scan, setup: id, apply: false });
       if (reply?.type !== 'setupChanges') return;
-      if (!reply.changes.length) return host.toast(`${name} already uses this setup`);
+      if (!reply.changes.length) return host.say(`${name} already uses this setup`);
     }
     host.open('confirmSetup', { pendingSetup: { scan, name, setup: id, again } });
   };
@@ -180,7 +180,7 @@ export function setupActions(host: SetupHost): SetupActions {
       if (!c || !setup || 'error' in c) return;
       if (await host.send({ type: 'setSetupFlat', setup: setup.id, flat: c.flat })) {
         patchLib({ candidate: null });
-        host.toast(
+        host.say(
           `New flat-field for “${setup.name}” — scans made with it ask whether to use it when they’re next opened`,
         );
       }
@@ -192,7 +192,7 @@ export function setupActions(host: SetupHost): SetupActions {
       if (l.armed !== setup.id) return patchLib({ armed: setup.id });
       if (!(await host.send({ type: 'deleteSetup', setup: setup.id }))) return;
       patchLib({ selected: setups()[0]?.id ?? null, armed: null, candidate: null });
-      host.toast(`Deleted “${setup.name}” — scans made with it keep their own copy`);
+      host.say(`Deleted “${setup.name}” — scans made with it keep their own copy`);
     },
     pickSetup,
     async applySetup() {
@@ -203,7 +203,7 @@ export function setupActions(host: SetupHost): SetupActions {
       if (!(await host.send({ type: 'setScanSetup', scan: p.scan, setup: setup.id, apply: true }))) return;
       const held = host.scan(p.scan);
       const n = held?.variants ?? 1;
-      host.toast(
+      host.say(
         `${p.name} now uses “${setup.name}”${p.again ? ' as it is' : ''} — rendering ${held?.frames ?? 0} frames × ${n} variant${n === 1 ? '' : 's'}`,
       );
     },
@@ -216,10 +216,10 @@ export function setupActions(host: SetupHost): SetupActions {
         const r = await backend().call({ type: 'checkFlat', flat, folder: held.folder });
         if (r.type === 'flatChecked') problems = r.warnings.map(flatWarningText);
       } catch {
-        return host.toast(`Can’t read ${baseName(flat)} as a RAW file`);
+        return host.say(`Can’t read ${baseName(flat)} as a RAW file`);
       }
       if (!(await host.send({ type: 'relinkFlat', scan, flat }))) return;
-      host.toast(`Found ${baseName(flat)} — ${name} relinked${problems.length ? `. ${problems[0]}` : ''}`);
+      host.say(`Found ${baseName(flat)} — ${name} relinked${problems.length ? `. ${problems[0]}` : ''}`);
     },
     offerNewerSetup(scan, newer) {
       host.open('newerSetup', { newerSetup: { scan, ...newer } });
@@ -231,7 +231,7 @@ export function setupActions(host: SetupHost): SetupActions {
       if (!(await host.send({ type: 'setScanSetup', scan: offer.scan, setup: offer.setup, apply: true }))) return;
       const held = host.scan(offer.scan);
       const n = held?.variants ?? 1;
-      host.toast(
+      host.say(
         `This scan now uses “${offer.name}” as it is — rendering ${held?.frames ?? 0} frames × ${n} variant${n === 1 ? '' : 's'}`,
       );
     },
@@ -240,7 +240,7 @@ export function setupActions(host: SetupHost): SetupActions {
       if (!offer) return;
       host.close();
       if (!(await host.send({ type: 'keepScanSetup', scan: offer.scan }))) return;
-      host.toast(`This scan keeps the setup it was made with — it asks again if “${offer.name}” is edited again`);
+      host.say(`This scan keeps the setup it was made with — it asks again if “${offer.name}” is edited again`);
     },
   };
 }

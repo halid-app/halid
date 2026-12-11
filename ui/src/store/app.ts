@@ -17,7 +17,7 @@ import { KEYS_CHANGED } from '../controls/preferences';
 import { isActive } from '../domain/exportJobs';
 import { FILMSTRIP_MIN_WINDOW } from '../domain/filmstrip';
 import { findScan, scansOf, variantOf } from '../domain/rolls';
-import { selfTestToast } from '../domain/preview';
+import { selfTestSaid } from '../domain/preview';
 import { REVIEW_PAGES } from '../domain/ranges';
 import { continues, type Run } from '../domain/runs';
 import { isDone, LOOK_FOR, nextOpen, nextWhere } from '../domain/states';
@@ -118,7 +118,7 @@ export interface AppState
   imp: ImportState;
 
   /** The status line's message, until the next or a page change (SPEC §10). */
-  toastMsg: string | null;
+  status: string | null;
 }
 
 export interface Actions
@@ -147,7 +147,7 @@ export interface Actions
     FailureActions,
     ClipboardActions {
   /** A refusal, an error or a short confirmation, to the status line. */
-  toast(msg: string): void;
+  say(msg: string): void;
 
   /** A Lab step on the active frame; `held`: its key is held down. */
   step(k: LabControl, direction: 1 | -1, coarse: boolean, held?: boolean): void;
@@ -268,7 +268,7 @@ const initialState = (): AppState => ({
   ...initialSelection(),
   ...initialUpdates(),
   ...initialFailure(),
-  toastMsg: null,
+  status: null,
 });
 
 export const useApp = create<Store>()((set, get) => {
@@ -286,7 +286,7 @@ export const useApp = create<Store>()((set, get) => {
     } catch (e) {
       if (!(e instanceof CommandFailure)) throw e;
       const text = errorText(e.error, messages);
-      if (text) get().toast(text);
+      if (text) get().say(text);
       return null;
     }
   };
@@ -297,7 +297,7 @@ export const useApp = create<Store>()((set, get) => {
     close: (p) => set({ ...allClosed(get()), ...p }),
   };
 
-  const host = { state: get, set, send, toast: (msg: string) => get().toast(msg), ...overlays };
+  const host = { state: get, set, send, say: (msg: string) => get().say(msg), ...overlays };
 
   /** A roll's page, with `row` selected: where an import or a bring back ends. */
   const openRollAt = (roll: RollId, row: VariantRef) => {
@@ -355,7 +355,7 @@ export const useApp = create<Store>()((set, get) => {
     const was = isDone(openStates());
     await decision();
     if (!was && get().screen === 'detail' && isDone(openStates()))
-      get().toast(`Every frame decided · ${keyLabel('export.open')} exports`);
+      get().say(`Every frame decided · ${keyLabel('export.open')} exports`);
   };
 
   /** The cursor goes to the frame it stepped from: a decision's, when it was taken back from the next. */
@@ -367,7 +367,7 @@ export const useApp = create<Store>()((set, get) => {
     if (reply.type !== 'stepped') {
       const view = data().frames[frame];
       const edits = only === 'decision' && (undo ? view?.canUndo : view?.canRedo);
-      return get().toast(
+      return get().say(
         edits
           ? `Review undoes only accepts and skips — press ${keyLabel('view.toggleEdit', ['scan'])} to ${verb} in Edit`
           : `Nothing to ${verb} on frame ${get().active + 1}`,
@@ -375,14 +375,14 @@ export const useApp = create<Store>()((set, get) => {
     }
     const at = data().open?.frameIds.indexOf(reply.frame) ?? -1;
     if (at >= 0 && at !== get().active) get().go(at);
-    get().toast(steppedText(undo, reply.frames, reply.change, data().open?.variant.meta.filmType ?? 'c41'));
+    get().say(steppedText(undo, reply.frames, reply.change, data().open?.variant.meta.filmType ?? 'c41'));
   };
 
   return {
     ...initialState(),
 
-    toast(msg) {
-      set({ toastMsg: msg });
+    say(msg) {
+      set({ status: msg });
       // The newest word wins the status line, over a focused control's tip.
       hideFocusTip();
     },
@@ -418,7 +418,7 @@ export const useApp = create<Store>()((set, get) => {
       if (to) get().go(next);
       const which = frames.length > 1 ? `frames ${first + 1}–${first + frames.length}` : `frame ${first + 1}`;
       const undo = keyLabel(get().screen === 'detail' ? 'frame.undo' : 'review.undo');
-      get().toast(
+      get().say(
         reply.frames === frames.length
           ? `Accepted ${which} · ${undo} undoes`
           : reply.frames
@@ -430,7 +430,7 @@ export const useApp = create<Store>()((set, get) => {
       const a = get().active;
       const reply = await act({ type: 'applyToRemaining' });
       if (reply?.type !== 'changed') return;
-      get().toast(
+      get().say(
         reply.frames
           ? undoable(`Applied frame ${a + 1}'s steps to ${reply.frames} frames`)
           : `No other frame to apply frame ${a + 1}'s steps to: the rest are accepted, skipped or the same`,
@@ -442,7 +442,7 @@ export const useApp = create<Store>()((set, get) => {
       if (reply?.type !== 'changed' || !id) return;
       const f = data().frames[id];
       const film = data().open?.variant.meta.filmType ?? 'c41';
-      get().toast(
+      get().say(
         reply.frames
           ? undoable(`Frame ${a + 1} has frame ${a}'s steps now: ${(f && correctionsText(film, f.steps)) || 'auto'}`)
           : a
@@ -454,7 +454,7 @@ export const useApp = create<Store>()((set, get) => {
       const a = get().active;
       const reply = await act({ type: 'resetCorrections' });
       if (reply?.type !== 'changed') return;
-      get().toast(
+      get().say(
         reply.frames ? undoable(`Frame ${a + 1}'s steps and levels back to auto`) : `Frame ${a + 1} is at auto already`,
       );
     },
@@ -468,7 +468,7 @@ export const useApp = create<Store>()((set, get) => {
       const a = get().active;
       const reply = await act({ type: 'reset' });
       if (reply?.type !== 'changed') return;
-      get().toast(
+      get().say(
         reply.frames ? undoable(`Frame ${a + 1}'s steps back to auto`) : `Frame ${a + 1}'s steps are at auto already`,
       );
     },
@@ -492,7 +492,7 @@ export const useApp = create<Store>()((set, get) => {
         const e = edit(i);
         return !!e && LOOK_FOR[look].is(e);
       });
-      if (at < 0) get().toast(LOOK_FOR[look].none);
+      if (at < 0) get().say(LOOK_FOR[look].none);
       else get().go(at);
     },
     strip(delta) {
@@ -543,7 +543,7 @@ export const useApp = create<Store>()((set, get) => {
       const reply = await send({ type: 'detectAgain', frames: [frame] });
       const index = data().frames[frame]?.index;
       if (reply?.type === 'changed')
-        get().toast(reply.frames ? `Frame ${index} detected again` : `Frame ${index} is on its detected corners`);
+        get().say(reply.frames ? `Frame ${index} detected again` : `Frame ${index} is on its detected corners`);
     },
     async teachRoll() {
       const frame = activeFrame(get());
@@ -551,7 +551,7 @@ export const useApp = create<Store>()((set, get) => {
       const reply = await act({ type: 'teachRoll' });
       const f = data().frames[frame];
       if (reply?.type === 'changed' && reply.frames && f && !f.edit.geometry.teaches)
-        get().toast(`Frame ${f.index} is no longer the frame reference`);
+        get().say(`Frame ${f.index} is no longer the frame reference`);
     },
     async flipScan() {
       const frame = activeFrame(get());
@@ -562,7 +562,7 @@ export const useApp = create<Store>()((set, get) => {
       // The library's setup the scan was made with takes the side too.
       const setup = findScan(data().rolls, scan)?.entry.summary?.setup;
       const kept = data().setups.find((s) => s.id === setup?.id);
-      get().toast(
+      get().say(
         kept
           ? `The whole scan is flipped, and new scans with ${kept.name} start that way`
           : 'The whole scan is flipped',
@@ -572,7 +572,7 @@ export const useApp = create<Store>()((set, get) => {
       const frame = activeFrame(get());
       if (!frame) return;
       const reply = await send({ type: 'turnScan', frame });
-      if (reply?.type === 'changed') get().toast('The whole scan is turned 180°');
+      if (reply?.type === 'changed') get().say('The whole scan is turned 180°');
     },
     resetCrop() {
       void act({ type: 'resetCrop' });
@@ -589,9 +589,9 @@ export const useApp = create<Store>()((set, get) => {
     },
     async toggleFilmstrip() {
       if (window.innerHeight < FILMSTRIP_MIN_WINDOW)
-        return get().toast('No room for the filmstrip in a window this short');
+        return get().say('No room for the filmstrip in a window this short');
       await get().setPreference('editFilmstrip', { type: 'cycle', direction: 'increase' });
-      get().toast(
+      get().say(
         preferences().editFilmstrip
           ? 'Filmstrip shown'
           : `Filmstrip hidden · ${keyLabel('edit.toggleFilmstrip')} shows it`,
@@ -600,7 +600,7 @@ export const useApp = create<Store>()((set, get) => {
     toggleSidebar() {
       const hidden = !get().sidebar.hidden;
       layout({ ...get().sidebar, hidden });
-      get().toast(
+      get().say(
         hidden ? `Sidebar hidden — Lab keys still work · ${keyLabel('edit.toggleSidebar')} shows it` : 'Sidebar shown',
       );
     },
@@ -730,20 +730,20 @@ export const useApp = create<Store>()((set, get) => {
       if (reply?.type !== 'variantCreated') return;
       const source = open.variant.meta.name;
       await s.openVariant(s.rollId, { scan: open.scan.id, variant: reply.variant });
-      s.toast(`Duplicated “${source}” as “${data().open?.variant.meta.name}” — now working on the copy`);
+      s.say(`Duplicated “${source}” as “${data().open?.variant.meta.name}” — now working on the copy`);
     },
     async selfTest(announce = false) {
       const patches = await send({ type: 'gpuFixtures' });
       if (patches?.type !== 'gpuFixtures') return;
       await send({ type: 'reportGpu', report: selfTest(patches) });
-      if (announce) get().toast(selfTestToast(useData.getState().preview));
+      if (announce) get().say(selfTestSaid(useData.getState().preview));
     },
     async setPreference(control, op) {
       const before = useData.getState().preferenceValues[control];
       await send({ type: 'setPreference', control, op });
       const values = useData.getState().preferenceValues;
-      const say = KEYS_CHANGED[control];
-      if (say && values[control] !== before) get().toast(say(values));
+      const text = KEYS_CHANGED[control];
+      if (text && values[control] !== before) get().say(text(values));
     },
 
     openOverlay(o) {
@@ -758,11 +758,8 @@ export const useApp = create<Store>()((set, get) => {
 watchNav(useApp);
 // A message is about the page it was said on, the failure page too: messages said on arriving come after the page change.
 useApp.subscribe((s, prev) => {
-  if (
-    (s.screen !== prev.screen || s.rollId !== prev.rollId || s.failure !== prev.failure) &&
-    s.toastMsg === prev.toastMsg
-  )
-    useApp.setState({ toastMsg: null });
+  if ((s.screen !== prev.screen || s.rollId !== prev.rollId || s.failure !== prev.failure) && s.status === prev.status)
+    useApp.setState({ status: null });
 });
 watchRemap(useApp);
 watchMode(useApp);

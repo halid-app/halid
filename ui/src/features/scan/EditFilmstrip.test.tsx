@@ -49,7 +49,7 @@ describe('the filmstrip', () => {
     await windowHeight(600);
     expect(strip()).toBeNull();
     await press('KeyV');
-    expect(s().toastMsg).toBe('No room for the filmstrip in a window this short');
+    expect(s().status).toBe('No room for the filmstrip in a window this short');
     expect(preferences(d()).editFilmstrip).toBe(true);
     await windowHeight(tall);
     expect(strip()).not.toBeNull();
@@ -60,7 +60,7 @@ describe('the filmstrip', () => {
     await press('KeyV');
     expect(strip()).toBeNull();
     expect(preferences(d()).editFilmstrip).toBe(false);
-    expect(s().toastMsg).toBe('Filmstrip hidden · V shows it');
+    expect(s().status).toBe('Filmstrip hidden · V shows it');
     await press('KeyV');
     expect(strip()).not.toBeNull();
     expect(preferences(d()).editFilmstrip).toBe(true);

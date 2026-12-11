@@ -87,14 +87,14 @@ describe('Review', () => {
     await press('KeyW');
     await press('KeyU');
     expect(frame().edit.lab).toMatchObject({ d: 2, c: 0 });
-    expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
+    expect(s().status).toBe('Review — press Z to edit frame 16');
   });
 
   it('the reminder names the key that goes to Edit, rebound too (FR-KEY-06)', async () => {
     useData.setState({ keymap: [{ preset: 'letters', scope: 'scan', command: 'view.toggleEdit', keys: ['Y'] }] });
     await openCineStill();
     await press('KeyW');
-    expect(s().toastMsg).toBe('Review — press Y to edit frame 16');
+    expect(s().status).toBe('Review — press Y to edit frame 16');
   });
 
   it('j, k and l still move in Review: they are colour keys only in Edit', async () => {
@@ -155,12 +155,12 @@ describe('Review', () => {
     const before = edits();
     await press('Ctrl+KeyZ');
     expect(edits()).toEqual(before);
-    expect(s().toastMsg).toBe('Review undoes only accepts and skips — press Z to undo in Edit');
+    expect(s().status).toBe('Review undoes only accepts and skips — press Z to undo in Edit');
     for (const key of ['Backspace', 'Ctrl+Backspace', 'Equal', 'Ctrl+Shift+Enter', 'Ctrl+Shift+KeyV']) {
-      useApp.setState({ toastMsg: null });
+      useApp.setState({ status: null });
       await press(key);
       expect(edits(), key).toEqual(before);
-      expect([s().screen, s().overlay, s().toastMsg], key).toEqual(['scan', null, 'Review — press Z to edit frame 16']);
+      expect([s().screen, s().overlay, s().status], key).toEqual(['scan', null, 'Review — press Z to edit frame 16']);
     }
     // In Edit the same key undoes.
     await press('KeyZ');
@@ -177,11 +177,11 @@ describe('Review', () => {
       paletteItems(paletteContext(s(), d())).filter((i) => edits.has(i.command) || i.command === 'geometry.toRoll'),
     ).toEqual([]);
     const stop = listenForClipboard();
-    useApp.setState({ toastMsg: null });
+    useApp.setState({ status: null });
     window.dispatchEvent(new Event('paste', { cancelable: true }));
     stop();
     await settle();
-    expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
+    expect(s().status).toBe('Review — press Z to edit frame 16');
     expect(frame().edit.lab.d).toBe(3);
   });
 
@@ -264,11 +264,11 @@ describe('Edit', () => {
     useApp.setState({ screen: 'detail' });
     await press('KeyU');
     expect(frame().edit.lab.c).toBe(0);
-    expect(s().toastMsg).toBe('A B&W roll has no colour');
-    useApp.setState({ toastMsg: null });
+    expect(s().status).toBe('A B&W roll has no colour');
+    useApp.setState({ status: null });
     await press('KeyR');
     expect(frame().edit.lab.s).toBe(0);
-    expect(s().toastMsg).toBe('A B&W roll has no colour');
+    expect(s().status).toBe('A B&W roll has no colour');
   });
 
   it('1–5 switch the Edit tabs', async () => {
@@ -322,7 +322,7 @@ describe('Edit', () => {
     await press('Ctrl+Shift+Enter');
     const rest = d().open!.frameIds.slice(16);
     expect(rest.every((id) => d().frames[id].edit.lab.d === 2 && d().frames[id].edit.lab.m === -1)).toBe(true);
-    expect(s().toastMsg).toBe("Applied frame 16's steps to 20 frames · Ctrl Z undoes");
+    expect(s().status).toBe("Applied frame 16's steps to 20 frames · Ctrl Z undoes");
   });
 
   it('= copies the previous frame, ⌫ resets to auto, and each says what it did', async () => {
@@ -330,17 +330,17 @@ describe('Edit', () => {
     s().go(16);
     await press('Equal');
     expect(frame().edit.lab).toMatchObject({ d: 2, m: -1 });
-    expect(s().toastMsg).toBe("Frame 17 has frame 16's steps now: D+2 M−1 · Ctrl Z undoes");
+    expect(s().status).toBe("Frame 17 has frame 16's steps now: D+2 M−1 · Ctrl Z undoes");
     await press('Equal');
-    expect(s().toastMsg).toBe("Frame 17 has frame 16's steps already");
+    expect(s().status).toBe("Frame 17 has frame 16's steps already");
     await press('Backspace');
     expect(frame().edit).toMatchObject({ state: 'auto', lab: { d: 0, m: 0 } });
-    expect(s().toastMsg).toBe("Frame 17's steps back to auto · Ctrl Z undoes");
+    expect(s().status).toBe("Frame 17's steps back to auto · Ctrl Z undoes");
     await press('Backspace');
-    expect(s().toastMsg).toBe("Frame 17's steps are at auto already");
+    expect(s().status).toBe("Frame 17's steps are at auto already");
     s().go(0);
     await press('Equal');
-    expect(s().toastMsg).toBe('Frame 1 has no frame before it');
+    expect(s().status).toBe('Frame 1 has no frame before it');
   });
 
   it('Ctrl Z undoes corrections and states, Ctrl ⇧Z redoes them', async () => {
@@ -350,15 +350,15 @@ describe('Edit', () => {
     expect(s().active).toBe(16);
     // Right after the accept moved on, Ctrl Z takes it back, on the frame it was made on, and goes back there.
     await press('Ctrl+KeyZ');
-    expect([s().active, frame(15).edit.state, s().toastMsg]).toEqual([15, 'corrected', 'Undid accept on frame 16']);
+    expect([s().active, frame(15).edit.state, s().status]).toEqual([15, 'corrected', 'Undid accept on frame 16']);
     // Then the frame's own history.
     await press('Ctrl+KeyZ');
-    expect([frame(15).edit.lab.d, s().toastMsg]).toEqual([2, 'Undid D+1 on frame 16']);
+    expect([frame(15).edit.lab.d, s().status]).toEqual([2, 'Undid D+1 on frame 16']);
     await press('Ctrl+Shift+KeyZ');
-    expect([frame(15).edit.lab.d, s().toastMsg]).toEqual([3, 'Redid D+1 on frame 16']);
+    expect([frame(15).edit.lab.d, s().status]).toEqual([3, 'Redid D+1 on frame 16']);
     await press('Ctrl+Shift+KeyZ');
     await press('Ctrl+Shift+KeyZ');
-    expect([frame(15).edit.state, s().toastMsg]).toEqual(['accepted', 'Nothing to redo on frame 16']);
+    expect([frame(15).edit.state, s().status]).toEqual(['accepted', 'Nothing to redo on frame 16']);
   });
 
   it('a skip that moved on is taken back from the next frame, its own changes left (FR-LAB-11)', async () => {
@@ -369,7 +369,7 @@ describe('Edit', () => {
     await press('KeyX');
     expect(s().active).toBe(16);
     await press('Ctrl+KeyZ');
-    expect([s().active, frame(15).edit.state, frame(16).edit.lab.d, s().toastMsg]).toEqual([
+    expect([s().active, frame(15).edit.state, frame(16).edit.lab.d, s().status]).toEqual([
       15,
       'corrected',
       frame(16).edit.lab.d,
@@ -379,10 +379,10 @@ describe('Edit', () => {
     await press('KeyX');
     await press('ArrowRight');
     await press('Ctrl+KeyZ');
-    expect([frame(15).edit.state, s().toastMsg]).toEqual(['skipped', 'Nothing to undo on frame 18']);
+    expect([frame(15).edit.state, s().status]).toEqual(['skipped', 'Nothing to undo on frame 18']);
     await press('ArrowLeft');
     await press('Ctrl+KeyZ');
-    expect([s().active, frame(15).edit.state, s().toastMsg]).toEqual([15, 'corrected', 'Undid skip on frame 16']);
+    expect([s().active, frame(15).edit.state, s().status]).toEqual([15, 'corrected', 'Undid skip on frame 16']);
   });
 
   it('a run of one control’s steps undoes as one: a key held, or pressed again within a second', async () => {
@@ -430,14 +430,14 @@ describe('Edit', () => {
     expect(s().active).toBe(18);
     await press('Ctrl+KeyZ');
     expect(states().slice(12, 18)).toEqual(['accepted', 'accepted', 'accepted', 'corrected', 'auto', 'auto']);
-    expect([s().active, s().toastMsg]).toEqual([15, 'Undid accept on frames 16–18']);
+    expect([s().active, s().status]).toEqual([15, 'Undid accept on frames 16–18']);
     await press('Ctrl+Shift+KeyZ');
     expect(states().slice(12, 18)).toEqual(Array(6).fill('accepted'));
     // An accept in Review stays on its frame, and Ctrl Z there takes it back.
     s().go(19);
     await press('Space');
     await press('Ctrl+KeyZ');
-    expect([frame(19).edit.state, s().toastMsg]).toEqual(['auto', 'Undid accept on frame 20']);
+    expect([frame(19).edit.state, s().status]).toEqual(['auto', 'Undid accept on frame 20']);
   });
 
   it('a strip accept in Review undoes in Edit as one change, from any frame it changed', async () => {
@@ -488,7 +488,7 @@ describe('the Numpad preset (§7.3)', () => {
     await numpad();
     await openCineStill();
     await press('Numpad8');
-    expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
+    expect(s().status).toBe('Review — press Z to edit frame 16');
   });
 });
 
@@ -503,7 +503,7 @@ describe('preferences from the palette', () => {
   it('switch the key preset and turn +D round, in the sheet’s words, and say so with the way back', async () => {
     await run('numpad keys');
     expect(d().preferences?.keys).toBe('numpad');
-    expect(s().toastMsg).toMatch(/^Numpad keys: Num 7 is \+D · Letters again in Preferences /);
+    expect(s().status).toMatch(/^Numpad keys: Num 7 is \+D · Letters again in Preferences /);
     await run('letters keys');
     expect(d().preferences?.keys).toBe('letters');
     s().openPalette();
@@ -511,7 +511,7 @@ describe('preferences from the palette', () => {
     expect(visiblePalette(s())[0].label).toBe('+D makes the picture lighter');
     await run('+D makes');
     expect(d().preferences?.steps.invertDensity).toBe(true);
-    expect(s().toastMsg).toMatch(/^\+D now makes the picture lighter; frames keep their look · darker again in /);
+    expect(s().status).toMatch(/^\+D now makes the picture lighter; frames keep their look · darker again in /);
     s().openPalette();
     s().setPaletteQuery('+D makes');
     expect(visiblePalette(s())[0].label).toBe('+D makes the picture darker');
@@ -535,7 +535,7 @@ describe('offline rolls', () => {
   it("can't be opened until their drive is found; Locate finds it", async () => {
     await s().openScan('tx', 0);
     expect(s().screen).toBe('library');
-    expect(s().toastMsg).toBe('Roll is offline — locate the drive to review');
+    expect(s().status).toBe('Roll is offline — locate the drive to review');
     // The mock's first place holds another scan; the next is the drive, renamed.
     await s().locate('tx');
     expect(s().overlay).toBe('relinkError');
@@ -705,7 +705,7 @@ describe('Roll page', () => {
     await press('KeyJ');
     await press('KeyP');
     expect(curRoll(s())!.pick).toEqual({ scan: 'pt-2', variant: 'v-warm' });
-    expect(s().toastMsg).toBe('Scan 2 · warm is now the pick');
+    expect(s().status).toBe('Scan 2 · warm is now the pick');
   });
 
   it('⌫ asks, ↵ deletes the variant and moves the pick, Ctrl Z restores both', async () => {
@@ -715,7 +715,7 @@ describe('Roll page', () => {
     await press('Enter');
     expect(variants('pt', 'pt-2')).toEqual(['warm']);
     expect(d().rolls.pt.pick).toEqual({ scan: 'pt-2', variant: 'v-warm' });
-    expect(s().toastMsg).toBe('Deleted “neutral” · Ctrl Z to undo');
+    expect(s().status).toBe('Deleted “neutral” · Ctrl Z to undo');
     await press('Ctrl+KeyZ');
     expect(variants('pt', 'pt-2')).toEqual(['neutral', 'warm']);
     expect(d().rolls.pt.pick).toEqual({ scan: 'pt-2', variant: 'default' });
@@ -754,7 +754,7 @@ describe('Roll page', () => {
     await press('KeyJ'); // Scan 1 · default
     await press('Backspace');
     expect(s().overlay).toBe(null);
-    expect(s().toastMsg).toBe('Scan 1 has one variant — a scan needs at least one');
+    expect(s().status).toBe('Scan 1 has one variant — a scan needs at least one');
   });
 
   it('Ctrl ⇧D duplicates the selected variant (FR-VER-02)', async () => {
@@ -765,7 +765,7 @@ describe('Roll page', () => {
     expect(v.name).toBe('warm copy');
     expect(v.states.filter((st) => st === 'accepted')).toHaveLength(12);
     expect(s().rowSel).toEqual({ scan: 'pt-2', variant: v.id });
-    expect(s().toastMsg).toBe('Duplicated “warm” as “warm copy”');
+    expect(s().status).toBe('Duplicated “warm” as “warm copy”');
   });
 
   it('a new variant from auto starts with every frame at auto', async () => {
@@ -937,12 +937,10 @@ describe('Export dialog', () => {
     await press('Ctrl+KeyE');
     expect(s().overlay).toBe('export');
     await press('Enter');
-    expect(s().toastMsg).toBe(
-      'Exporting 14 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress',
-    );
+    expect(s().status).toBe('Exporting 14 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress');
     await press('Ctrl+KeyE');
     await press('KeyA');
-    expect(s().toastMsg).toBe('Queued — waits its turn · 36 frames · Ctrl J shows the queue');
+    expect(s().status).toBe('Queued — waits its turn · 36 frames · Ctrl J shows the queue');
   });
 
   it('queues the export, which the mock writes frame by frame', async () => {
@@ -950,9 +948,7 @@ describe('Export dialog', () => {
     await openCineStill();
     await press('Ctrl+KeyE');
     await press('KeyA');
-    expect(s().toastMsg).toBe(
-      'Exporting 36 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress',
-    );
+    expect(s().status).toBe('Exporting 36 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress');
     expect(d().exports.map((j) => j.state.type)).toEqual(['running']);
     // A second export waits its turn.
     await press('Ctrl+KeyE');
@@ -983,7 +979,7 @@ describe('Export dialog', () => {
     s().openRoll('tx');
     await press('Ctrl+KeyE');
     expect(s().overlay).toBe(null);
-    expect(s().toastMsg).toBe('Roll is offline — locate the drive to export');
+    expect(s().status).toBe('Roll is offline — locate the drive to export');
   });
 });
 
