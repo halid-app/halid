@@ -164,6 +164,11 @@ export type CropHold = { "type": "centre" } | { "type": "size" } | { "type": "si
 export type CropSide = "left" | "right" | "top" | "bottom";
 
 /**
+ * "2 of 2" (FR-LIB-08).
+ */
+export type DayPlace = { place: number, of: number, };
+
+/**
  * What several frames take at once: a skipped one is accepted only once it's unskipped (§5.3).
  */
 export type Decision = "accept" | "toggleAccept" | "toggleSkip";
@@ -859,6 +864,10 @@ stockNamed: Array<RollId>,
  * Rolls shot the same day as one from another camera: their rows name the camera (FR-LIB-01).
  */
 cameraShown: Array<RollId>, 
+/**
+ * Rolls shot the same day as another, with their place among that day's rolls of the whole library (FR-LIB-08).
+ */
+dayPlace: { [key in RollId]: DayPlace }, 
 /**
  * Of the whole library, as a page may show a roll filtered out (FR-LIB-11).
  */

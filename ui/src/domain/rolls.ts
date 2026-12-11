@@ -1,5 +1,6 @@
 // Rolls, scans and variants as the library and the roll page show them (FR-LIB-01, FR-VER-01…03).
 import type {
+  DayPlace,
   FrameId,
   FrameState,
   GonePlace,
@@ -127,10 +128,6 @@ export const gonePlace = (view: LibraryView | null | undefined, roll: RollId) =>
 export const placeText = (p: GonePlace) =>
   p.drive ? `on ${p.drive}` : `in ${p.path.split(/[\\/]/).findLast(Boolean) ?? p.path}`;
 
-/** Rolls in `list` shot on the same day as `r`, in seq order. */
-const sameDayRolls = (list: readonly RollEntry[], r: RollEntry) =>
-  r.shot.start ? list.filter((x) => x.shot.start === r.shot.start).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)) : [r];
-
 export interface RowInfo {
   /** Sorting by shot date, shot the same day as the roll above it. */
   tight: boolean;
@@ -159,6 +156,8 @@ export interface RowText {
   stockNamed: boolean;
   /** Another roll that day came from another camera, as the core finds (FR-LIB-01). */
   cameraShown: boolean;
+  /** Its place among the library's rolls shot that day, as the core counts (FR-LIB-08). */
+  dayPlace: DayPlace | undefined;
 }
 
 /** Header text for a library row or sleeve label. */
@@ -166,9 +165,8 @@ export function libraryRowInfo(
   list: readonly RollEntry[],
   r: RollEntry,
   i: number,
-  { sort, formatLabel, shot, stockNamed, cameraShown }: RowText,
+  { sort, formatLabel, shot, stockNamed, cameraShown, dayPlace }: RowText,
 ): RowInfo {
-  const day = sameDayRolls(list, r);
   const meta = [
     stockNamed ? null : r.stock?.name,
     formatLabel,
@@ -181,7 +179,7 @@ export function libraryRowInfo(
   return {
     tight: sort === 'shot' && i > 0 && !!r.shot.start && list[i - 1].shot.start === r.shot.start,
     meta,
-    seqText: day.length > 1 ? `${day.indexOf(r) + 1} of ${day.length}` : '',
+    seqText: dayPlace ? `${dayPlace.place} of ${dayPlace.of}` : '',
   };
 }
 

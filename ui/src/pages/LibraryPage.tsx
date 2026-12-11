@@ -99,6 +99,7 @@ export function LibraryPage() {
             shot: shotText(roll.shot),
             stockNamed: !!view?.stockNamed.includes(roll.id),
             cameraShown: !!view?.cameraShown.includes(roll.id),
+            dayPlace: view?.dayPlace[roll.id],
           }),
         };
       }),
