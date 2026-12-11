@@ -29,7 +29,7 @@ describe('frameRanges', () => {
 describe('stocks', () => {
   it('matches every token against name, process and ISO', () => {
     expect(pickerStocks('portra 400').map((s) => s.name)).toEqual(['Kodak Portra 400']);
-    expect(pickerStocks('e-6').every((s) => s.process === 'e6')).toBe(true);
+    expect(pickerStocks('ecn-2').map((s) => s.process)).toEqual(['ecn2', 'ecn2', 'ecn2']);
     expect(pickerStocks('iso 3200').map((s) => s.name)).toEqual(['Ilford Delta 3200']);
   });
 

@@ -15,7 +15,7 @@ use ts_rs::TS;
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Control {
-    /// The variant's film type (FR-IMP-05); E-6 isn't converted, so it is no choice.
+    /// The variant's film type (FR-IMP-05).
     Process,
     /// The channel a B&W frame is made from (FR-CONV-05). B&W only.
     BwSource,
@@ -1408,10 +1408,7 @@ mod tests {
         let e6 = Op::Set {
             value: ControlValue::Text("e6".into()),
         };
-        assert!(
-            apply(Control::Process, &e6, &VariantLook::default(), &()).is_err(),
-            "E-6 isn't converted"
-        );
+        assert!(apply(Control::Process, &e6, &VariantLook::default(), &()).is_err());
     }
 
     #[test]

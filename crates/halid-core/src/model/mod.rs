@@ -44,7 +44,7 @@ pub use roll::{Pick, RollMeta, ShotDates};
 pub use scan::{found_in, FrameRemap, RawFile, RawIdentity, Reconciled, Scan, ScanFrame};
 pub use settings::ConversionSettings;
 pub use setup::ScanSetup;
-pub use stock::{CatalogStock, Process, ProcessNotice, Stock};
+pub use stock::{CatalogStock, Process, Stock};
 pub use variant::{
     BaseMode, BaseSettings, FineTune, FrameEdit, LevelsMode, LevelsSettings, SkipBy, StateCounts,
     StripState, Variant, VariantLook, VariantMeta,

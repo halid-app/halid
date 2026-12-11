@@ -202,7 +202,6 @@ fn process(p: Process) -> &'static str {
     match p {
         Process::C41 => "C-41",
         Process::Bw => "B&W",
-        Process::E6 => "E-6",
         Process::Ecn2 => "ECN-2",
     }
 }

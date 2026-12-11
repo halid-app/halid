@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import type { CustomStockDraft } from '../../store/pickers';
 import { useData } from '../../store/data';
-import { Badge, Button, ButtonKey, Segmented, CapsLabel, TextField } from '../../ui';
+import { Button, ButtonKey, Segmented, CapsLabel, TextField } from '../../ui';
 
 /** "+ Add custom stock": its name, process and ISO (FR-LIB-03). */
 function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
@@ -122,37 +122,28 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
         >
           {picker.custom && <CustomStockForm draft={picker.custom} />}
           {!picker.custom &&
-            list.map((st, i) => {
-              const e6 = st.process === 'e6';
-              return (
-                <div
-                  key={st.id}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={i === picker.hi}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    stockPick(st);
-                  }}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-hover',
-                    i === picker.hi ? 'bg-hover' : 'bg-transparent',
-                  )}
-                >
-                  <span className={cn('text-body', e6 ? 'text-fg-tertiary' : 'text-fg')}>{st.name}</span>
-                  <span className="font-mono text-meta text-fg-tertiary">
-                    {PROCESS_LABELS[st.process]}
-                    {st.iso !== undefined && <> · ISO {st.iso}</>}
-                  </span>
-                  <div className="flex-1" />
-                  {e6 && (
-                    <Badge tone="info" size="inline" className="text-mini">
-                      NOT SUPPORTED YET
-                    </Badge>
-                  )}
-                </div>
-              );
-            })}
+            list.map((st, i) => (
+              <div
+                key={st.id}
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === picker.hi}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  stockPick(st);
+                }}
+                className={cn(
+                  'flex cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-hover',
+                  i === picker.hi ? 'bg-hover' : 'bg-transparent',
+                )}
+              >
+                <span className="text-body text-fg">{st.name}</span>
+                <span className="font-mono text-meta text-fg-tertiary">
+                  {PROCESS_LABELS[st.process]}
+                  {st.iso !== undefined && <> · ISO {st.iso}</>}
+                </span>
+              </div>
+            ))}
           {!picker.custom && (
             <div
               onMouseDown={(e) => {

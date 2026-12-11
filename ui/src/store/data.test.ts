@@ -9,7 +9,7 @@ describe('the data store', () => {
     expect(d().order).toEqual(['cs', 'pt', 'hp', 'hp2', 'tx', 'gd']);
     expect(Object.keys(d().offline).sort()).toEqual(['gd-1', 'tx-1']);
     expect(d().view?.rolls).toEqual(['cs', 'pt', 'hp2', 'hp', 'tx', 'gd']);
-    expect(d().catalog.stocks.length).toBeGreaterThan(30);
+    expect(d().catalog.stocks.length).toBeGreaterThanOrEqual(30);
   });
 
   it('replaces only the frames an event names, so other tiles keep their props', async () => {

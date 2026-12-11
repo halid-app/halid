@@ -59,9 +59,10 @@ describe('a custom stock', () => {
   });
 
   it('says what its process means for the conversion', () => {
-    openForm('Slide 100');
-    fireEvent.click(screen.getByRole('button', { name: 'E-6' }));
-    expect(screen.getByText(/E-6 slide film is not supported yet/)).toBeTruthy();
+    openForm('Bulk 250D');
+    expect(screen.queryByRole('button', { name: 'E-6' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'ECN-2' }));
+    expect(screen.getByText(/ECN-2 motion-picture film is converted as C-41/)).toBeTruthy();
   });
 });
 
