@@ -34,8 +34,8 @@ export function selfTestText(m: PreviewMode): string {
 export const selfTestFailed = (m: PreviewMode) =>
   m.status.type !== 'untested' && !(m.status.type === 'tested' && m.status.passed);
 
-/** The toast after "Run the self-test again". */
-export const selfTestToast = (m: PreviewMode) =>
+/** The status line after "Run the self-test again". */
+export const selfTestSaid = (m: PreviewMode) =>
   m.status.type === 'tested' && m.status.passed
     ? `GPU self-test passed · ${m.status.ms.toFixed(1)} ms per preview`
     : `GPU self-test failed — ${drawnOn(m)}`;

@@ -39,7 +39,7 @@ export const copiedText = (index: number, paste: string, choose: string) =>
 export const framesText = (first: number, last = first) =>
   last > first ? `frames ${first}–${last}` : `frame ${first}`;
 
-/** A paste's toast: onto a frame, or the frames of a selection. */
+/** What the status line says of a paste: onto a frame, or the frames of a selection. */
 export const pastedText = (first: number, groups: readonly PasteGroup[], last = first) =>
   `Pasted to ${framesText(first, last)}: ${PASTE_GROUPS.filter((g) => groups.includes(g.group))
     .map((g) => g.short)

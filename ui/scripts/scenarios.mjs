@@ -80,7 +80,7 @@ const SCENARIOS = [
     name: 'edit-sidebar-hidden',
     jump: '07',
     app: true,
-    steps: [{ key: 'Control+KeyB', toast: 'Sidebar hidden' }],
+    steps: [{ key: 'Control+KeyB', says: 'Sidebar hidden' }],
   },
   { name: 'bw-edit', jump: '13', steps: [{ key: 'KeyZ' }] },
   {

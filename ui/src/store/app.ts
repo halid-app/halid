@@ -17,7 +17,7 @@ import { KEYS_CHANGED } from '../controls/preferences';
 import { isActive } from '../domain/exportJobs';
 import { FILMSTRIP_MIN_WINDOW } from '../domain/filmstrip';
 import { findScan, scansOf, variantOf } from '../domain/rolls';
-import { selfTestToast } from '../domain/preview';
+import { selfTestSaid } from '../domain/preview';
 import { REVIEW_PAGES } from '../domain/ranges';
 import { continues, type Run } from '../domain/runs';
 import { isDone, LOOK_FOR, nextOpen, nextWhere } from '../domain/states';
@@ -736,7 +736,7 @@ export const useApp = create<Store>()((set, get) => {
       const patches = await send({ type: 'gpuFixtures' });
       if (patches?.type !== 'gpuFixtures') return;
       await send({ type: 'reportGpu', report: selfTest(patches) });
-      if (announce) get().say(selfTestToast(useData.getState().preview));
+      if (announce) get().say(selfTestSaid(useData.getState().preview));
     },
     async setPreference(control, op) {
       const before = useData.getState().preferenceValues[control];

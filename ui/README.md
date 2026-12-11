@@ -64,7 +64,7 @@ src/
 ├── features/    everything else, by area, each component beside the one that uses it. Components keep the
 │                names of the prototype's data-component attributes, in both ui/ and features/
 │   ├── app/          what every screen shares: the dialog shells (sheets, libraries, confirmations), the
-│   │                 command palette, toasts, tips, the error boundary, the page header
+│   │                 command palette, the status line, tips, the error boundary, the page header
 │   ├── library/      the library: top bar, filters, roll rows, sleeves, thumbnails
 │   ├── roll/         the roll page: its details, the scan list, the stock and date pickers
 │   ├── import/       the import wizard and the scan-setup library

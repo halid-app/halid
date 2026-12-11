@@ -34,7 +34,7 @@ describe('updates', () => {
     expect(dialog()?.textContent).toContain("What's new in 0.2.0.");
   });
 
-  it('at start, once the person has begun, says so in a toast rather than a dialog over their work', async () => {
+  it('at start, once the person has begun, says so in the status line rather than a dialog over their work', async () => {
     await start('0.2.0');
     await act(() => s().setPreference('checkUpdates', { type: 'set', value: true }));
     const found: UpdateCheck = { type: 'available', version: '0.2.0', notes: null, date: null };
@@ -43,7 +43,7 @@ describe('updates', () => {
       vi.spyOn(backend().platform, 'checkUpdate').mockReturnValueOnce(new Promise((r) => (answer = () => r(found))));
       return { checking: s().checkUpdatesAtStart(), answer: () => answer() };
     };
-    const toast = `Halid 0.2.0 is out · Help (${keyLabel('help.open')}) › Check for updates… installs it`;
+    const said = `Halid 0.2.0 is out · Help (${keyLabel('help.open')}) › Check for updates… installs it`;
     // A roll opened in Review while it looked: Enter accepts frames there.
     let check = slow();
     await act(() => s().openScan('cs', 15));
@@ -51,7 +51,7 @@ describe('updates', () => {
     await act(() => check.checking);
     await settle();
     expect(dialog()).toBeNull();
-    expect(s().status).toBe(toast);
+    expect(s().status).toBe(said);
     // Help opened on the page it started on.
     act(() => s().say(''));
     check = slow();
@@ -60,7 +60,7 @@ describe('updates', () => {
     await act(() => check.checking);
     await settle();
     expect(dialog()).toBeNull();
-    expect(s().status).toBe(toast);
+    expect(s().status).toBe(said);
     // Nothing done meanwhile: the dialog.
     await press('Escape');
     check = slow();

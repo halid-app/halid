@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GpuStatus, PreviewMode } from '../backend/contract.gen';
-import { gpuName, selfTestFailed, selfTestText, selfTestToast } from './preview';
+import { gpuName, selfTestFailed, selfTestSaid, selfTestText } from './preview';
 
 const mode = (status: GpuStatus, gpu = false): PreviewMode => ({ gpu, fallback: !gpu, status });
 const tested = (passed: boolean): GpuStatus => ({
@@ -36,7 +36,7 @@ describe('GPU previews in words', () => {
       true,
       true,
     ]);
-    expect(selfTestToast(mode(tested(true), true))).toBe('GPU self-test passed · 4.1 ms per preview');
-    expect(selfTestToast(mode(tested(false)))).toBe('GPU self-test failed — previews use the CPU');
+    expect(selfTestSaid(mode(tested(true), true))).toBe('GPU self-test passed · 4.1 ms per preview');
+    expect(selfTestSaid(mode(tested(false)))).toBe('GPU self-test failed — previews use the CPU');
   });
 });

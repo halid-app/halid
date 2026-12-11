@@ -59,7 +59,7 @@ export function updatesActions(host: UpdatesHost): UpdatesActions {
       if (!host.wanted()) return;
       const from = host.state().screen;
       const found = await backend().platform.checkUpdate(false);
-      // Begun meanwhile, a dialog would take a key meant for the work (↵ accepts a frame): a toast says where the update is.
+      // Begun meanwhile, a dialog would take a key meant for the work (↵ accepts a frame): the status line says where the update is.
       const { screen, overlay } = host.state();
       if (found.type === 'available' && (overlay || screen !== from))
         return host.say(
