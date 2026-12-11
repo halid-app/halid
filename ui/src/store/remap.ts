@@ -107,9 +107,9 @@ export function remapActions(host: RemapHost): RemapActions {
   const send = (next: KeyOverride[]) => host.send({ type: 'setKeyMap', overrides: next });
   const replace = async ({ next, file, skipped }: Replacing) => {
     if (!(await send(next))) return;
-    if (!file) return host.toast(`Every key back to the ${PRESET_NAMES[preferences().keys]} preset’s`);
+    if (!file) return host.say(`Every key back to the ${PRESET_NAMES[preferences().keys]} preset’s`);
     const changes = `${next.length} change${next.length === 1 ? '' : 's'}`;
-    host.toast(
+    host.say(
       skipped.length
         ? `Key map imported: ${changes} · left out, as this version lacks the action or its key is taken: ${overridesText(skipped)}`
         : `Key map imported: ${changes}`,
@@ -162,7 +162,7 @@ export function remapActions(host: RemapHost): RemapActions {
     async exportKeys() {
       const path = await backend().platform.chooseKeyMapToSave();
       if (!path) return;
-      if (await host.send({ type: 'exportKeyMap', path })) host.toast(`Key map exported to ${baseName(path)}`);
+      if (await host.send({ type: 'exportKeyMap', path })) host.say(`Key map exported to ${baseName(path)}`);
     },
     async importKeys() {
       const path = await backend().platform.chooseKeyMap();

@@ -324,7 +324,7 @@ export function modeActions(host: ModeHost): ModeActions {
       if (!reply) return;
       // A change made to the frame outside the mode since is the last: the mode's step goes.
       if (reply.type !== 'stepped')
-        return host.toast(
+        return host.say(
           `The frame has changed outside the mode since: that step can’t be ${back ? 'undone' : 'redone'} here`,
         );
       to.push(step);
@@ -332,7 +332,7 @@ export function modeActions(host: ModeHost): ModeActions {
       to.push({ type: 'draft', mode: now });
       putBack(step.mode, now);
     }
-    host.toast(back ? 'Undo' : 'Redo');
+    host.say(back ? 'Undo' : 'Redo');
   };
 
   return {
@@ -349,7 +349,7 @@ export function modeActions(host: ModeHost): ModeActions {
       const also = { screen: 'detail' as const, detailTab: MODE_TAB[kind] };
       if (kind === 'crop' || kind === 'corners') {
         // The frame view and the capture view need the frame's layout: a render's.
-        if (!layout) return host.toast('Wait for the frame to render');
+        if (!layout) return host.say('Wait for the frame to render');
         if (kind === 'crop') {
           const { turn } = layout;
           return setMode(
@@ -422,7 +422,7 @@ export function modeActions(host: ModeHost): ModeActions {
       if (m?.kind === 'crop') void fit(null, REFITTED, true, 'reset');
       else if (m?.kind === 'corners') {
         const detected = view(host.frame())?.layout?.detected;
-        if (!detected) host.toast('Detection found no frame here: place the corners by hand');
+        if (!detected) host.say('Detection found no frame here: place the corners by hand');
         // Already on them, nothing shows: no step, but ↵ detects again.
         else if (sameQuad(m.draft, detected)) setMode({ ...m, detected: true });
         else change({ ...m, draft: detected, detected: true }, 'reset', false);
@@ -475,8 +475,8 @@ export function modeActions(host: ModeHost): ModeActions {
           if (!(await sample(m, id, true))) return;
           setMode(null);
           const p = m.probe;
-          if (m.kind === 'base') host.toast(`Film base from frame ${frame.index}’s rebate, for every frame`);
-          else host.toast(p?.kind === 'neutral' ? `Neutral picked: ${colourText(p.steps)}` : 'Neutral picked');
+          if (m.kind === 'base') host.say(`Film base from frame ${frame.index}’s rebate, for every frame`);
+          else host.say(p?.kind === 'neutral' ? `Neutral picked: ${colourText(p.steps)}` : 'Neutral picked');
           return;
         }
         case 'crop': {
@@ -502,7 +502,7 @@ export function modeActions(host: ModeHost): ModeActions {
             : await host.act({ type: 'placeCorners', corners: m.draft });
           if (!ok) return;
           setMode(null);
-          host.toast(
+          host.say(
             again ? `Frame ${frame.index} back on its detected corners` : `Corners placed on frame ${frame.index}`,
           );
           return;

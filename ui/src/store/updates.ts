@@ -27,7 +27,7 @@ export interface UpdatesActions {
 
 export interface UpdatesHost
   extends
-    Pick<SliceHost<{ screen: Screen; overlay: Overlay }>, 'state' | 'toast'>,
+    Pick<SliceHost<{ screen: Screen; overlay: Overlay }>, 'state' | 'say'>,
     OverlayHost<'update', Partial<UpdatesState>> {
   wanted(): boolean;
   exporting(): boolean;
@@ -62,7 +62,7 @@ export function updatesActions(host: UpdatesHost): UpdatesActions {
       // Begun meanwhile, a dialog would take a key meant for the work (↵ accepts a frame): a toast says where the update is.
       const { screen, overlay } = host.state();
       if (found.type === 'available' && (overlay || screen !== from))
-        return host.toast(
+        return host.say(
           `Halid ${found.version} is out · Help (${keyLabel('help.open')}) › Check for updates… installs it`,
         );
       offer(found);
@@ -71,15 +71,15 @@ export function updatesActions(host: UpdatesHost): UpdatesActions {
       const found = await backend().platform.checkUpdate(true);
       offer(found);
       const text = checkedText(found);
-      if (text) host.toast(text);
+      if (text) host.say(text);
     },
     async installUpdate() {
-      if (host.exporting()) return host.toast(AFTER_EXPORT);
+      if (host.exporting()) return host.say(AFTER_EXPORT);
       try {
         await backend().platform.installUpdate();
       } catch (e) {
         // An export started while it downloaded: the app keeps it for later.
-        host.toast(e === 'exporting' ? AFTER_EXPORT : `Couldn’t install the update: ${String(e)}`);
+        host.say(e === 'exporting' ? AFTER_EXPORT : `Couldn’t install the update: ${String(e)}`);
       }
     },
   };

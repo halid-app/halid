@@ -125,7 +125,7 @@ export function navActions(host: NavHost): NavActions {
     if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && host.state().screen !== 'roll') {
       const why = host.state().toastMsg;
       openRoll(id);
-      if (why) host.toast(why);
+      if (why) host.say(why);
     }
     const open = data().open;
     if (!reply || !open) return;
@@ -149,7 +149,7 @@ export function navActions(host: NavHost): NavActions {
   const leaving = () => {
     const kept = host.state().screen === 'import' && importKept(host.state().imp, data());
     return () => {
-      if (kept) host.toast(`Import kept: ${keyLabel('import.open')} goes back to it`);
+      if (kept) host.say(`Import kept: ${keyLabel('import.open')} goes back to it`);
     };
   };
 

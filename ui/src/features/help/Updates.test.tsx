@@ -53,7 +53,7 @@ describe('updates', () => {
     expect(dialog()).toBeNull();
     expect(s().toastMsg).toBe(toast);
     // Help opened on the page it started on.
-    act(() => s().toast(''));
+    act(() => s().say(''));
     check = slow();
     act(() => s().openHelp());
     check.answer();

@@ -36,12 +36,12 @@ const SUGGESTIONS = {
 function tell(batch: Batch) {
   for (const e of batch.events) {
     if (e.type === 'saveFailed')
-      useApp.getState().toast(`Couldn’t save ${DOCS[e.doc.type]}: ${saveProblemText(e.problem)}`);
+      useApp.getState().say(`Couldn’t save ${DOCS[e.doc.type]}: ${saveProblemText(e.problem)}`);
     if (e.type === 'variantNotDeleted')
-      useApp.getState().toast(`Couldn’t delete the variant: ${saveProblemText(e.problem)}`);
-    if (e.type === 'restored') useApp.getState().toast(restoredText(e.files));
-    if (e.type === 'suggested') useApp.getState().toast(SUGGESTIONS[e.suggestion.type]());
-    if (e.type === 'taught') useApp.getState().toast(taughtText(e.frame, e.frames));
+      useApp.getState().say(`Couldn’t delete the variant: ${saveProblemText(e.problem)}`);
+    if (e.type === 'restored') useApp.getState().say(restoredText(e.files));
+    if (e.type === 'suggested') useApp.getState().say(SUGGESTIONS[e.suggestion.type]());
+    if (e.type === 'taught') useApp.getState().say(taughtText(e.frame, e.frames));
   }
 }
 

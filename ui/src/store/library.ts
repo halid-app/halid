@@ -96,10 +96,10 @@ export function libraryActions(host: LibraryHost): LibraryActions {
       const reply = await host.send({ type: 'libraryUndo' });
       if (reply?.type !== 'variantRestored') return;
       if (host.state().screen === 'roll') host.set({ rowSel: { scan: reply.scan, variant: reply.variant } });
-      host.toast('Undo');
+      host.say('Undo');
     },
     async libraryRedo() {
-      if ((await host.send({ type: 'libraryRedo' }))?.type === 'variantDeleted') host.toast('Redo');
+      if ((await host.send({ type: 'libraryRedo' }))?.type === 'variantDeleted') host.say('Redo');
     },
   };
 }

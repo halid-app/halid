@@ -10,5 +10,5 @@ export interface SliceHost<S, P = Partial<S>> {
   state(): S;
   set(p: P): void;
   send: Send;
-  toast(msg: string): void;
+  say(msg: string): void;
 }

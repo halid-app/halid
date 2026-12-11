@@ -34,7 +34,7 @@ async function scale(op: Op) {
   const label = (v: string) => choiceLabel('uiScale', v) ?? v;
   // Short: it shares the hint line, and the smallest page cuts what's past ~40 characters.
   const back = now === byDefault ? '' : `${label(byDefault)} `;
-  s().toast(`UI scale ${label(now)} · ${back}in Preferences ${keyLabel('prefs.open')}`);
+  s().say(`UI scale ${label(now)} · ${back}in Preferences ${keyLabel('prefs.open')}`);
 }
 
 const nudge = (direction: Direction): Op => ({ type: 'nudge', direction, coarse: false });

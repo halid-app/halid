@@ -40,16 +40,16 @@ export function recipeActions(host: RecipeHost): RecipeActions {
       const frame = host.frame();
       if (!recipe || !frame) return;
       if (await host.send({ type: 'updateRecipe', recipe: recipe.name, patch: { from: frame.id } }))
-        host.toast(`“${recipe.name}” takes frame ${frame.index}’s steps — rolls that use it keep theirs`);
+        host.say(`“${recipe.name}” takes frame ${frame.index}’s steps — rolls that use it keep theirs`);
     },
     async chooseSelectedRecipe() {
       const recipe = selected();
       if (!recipe) return;
       const on = host.onShow();
-      if (!on) return host.toast('Open a roll to use a recipe: in Review, Edit or on its roll page');
+      if (!on) return host.say('Open a roll to use a recipe: in Review, Edit or on its roll page');
       if (!(await host.send({ type: 'setVariantRecipe', ...on.ref, recipe: recipe.name }))) return;
       host.close();
-      host.toast(`${on.name} uses “${recipe.name}” now`);
+      host.say(`${on.name} uses “${recipe.name}” now`);
     },
   };
 }

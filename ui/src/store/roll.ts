@@ -119,7 +119,7 @@ export function rollActions(host: RollHost): RollActions {
       reply.moved > 0 &&
         `${reply.moved} variant${reply.moved === 1 ? ' now converts' : 's now convert'} as ${PROCESS_LABELS[reply.filmType]}`,
     ].filter(Boolean);
-    if (said.length) host.toast(said.join('. '));
+    if (said.length) host.say(said.join('. '));
   };
 
   return {
@@ -148,7 +148,7 @@ export function rollActions(host: RollHost): RollActions {
       if (!r || !sel || sameVariant(sel, r.pick)) return;
       const { scan, variant } = variantOf(rollScans(), sel);
       if (await host.send({ type: 'setPick', roll: r.id, pick: sel }))
-        host.toast(`${scan?.name} · ${variant?.name} is now the pick`);
+        host.say(`${scan?.name} · ${variant?.name} is now the pick`);
     },
     async newVariant(from) {
       const sel = host.state().rowSel;
@@ -164,7 +164,7 @@ export function rollActions(host: RollHost): RollActions {
       const ref = { scan: sel.scan, variant: reply.variant };
       host.set({ rowSel: ref });
       const { scan, variant } = variantOf(rollScans(), ref);
-      host.toast(
+      host.say(
         from === 'duplicate'
           ? `Duplicated “${source?.name}” as “${variant?.name}”`
           : `Added “${variant?.name}” to ${scan?.name}`,
@@ -188,7 +188,7 @@ export function rollActions(host: RollHost): RollActions {
       const left = rollScans().find((x) => x.id === scan.id)?.variants ?? [];
       const next = left[Math.max(0, at - 1)];
       host.close({ rowSel: next ? { scan: scan.id, variant: next.id } : null });
-      host.toast(`Deleted “${variant.name}” · ${keyLabel('library.undo')} to undo`);
+      host.say(`Deleted “${variant.name}” · ${keyLabel('library.undo')} to undo`);
     },
     openSelVariant() {
       const { rollId, rowSel } = host.state();
@@ -226,7 +226,7 @@ export function rollActions(host: RollHost): RollActions {
       // An empty or unchanged name changes nothing.
       if (!name || name === old) return;
       if (await host.send({ type: 'renameVariant', scan: r.scan, variant: r.variant, name }))
-        host.toast(`Renamed “${old}” to “${name}”`);
+        host.say(`Renamed “${old}” to “${name}”`);
     },
     cancelRename() {
       host.set({ renaming: null });
@@ -250,7 +250,7 @@ export function rollActions(host: RollHost): RollActions {
       const left = rollScans();
       const next = left[Math.min(at, left.length - 1)];
       host.close({ rowSel: next?.variants[0] ? { scan: next.id, variant: next.variants[0].id } : null });
-      host.toast(`Removed ${scan.name} from the library — its files are untouched`);
+      host.say(`Removed ${scan.name} from the library — its files are untouched`);
     },
     askStartOver(scan) {
       if (data().unreadable[scan]?.type !== 'damaged') return;
@@ -261,7 +261,7 @@ export function rollActions(host: RollHost): RollActions {
       const name = rollScans().find((x) => x.id === scan)?.name;
       if (!scan || !(await host.send({ type: 'startOver', scan }))) return;
       host.close();
-      host.toast(
+      host.say(
         `Started ${name ?? 'the scan'} over — its old settings are kept beside the RAW files, in .halid.${ASIDE_DAMAGED}`,
       );
     },
@@ -270,7 +270,7 @@ export function rollActions(host: RollHost): RollActions {
       if (reply?.type !== 'earlierSettings') return;
       const earlier = reply.earlier.find((e) => e.settings.type === 'saved' && (!name || e.name === name));
       if (!earlier) {
-        host.toast('This scan has no earlier settings to bring back');
+        host.say('This scan has no earlier settings to bring back');
         return;
       }
       host.open('bringBack', { bringingBack: { scan, earlier } });
@@ -282,7 +282,7 @@ export function rollActions(host: RollHost): RollActions {
       if (reply?.type !== 'broughtBack') return;
       host.close();
       host.openRoll(reply.roll, rowOf(data().rolls, reply.roll, reply.scan));
-      host.toast(
+      host.say(
         reply.setAside
           ? `The earlier settings are back — the ones before are kept beside the RAW files, in .halid.${reply.setAside}`
           : 'The earlier settings are back',
@@ -298,7 +298,7 @@ export function rollActions(host: RollHost): RollActions {
     async removeRoll(roll) {
       if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'roll', roll }, apply: true }))) return;
       host.close({ screen: 'library' });
-      host.toast('Removed from library — files untouched');
+      host.say('Removed from library — files untouched');
     },
   };
 }

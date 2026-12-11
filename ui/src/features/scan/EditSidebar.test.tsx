@@ -277,7 +277,7 @@ describe('the frame panel', () => {
     await press('KeyX');
     expect(s().toastMsg).toBe(`Every frame decided · ${keyLabel('export.open')} exports`);
     // Only a decision that ends the roll says it: ↵ on the skipped frame leaves every frame decided, as it was.
-    await act(async () => s().toast('Something else'));
+    await act(async () => s().say('Something else'));
     await press('Enter');
     expect(frame().edit.state).not.toBe('auto');
     expect(s().toastMsg).toBe('Something else');

@@ -16,7 +16,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('failures', () => {
   it('logs what nothing caught and says so; the engine stopping takes the window', () => {
-    const stop = catchFailures(s().fail, s().toast);
+    const stop = catchFailures(s().fail, s().say);
     rejected(new Error('a bug'));
     expect(recorded.logged.at(-1)).toMatch(/a bug/);
     expect(s().toastMsg).toMatch(/^Something went wrong — it’s in the log/);

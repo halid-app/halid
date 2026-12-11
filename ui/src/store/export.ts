@@ -134,7 +134,7 @@ export function watchExport(app: typeof useApp) {
       const was = before.get(job.job);
       if (was !== 'running' && was !== 'waiting') continue;
       if (job.state.type === 'done') app.getState().showExportToast(job);
-      else if (job.state.type === 'cancelled') app.getState().toast(cancelledToast(job));
+      else if (job.state.type === 'cancelled') app.getState().say(cancelledToast(job));
     }
   });
   // The export dialog follows the settings: changed in it, or anywhere else.
@@ -170,7 +170,7 @@ export function exportActions(host: ExportHost): ExportActions {
     const reply = await host.send({ type: 'planExport', ...subject, scope: planScope }, { offline: OFFLINE.export });
     if (reply?.type !== 'exportPlan') return;
     if (reply.plan.blocked?.type === 'offline') {
-      host.toast(OFFLINE.export);
+      host.say(OFFLINE.export);
       return;
     }
     host.open('export', {
@@ -222,7 +222,7 @@ export function exportActions(host: ExportHost): ExportActions {
       case 'notWritable': {
         const folder = await pickExportFolder();
         if (folder && plan.settings.destination === 'beside')
-          host.toast(
+          host.say(
             folderKeptToast(
               folder,
               choiceLabel('exportDestination', 'beside') ?? 'beside',
@@ -290,7 +290,7 @@ export function exportActions(host: ExportHost): ExportActions {
           data().exports.findIndex((x) => x.job === reply.job),
         ),
       });
-      host.toast(startedToast(j.retry, j.title.destination, busy, keyLabel('queue.toggle')));
+      host.say(startedToast(j.retry, j.title.destination, busy, keyLabel('queue.toggle')));
     },
     async revealJob(id) {
       const j = job(id);
@@ -332,7 +332,7 @@ export function exportActions(host: ExportHost): ExportActions {
       // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
       const reply = await host.send({ type: 'export', scan: plan.scan, variant: plan.variant, offer: offer.offer });
       if (reply?.type === 'exportStarted')
-        host.toast(startedToast(offer.count, plan.destination ?? '', busy, keyLabel('queue.toggle')));
+        host.say(startedToast(offer.count, plan.destination ?? '', busy, keyLabel('queue.toggle')));
     },
     refreshNamePreview,
     beginTemplateEdit(text, caret) {

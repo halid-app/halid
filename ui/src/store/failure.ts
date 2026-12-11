@@ -27,7 +27,7 @@ export interface FailureActions {
   copyDiagnostics(): Promise<void>;
 }
 
-export type FailureHost = Pick<SliceHost<FailureState>, 'set' | 'toast'>;
+export type FailureHost = Pick<SliceHost<FailureState>, 'set' | 'say'>;
 
 /** The diagnostics, read from the app and the engine now: the open scan's camera is the engine's to say. */
 export async function gatherDiagnostics(): Promise<string> {
@@ -53,9 +53,9 @@ export function failureActions(host: FailureHost): FailureActions {
       const text = await gatherDiagnostics();
       try {
         await navigator.clipboard.writeText(text);
-        host.toast('Diagnostics copied — paste them into your report');
+        host.say('Diagnostics copied — paste them into your report');
       } catch {
-        host.toast('Couldn’t copy the diagnostics');
+        host.say('Couldn’t copy the diagnostics');
       }
     },
   };
@@ -64,11 +64,11 @@ export function failureActions(host: FailureHost): FailureActions {
 export const errorLine = (e: unknown) => (e instanceof Error ? (e.stack ?? `${e.name}: ${e.message}`) : String(e));
 
 /** An error thrown outside React, or a promise rejected unhandled: logged and told; the engine stopping takes the window. */
-export function catchFailures(fail: (f: Failure) => void, toast: (msg: string) => void) {
+export function catchFailures(fail: (f: Failure) => void, say: (msg: string) => void) {
   const caught = (e: unknown) => {
     if (e instanceof EngineStopped) return fail({ kind: 'stopped' });
     backend().platform.log(errorLine(e));
-    toast(`Something went wrong — it’s in the log. Report it from Help, ${keyLabel('help.open')}`);
+    say(`Something went wrong — it’s in the log. Report it from Help, ${keyLabel('help.open')}`);
   };
   const onError = (e: ErrorEvent) => caught(e.error ?? e.message);
   const onRejection = (e: PromiseRejectionEvent) => caught(e.reason);
