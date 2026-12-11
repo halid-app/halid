@@ -2123,7 +2123,10 @@ fn an_imports_setup_is_the_librarys_with_the_flat_and_side_chosen() {
         (copy.id.as_str(), copy.lens.as_deref(), copy.magnification),
         (id.as_str(), Some("Nikkor 60mm"), Some(1.0))
     );
-    assert_eq!(copy.flat_field.as_deref(), Some("/scans/b/FLAT.NEF"));
+    assert_eq!(
+        copy.flat_field.as_deref().map(std::path::Path::new),
+        Some(std::path::Path::new("/scans/b/FLAT.NEF"))
+    );
     assert!(copy.mirrored, "the side chosen");
     change(
         &mut core,
