@@ -762,6 +762,12 @@ fn a_raw_renamed_or_deleted_while_the_scan_is_open_is_found_at_focus() {
         )
         .then_some(())
     });
+    // Saved first: a folder without its state is the scan's only with all its RAW files (#526).
+    let until = std::time::Instant::now() + Duration::from_secs(60);
+    while !folder.join(".halid/scan.json").exists() {
+        assert!(std::time::Instant::now() < until, "never saved");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     std::fs::rename(folder.join("DSC_0002.dng"), folder.join("trip_02.dng")).unwrap();
     std::fs::remove_file(folder.join("DSC_0003.dng")).unwrap();
     app.batches.lock().unwrap().clear();
