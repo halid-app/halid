@@ -58,7 +58,7 @@ their states alone.
 Runs of the same scene or light usually need the same correction. In Edit:
 
 - `=` gives the active frame the **previous** frame's steps.
-- `Ctrl+Shift+Enter` gives the active frame's steps to **every later frame that isn't accepted yet**.
+- `Ctrl+Shift+Enter` gives the active frame's steps to **every other frame that isn't accepted or skipped yet**, before it or after.
 - Copy and paste, and selecting several frames, are in [Several frames at once](several-frames.md).
 
 ## Seeing it right
