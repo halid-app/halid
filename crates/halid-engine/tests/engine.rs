@@ -2,18 +2,23 @@
 
 mod common;
 
+use std::hash::{Hash, Hasher};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use common::App;
+use halid_core::geometry::Crop;
 use halid_core::model::{
     FrameId, FrameState, Pick, Process, RollEntry, RollId, RollMeta, ScanId, ShotDates, Stock,
     VariantId,
 };
+use halid_core::synth::SyntheticFilm;
 use halid_core::{LabControl, RgbImage};
 use halid_engine::{state_problem, Dirs, Engine, AUTOSAVE_DELAY};
 use halid_io::dng::{Cfa, Synthetic};
+use halid_state::export::ExportOffer;
+use halid_state::jobs::JobState;
 use halid_state::*;
 
 /// A user's machine: the app's directories and a folder of scans.
@@ -2363,4 +2368,238 @@ fn a_raw_that_cant_be_read_shows_a_frame_that_says_why() {
         (problem == unreadable).then_some(problem)
     });
     assert_eq!(problem, Some(unreadable));
+}
+
+// ---- the RAW files (FR-DATA-01) ---------------------------------------------
+
+/// Four negatives and the flat-field shot after them, as DNGs: RAW files every reader opens.
+fn dng_roll(dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let (w, h) = (192, 128);
+    let write = |name: &str, img: &RgbImage| {
+        let camera = Synthetic {
+            cfa: Cfa::Bayer,
+            make: "Halid",
+            model: "synthetic",
+            captured: Some("2026:09:22 14:00:00"),
+            exposure: None,
+        };
+        halid_io::dng::write_linear(&dir.join(name), img, &camera).unwrap();
+    };
+    for i in 1..=4 {
+        let scene: Vec<[f32; 3]> = (0..w * h)
+            .map(|p| [((p % w / 24 + p / w / 32 + i) % 5) as f32 / 4.0; 3])
+            .collect();
+        write(
+            &format!("DSC_{i:04}.dng"),
+            &SyntheticFilm::c41().expose(&scene, w, h, 0.9, 0.3),
+        );
+    }
+    write(
+        "DSC_0005.dng",
+        &SyntheticFilm::flat(w, h, [0.9, 0.85, 0.8], 0.3),
+    );
+    dir.to_owned()
+}
+
+/// Every RAW file under `dir`, by its path there: its bytes' hash, its size and when it was last modified.
+fn raw_files(dir: &Path) -> std::collections::BTreeMap<PathBuf, (u64, usize, SystemTime)> {
+    contents(dir)
+        .into_iter()
+        .filter(|(path, _)| halid_io::folder::is_raw(path))
+        .map(|(path, bytes)| {
+            let mut hash = std::hash::DefaultHasher::new();
+            bytes.hash(&mut hash);
+            let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+            let file = (hash.finish(), bytes.len(), modified);
+            (path.strip_prefix(dir).unwrap().to_owned(), file)
+        })
+        .collect()
+}
+
+/// What `dir` holds beside its RAW files.
+fn not_raw(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| !halid_io::folder::is_raw(p))
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+impl App {
+    fn exported(&self, scan: &ScanId) -> u32 {
+        let Reply::ExportStarted { job } = self.ok(Command::Export {
+            scan: scan.clone(),
+            variant: VariantId::first(),
+            offer: ExportOffer::All,
+        }) else {
+            panic!()
+        };
+        self.wait_for(|e| match e {
+            Event::Exports { jobs } => jobs
+                .iter()
+                .find(|j| j.job == job && j.state == JobState::Done)
+                .map(|j| j.written),
+            _ => None,
+        })
+    }
+
+    fn set(&self, control: Control, value: &str) {
+        self.ok(Command::SetPreference {
+            control,
+            op: Op::Set {
+                value: ControlValue::Text(value.into()),
+            },
+        });
+    }
+}
+
+/// Everything Halid does to a scan reads its RAW files and writes beside them, never into them.
+#[test]
+fn no_raw_file_is_ever_changed() {
+    let lab = Lab::new();
+    let mut folder = dng_roll(&lab.root.join("scans/portra"));
+    let raws = raw_files(&folder);
+    assert_eq!(raws.len(), 5);
+    let idle = |app: &App| assert!(app.engine.wait_idle(Duration::from_secs(60)).unwrap());
+
+    let app = lab.start();
+    app.listing(&folder).unwrap();
+    let Reply::Imported { scan, .. } = app.ok(Command::ImportScan {
+        settings: None,
+        path: folder.clone(),
+        target: ImportTarget::NewRoll {
+            meta: RollMeta::new("".into(), ""),
+        },
+        setup: Some(SetupDraft {
+            name: "Copy stand".into(),
+            flat: Some(folder.join("DSC_0005.dng")),
+            mirrored: None,
+        }),
+        recipe: None,
+        scan_date: None,
+        upside_down: false,
+    }) else {
+        panic!()
+    };
+    idle(&app);
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    app.act(
+        2,
+        Action::SetCrop {
+            crop: Crop {
+                x: 0.1,
+                y: 0.1,
+                w: 0.8,
+                h: 0.8,
+            },
+        },
+    );
+    app.act(
+        3,
+        Action::PlaceCorners {
+            corners: [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]],
+        },
+    );
+    app.act(
+        3,
+        Action::Control {
+            control: Control::Rotate,
+            op: Op::Cycle {
+                direction: Direction::Increase,
+            },
+            run: None,
+        },
+    );
+    app.ok(Command::FlipScan {
+        frame: FrameId::for_index(1),
+    });
+    app.ok(Command::TurnScan {
+        frame: FrameId::for_index(1),
+    });
+    app.act(4, Action::ToggleSkip);
+    app.act(1, Action::Accept);
+    idle(&app);
+    app.ok(Command::CloseScan);
+    app.engine.shutdown();
+
+    let app = lab.start();
+    let opened = app.open(&scan, "default");
+    assert_eq!(
+        (opened.frames[0].edit.state, opened.frames[3].edit.state),
+        (FrameState::Accepted, FrameState::Skipped),
+        "saved, and back"
+    );
+    assert_eq!(app.exported(&scan), 4, "into the scan's export folder");
+    app.set(Control::ExportDestination, "folder");
+    app.set(Control::ExportFolder, &folder.display().to_string());
+    app.set(Control::ExportIfExists, "replace");
+    for _ in 0..2 {
+        assert_eq!(app.exported(&scan), 4, "beside its RAW files");
+    }
+
+    app.ok(Command::CloseScan);
+    let moved = lab.root.join("elsewhere/portra");
+    std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    move_folder(&folder, &moved);
+    folder = moved;
+    app.check_scans();
+    assert!(matches!(
+        app.relink(&scan, &folder),
+        Ok(Reply::Relinked { .. })
+    ));
+    idle(&app);
+
+    // Out of the library, in again from scratch, and its own settings brought back.
+    app.ok(Command::RemoveFromLibrary {
+        target: RemoveTarget::Scan { scan: scan.clone() },
+        apply: true,
+    });
+    let Reply::Imported { scan: anew, .. } = app.ok(Command::ImportScan {
+        settings: Some(SettingsChoice::StartOver),
+        path: folder.clone(),
+        target: ImportTarget::NewRoll {
+            meta: RollMeta::new("".into(), ""),
+        },
+        setup: None,
+        recipe: None,
+        scan_date: None,
+        upside_down: false,
+    }) else {
+        panic!()
+    };
+    idle(&app);
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(matches!(
+        app.ok(Command::BringBack {
+            scan: anew,
+            name: "previous".into(),
+        }),
+        Reply::BroughtBack { .. }
+    ));
+    assert_eq!(states(&app.open(&scan, "default")), states(&opened));
+    app.ok(Command::RemoveFromLibrary {
+        target: RemoveTarget::Scan { scan },
+        apply: true,
+    });
+    app.engine.shutdown();
+
+    assert_eq!(raw_files(&folder), raws, "none changed, none added");
+    assert_eq!(
+        not_raw(&folder),
+        [
+            ".halid",
+            ".halid.previous-2",
+            "dsc_0001.tif",
+            "dsc_0002.tif",
+            "dsc_0003.tif",
+            "dsc_0004.tif",
+            "export"
+        ],
+        "beside them, only its state, the state set aside and the exports"
+    );
 }
