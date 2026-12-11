@@ -1689,30 +1689,30 @@ fn a_flat_field_by_another_computers_path_is_found_beside_the_raws() {
 #[test]
 fn a_flat_field_in_a_sibling_folder_by_another_computers_path_is_found_there() {
     let here = Lab::new();
-    let folder = scanned_on_another_computer("_1133386.dng", &here);
+    let folder = scanned_on_another_computer("_1000001.dng", &here);
     let sibling = folder.with_file_name("negatives 1");
     std::fs::create_dir_all(&sibling).unwrap();
-    std::fs::rename(folder.join("_1133386.dng"), sibling.join("_1133386.dng")).unwrap();
+    std::fs::rename(folder.join("_1000001.dng"), sibling.join("_1000001.dng")).unwrap();
     let scan_file = folder.join(".halid/scan.json");
-    let kept = r#""flatField": "_1133386.dng""#;
+    let kept = r#""flatField": "_1000001.dng""#;
     let text = std::fs::read_to_string(&scan_file).unwrap();
     assert!(text.contains(kept), "{text}");
     std::fs::write(
         &scan_file,
         text.replace(
             kept,
-            r#""flatField": "Z:\\Photos\\negatives 1\\_1133386.dng""#,
+            r#""flatField": "Z:\\Photos\\negatives 1\\_1000001.dng""#,
         ),
     )
     .unwrap();
     let app = here.start();
     let (_, scan) = import(&app, &folder, None);
-    renders_with_flat(&app, &scan, &sibling.join("_1133386.dng"));
+    renders_with_flat(&app, &scan, &sibling.join("_1000001.dng"));
     saved_with(
         &scan_file,
         &format!(
             "\"flatField\": {}",
-            json_path(&sibling.join("_1133386.dng"))
+            json_path(&sibling.join("_1000001.dng"))
         ),
     );
 }
