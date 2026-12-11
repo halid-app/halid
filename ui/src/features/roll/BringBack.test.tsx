@@ -52,7 +52,7 @@ describe('earlier settings, set aside by start over', () => {
     expect(s().rowSel).toEqual({ scan: 'cs-1', variant: 'default' });
     expect(d().rolls[roll]).toBeUndefined();
     expect(d().rolls.cs.scans.map((e) => e.id)).toEqual(['cs-1']);
-    expect(s().toastMsg).toBe(
+    expect(s().status).toBe(
       'The earlier settings are back — the ones before are kept beside the RAW files, in .halid.previous-2',
     );
     await settle();
@@ -82,6 +82,6 @@ describe('earlier settings, set aside by start over', () => {
     expect(earlier()).toEqual([]);
     await act(() => s().askBringBack('cs-1'));
     expect(s().overlay).toBeNull();
-    expect(s().toastMsg).toBe('This scan has no earlier settings to bring back');
+    expect(s().status).toBe('This scan has no earlier settings to bring back');
   });
 });

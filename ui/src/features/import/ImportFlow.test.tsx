@@ -134,7 +134,7 @@ describe('the metadata step', () => {
     expect(part('date-unread')).toMatch(/^Can’t read it: type it as \d{1,2} \w{3} \d{4}$/);
     await press('Enter');
     expect(s().imp.step).toBe('metadata');
-    expect(s().toastMsg).toMatch(/^Can’t read the scan date “27\/11\/2026”: type it as/);
+    expect(s().status).toMatch(/^Can’t read the scan date “27\/11\/2026”: type it as/);
     // ↵ in a text field commits it and continues.
     act(() => date.focus());
     fireEvent.change(date, { target: { value: '27 Nov 2026' } });
@@ -245,7 +245,7 @@ describe('leaving the import', () => {
     await toStep('setup');
     await press('Escape');
     expect(s().screen).toBe('library');
-    expect(s().toastMsg).toMatch(/^Import kept: .+ goes back to it$/);
+    expect(s().status).toMatch(/^Import kept: .+ goes back to it$/);
     await press('Ctrl+KeyI');
     expect(s().screen).toBe('import');
     expect(s().imp.step).toBe('setup');

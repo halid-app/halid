@@ -67,12 +67,12 @@ describe('Locate…', () => {
     vi.spyOn(backend().platform, 'chooseFolder').mockResolvedValue('/Volumes/USB-COPY/trix-june');
     reply(true);
     await locate();
-    expect(s().toastMsg).toBe(
+    expect(s().status).toBe(
       'Tri-X · Jun 2026 relinked — no saved state in the folder, but its 36 RAW files match this scan',
     );
     reply(false);
     await locate();
-    expect(s().toastMsg).toBe('Tri-X · Jun 2026 is back online · /Volumes/USB-COPY/trix-june');
+    expect(s().status).toBe('Tri-X · Jun 2026 is back online · /Volumes/USB-COPY/trix-june');
     vi.restoreAllMocks();
   });
 });

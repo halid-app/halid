@@ -122,7 +122,7 @@ describe('the failure page', () => {
     await press('Ctrl+KeyE');
     await press('KeyA');
     expect(d().exports.map((j) => j.state.type)).toEqual(['running', 'waiting']);
-    expect(s().toastMsg).toMatch(/^Queued/);
+    expect(s().status).toMatch(/^Queued/);
     act(() => s().fail({ kind: 'stopped' }));
     const said = [...page().querySelectorAll('[data-part="exports"]')].map((p) => p.textContent);
     expect(said[0]).toMatch(

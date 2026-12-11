@@ -14,7 +14,7 @@ function tipIfCut(e: FocusEvent<HTMLElement> | MouseEvent<HTMLElement>) {
 
 /** The key-hint line's end (SPEC §10): the last message, then the exports. */
 export function StatusLine() {
-  const text = useApp((s) => s.toastMsg);
+  const text = useApp((s) => s.status);
   const focusTip = useTip((s) => s.focusTip);
   // A row taken away with focus in it (a closed dialog, another sidebar tab, another page) sends no blur.
   useEffect(() => {

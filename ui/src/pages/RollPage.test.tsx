@@ -59,7 +59,7 @@ describe('the roll page', () => {
     await settle();
     expect(d().rollVariant?.meta.filmType).toBe('bw');
     expect(document.querySelector('[data-component="RollConversion"]')?.textContent).toContain('B&W made from');
-    expect(s().toastMsg).toBe('3 variants now convert as B&W');
+    expect(s().status).toBe('3 variants now convert as B&W');
   });
 
   it('Format is one Tab stop: its keys change it, and the reply says what that did', async () => {
@@ -71,7 +71,7 @@ describe('the roll page', () => {
     await press('ArrowUp');
     await settle();
     expect(d().rolls.pt.format).toBe('half-frame');
-    expect(s().toastMsg).toBe(
+    expect(s().status).toBe(
       'Every frame now renders at the new aspect — the crops are kept, so the old format brings them back',
     );
   });
@@ -163,7 +163,7 @@ describe('the roll page', () => {
     await portra();
     await press('KeyN');
     expect(variants('pt-2')).toEqual(['neutral', 'warm', 'variant 3']);
-    expect(s().toastMsg).toBe('Added “variant 3” to Scan 2');
+    expect(s().status).toBe('Added “variant 3” to Scan 2');
     await press('Ctrl+Shift+KeyD');
     expect(variants('pt-2')).toEqual(['neutral', 'warm', 'variant 3', 'variant 3 copy']);
     // R: the name, selected to type over; ↵ keeps it.
@@ -175,7 +175,7 @@ describe('the roll page', () => {
     fireEvent.change(input, { target: { value: 'night' } });
     await press('Enter');
     expect(variants('pt-2')[3]).toBe('night');
-    expect(s().toastMsg).toBe('Renamed “variant 3 copy” to “night”');
+    expect(s().status).toBe('Renamed “variant 3 copy” to “night”');
     // F2, then Esc: unchanged.
     await press('F2');
     await act(() => new Promise((r) => setTimeout(r, 0)));
@@ -194,7 +194,7 @@ describe('the roll page', () => {
     await press('Enter');
     expect(d().rolls.pt.scans.map((e) => e.id)).toEqual(['pt-1']);
     expect(d().rolls.pt.pick).toEqual({ scan: 'pt-1', variant: 'default' });
-    expect(s().toastMsg).toBe('Removed Scan 2 from the library — its files are untouched');
+    expect(s().status).toBe('Removed Scan 2 from the library — its files are untouched');
     // The last one asks as the roll does, and its button says so.
     expect(document.querySelector('[data-component="ScanCard"]')?.textContent).toContain('Remove roll…');
     await press('Shift+Backspace');
@@ -222,7 +222,7 @@ describe('scans and variants elsewhere', () => {
     await press('Ctrl+Shift+KeyD');
     expect(d().open?.variant.meta.name).toBe('neutral copy');
     expect(s().active).toBe(4);
-    expect(s().toastMsg).toBe('Duplicated “neutral” as “neutral copy” — now working on the copy');
+    expect(s().status).toBe('Duplicated “neutral” as “neutral copy” — now working on the copy');
     expect(focused()).toBeNull();
   });
 });

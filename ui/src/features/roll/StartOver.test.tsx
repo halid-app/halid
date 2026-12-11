@@ -47,9 +47,7 @@ describe('a scan whose settings are damaged with no good copy', () => {
     expect(dialog()).toContain('Nothing is deleted.');
     await press('Enter');
     expect(s().overlay).toBeNull();
-    expect(s().toastMsg).toBe(
-      'Started Scan 1 over — its old settings are kept beside the RAW files, in .halid.damaged',
-    );
+    expect(s().status).toBe('Started Scan 1 over — its old settings are kept beside the RAW files, in .halid.damaged');
     expect(d().unreadable).toEqual({});
     expect(screen.queryByText('SETTINGS CAN’T BE READ')).toBeNull();
     expect(d().rolls.cs.scans.map((e) => e.id)).toEqual(['cs-1']);
@@ -73,7 +71,7 @@ describe('a scan whose settings are damaged with no good copy', () => {
     await settle();
     expect(s().screen).toBe('roll');
     expect(s().rollId).toBe('cs');
-    expect(s().toastMsg).toBe('scan.json is damaged, and has no good copy to come back from. Nothing was changed');
+    expect(s().status).toBe('scan.json is damaged, and has no good copy to come back from. Nothing was changed');
     expect(screen.getByRole('button', { name: 'Start over…' })).toBeTruthy();
   });
 });

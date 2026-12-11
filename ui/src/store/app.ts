@@ -118,7 +118,7 @@ export interface AppState
   imp: ImportState;
 
   /** The status line's message, until the next or a page change (SPEC §10). */
-  toastMsg: string | null;
+  status: string | null;
 }
 
 export interface Actions
@@ -268,7 +268,7 @@ const initialState = (): AppState => ({
   ...initialSelection(),
   ...initialUpdates(),
   ...initialFailure(),
-  toastMsg: null,
+  status: null,
 });
 
 export const useApp = create<Store>()((set, get) => {
@@ -382,7 +382,7 @@ export const useApp = create<Store>()((set, get) => {
     ...initialState(),
 
     say(msg) {
-      set({ toastMsg: msg });
+      set({ status: msg });
       // The newest word wins the status line, over a focused control's tip.
       hideFocusTip();
     },
@@ -758,11 +758,8 @@ export const useApp = create<Store>()((set, get) => {
 watchNav(useApp);
 // A message is about the page it was said on, the failure page too: messages said on arriving come after the page change.
 useApp.subscribe((s, prev) => {
-  if (
-    (s.screen !== prev.screen || s.rollId !== prev.rollId || s.failure !== prev.failure) &&
-    s.toastMsg === prev.toastMsg
-  )
-    useApp.setState({ toastMsg: null });
+  if ((s.screen !== prev.screen || s.rollId !== prev.rollId || s.failure !== prev.failure) && s.status === prev.status)
+    useApp.setState({ status: null });
 });
 watchRemap(useApp);
 watchMode(useApp);

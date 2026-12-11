@@ -240,7 +240,7 @@ describe('crop mode', () => {
     const flipped = frame().edit;
     await press('Ctrl+KeyZ');
     expect(frame().edit).toEqual(flipped);
-    expect(s().toastMsg).toBe('The frame has changed outside the mode since: that step can’t be undone here');
+    expect(s().status).toBe('The frame has changed outside the mode since: that step can’t be undone here');
   });
 
   it('`,` `.` straighten; ⌫ goes back to the detected frame; Esc cancels', async () => {
@@ -371,7 +371,7 @@ describe('the frame’s corners', () => {
     // The drag and its fit: one step.
     await press('Ctrl+KeyZ');
     expect(cornersMode().draft).toEqual(edge);
-    expect(s().toastMsg).toBe('Undo');
+    expect(s().status).toBe('Undo');
     // Further than the tolerance, or with Alt: where the hand let go.
     const far = edge.map(([x, y], i) => (i < 2 ? [x, y + 9 / 4000] : [x, y])) as typeof edge;
     const again = Symbol('drag');
@@ -492,7 +492,7 @@ describe('the frame’s corners', () => {
 
     await press('Ctrl+KeyZ');
     expect(cornersMode()).toMatchObject({ draft: dragged, detected: false, negative: false });
-    expect(s().toastMsg).toBe('Undo');
+    expect(s().status).toBe('Undo');
     await press('Ctrl+KeyZ');
     expect(cornersMode()).toMatchObject({ draft: nudged, selected: 2 });
     await press('Ctrl+KeyZ');
@@ -534,7 +534,7 @@ describe('the frame’s corners', () => {
     expect(cornersMode().detected).toBe(true);
     await press('Enter');
     expect(frame().edit.geometry.corners?.origin).toBe('unsure');
-    expect(s().toastMsg).toBe('Frame 22 back on its detected corners');
+    expect(s().status).toBe('Frame 22 back on its detected corners');
   });
 });
 
@@ -589,17 +589,17 @@ describe('flipping the whole scan', () => {
     // Frames 16 to 18, flipped against their captures or not (FR-GEO-03).
     const shown = () => [15, 16, 17].map((i) => d().frames[d().open!.frameIds[i]].layout!.turn.flip);
     await press('KeyH');
-    expect(s().toastMsg ?? '').not.toContain('Two frames flipped');
+    expect(s().status ?? '').not.toContain('Two frames flipped');
     await press('ArrowRight');
     await press('KeyH');
-    expect(s().toastMsg).toBe(
+    expect(s().status).toBe(
       `Two frames flipped. Is the whole roll mirrored? ${keyLabel('edit.flipScan')} flips every frame of the scan.`,
     );
     expect(shown()).toEqual([true, true, false]);
     await press('Shift+KeyH');
     expect(shown()).toEqual([true, true, true]);
     // The scan's setup takes the side, for the next import.
-    expect(s().toastMsg).toBe('The whole scan is flipped, and new scans with Copy stand · Valoi start that way');
+    expect(s().status).toBe('The whole scan is flipped, and new scans with Copy stand · Valoi start that way');
     expect(d().setups.find((x) => x.id === 'valoi')!.mirrored).toBe(true);
     await press('Ctrl+KeyZ');
     expect(shown()).toEqual([true, true, false]);
@@ -615,7 +615,7 @@ describe('turning the whole scan', () => {
     expect(shown()).toEqual([1, 0, 0]);
     await press('Shift+BracketRight');
     expect(shown()).toEqual([3, 2, 2]);
-    expect(s().toastMsg).toBe('The whole scan is turned 180°');
+    expect(s().status).toBe('The whole scan is turned 180°');
     expect(frame().edit.geometry.rotate90).toBe(1);
     await press('Ctrl+KeyZ');
     expect(shown()).toEqual([1, 0, 0]);

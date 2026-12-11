@@ -55,7 +55,7 @@ export interface NavHost
   extends
     SliceHost<
       NavState &
-        Pick<LibraryState, 'libSel' | 'sleeveOpen'> & { active: number; imp: ImportState; toastMsg: string | null },
+        Pick<LibraryState, 'libSel' | 'sleeveOpen'> & { active: number; imp: ImportState; status: string | null },
       Opened
     >,
     OverlayHost<never, Opened> {
@@ -123,7 +123,7 @@ export function navActions(host: NavHost): NavActions {
     );
     // A scan whose settings are damaged shows its roll page instead, where it can start over: why is said there.
     if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && host.state().screen !== 'roll') {
-      const why = host.state().toastMsg;
+      const why = host.state().status;
       openRoll(id);
       if (why) host.say(why);
     }

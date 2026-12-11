@@ -26,7 +26,7 @@ describe('GPU previews', () => {
     // Run again from the sheet: the same, said in a toast.
     fireEvent.click(screen.getByRole('button', { name: 'Run the self-test again' }));
     await settle();
-    expect(s().toastMsg).toBe('GPU self-test failed — previews use the CPU');
+    expect(s().status).toBe('GPU self-test failed — previews use the CPU');
     await act(() => s().setPreference('previewRendering', { type: 'set', value: 'cpu' }));
     await settle();
     expect(d().preview.fallback).toBe(false);

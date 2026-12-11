@@ -34,7 +34,7 @@ describe('a scan whose setup was edited since', () => {
     expect(dialog()).toContain('frames you flipped by hand stay as they are');
     expect(shown()).toEqual([false, false, false]);
     await press('Enter');
-    expect(s().toastMsg).toBe('This scan now uses “Copy stand · Valoi” as it is — rendering 36 frames × 1 variant');
+    expect(s().status).toBe('This scan now uses “Copy stand · Valoi” as it is — rendering 36 frames × 1 variant');
     expect(shown()).toEqual([true, true, true]);
     await reopen();
     expect(s().overlay).toBeNull();
@@ -55,7 +55,7 @@ describe('a scan whose setup was edited since', () => {
     await reopen();
     expect(s().overlay).toBe('newerSetup');
     await press('KeyK');
-    expect(s().toastMsg).toBe(
+    expect(s().status).toBe(
       'This scan keeps the setup it was made with — it asks again if “Copy stand · Valoi” is edited again',
     );
     expect(shown()).toEqual([false, false, false]);

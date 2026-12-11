@@ -31,7 +31,7 @@ describe('the UI scale from the palette', () => {
     for (let i = 0; i < 4; i++) await run('prefs.scaleUp');
     expect(recorded.scales).toEqual([1.25, 1.5, 1.75, 2]);
     expect(d().preferences?.uiScale).toBe(200);
-    expect(s().toastMsg).toBe(`UI scale 200% · 100% in ${prefs()}`);
+    expect(s().status).toBe(`UI scale 200% · 100% in ${prefs()}`);
     expect(isEnabled('prefs.scaleUp')).toBe(false);
     expect(found('zoom')).toEqual(['prefs.scaleDown', 'prefs.scaleReset']);
   });
@@ -40,7 +40,7 @@ describe('the UI scale from the palette', () => {
     await run('prefs.scaleUp');
     await run('prefs.scaleDown');
     expect(d().preferences?.uiScale).toBe(100);
-    expect(s().toastMsg).toBe(`UI scale 100% · in ${prefs()}`);
+    expect(s().status).toBe(`UI scale 100% · in ${prefs()}`);
     expect([isEnabled('prefs.scaleDown'), isEnabled('prefs.scaleReset')]).toEqual([false, false]);
     await run('prefs.scaleUp');
     await run('prefs.scaleUp');

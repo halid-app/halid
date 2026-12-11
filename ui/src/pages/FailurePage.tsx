@@ -47,7 +47,7 @@ const shown = (f: Failure): Words & { detail?: string } =>
 export function FailurePage({ failure, keys = false }: { failure: Failure; keys?: boolean }) {
   const words = shown(failure);
   const log = useApp((s) => s.failureLog);
-  const said = useApp((s) => s.toastMsg);
+  const said = useApp((s) => s.status);
   // The queue as the engine left it: what it reported last.
   const exports = useData((d) => d.exports);
   return (

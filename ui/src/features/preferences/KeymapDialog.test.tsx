@@ -126,7 +126,7 @@ describe('Keys', () => {
     await press('Enter');
     await press('Shift+KeyG');
     await click('Export…');
-    expect(s().toastMsg).toBe('Key map exported to halid keys.json');
+    expect(s().status).toBe('Key map exported to halid keys.json');
     // All of them asks first, saying how many go; Esc keeps them.
     await click('All back to the preset…');
     expect(s().overlay).toBe('replaceKeys');
@@ -138,11 +138,11 @@ describe('Keys', () => {
     await click('All back to the preset…');
     await press('Enter');
     expect([s().overlay, d().keymap]).toEqual(['keymap', []]);
-    expect(s().toastMsg).toBe('Every key back to the Letters preset’s');
+    expect(s().status).toBe('Every key back to the Letters preset’s');
     // An import with nothing to lose doesn't ask.
     await click('Import…');
     expect(d().keymap).toEqual([CROP_ON_SHIFT_G]);
-    expect(s().toastMsg).toBe('Key map imported: 1 change');
+    expect(s().status).toBe('Key map imported: 1 change');
     // With changes to lose, it says that it replaces them.
     await click('Import…');
     expect(s().overlay).toBe('replaceKeys');

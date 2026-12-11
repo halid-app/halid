@@ -47,7 +47,7 @@ describe('export presets', () => {
     await click('sRGB', 'Colour space');
     await click('Save “Archive”');
     expect([d().exportPresets[0].settings.space, d().presetChanged]).toEqual(['srgb', false]);
-    expect(s().toastMsg).toBe('The settings in use are “Archive” now');
+    expect(s().status).toBe('The settings in use are “Archive” now');
     await click('None', 'Preset');
     expect([settings().space, chosen()]).toEqual(['srgb', null]);
   });
@@ -80,7 +80,7 @@ describe('export presets', () => {
     await press('Backspace');
     expect(d().exportPresets.map((p) => p.name)).toEqual(['Archive']);
     expect(chosen()).toBeNull();
-    expect(s().toastMsg).toBe('Deleted the preset “Web, small” — the settings in use stay');
+    expect(s().status).toBe('Deleted the preset “Web, small” — the settings in use stay');
   });
 
   it('↵ uses the selected preset, and closes the library (FR-EXP-08)', async () => {
@@ -95,7 +95,7 @@ describe('export presets', () => {
     await press('Enter');
     expect(chosen()).toBe('Archive');
     expect(s().overlay).toBe(null);
-    expect(s().toastMsg).toBe('Every export setting is “Archive”’s now');
+    expect(s().status).toBe('Every export setting is “Archive”’s now');
   });
 
   it('the export dialog’s settings choose one too', async () => {
