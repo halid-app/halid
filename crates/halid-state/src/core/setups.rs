@@ -477,12 +477,12 @@ mod tests {
     fn a_windows_flat_in_a_sibling_folder_is_guessed_from_a_mac_folder() {
         assert_eq!(
             places(
-                r"Z:\Photos\2026\2026-12-03\negatives\1\_1133386.RW2",
-                "/Volumes/JDrive/Photos/2026/2026-12-03/negatives/2"
+                r"Z:\Photos\2026\2026-12-03\negatives\1\_1000001.RW2",
+                "/Volumes/Archive/Photos/2026/2026-12-03/negatives/2"
             ),
             [
-                "/Volumes/JDrive/Photos/2026/2026-12-03/negatives/2/_1133386.RW2",
-                "/Volumes/JDrive/Photos/2026/2026-12-03/negatives/1/_1133386.RW2",
+                "/Volumes/Archive/Photos/2026/2026-12-03/negatives/2/_1000001.RW2",
+                "/Volumes/Archive/Photos/2026/2026-12-03/negatives/1/_1000001.RW2",
             ]
             .map(PathBuf::from)
         );
@@ -492,12 +492,12 @@ mod tests {
     fn a_mac_flat_in_a_sibling_folder_is_guessed_from_a_windows_folder() {
         assert_eq!(
             places(
-                "/Volumes/JDrive/Photos/2026/2026-12-03/negatives/1/_1133386.RW2",
+                "/Volumes/Archive/Photos/2026/2026-12-03/negatives/1/_1000001.RW2",
                 r"Z:\Photos\2026\2026-12-03\negatives\2"
             ),
             [
-                r"Z:\Photos\2026\2026-12-03\negatives\2\_1133386.RW2",
-                r"Z:\Photos\2026\2026-12-03\negatives\1\_1133386.RW2",
+                r"Z:\Photos\2026\2026-12-03\negatives\2\_1000001.RW2",
+                r"Z:\Photos\2026\2026-12-03\negatives\1\_1000001.RW2",
             ]
             .map(PathBuf::from)
         );
@@ -531,9 +531,11 @@ mod tests {
         assert_eq!(
             places(
                 r"Y:\Flats\Nikon\flat.NEF",
-                "/Volumes/JDrive/Photos/negatives/2"
+                "/Volumes/Archive/Photos/negatives/2"
             ),
-            [PathBuf::from("/Volumes/JDrive/Photos/negatives/2/flat.NEF")]
+            [PathBuf::from(
+                "/Volumes/Archive/Photos/negatives/2/flat.NEF"
+            )]
         );
         assert_eq!(places("", "/scans/a"), Vec::<PathBuf>::new());
     }
