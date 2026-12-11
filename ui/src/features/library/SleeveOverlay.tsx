@@ -33,6 +33,7 @@ export function SleeveOverlay() {
   const list = useLibList();
   const stockNamed = useData((d) => !!id && !!d.view?.stockNamed.includes(id));
   const cameraShown = useData((d) => !!id && !!d.view?.cameraShown.includes(id));
+  const dayPlace = useData((d) => (id ? d.view?.dayPlace[id] : undefined));
   const info = useMemo(() => {
     if (!roll) return null;
     const i = list.findIndex((r) => r.id === roll.id);
@@ -42,8 +43,9 @@ export function SleeveOverlay() {
       shot: shotText(roll.shot),
       stockNamed,
       cameraShown,
+      dayPlace,
     });
-  }, [list, roll, sort, stockNamed, cameraShown]);
+  }, [list, roll, sort, stockNamed, cameraShown, dayPlace]);
   const { scan, variant, frames } = pick;
 
   return (

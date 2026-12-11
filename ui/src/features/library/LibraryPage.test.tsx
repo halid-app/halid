@@ -98,6 +98,17 @@ describe('the library', () => {
     expect([...sleeve.querySelectorAll('s')].map((e) => e.textContent)).toEqual(['3']);
   });
 
+  it('a sleeve says its roll’s place in the day, whatever the search leaves out (FR-LIB-08, #592)', async () => {
+    render(<App />);
+    await settle();
+    // Harbour is the second of two HP5 rolls shot 3 Jul 2026; the search leaves the first out.
+    await act(async () => s().setSearch('harbour'));
+    await press('KeyV');
+    await settle();
+    const caption = document.querySelector('[data-component="SleevePage"] [title^="Roll"]');
+    expect(caption?.textContent).toBe('3 Jul 2026 · 2 of 2');
+  });
+
   it('opens the sleeve page as a dialog: focus on the page, Esc closes it', async () => {
     render(<App />);
     await settle();

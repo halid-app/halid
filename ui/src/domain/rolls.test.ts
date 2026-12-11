@@ -16,6 +16,7 @@ describe('libraryRowInfo', () => {
       shot: shotText(list[i].shot),
       stockNamed: !!d().view?.stockNamed.includes(id),
       cameraShown: !!d().view?.cameraShown.includes(id),
+      dayPlace: d().view?.dayPlace[id],
     });
   };
 

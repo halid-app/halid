@@ -75,6 +75,8 @@ pub struct LibraryView {
     pub stock_named: Vec<RollId>,
     /// Rolls shot the same day as one from another camera: their rows name the camera (FR-LIB-01).
     pub camera_shown: Vec<RollId>,
+    /// Rolls shot the same day as another, with their place among that day's rolls of the whole library (FR-LIB-08).
+    pub day_place: BTreeMap<RollId, DayPlace>,
     /// Of the whole library, as a page may show a roll filtered out (FR-LIB-11).
     pub offline: Vec<RollId>,
     /// Rolls in progress, of the whole library: the header counts them, whatever the filters (FR-LIB-10).
@@ -94,6 +96,14 @@ pub struct GonePlace {
     pub drive: Option<String>,
     /// In the library's order.
     pub rolls: Vec<RollId>,
+}
+
+/// "2 of 2" (FR-LIB-08).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+pub struct DayPlace {
+    pub place: u32,
+    pub of: u32,
 }
 
 /// The next `rolls` of the view fall in this month (FR-LIB-14).
@@ -206,6 +216,26 @@ fn camera_shown(rolls: &[&RollEntry]) -> Vec<RollId> {
         .collect()
 }
 
+/// By their order within the day, ties in the library's order.
+fn day_place(rolls: &[RollEntry]) -> BTreeMap<RollId, DayPlace> {
+    let mut days: BTreeMap<Date, Vec<&RollEntry>> = BTreeMap::new();
+    for r in rolls {
+        if let Some(day) = r.meta.shot.start {
+            days.entry(day).or_default().push(r);
+        }
+    }
+    days.into_values()
+        .filter(|day| day.len() > 1)
+        .flat_map(|mut day| {
+            day.sort_by_key(|r| r.meta.seq.unwrap_or(0));
+            let of = day.len() as u32;
+            day.into_iter()
+                .zip(1..)
+                .map(move |(r, place)| (r.meta.id.clone(), DayPlace { place, of }))
+        })
+        .collect()
+}
+
 /// Every frame of its pick accepted or skipped.
 pub fn is_done(roll: &RollEntry) -> bool {
     pick_counts(roll).is_some_and(|c| c.auto == 0 && c.corrected == 0)
@@ -283,6 +313,7 @@ pub fn view(rolls: &[RollEntry], offline: &Offline, query: &LibraryQuery) -> Lib
             .map(|r| r.meta.id.clone())
             .collect(),
         camera_shown: camera_shown(&hits),
+        day_place: day_place(rolls),
         offline: rolls
             .iter()
             .filter(|r| is_offline(r, offline))
@@ -788,6 +819,32 @@ mod tests {
             ..Default::default()
         };
         assert!(shown(&lib, search).is_empty(), "among the rolls on show");
+    }
+
+    #[test]
+    fn a_roll_has_its_place_among_the_days_rolls_of_the_whole_library() {
+        let mut lib = library();
+        let places = |lib: &[RollEntry], q| {
+            run(lib, q)
+                .day_place
+                .into_iter()
+                .map(|(r, p)| (r.0, p.place, p.of))
+                .collect::<Vec<_>>()
+        };
+        // HP5 and Harbour, both on 3 Jul, neither with an order: the library's.
+        let both = places(&lib, LibraryQuery::default());
+        assert_eq!(both, [("hp".into(), 1, 2), ("hp2".into(), 2, 2)]);
+        lib[1].meta.seq = Some(2);
+        lib[2].meta.seq = Some(1);
+        let search = LibraryQuery {
+            search: "harbour".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            places(&lib, search),
+            [("hp".into(), 2, 2), ("hp2".into(), 1, 2)],
+            "by their order, whatever the search leaves out"
+        );
     }
 
     #[test]
