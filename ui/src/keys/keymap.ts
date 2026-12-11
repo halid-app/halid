@@ -110,6 +110,13 @@ const FRAME_EDITS: readonly Binding[] = [
   // The frame's own history (FR-LAB-11). The library and the roll page undo theirs.
   bind('edit', 'Ctrl+Z', 'frame.undo'),
   bind('edit', 'Ctrl+Shift+Z', 'frame.redo'),
+  bind('edit', 'C', 'edit.crop'),
+  bind('edit', 'Shift+C', 'edit.corners'),
+  bind('edit', '[', 'edit.rotateLeft'),
+  bind('edit', ']', 'edit.rotateRight'),
+  bind('edit', 'H', 'edit.flip'),
+  bind('edit', 'Shift+H', 'edit.flipScan'),
+  bind('edit', 'Shift+]', 'edit.turnScan'),
 ];
 
 const REVIEW: readonly Binding[] = [
@@ -379,8 +386,6 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   ...DETAIL_TABS.map((tab, i) => bind('edit', String(i + 1), 'edit.tab', { tab })),
   bind('edit', 'Tab', 'edit.focusControls'),
   quiet(bind('edit', 'Shift+Tab', 'edit.focusControlsLast')),
-  bind('edit', 'C', 'edit.crop'),
-  bind('edit', 'Shift+C', 'edit.corners'),
   bind('edit', 'P', 'edit.toggleClipping'),
   bind('edit', 'Ctrl+=', 'view.zoomIn'),
   bind('edit', 'Ctrl+-', 'view.zoomOut'),
@@ -389,11 +394,6 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('edit', 'Ctrl+0', 'view.zoomFit'),
   bind('edit', 'Ctrl+1', 'view.zoom100'),
   ...ARROWS.flatMap(({ key, dx, dy }) => withCoarse(bind('edit', `Alt+${key}`, 'view.pan', { dx, dy }))),
-  bind('edit', '[', 'edit.rotateLeft'),
-  bind('edit', ']', 'edit.rotateRight'),
-  bind('edit', 'H', 'edit.flip'),
-  bind('edit', 'Shift+H', 'edit.flipScan'),
-  bind('edit', 'Shift+]', 'edit.turnScan'),
   bind('edit', 'Ctrl+B', 'edit.toggleSidebar'),
   bind('edit', 'V', 'edit.toggleFilmstrip'),
 

@@ -468,7 +468,7 @@ The app is keyboard-first (NFR-KEY-01). Each shortcut triggers an **action ID**,
 | **−** | `S` | `D` | `F` | | `J` | `K` | `L` |
 
 - Hold `Shift` with any of these for coarse steps: ×4 by default (FR-LAB-04).
-- In Edit, `J`, `K` and `L` are colour keys, `H` flips the frame and `Shift+H` the whole scan, and `G` (grey) picks neutral (FR-LAB-18). In Review, `h`, `j`, `k` and `l` move, like the arrow keys, and the correction keys only say to press `Z`.
+- In Edit, `J`, `K` and `L` are colour keys, `H` flips the frame and `Shift+H` the whole scan, and `G` (grey) picks neutral (FR-LAB-18). In Review, `h`, `j`, `k` and `l` move, like the arrow keys, and the correction and geometry keys only say to press `Z`.
 
 ### 7.3 Numpad preset
 
@@ -490,7 +490,7 @@ The contexts are **Review** (the scanning view, §5.1), **Edit** (the detail vie
 - **No key has two meanings within the same context.** In Edit's modes, `Enter` applies and `Esc` cancels; `Enter` never accepts the frame there, and the correction keys are off.
 - **Moving is the same everywhere.** A list that isn't typed into moves with `↑` / `↓` or `j` / `k`, and a strip or a set of pages with `←` / `→` or `h` / `l`. In Edit, `h`, `j`, `k` and `l` aren't moves: they are the correction block's and the flip's (§7.2).
 - In Review and Edit, `N` goes to the next frame still to decide (not accepted or skipped), and `Alt+N` to the next marked CHECK CROP, round the end of the roll, in both presets. When there is none, the status says so.
-- **In Review, no key changes a frame** (FR-LAB-20). The correction keys, `Backspace`, `Ctrl+Backspace`, `=`, `G`, `Ctrl+Shift+Enter`, `Ctrl+Shift+V` and Paste only show a reminder that changes are made in Edit (`Z`, §5.1). Undo and redo take back only an accept or a skip. Copy works in Review and Edit.
+- **In Review, no key changes a frame** (FR-LAB-20). The correction keys, `Backspace`, `Ctrl+Backspace`, `=`, `G`, `Ctrl+Shift+Enter`, `Ctrl+Shift+V`, the geometry keys (`C`, `Shift+C`, `[`, `]`, `Shift+H`, `Shift+]`) and Paste only show a reminder that changes are made in Edit (`Z`, §5.1). Undo and redo take back only an accept or a skip. Copy works in Review and Edit.
 - **A key belongs to its context.** Where a key is bound, it means that binding's command and nothing else: when the command can't run (there is nothing to undo, no rolls to move through), nothing happens, and the key doesn't reach the context around it.
 - In Edit, undo and redo (`Ctrl+Z` / `Ctrl+Shift+Z`) act on the active frame's own history, or, right after an accept or skip moved on, on that decision (FR-LAB-11); in Edit's modes, on the mode's own steps (§10.2), and only while there is a step to undo or redo; in Review, on an accept or a skip alone (FR-LAB-20). On the library, the sleeve page and the roll page they act on the library's: a deleted variant comes back (§9.3). The import and the dialogs have none.
 - **Deleting and removing ask first:** a variant, or a roll or a scan taken out of the library, in a dialog; a recipe or an export preset, with a second `Backspace`.

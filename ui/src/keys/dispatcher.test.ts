@@ -168,6 +168,20 @@ describe('Review', () => {
     expect(frame().edit.lab.d).toBe(2);
   });
 
+  it('changes no geometry: crop, corners, rotate and the whole scan’s flip and turn point to Edit (FR-LAB-20)', async () => {
+    await openCineStill();
+    const before = d().frames;
+    for (const key of ['KeyC', 'Shift+KeyC', 'BracketLeft', 'BracketRight', 'Shift+KeyH', 'Shift+BracketRight']) {
+      useApp.setState({ status: null });
+      await press(key);
+      expect(d().frames, key).toEqual(before);
+      expect([s().screen, s().mode, s().status], key).toEqual(['scan', null, 'Review — press Z to edit frame 16']);
+    }
+    // H is Review's step back, not Edit's flip.
+    await press('KeyH');
+    expect([s().active, d().frames]).toEqual([14, before]);
+  });
+
   it('offers none of the frame’s changes from elsewhere either: the palette, Paste', async () => {
     await openCineStill('detail');
     await press('KeyW');
