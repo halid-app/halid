@@ -39,7 +39,7 @@ letter, so the correction block sits in the same place on QWERTY, AZERTY and QWE
 | `↑` `↓` | The previous or next strip | Review |
 | `Z` | Review ⇄ Edit | Review, Edit |
 | `=` | The previous frame's steps | Edit |
-| `Ctrl+Shift+Enter` | This frame's steps on every later frame not accepted yet | Edit |
+| `Ctrl+Shift+Enter` | This frame's steps on every other frame not accepted or skipped | Edit |
 | `Backspace` | The frame's steps back to 0 | Edit |
 | `Ctrl+Z`, `Ctrl+Shift+Z` | Undo, redo | everywhere but Review |
 | `\` (hold) | Before | Review, Edit |
