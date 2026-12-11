@@ -46,7 +46,7 @@ const NO_SETUPS = [
   { key: 'Shift+Semicolon' },
   { type: 'scan-setup' },
   ENTER,
-  ...Array(6).fill({ click: 'button', text: /^Delete/ }),
+  ...Array(6).fill({ click: '[data-screen-label="Scan-setup library"] button', text: /^Delete/ }),
 ];
 
 /** The sample folder's setup step: the prototype walks its steps, the app's repeat roll has it a key away (FR-IMP-11). */
