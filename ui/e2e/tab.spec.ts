@@ -1,6 +1,6 @@
 // SPEC FR-KEY-10: Tab is for the view's inputs, and a page opens with focus in its view.
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, nextFrame, test } from './fixtures';
 import { shiftTab, tab } from './tab';
 
 /** Clicked, never Tab stops: their actions have keys. */
@@ -109,6 +109,8 @@ async function stopsAfterStock(page: Page) {
   for (let i = 0; i < 60; i++) {
     await tab(page);
     if (await stock.evaluate((el) => el === document.activeElement)) break;
+    // Linux's WebKit scrolls a focused text field into sight at its next rendering update.
+    await nextFrame(page);
     stops.push(
       await page.evaluate(() => {
         const el = document.activeElement as HTMLElement;

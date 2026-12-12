@@ -1,7 +1,11 @@
 // The start is a fixture with a timeout of its own: a hook's time would count against the test's.
-import { expect, test as base, type Route } from '@playwright/test';
+import { expect, test as base, type Page, type Route } from '@playwright/test';
 
 export { expect };
+
+/** Once the page has drawn what came before. */
+export const nextFrame = (page: Page) =>
+  page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
 /** A spec or a `describe` sets another with `test.use({ start })`. */
 export interface Start {
