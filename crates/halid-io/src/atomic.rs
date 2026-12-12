@@ -62,9 +62,7 @@ pub fn write_atomic(
     }
     let tmp = written(path, write)?;
     match overwrite {
-        Overwrite::Replace => {
-            tmp.persist(path).map_err(|e| e.error)?;
-        }
+        Overwrite::Replace => replace(tmp, path)?,
         Overwrite::Refuse => {
             // Atomic check-and-create: fails if something appeared meanwhile.
             persist_new(tmp, path).map_err(|e| e.error)?;
@@ -111,7 +109,7 @@ pub fn write_new(
     let placed = match if_exists {
         IfExists::Replace => {
             let there = path.exists();
-            tmp.persist(path).map_err(|e| e.error)?;
+            replace(tmp, path)?;
             if there {
                 Placed::Replaced(path.to_owned())
             } else {
@@ -144,6 +142,34 @@ pub fn write_new(
     };
     sync_dir(folder_of(path));
     Ok(placed)
+}
+
+#[cfg(not(windows))]
+fn replace(tmp: NamedTempFile, target: &Path) -> io::Result<()> {
+    tmp.persist(target).map(drop).map_err(|e| e.error)
+}
+
+/// Windows refuses a rename over a file another program holds open, an indexer or a virus scanner, for a
+/// moment: tried again, so it isn't taken for a read-only folder.
+#[cfg(windows)]
+fn replace(mut tmp: NamedTempFile, target: &Path) -> io::Result<()> {
+    use std::time::{Duration, Instant};
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    let until = Instant::now() + Duration::from_secs(2);
+    loop {
+        match tmp.persist(target) {
+            Ok(_) => return Ok(()),
+            Err(e)
+                if (e.error.kind() == io::ErrorKind::PermissionDenied
+                    || e.error.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
+                    && Instant::now() < until =>
+            {
+                tmp = e.file;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => return Err(e.error),
+        }
+    }
 }
 
 /// On exFAT, without an exclusive rename, the name is claimed first: a crash leaves it empty.
@@ -181,6 +207,29 @@ fn sync_dir(_dir: &Path) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_another_program_holds_for_a_moment_is_still_replaced() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.json");
+        std::fs::write(&p, b"one").unwrap();
+        // As a virus scanner reads it: no one may rename over it meanwhile.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&p)
+            .unwrap();
+        let free = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+        write_atomic(&p, Overwrite::Replace, |w| w.write_all(b"two")).unwrap();
+        free.join().unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"two");
+    }
 
     #[test]
     fn replace_and_refuse() {

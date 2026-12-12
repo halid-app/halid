@@ -387,7 +387,7 @@ The export settings are the user's, not a roll's: one set, kept with the prefere
 |---|---|---|
 | FR-DATA-01 | Editing is non-destructive. RAW files are never modified. | P0 |
 | FR-DATA-02 | Each scan's state is saved in its folder, in a hidden folder beside the RAW files: `<scan>/.halid/scan.json` and one `<scan>/.halid/variants/<id>.json` per variant, each with a `schemaVersion` field. It is hidden on every platform, with the hidden attribute on Windows. If the folder is read-only, the app falls back to its data directory, keyed by the scan's path, and the scan says where its settings are kept. The library index is `library.json` in the app's data directory (§9.6). | P0 |
-| FR-DATA-03 | Autosave: debounced to about 500 ms, and written atomically (write a temp file, then rename). Each save keeps the file it replaces as `<name>.bak`. | P0 |
+| FR-DATA-03 | Autosave: debounced to about 500 ms, and written atomically (write a temp file, then rename). Each save keeps the file it replaces as `<name>.bak`. On Windows, a rename refused because another program has the file open for a moment (a virus scanner, the search indexer) is tried again first, so the folder isn't taken for a read-only one (FR-DATA-02). | P0 |
 | FR-DATA-04 | Reopening a scan restores all state of each variant: steps, accept and skip states, levels, geometry, adjustments, and the strip position. | P0 |
 | FR-DATA-05 | Older schema versions are migrated forward automatically. | P0 |
 | FR-DATA-06 | Scan setups, recipes (FR-ADJ-06), export presets (FR-EXP-08), the key map (FR-KEY-06) and preferences are stored in the app's config directory. | P0 |
