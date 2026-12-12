@@ -55,6 +55,8 @@ class FrameRenderer {
   private drawn: GpuDraw | null = null;
   private drawnSize: [number, number] = [0, 0];
   private drawnSharp = false;
+  /** The latest draw's density, on show once it's drawn. */
+  private drawing = '';
   private latest = 0;
   /** Previews go back to the CPU. */
   onLost: () => void = () => {};
@@ -95,13 +97,15 @@ class FrameRenderer {
     if (!d) {
       const gpu = backend().previews.gpu!;
       d = gpu.density(ref, key).then(decodeDensity);
-      // A failed fetch is tried again next time.
-      d.then((density) => this.details.set(k, density)).catch(() => this.densities.delete(k));
+      // Kept once it comes, unless dropped meanwhile; a failed fetch is tried again next time.
+      d.then((density) => this.densities.get(k) === d && this.details.set(k, density)).catch(() =>
+        this.densities.delete(k),
+      );
       this.densities.set(k, d);
-      // The oldest goes, never the one on show: a sharp draw doesn't fetch it again.
-      const shown = this.shownKey;
+      // The oldest goes, never the one on show nor the one being drawn: a sharp draw doesn't fetch it again.
+      const keep = [this.shownKey, this.drawing, k];
       while (this.densities.size > KEPT) {
-        const old = [...this.densities.keys()].find((o) => o !== shown && o !== k)!;
+        const old = [...this.densities.keys()].find((o) => !keep.includes(o))!;
         this.densities.delete(old);
         this.details.delete(old);
       }
@@ -170,6 +174,7 @@ class FrameRenderer {
     const token = ++this.latest;
     const gpu = backend().previews.gpu!;
     const k = densityKey(d.ref, d.density);
+    this.drawing = k;
     const sharp = this.sharpReady(d.ref, d.density);
     // The detail's, drawn from or not: the parity tests read back from it.
     const detail = this.density(d.ref, d.density);
