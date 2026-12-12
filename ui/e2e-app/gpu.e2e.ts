@@ -45,9 +45,11 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
       for (const [control, direction, n] of steps)
         for (let i = 0; i < n; i++) await act({ type: 'step', control, direction, coarse: true });
       const until = performance.now() + wait;
+      let last = '';
       while (performance.now() < until) {
         const r = window.halidGpu.readBack();
         if (!r) {
+          last = 'nothing to read back';
           await sleep(20);
           continue;
         }
@@ -61,10 +63,11 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
           return (await invoke('e2e_parity', r.pixels, { headers })) as [number, number];
         } catch (e) {
           if (!String(e).includes('stale')) return String(e);
+          last = `${r.draw.ref.frame} drawn at rev ${r.draw.rev}, behind the engine`;
           await sleep(20);
         }
       }
-      return 'the GPU never drew the latest revision';
+      return `the GPU never drew the latest revision: ${last}`;
     },
     steps,
     slow(10_000),
@@ -107,6 +110,8 @@ describe('GPU previews', function () {
   this.timeout(30 * 60_000);
 
   before(async () => {
+    // Room for a judge's two waits: WebdriverIO runs a script that times out again, its actions too.
+    await browser.setTimeout({ script: 3 * slow(10_000) });
     await importRoll('Gpu', '2026-09-02');
     await press('KeyO');
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
