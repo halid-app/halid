@@ -1,6 +1,6 @@
 // NFR-PERF-08 in the browser build: a library of 500 rolls draws only what's near the screen.
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, nextFrame, test } from './fixtures';
 
 /** A screen's worth and one either side; three rows of half-frame sleeve pages come close. */
 const LIMIT = 1500;
@@ -8,8 +8,6 @@ const LIMIT = 1500;
 const scroller = (page: Page) => page.locator('[data-scroller="lib"]');
 const roll = (page: Page, i: number) => page.locator(`[data-roll-row="${i}"]`);
 const selected = (page: Page) => page.locator('[data-roll-row][aria-current="true"]');
-const nextFrame = (page: Page) =>
-  page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
 test.use({
   start: {

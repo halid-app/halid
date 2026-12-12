@@ -54,6 +54,9 @@ class FrameRenderer {
   private uploaded = '';
   private drawn: GpuDraw | null = null;
   private drawnSize: [number, number] = [0, 0];
+  private drawnSharp = false;
+  /** The latest draw asked for: on show once it's drawn. */
+  private asked: GpuDraw | null = null;
   private latest = 0;
   /** Previews go back to the CPU. */
   onLost: () => void = () => {};
@@ -94,13 +97,15 @@ class FrameRenderer {
     if (!d) {
       const gpu = backend().previews.gpu!;
       d = gpu.density(ref, key).then(decodeDensity);
-      // A failed fetch is tried again next time.
-      d.then((density) => this.details.set(k, density)).catch(() => this.densities.delete(k));
+      // Kept once it comes, unless dropped meanwhile; a failed fetch is tried again next time.
+      d.then((density) => this.densities.get(k) === d && this.details.set(k, density)).catch(() =>
+        this.densities.delete(k),
+      );
       this.densities.set(k, d);
-      // The oldest goes, never the one on show: a sharp draw doesn't fetch it again.
-      const shown = this.shownKey;
+      // The oldest goes, never the one on show nor the one being drawn: a sharp draw doesn't fetch it again.
+      const keep = [this.shownKey, this.asked && densityKey(this.asked.ref, this.asked.density), k];
       while (this.densities.size > KEPT) {
-        const old = [...this.densities.keys()].find((o) => o !== shown && o !== k)!;
+        const old = [...this.densities.keys()].find((o) => !keep.includes(o))!;
         this.densities.delete(old);
         this.details.delete(old);
       }
@@ -169,6 +174,7 @@ class FrameRenderer {
     const token = ++this.latest;
     const gpu = backend().previews.gpu!;
     const k = densityKey(d.ref, d.density);
+    this.asked = d;
     const sharp = this.sharpReady(d.ref, d.density);
     // The detail's, drawn from or not: the parity tests read back from it.
     const detail = this.density(d.ref, d.density);
@@ -189,6 +195,7 @@ class FrameRenderer {
     this.present(display, density);
     this.drawn = d;
     this.drawnSize = [density.width, density.height];
+    this.drawnSharp = !!sharp;
     this.canvas.dataset.frame = d.ref.frame;
     this.canvas.dataset.rev = String(d.rev);
     // It bubbles: a test can hear it from the document, the canvas then wherever it is.
@@ -215,8 +222,10 @@ class FrameRenderer {
     if (px !== null) {
       const s = this.sharpOf(d.ref, d.density, px, false);
       const density = await s.coming;
-      // Still the frame on show, not yet drawn from it: drawn again, as it was drawn last.
-      if (density && shown() && this.uploaded !== sharpName(k, s.px)) redrawn = await this.draw(this.drawn!, display);
+      // Still the frame on show and asked for, not yet drawn from it: the latest asked for drawn again, from it.
+      const asked = this.asked!;
+      if (density && shown() && densityKey(asked.ref, asked.density) === k && this.uploaded !== sharpName(k, s.px))
+        redrawn = await this.draw(asked, display);
     }
     this.settledKey = k;
     this.fetchAhead();
@@ -225,6 +234,11 @@ class FrameRenderer {
 
   densitySize(): [number, number] {
     return this.drawnSize;
+  }
+
+  /** The real-app tests' look at fit: drawn from the sharp density, which a 1× screen may make smaller than the detail. */
+  isDrawnSharp(): boolean {
+    return this.drawnSharp;
   }
 
   resize(display: Size) {
@@ -273,5 +287,6 @@ if (import.meta.env.MODE === 'e2e')
     readBack: () => instance?.readBack() ?? null,
     drawnRev: () => instance?.drawnRev() ?? -1,
     densitySize: () => instance?.densitySize() ?? [0, 0],
+    drawnSharp: () => instance?.isDrawnSharp() ?? false,
     sharpFrames: () => instance?.sharpFrames() ?? [],
   };

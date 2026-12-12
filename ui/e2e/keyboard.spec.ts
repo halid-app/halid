@@ -4,8 +4,8 @@ import { expect, LIBRARY, test } from './fixtures';
 import { tab } from './tab';
 
 const header = (page: Page) => page.locator('[data-component="ScanHeader"]');
-/** The queue's key as the page writes it: macOS's ⌘ (FR-KEY-03). */
-const QUEUE_KEY = process.platform === 'darwin' ? '⌘J' : 'Ctrl J';
+/** The queue's key as the page writes it: ⌘ when its user agent says Mac (FR-KEY-03), as Playwright's WebKit's does on Linux too. */
+const queueKey = async (page: Page) => ((await page.evaluate(() => /Mac/.test(navigator.userAgent))) ? '⌘J' : 'Ctrl J');
 const bar = (page: Page) => page.locator('[data-component="ReviewBar"]');
 /** The header's progress: its Accepted and Skipped readouts. */
 const progress = (page: Page) => header(page).locator('[data-part="accepted"], [data-part="skipped"]');
@@ -43,7 +43,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   await expect(page.locator('#dlg-export')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-component="StatusLine"]')).toHaveText(
-    `Exporting 35 frames → …/2026-09 cinestill/export · keep working · ${QUEUE_KEY} shows progress`,
+    `Exporting 35 frames → …/2026-09 cinestill/export · keep working · ${await queueKey(page)} shows progress`,
   );
   // It runs in the background (§10.6); the sample disk is full at frame 22.
   await expect(page.locator('[data-component="ExportIndicator"]')).toContainText('EXPORTING');
