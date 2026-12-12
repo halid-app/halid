@@ -530,7 +530,10 @@ fn crash_child(root: PathBuf) {
     let (_, scan) = import(&app, &lab.root.join("scans/crash"), None);
     app.open(&scan, "default");
     app.act(1, Action::Accept);
-    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    saved_with(
+        &lab.root.join("scans/crash/.halid/variants/default.json"),
+        "accepted",
+    );
     println!("saved");
     app.act(2, Action::ToggleSkip);
     println!("unsaved");
