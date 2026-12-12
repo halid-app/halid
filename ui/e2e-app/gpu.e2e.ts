@@ -191,17 +191,30 @@ describe('GPU previews', function () {
         const r = canvas?.getBoundingClientRect();
         const shown = r ? [r.width, r.height].map((v) => Math.round(v * devicePixelRatio)) : [0, 0];
         const pixels = canvas ? [canvas.width, canvas.height] : [0, 0];
-        return { size: g.densitySize(), rev: g.drawnRev(), sharp: g.sharpFrames(), frame, shown, pixels };
+        return {
+          size: g.densitySize(),
+          drawnSharp: g.drawnSharp(),
+          rev: g.drawnRev(),
+          sharp: g.sharpFrames(),
+          frame,
+          shown,
+          pixels,
+        };
       });
     // Settled: the frame from its sharp density at the screen's size, then the next frame's ahead.
-    await browser.waitUntil(
-      async () => {
-        const g = await gpu();
-        return g.size[0] > 600 && g.sharp.length === 2;
-      },
-      { timeout: 20_000, timeoutMsg: `no sharp density, or none ahead: ${JSON.stringify(await gpu())}` },
-    );
-    const on = await gpu();
+    let on = await gpu();
+    await browser
+      .waitUntil(
+        async () => {
+          on = await gpu();
+          return on.drawnSharp && on.sharp.length === 2;
+        },
+        { timeout: 20_000 },
+      )
+      // The state it gave up at: a timeoutMsg is built before the wait starts.
+      .catch(() => {
+        throw new Error(`no sharp density, or none ahead: ${JSON.stringify(on)}`);
+      });
     // One to one: the canvas's pixels are the device pixels it covers, or the frame's where fewer.
     expect(on.pixels).toEqual(on.size);
     const [[w, h], [sw, sh]] = [on.size, on.shown];
@@ -221,11 +234,11 @@ describe('GPU previews', function () {
         target.dispatchEvent(
           new KeyboardEvent(type, { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }),
         );
-      return { frame: await drawn, size: g.densitySize() };
+      return { frame: await drawn, size: g.densitySize(), drawnSharp: g.drawnSharp() };
     });
     expect(first.frame).not.toEqual(on.frame);
     expect(on.sharp).toContain(first.frame);
-    expect(first.size[0]).toBeGreaterThan(600);
+    expect(first.drawnSharp).toBe(true);
     expect(first.size).toEqual(on.size);
     // A correction only changes the look: drawn at once, from the same sharp density.
     const before = await gpu();

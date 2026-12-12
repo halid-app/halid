@@ -54,6 +54,7 @@ class FrameRenderer {
   private uploaded = '';
   private drawn: GpuDraw | null = null;
   private drawnSize: [number, number] = [0, 0];
+  private drawnSharp = false;
   private latest = 0;
   /** Previews go back to the CPU. */
   onLost: () => void = () => {};
@@ -189,6 +190,7 @@ class FrameRenderer {
     this.present(display, density);
     this.drawn = d;
     this.drawnSize = [density.width, density.height];
+    this.drawnSharp = !!sharp;
     this.canvas.dataset.frame = d.ref.frame;
     this.canvas.dataset.rev = String(d.rev);
     // It bubbles: a test can hear it from the document, the canvas then wherever it is.
@@ -225,6 +227,11 @@ class FrameRenderer {
 
   densitySize(): [number, number] {
     return this.drawnSize;
+  }
+
+  /** The real-app tests' look at fit: drawn from the sharp density, which a 1× screen may make smaller than the detail. */
+  isDrawnSharp(): boolean {
+    return this.drawnSharp;
   }
 
   resize(display: Size) {
@@ -273,5 +280,6 @@ if (import.meta.env.MODE === 'e2e')
     readBack: () => instance?.readBack() ?? null,
     drawnRev: () => instance?.drawnRev() ?? -1,
     densitySize: () => instance?.densitySize() ?? [0, 0],
+    drawnSharp: () => instance?.isDrawnSharp() ?? false,
     sharpFrames: () => instance?.sharpFrames() ?? [],
   };

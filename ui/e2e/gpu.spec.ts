@@ -1,7 +1,14 @@
 // GPU previews (FR-VIEW-05) on software WebGL, so a machine without a GPU checks the same shaders.
 import { expect, test } from './fixtures';
 
-test.use({ launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } });
+// Chrome's flags: WebKit on Linux refuses them.
+test.use({
+  launchOptions: [
+    async ({ browserName }, use) =>
+      use(browserName === 'chromium' ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : {}),
+    { scope: 'worker' },
+  ],
+});
 
 test('the GPU self-test passes at start-up, and Preferences says so', async ({ page }) => {
   await page.keyboard.press('Control+Comma');
