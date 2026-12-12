@@ -10,6 +10,7 @@ declare global {
       readBack(): { draw: GpuDraw; pixels: Uint8Array } | null;
       drawnRev(): number;
       densitySize(): [number, number];
+      drawnSharp(): boolean;
       sharpFrames(): string[];
     };
   }
