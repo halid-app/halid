@@ -55,8 +55,8 @@ class FrameRenderer {
   private drawn: GpuDraw | null = null;
   private drawnSize: [number, number] = [0, 0];
   private drawnSharp = false;
-  /** The latest draw's density, on show once it's drawn. */
-  private drawing = '';
+  /** The latest draw asked for: on show once it's drawn. */
+  private asked: GpuDraw | null = null;
   private latest = 0;
   /** Previews go back to the CPU. */
   onLost: () => void = () => {};
@@ -103,7 +103,7 @@ class FrameRenderer {
       );
       this.densities.set(k, d);
       // The oldest goes, never the one on show nor the one being drawn: a sharp draw doesn't fetch it again.
-      const keep = [this.shownKey, this.drawing, k];
+      const keep = [this.shownKey, this.asked && densityKey(this.asked.ref, this.asked.density), k];
       while (this.densities.size > KEPT) {
         const old = [...this.densities.keys()].find((o) => !keep.includes(o))!;
         this.densities.delete(old);
@@ -174,7 +174,7 @@ class FrameRenderer {
     const token = ++this.latest;
     const gpu = backend().previews.gpu!;
     const k = densityKey(d.ref, d.density);
-    this.drawing = k;
+    this.asked = d;
     const sharp = this.sharpReady(d.ref, d.density);
     // The detail's, drawn from or not: the parity tests read back from it.
     const detail = this.density(d.ref, d.density);
@@ -222,8 +222,10 @@ class FrameRenderer {
     if (px !== null) {
       const s = this.sharpOf(d.ref, d.density, px, false);
       const density = await s.coming;
-      // Still the frame on show, not yet drawn from it: drawn again, as it was drawn last.
-      if (density && shown() && this.uploaded !== sharpName(k, s.px)) redrawn = await this.draw(this.drawn!, display);
+      // Still the frame on show and asked for, not yet drawn from it: the latest asked for drawn again, from it.
+      const asked = this.asked!;
+      if (density && shown() && densityKey(asked.ref, asked.density) === k && this.uploaded !== sharpName(k, s.px))
+        redrawn = await this.draw(asked, display);
     }
     this.settledKey = k;
     this.fetchAhead();
