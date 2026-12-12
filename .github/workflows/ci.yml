@@ -1,7 +1,6 @@
-# CI for a private repository on GitHub Free (2,000 Actions minutes a month;
-# Linux minutes count 1x, Windows 2x, macOS 10x).
+# CI on a public repository, where GitHub's standard runners are free.
 #
-# - Every pull request: Linux, and a short Windows job.
+# Every pull request, push to main and manual run:
 #   - Rust, including the desktop app in `app/`: Clippy (warnings are
 #     errors) and the full test suite through cargo-nextest
 #     (.config/nextest.toml), which includes the synthetic golden tests
@@ -10,19 +9,14 @@
 #     the production build, and the Playwright end-to-end tests in Chrome
 #     and WebKit, all on the mock backend: halid-state compiled to
 #     WebAssembly, which each of those scripts builds first (`pnpm run wasm`).
-#   - The real app (`app/`, an `e2e` build): its six specs (SPEC §12:
-#     keyboard, GPU previews, Edit, relink, export, persistence) through
-#     WebdriverIO, under Xvfb.
+#   - The real app (`app/`, an `e2e` build): its specs (SPEC §12) through
+#     WebdriverIO, on Linux (under Xvfb) and macOS. Windows joins when its
+#     driver opens a session (#65).
 #   - Windows: the contract and the UI's checks, so a developer's `just check`
-#     keeps working there. The Rust tests would cost far more minutes.
+#     keeps working there.
+#   - The Rust tests on macOS (Apple silicon and Intel) and Windows, as
+#     SPEC §12 asks of every change.
 #   - SPEC.md: an issue only in a full link (AGENTS.md).
-# - Pushes to main and manual runs: also the Rust tests on macOS (Apple
-#   Silicon) and Windows, and the real-app tests on macOS.
-#
-# SPEC §12 asks for macOS arm64 + x64, Windows x64 and Ubuntu LTS on every
-# change. That costs ~10x the minutes on macOS; widen the PR matrix (and add
-# an Intel macOS runner) if the repository becomes public, where standard
-# runners are free.
 
 name: CI
 
@@ -188,16 +182,15 @@ jobs:
         working-directory: ui
 
   desktop:
-    # No custom job name: GitHub shows a skipped job's name template
-    # unexpanded, while the default name reads "desktop (macOS arm64, …)".
-    # Not on pull requests: macOS minutes count 10x on a private repository.
-    if: github.event_name != 'pull_request'
+    # No custom job name: the default reads "desktop (macOS arm64, …)".
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: macOS arm64
             os: macos-latest
+          - name: macOS x64
+            os: macos-15-intel
           - name: Windows x64
             os: windows-latest
     runs-on: ${{ matrix.os }}
@@ -217,13 +210,12 @@ jobs:
 
   app-e2e:
     name: App e2e (${{ matrix.os }})
-    # The real app, driven by key events (SPEC §12): Linux on pull requests,
-    # Linux and macOS on main and manual runs. Windows joins when its driver
-    # opens a session (#65).
+    # The real app, driven by key events (SPEC §12), on Linux and macOS.
+    # Windows joins when its driver opens a session (#65).
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
