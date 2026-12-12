@@ -149,13 +149,20 @@ export async function createTauriBackend(): Promise<Backend> {
             area.height - (before.height - inner.height),
           ).toLogical(monitor.scaleFactor);
         const fit = (want: number, most: number | undefined) => Math.min(want, most ?? want);
-        await win.setMinSize(
-          new LogicalSize(fit(MIN_PAGE.width * factor, room?.width), fit(MIN_PAGE.height * factor, room?.height)),
+        const least = new LogicalSize(
+          fit(MIN_PAGE.width * factor, room?.width),
+          fit(MIN_PAGE.height * factor, room?.height),
         );
+        await win.setMinSize(least);
         if (!monitor) return;
-        // The minimum grows the window from its top-left corner, so a low window would run off the screen (#748).
-        const [size, at] = await Promise.all([win.outerSize(), win.outerPosition()]);
-        if (size.width <= before.width && size.height <= before.height) return;
+        // The minimum grows the window from its top-left corner, so a low window would run off the screen (#748); worked out, as Linux grows it later.
+        const min = least.toPhysical(monitor.scaleFactor);
+        const size = {
+          width: Math.max(before.width, Math.ceil(min.width) + before.width - inner.width),
+          height: Math.max(before.height, Math.ceil(min.height) + before.height - inner.height),
+        };
+        if (size.width === before.width && size.height === before.height) return;
+        const at = await win.outerPosition();
         const to = onScreen({ ...at, ...size }, { ...monitor.workArea.position, ...monitor.workArea.size });
         if (to.x !== at.x || to.y !== at.y) await win.setPosition(new PhysicalPosition(to.x, to.y));
       },
