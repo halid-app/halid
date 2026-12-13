@@ -7,8 +7,8 @@ How to build the app and the `halid` command line tool from source, and run the 
 Requires Rust 1.90 or newer installed with [rustup](https://rustup.rs), a C
 compiler, and [just](https://just.systems) 1.44 or newer (`brew install just`
 or `cargo install just`; Linux distributions' packages are often older).
-`lcms2` links a system Little CMS through `pkg-config` when available, and
-otherwise builds its vendored copy.
+`lcms2` builds its vendored Little CMS into the app, so a system copy isn't
+needed, nor used.
 
 The desktop app also needs Node 26 (`ui/.nvmrc`), [pnpm](https://pnpm.io),
 and the system webview's development files: none on macOS and Windows, and
