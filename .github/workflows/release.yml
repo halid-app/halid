@@ -144,6 +144,11 @@ jobs:
             minos=$(vtool -arch "$arch" -show-build "$exe" | awk '/minos/ {print $2}')
             echo "$arch: minos $minos"
             test "$minos" = "13.0"
+            # Only macOS's own libraries: the runner's Homebrew isn't on a user's Mac.
+            if otool -arch "$arch" -L "$exe" | tail -n +2 | grep -v -E '^[[:space:]]+(/System/Library/|/usr/lib/)'; then
+              echo "$arch links a library from outside macOS"
+              exit 1
+            fi
           done
           for f in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md; do test -s "$app/Contents/Resources/$f"; done
           # Signed as the app, so macOS remembers what it was allowed (Documents, …); with the
