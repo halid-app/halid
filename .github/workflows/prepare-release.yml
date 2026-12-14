@@ -8,9 +8,12 @@
 # beta): until a v* tag exists, Knope is told to keep it. After that, Knope
 # raises it from the change files.
 #
-# GitHub's own token opens the PR (the repository must let Actions create pull
-# requests). CI doesn't run on a PR it opens; the release's build checks it.
-# It can write, so its actions are pinned to commits, as release.yml's are.
+# The release app's token pushes and opens the PR (RELEASE_APP_CLIENT_ID, a
+# variable, and RELEASE_APP_PRIVATE_KEY, a secret; docs/building.md), so CI
+# runs on it as on any other: GitHub holds the runs on a PR its own token
+# pushed until someone approves them. Without the app, GitHub's own token
+# does, and the PR waits for that approval. It can write, so its actions are
+# pinned to commits, as release.yml's are.
 
 name: Prepare release
 
@@ -32,9 +35,17 @@ jobs:
     if: "!contains(github.event.head_commit.message, 'chore(release): prepare')"
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # Knope's push to `release` goes with it.
+          token: ${{ steps.app.outputs.token || github.token }}
       - name: Anything to release?
         id: changes
         run: |
@@ -59,4 +70,4 @@ jobs:
             knope prepare-release --verbose --override-version "$(jq -r .version ui/package.json)"
           fi
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
