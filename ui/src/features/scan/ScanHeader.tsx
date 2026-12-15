@@ -1,5 +1,5 @@
 import { runCommand } from '../../commands';
-import { analysisProblem } from '../../domain/problems';
+import { analysisProblem, baseClips } from '../../domain/problems';
 import { recipeSteps } from '../../domain/recipes';
 import { acceptedText, stateCounts } from '../../domain/states';
 import { PROCESS_LABELS } from '../../domain/stocks';
@@ -182,6 +182,10 @@ export function ScanHeader() {
           open.variant.problem && {
             label: analysisProblem(open.variant.problem).label,
             tip: analysisProblem(open.variant.problem).text,
+          },
+          open.variant.baseClips > 0 && {
+            label: baseClips(open.variant.baseClips).label,
+            tip: baseClips(open.variant.baseClips).text,
           },
           open.keptAt && {
             label: 'READ-ONLY FOLDER',

@@ -403,7 +403,7 @@ impl Core {
     }
 
     /// Written into the frame in every variant, except over corners placed by hand (FR-GEO-01).
-    #[allow(clippy::too_many_arguments)] // `Fact::FrameDetected`'s six fields, as each fact's handler takes its own
+    #[allow(clippy::too_many_arguments)] // `Fact::FrameDetected`'s seven fields, as each fact's handler takes its own
     pub(super) fn detected(
         &mut self,
         scan: ScanId,
@@ -412,6 +412,7 @@ impl Core {
         frame: FrameId,
         corners: Option<Corners>,
         edges: Edges,
+        base_clips: bool,
         tx: &mut Tx,
     ) {
         if self.superseded(&scan, variant, rev) {
@@ -421,6 +422,11 @@ impl Core {
             return;
         };
         docs.detections.insert(frame.clone(), corners);
+        let clips_changed = if base_clips {
+            docs.base_clips.insert(frame.clone())
+        } else {
+            docs.base_clips.remove(&frame)
+        };
         // The edges lay the frame out, once its capture's size is known.
         let found = docs
             .edges
@@ -440,6 +446,13 @@ impl Core {
         // New edges alone change only the frame's layout.
         if found && !changed.iter().any(|v| self.is_open(&scan, v)) {
             self.frame_changed(&scan, &frame, tx);
+        }
+        if let Some((_, open)) = self
+            .open
+            .clone()
+            .filter(|(s, _)| clips_changed && *s == scan)
+        {
+            self.show_variant(&scan, &open, tx);
         }
         // A frame to check the analysed variant's teacher placed again (FR-GEO-11).
         if corners.is_some_and(|c| c.origin == CornerOrigin::Unsure) && changed.contains(variant) {

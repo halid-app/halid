@@ -482,6 +482,7 @@ fn an_imports_progress_moves_through_its_stages() {
             frame: f(i),
             corners: corners(origin),
             edges: Default::default(),
+            base_clips: false,
         })))
     };
     assert_eq!(
@@ -564,6 +565,7 @@ fn an_imports_progress_waits_for_every_stage_whichever_comes_first() {
         frame: f(i),
         corners: None,
         edges: Default::default(),
+        base_clips: false,
     };
     assert_eq!(fact(rendered(1)), Some((0, 0, 1, false)));
     assert_eq!(

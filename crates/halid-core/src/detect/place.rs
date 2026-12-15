@@ -38,13 +38,13 @@ pub(super) fn place(
                 .collect()
         })
         .into();
-    let (mut corners, mut base) = place_in(frame, levels, obs, setup);
+    let (mut corners, mut base, mut base_clips) = place_in(frame, levels, obs, setup);
     // FR-GEO-11: a frame the gate isn't sure of, in a taught run, is placed by the taught gate.
     if let Some(taught) = setup
         .as_taught()
         .filter(|_| corners.is_none_or(|c| c.origin != CornerOrigin::Detected))
     {
-        (corners, base) = place_in(frame, levels, obs, &taught);
+        (corners, base, base_clips) = place_in(frame, levels, obs, &taught);
         if let Some(c) = corners.as_mut() {
             c.origin = CornerOrigin::Unsure;
         }
@@ -52,6 +52,7 @@ pub(super) fn place(
     Detection {
         corners,
         base,
+        base_clips,
         edges,
     }
 }
@@ -61,7 +62,7 @@ fn place_in(
     levels: &Levels,
     obs: &Observation,
     setup: &Setup,
-) -> (Option<Corners>, Option<[f32; 3]>) {
+) -> (Option<Corners>, Option<[f32; 3]>, bool) {
     let levels = levels.in_roll(setup.opaque);
     let px = frame.image.width.min(frame.image.height) as f32 / UNITS;
     let located = locate(obs, setup);
@@ -77,14 +78,15 @@ fn place_in(
     );
     let quad = quad.map(|p| [p[0] * px, p[1] * px]);
     let lines = lines_of(quad);
-    let base = super::base::rebate_base(frame, &levels, &lines).or_else(|| levels.thinnest(frame));
+    let opening = located.is_none() && levels.holder.is_finite();
+    let (base, base_clips) = super::base::base_near(frame, &levels, &lines, opening);
     let capture = capture_lines(frame);
     if sides_of(quad)
         .zip(capture)
         .iter()
         .all(|([a, b], border)| border.inside(*a).max(border.inside(*b)) <= AT_BORDER)
     {
-        return (None, base);
+        return (None, base, base_clips);
     }
     let short = short_side(&lines);
     let inset = lines.map(|l| l.moved(INSET * short));
@@ -138,7 +140,7 @@ fn place_in(
     } else {
         CornerOrigin::Unsure
     };
-    (Some(Corners { points, origin }), base)
+    (Some(Corners { points, origin }), base, base_clips)
 }
 
 /// A picture thins beside the holder at a depth of its own from place to place; a lip at one.

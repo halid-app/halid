@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analysisProblem, fileProblemText, frameProblem, saveProblemText } from './problems';
+import { analysisProblem, baseClips, fileProblemText, frameProblem, saveProblemText } from './problems';
 
 describe('problems, in words (NFR-REL-03)', () => {
   it('says what went wrong with a file, and with a save', () => {
@@ -16,5 +16,10 @@ describe('problems, in words (NFR-REL-03)', () => {
     });
     expect(frameProblem({ type: 'notRendered', problem: 'other' }).label).toBe('NOT RENDERED');
     expect(analysisProblem('noBase').label).toBe('NO FILM BASE');
+  });
+
+  it('says how many frames clip at the film base, and what to do', () => {
+    expect(baseClips(1).text).toMatch(/^The film base clips in the RAW of 1 frame:/);
+    expect(baseClips(3).text).toMatch(/of 3 frames: .* Scan it again a little darker/);
   });
 });

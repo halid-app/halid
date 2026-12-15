@@ -23,7 +23,7 @@ use crate::pipeline::LinearFrame;
 use classes::Levels;
 
 /// Bump on any change to detection, so cached observations and detections are made again.
-pub const VERSION: u32 = 14;
+pub const VERSION: u32 = 15;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +31,9 @@ pub struct Detection {
     /// Inset a little; `None` when no film was found or the frame fills the capture.
     pub corners: Option<Corners>,
     pub base: Option<[f32; 3]>,
+    /// The rebate right outside the frame clips in the RAW: `base` is a lower bound there (§4).
+    #[serde(default)]
+    pub base_clips: bool,
     /// Lines that could be the frame's sides, in full-resolution pixels (FR-GEO-09).
     pub edges: Edges,
 }

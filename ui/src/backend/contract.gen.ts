@@ -328,7 +328,11 @@ gone: string | null, } | { "type": "lookedFor", gone: Array<GoneScan>, } | { "ty
 /**
  * In stops from the roll's, where it differs: what each frame's base follows (FR-CONV-02).
  */
-exposure: { [key in FrameId]: number }, roll: Levels | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, rev: number, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, variant: VariantId, rev: number, frame: FrameId, corners: Corners | null, edges: [Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>], } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "flatsFound", flats: Array<FlatFound>, } | { "type": "importFlatChecked", rev: number, check: FlatReport, } | { "type": "destinationChecked", folder: string, writable: boolean, existing: Array<string>, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
+exposure: { [key in FrameId]: number }, roll: Levels | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, rev: number, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, variant: VariantId, rev: number, frame: FrameId, corners: Corners | null, edges: [Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>], 
+/**
+ * The rebate outside it clips in the RAW: the scan was made too bright (§4).
+ */
+baseClips: boolean, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "flatsFound", flats: Array<FlatFound>, } | { "type": "importFlatChecked", rev: number, check: FlatReport, } | { "type": "destinationChecked", folder: string, writable: boolean, existing: Array<string>, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
 
 export type FailedFrame = { number: number, name: string, reason: ExportFailure, };
 
@@ -1517,7 +1521,11 @@ export type VariantView = { scan: ScanId, meta: VariantMeta, base: BaseSettings,
 /**
  * Its copy of the recipe it uses (FR-ADJ-06), which the header names.
  */
-recipe: Recipe | null, };
+recipe: Recipe | null, 
+/**
+ * The scan's frames whose rebate clips in the RAW, as detection last found them (§4).
+ */
+baseClips: number, };
 
 export type Verdict = { tone: Tone, 
 /**

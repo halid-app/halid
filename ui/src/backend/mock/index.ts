@@ -547,6 +547,7 @@ class MockShell implements Transport {
           frame: f.frame,
           corners: this.detection(e.source.folder, Number(f.frame.slice(1))),
           edges: mockEdges(this.capture(e.source.folder), CAPTURE),
+          baseClips: false,
         },
       });
     if (e.look.base.rgb)

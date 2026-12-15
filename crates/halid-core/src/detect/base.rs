@@ -76,8 +76,70 @@ pub fn sample_region(
 pub fn base_outside(frame: &LinearFrame, quad: [[f32; 2]; 4]) -> Option<[f32; 3]> {
     let levels = Levels::of_frame(frame)?;
     let q = quad.map(|p| [p[0] * frame.scale, p[1] * frame.scale]);
-    let lines = lines_of(q);
-    rebate_base(frame, &levels, &lines).or_else(|| levels.thinnest(frame))
+    base_near(frame, &levels, &lines_of(q), false).0
+}
+
+/// The base from the film outside the frame, and whether the rebate there clips in the RAW.
+/// `opening`: the frame wasn't found, and `lines` are the holder's, with rebate just inside them.
+pub(super) fn base_near(
+    frame: &LinearFrame,
+    levels: &Levels,
+    lines: &Sides<Line>,
+    opening: bool,
+) -> (Option<[f32; 3]>, bool) {
+    if let Some(clipped) = clipped_rebate(frame, levels, lines, opening) {
+        return (Some(clipped), true);
+    }
+    let base = rebate_base(frame, levels, lines).or_else(|| levels.thinnest(frame));
+    (base, false)
+}
+
+/// Rebate lies right outside a frame unless a holder covers it: mostly light there, it clipped.
+/// Read as it is, its clipped channel at the clip level: a lower bound, never the scene's shadows.
+fn clipped_rebate(
+    frame: &LinearFrame,
+    levels: &Levels,
+    lines: &Sides<Line>,
+    opening: bool,
+) -> Option<[f32; 3]> {
+    let short = short_side(lines);
+    if !short.is_finite() {
+        return None;
+    }
+    let (near, far) = (0.01 * short + 2.0, 0.03 * short + 2.0);
+    let img = &frame.image;
+    let stride = detail_stride(img);
+    let (mut rebate, mut light) = (Vec::new(), 0);
+    for y in (0..img.height).step_by(stride) {
+        for x in (0..img.width).step_by(stride) {
+            let p = [x as f32 + 0.5, y as f32 + 0.5];
+            let from_edge = if opening {
+                lines
+                    .iter()
+                    .map(|l| l.inside(p))
+                    .fold(f32::INFINITY, f32::min)
+            } else {
+                lines
+                    .iter()
+                    .map(|l| -l.inside(p))
+                    .fold(f32::NEG_INFINITY, f32::max)
+            };
+            if !(near..=far).contains(&from_edge) {
+                continue;
+            }
+            let i = y * img.width + x;
+            match levels.class(log_density(img.data[i]), frame.clipped.data[i]) {
+                Class::Holder => continue,
+                Class::Light => light += 1,
+                Class::Film => {}
+            }
+            rebate.push(img.data[i]);
+        }
+    }
+    if rebate.len() < 64 || light * 2 <= rebate.len() {
+        return None;
+    }
+    median_rgb(&rebate)
 }
 
 /// `lines` in detail pixels.
@@ -219,6 +281,64 @@ mod tests {
             )
             .map(|s| s.0),
             Some(Surface::Hole)
+        );
+    }
+
+    /// A scan a touch too bright: the rebate's brightest channel over the clip level (§4).
+    #[test]
+    fn a_clipped_rebate_gives_its_own_base_and_says_so() {
+        let film = SyntheticFilm::c41();
+        let base_at = |light: f32| {
+            let spec = CaptureSpec {
+                light,
+                ..CaptureSpec::mm35(1260, 900)
+            };
+            let (frame, truth) = proxy(&spec, &film);
+            let levels = Levels::of_frame(&frame).unwrap();
+            let lines = lines_of(truth.corners);
+            (base_near(&frame, &levels, &lines, false), truth.base)
+        };
+        let ((base, clips), truth) = base_at(1.1);
+        assert!(!clips);
+        assert!(base
+            .unwrap()
+            .iter()
+            .zip(truth)
+            .all(|(b, t)| (b / t - 1.0).abs() < 0.005));
+        // Red over the clip level: green and blue as they are, red at the clip level, not the shadows'.
+        for light in [1.18, 1.25, 1.4] {
+            let ((base, clips), truth) = base_at(light);
+            let base = base.unwrap();
+            assert!(clips, "{light}");
+            assert!((base[0] - 1.0).abs() < 0.01, "{light}: {base:?}");
+            for c in 1..3 {
+                assert!(
+                    (base[c] / truth[c] - 1.0).abs() < 0.01,
+                    "{light}: {base:?} vs {truth:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn detection_says_the_rebate_clips() {
+        let film = SyntheticFilm::c41();
+        let detect = |light: f32| {
+            let spec = CaptureSpec {
+                light,
+                ..CaptureSpec::mm35(1260, 900)
+            };
+            let (frame, truth) = proxy(&spec, &film);
+            (super::super::detect(&frame, Some(1.5)), truth.base)
+        };
+        assert!(!detect(1.1).0.base_clips);
+        // The frame isn't found, its rebate taken for light: just inside the holder's opening, then.
+        let (d, truth) = detect(1.25);
+        assert!(d.base_clips);
+        let base = d.base.unwrap();
+        assert!(
+            (1..3).all(|c| (base[c] / truth[c] - 1.0).abs() < 0.01),
+            "{base:?} vs {truth:?}"
         );
     }
 }

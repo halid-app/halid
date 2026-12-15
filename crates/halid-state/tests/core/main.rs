@@ -478,6 +478,7 @@ fn detected_with(core: &mut Core, rev: u64, frame: u32, corners: Corners, edges:
         frame: FrameId::for_index(frame),
         corners: Some(corners),
         edges,
+        base_clips: false,
     })))
 }
 

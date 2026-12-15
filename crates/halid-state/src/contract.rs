@@ -814,6 +814,8 @@ pub enum Fact {
         frame: FrameId,
         corners: Option<Corners>,
         edges: Edges,
+        /// The rebate outside it clips in the RAW: the scan was made too bright (§4).
+        base_clips: bool,
     },
     /// Mean `N` per channel with the frame's levels and no Lab steps (FR-LAB-18).
     NeutralSampled {
@@ -2219,10 +2221,17 @@ pub struct VariantView {
     pub problem: Option<AnalysisProblem>,
     /// Its copy of the recipe it uses (FR-ADJ-06), which the header names.
     pub recipe: Option<Recipe>,
+    /// The scan's frames whose rebate clips in the RAW, as detection last found them (§4).
+    pub base_clips: u32,
 }
 
 impl VariantView {
-    pub fn of(scan: &ScanId, v: &Variant, problem: Option<AnalysisProblem>) -> Self {
+    pub fn of(
+        scan: &ScanId,
+        v: &Variant,
+        problem: Option<AnalysisProblem>,
+        base_clips: u32,
+    ) -> Self {
         Self {
             scan: scan.clone(),
             meta: v.meta.clone(),
@@ -2232,6 +2241,7 @@ impl VariantView {
             controls: crate::controls::values(&v.look(), &()),
             problem,
             recipe: v.recipe.clone(),
+            base_clips,
         }
     }
 }
