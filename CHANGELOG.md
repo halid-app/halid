@@ -6,6 +6,14 @@ What changes in each release of Halid, newest first. Versions follow [Semantic V
 Each release's notes are written with the changes themselves, as change files in `.changeset/`, and gathered here by
 [Knope](https://knope.tech) when the release is prepared ([CONTRIBUTING.md](CONTRIBUTING.md#the-changelog)).
 
+## 0.1.1 (2026-12-15)
+
+### Fixes
+
+#### Halid opens on Macs with Apple silicon
+
+0.1.0 stopped at launch on them, with "Halid cannot be opened because of a problem".
+
 ## 0.1.0 (2026-12-12)
 
 The first public beta of Halid: your camera scans of colour and black-and-white negatives, turned into finished photos,

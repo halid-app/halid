@@ -1888,7 +1888,7 @@ dependencies = [
 
 [[package]]
 name = "halid-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "halid-engine",
  "halid-io",
@@ -1911,7 +1911,7 @@ dependencies = [
 
 [[package]]
 name = "halid-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1931,7 +1931,7 @@ dependencies = [
 
 [[package]]
 name = "halid-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
  "rayon",
@@ -1944,7 +1944,7 @@ dependencies = [
 
 [[package]]
 name = "halid-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
  "flate2",
@@ -1962,7 +1962,7 @@ dependencies = [
 
 [[package]]
 name = "halid-io"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "getrandom 0.4.3",
@@ -1985,7 +1985,7 @@ dependencies = [
 
 [[package]]
 name = "halid-raw"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "halid-core",
  "halid-io",
@@ -1998,7 +1998,7 @@ dependencies = [
 
 [[package]]
 name = "halid-state"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "halid-core",
  "serde",
@@ -2011,7 +2011,7 @@ dependencies = [
 
 [[package]]
 name = "halid-wasm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "halid-core",
  "halid-state",
