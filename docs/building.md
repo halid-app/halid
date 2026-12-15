@@ -140,9 +140,21 @@ raises the last number, and a breaking change (`major`) the middle one. To choos
 `knope prepare-release --override-version <version>` on a branch with a GitHub token. `gh workflow run release.yml`
 builds a `build-<run>` draft by hand, for testing.
 
-The repository must let GitHub Actions open pull requests: *Settings → Actions → General → Workflow permissions →
-Allow GitHub Actions to create and approve pull requests*. GitHub doesn't run CI on a pull request Actions opened; the
-release's build checks it instead.
+Knope pushes and opens the release pull request with the token of a GitHub App, so CI runs on it as on any other.
+GitHub's own Actions token would do, but GitHub holds the checks on a pull request that token pushed until someone with
+write access chooses *Approve workflows to run*. To set the app up, once:
+
+1. In the organisation's *Settings → Developer settings → GitHub Apps → New GitHub App*: any name and homepage URL,
+   *Webhook* not active, and as repository permissions only *Contents* and *Pull requests*, both *Read and write*.
+   Only on this account.
+2. *Install App*, on the halid repository only.
+3. In the app's settings, *Generate a private key*.
+4. In the repository's *Settings → Secrets and variables → Actions*: the app's client ID as the variable
+   `RELEASE_APP_CLIENT_ID`, and the whole downloaded `.pem` file as the secret `RELEASE_APP_PRIVATE_KEY`.
+
+Without them, `prepare-release.yml` uses GitHub's own token, which needs *Settings → Actions → General → Workflow
+permissions → Allow GitHub Actions to create and approve pull requests*, and the release pull request waits for that
+approval.
 
 ### Signing on macOS
 
