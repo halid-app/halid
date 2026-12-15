@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::density::DensityImage;
 use crate::image::Mask;
-use crate::neutral::{self, NeutralFit};
+use crate::neutral::{self, NeutralAxis, NeutralFit};
 
 /// Black and white points in negative density; B&W stores its one channel in all three.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -326,6 +326,23 @@ pub struct RollLevels {
     pub excluded_high: Vec<usize>,
     /// Fitted to the frames left out of neither pool; `None` for B&W.
     pub neutral: Option<NeutralFit>,
+}
+
+impl RollLevels {
+    /// FR-LVL-07: what its stock's other rolls learn from.
+    pub fn own_axis(&self) -> Option<NeutralAxis> {
+        self.neutral.filter(NeutralFit::is_clear).map(|f| f.axis)
+    }
+
+    /// FR-LVL-07: red's and blue's points onto `stock` when its own axis is unclear; whether they moved there.
+    pub fn take_stock_axis(&mut self, stock: NeutralAxis) -> bool {
+        // Unclear, the levels are each channel's percentiles: green's stay, as on its own axis.
+        if self.neutral.is_none_or(|f| f.is_clear()) {
+            return false;
+        }
+        self.levels = stock.levels(&self.levels);
+        true
+    }
 }
 
 fn median_mad(values: &mut [f32]) -> (f32, f32) {
@@ -829,6 +846,71 @@ mod tests {
                 "{own:?}"
             );
         }
+    }
+
+    /// Greys in its shadows only; its densest pixels warm lamps, thin in blue.
+    fn night_frame(seed: u64) -> FrameStats {
+        let mut rng = crate::synth::SplitMix64(seed);
+        let (w, h) = (400, 300);
+        let data = (0..w * h)
+            .map(|_| {
+                let grain = 0.01 * (rng.next_f32() - 0.5);
+                if rng.next_f32() < 0.8 {
+                    let p = grey(0.3 * rng.next_f32());
+                    [p[0] + grain, p[1] - grain, p[2] + grain]
+                } else {
+                    let p = grey(0.3 + 0.7 * rng.next_f32());
+                    [p[0] + 0.1, p[1], p[2] - 0.45 + grain]
+                }
+            })
+            .collect();
+        FrameStats::from_density(
+            &DensityImage::Rgb(RgbImage::from_vec(w, h, data)),
+            &Mask::none(w, h),
+            &StatsOptions::new(true),
+        )
+    }
+
+    /// The axis [`grey`] lies on.
+    const GREY_AXIS: NeutralAxis = NeutralAxis {
+        offset: [0.05, 0.0, -0.04],
+        slope: [0.7, 1.0, 1.0],
+    };
+
+    /// #775: lamps set blue's percentile, so the roll prints blue; its stock's axis puts it back.
+    #[test]
+    fn a_night_roll_takes_its_stocks_axis() {
+        let frames: Vec<FrameStats> = (0..6).map(night_frame).collect();
+        let mut r = robust(&frames);
+        assert!(r.neutral.is_some_and(|f| !f.is_clear()), "{:?}", r.neutral);
+        assert_eq!(r.own_axis(), None);
+        let [_, blue] = off_neutral(&r.levels, 0.5);
+        assert!(blue > 0.1, "the percentiles' grey is blue: {blue}");
+        let green = (r.levels.lo[1], r.levels.hi[1]);
+        assert!(r.take_stock_axis(GREY_AXIS));
+        assert_eq!((r.levels.lo[1], r.levels.hi[1]), green, "green's stay");
+        for g in [0.1, 0.3, 0.5, 0.7, 0.9] {
+            let [red, blue] = off_neutral(&r.levels, g);
+            assert!(
+                red.abs() < 1e-4 && blue.abs() < 1e-4,
+                "at {g}: {red} {blue}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_roll_with_its_own_axis_keeps_it() {
+        let mut r = robust(&neon_frames());
+        let (own, levels) = (r.own_axis(), r.levels);
+        assert!(own.is_some());
+        assert!(!r.take_stock_axis(NeutralAxis {
+            offset: [0.0; 3],
+            slope: [1.0; 3],
+        }));
+        assert_eq!(r.levels, levels);
+        // B&W has no fit to be unclear.
+        r.neutral = None;
+        assert!(!r.take_stock_axis(GREY_AXIS));
     }
 
     /// Alone it takes the sky for grey; starting from the roll's axis keeps the sky out of reach.

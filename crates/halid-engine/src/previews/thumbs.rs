@@ -238,6 +238,7 @@ mod tests {
             source,
             look: VariantLook::default(),
             frames,
+            stock_axis: None,
         };
         // Each lookup waits, under way, until the test lets it go.
         let lookups = (Mutex::new((0, false)), Condvar::new());

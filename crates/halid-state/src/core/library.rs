@@ -286,10 +286,18 @@ impl Core {
         }
         let (old, new) = (film_type_of(&docs.file.roll), film_type_of(&meta));
         let reformatted = docs.file.roll.format.aspect() != meta.format.aspect();
+        let stock_id = |m: &RollMeta| m.stock.as_ref().map(|s| s.id.clone());
+        let restocked = stock_id(&docs.file.roll) != stock_id(&meta);
         docs.file.roll = meta;
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         if reformatted {
             self.render_scan_again(scan, tx);
+        }
+        // Another stock's axis, for a roll whose own is unclear (FR-LVL-07).
+        if restocked {
+            for v in self.docs.get(scan).iter().flat_map(|d| &d.variants) {
+                tx.analyse(scan, &v.meta.id);
+            }
         }
         let Some(docs) = self.docs.get_mut(scan) else {
             return 0;

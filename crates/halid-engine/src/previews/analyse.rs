@@ -5,6 +5,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use halid_core::detect::{Detection, Observation, Setup};
 use halid_core::geometry::{CornerOrigin, Stage3};
+use halid_core::levels::RollLevels;
 use halid_core::model::{BaseMode, BaseSettings, FrameId};
 use halid_core::{FrameStats, Geometry, LinearFrame};
 use halid_state::{AnalyseFrame, AnalysisProblem, Fact, FileProblem, FoundBlank};
@@ -309,7 +310,11 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         params = params_for(base);
         stats = stats_for(&params);
     }
-    let detailed = analysis::roll_levels(&stats, &skipped, &params);
+    let mut detailed = analysis::roll_levels(&stats, &skipped, &params);
+    let stock_axis = job
+        .stock_axis
+        .clone()
+        .filter(|s| detailed.as_mut().is_some_and(|d| d.take_stock_axis(s.axis)));
     if let Some(d) = &detailed {
         let frames = |of: &[usize]| {
             of.iter()
@@ -327,6 +332,8 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
                 n.axis,
                 if n.is_clear() {
                     "red's and blue's points are on it"
+                } else if stock_axis.is_some() {
+                    "unclear, so its stock's on this setup"
                 } else {
                     "unclear, so each channel's own percentiles"
                 },
@@ -337,14 +344,15 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             );
         }
     }
-    let roll = detailed.map(|r| r.levels);
     Some(Fact::Analysed {
         scan: job.scan.clone(),
         variant: job.variant.clone(),
         rev: job.rev,
         base: auto.then_some(base),
         exposure,
-        roll,
+        roll: detailed.as_ref().map(|r| r.levels),
+        neutral_axis: detailed.as_ref().and_then(RollLevels::own_axis),
+        stock_axis,
         blanks,
     })
 }
@@ -403,6 +411,7 @@ mod tests {
             },
             look: VariantLook::default(),
             frames: frames.clone(),
+            stock_axis: None,
         };
         // Revision 2 asked for: a change made while revision 1 ran.
         previews

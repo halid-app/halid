@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLook};
+use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, StockAxis, VariantLook};
+use halid_core::neutral::NeutralAxis;
 use halid_core::synth::SyntheticFilm;
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, RgbImage};
 use halid_engine::previews::{FrameKey, PixelSize, Previews, Proxy, View};
@@ -155,6 +156,7 @@ fn analyse(lab: &Lab, skipped: &[bool]) -> (Option<[f32; 3]>, Option<Levels>) {
         source(lab),
         look(None, None),
         frames,
+        None,
     );
     let facts = collect(lab, |f| matches!(f, Fact::Analysed { .. }));
     match facts.last() {
@@ -227,6 +229,7 @@ fn frames_scanned_at_other_exposures_render_as_at_the_rolls() {
         source(&lab),
         look(None, None),
         frames,
+        None,
     );
     let facts = collect(&lab, |f| matches!(f, Fact::Analysed { .. }));
     let Some(Fact::Analysed {
@@ -326,6 +329,7 @@ fn a_panic_reading_a_frame_fails_that_frame_not_the_rolls_analysis() {
         source(&lab),
         look(None, None),
         frames,
+        None,
     );
     let facts = collect(&lab, |f| matches!(f, Fact::Analysed { .. }));
     let problems: Vec<_> = facts
@@ -398,6 +402,7 @@ fn stopping_the_previews_does_not_wait_for_the_analysis_under_way() {
         source(&lab),
         look(None, None),
         frames,
+        None,
     );
     collect(&lab, |f| matches!(f, Fact::FrameRead { .. }));
     lab.previews.stop();
@@ -634,6 +639,7 @@ fn each_frame_is_found_once_and_reported_to_every_analysis() {
             source(lab),
             look(None, None),
             frames.clone(),
+            None,
         );
         collect(lab, |f| matches!(f, Fact::Analysed { .. }))
             .into_iter()
@@ -710,6 +716,7 @@ fn a_frame_placed_in_its_rolls_setup_is_reported_once() {
             source.clone(),
             look(None, None),
             frames.clone(),
+            None,
         );
         collect(&lab, |f| matches!(f, Fact::Analysed { .. }))
             .into_iter()
@@ -806,6 +813,7 @@ fn blank_frames_and_fogged_leader_start_skipped_and_leave_the_base_and_levels_as
             source.clone(),
             look(None, None),
             frames,
+            None,
         );
         let facts = collect(&lab, |f| matches!(f, Fact::Analysed { .. }));
         let Some(Fact::Analysed {
@@ -1070,6 +1078,7 @@ fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
         source(&lab),
         look(None, None),
         frames,
+        None,
     );
     let Some(Fact::Analysed { base, roll, .. }) =
         collect(&lab, |f| matches!(f, Fact::Analysed { .. })).pop()
@@ -2095,4 +2104,121 @@ fn the_gpus_density_and_look_render_the_detail_as_the_cpu_does() {
         halid_core::gpu::decode_look(&lab.previews.look(&key, Some(BeforeShows::Auto)).unwrap())
             .unwrap();
     assert_ne!(auto, lut);
+}
+
+/// Its frames' captures, each `scene` on the synthetic film.
+fn write_scene(
+    lab: &Lab,
+    scene: &[[f32; 3]],
+    (w, h): (usize, usize),
+    frames: u32,
+) -> Vec<AnalyseFrame> {
+    let negative = SyntheticFilm::c41().expose(scene, w, h, 0.4, 0.0);
+    (1..=frames)
+        .map(|i| {
+            let file = format!("DSC_{i:04}.dng");
+            halid_io::dng::write_linear(
+                &lab.folder.join(&file),
+                &negative,
+                &Synthetic {
+                    cfa: Cfa::Bayer,
+                    make: "Halid",
+                    model: "synthetic",
+                    captured: None,
+                    exposure: None,
+                },
+            )
+            .unwrap();
+            AnalyseFrame {
+                frame: FrameId::for_index(i),
+                file,
+                geometry: Geometry::default(),
+                skipped: false,
+                find_blank: false,
+            }
+        })
+        .collect()
+}
+
+fn analysed_with_stock(lab: &Lab, frames: Vec<AnalyseFrame>, stock: StockAxis) -> Fact {
+    lab.previews.analyse(
+        "s-1".into(),
+        "default".into(),
+        1,
+        source(lab),
+        look(None, None),
+        frames,
+        Some(stock),
+    );
+    collect(lab, |f| matches!(f, Fact::Analysed { .. }))
+        .pop()
+        .expect("an analysis")
+}
+
+fn a_stocks_axis() -> StockAxis {
+    StockAxis {
+        stock: "kodak-portra-400".into(),
+        setup: "rig".into(),
+        axis: NeutralAxis {
+            offset: [0.02, 0.0, -0.03],
+            slope: [0.8, 1.0, 1.2],
+        },
+    }
+}
+
+/// FR-LVL-07, #775: greys only in its shadows and lamps above them, so its stock's axis, and said so.
+#[test]
+fn a_roll_with_no_axis_of_its_own_takes_its_stocks() {
+    let lab = lab(0);
+    let (w, h) = (192, 128);
+    let scene: Vec<[f32; 3]> = (0..w * h)
+        .map(|i| {
+            let v = (i % w) as f32 / w as f32;
+            if (i / w) % 4 == 0 {
+                [v, 0.6 * v, 0.05 * v]
+            } else {
+                [0.1 * v; 3]
+            }
+        })
+        .collect();
+    let frames = write_scene(&lab, &scene, (w, h), 3);
+    let Fact::Analysed {
+        roll,
+        neutral_axis,
+        stock_axis,
+        ..
+    } = analysed_with_stock(&lab, frames, a_stocks_axis())
+    else {
+        unreachable!()
+    };
+    assert_eq!((neutral_axis, stock_axis), (None, Some(a_stocks_axis())));
+    let (roll, axis) = (roll.expect("levels"), a_stocks_axis().axis);
+    for c in [0, 2] {
+        assert!(
+            (roll.lo[c] - axis.at(c, roll.lo[1])).abs() < 1e-5,
+            "{roll:?}"
+        );
+        assert!(
+            (roll.hi[c] - axis.at(c, roll.hi[1])).abs() < 1e-5,
+            "{roll:?}"
+        );
+    }
+}
+
+#[test]
+fn a_roll_with_its_own_axis_keeps_it_and_says_what_it_is() {
+    let lab = lab(0);
+    let (w, h) = (192, 128);
+    let scene: Vec<[f32; 3]> = (0..w * h).map(|i| [(i % w) as f32 / w as f32; 3]).collect();
+    let frames = write_scene(&lab, &scene, (w, h), 3);
+    let Fact::Analysed {
+        neutral_axis,
+        stock_axis,
+        ..
+    } = analysed_with_stock(&lab, frames, a_stocks_axis())
+    else {
+        unreachable!()
+    };
+    assert!(neutral_axis.is_some());
+    assert_eq!(stock_axis, None);
 }

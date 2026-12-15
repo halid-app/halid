@@ -13,6 +13,7 @@ use crate::density::BwSource;
 use crate::geometry::{Geometry, ScanOptics};
 use crate::lab::{LabConfig, LabCorrection};
 use crate::levels::{ClipFractions, Levels, MIN_LEVEL_RANGE};
+use crate::neutral::NeutralAxis;
 use crate::print::PrintCurve;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -292,6 +293,23 @@ pub struct Variant {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub recipe: Option<Recipe>,
+    /// FR-LVL-07: the roll's own, when its last analysis found it clear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub neutral_axis: Option<NeutralAxis>,
+    /// FR-LVL-07: its stock's, kept from when its own was unclear, so the scan looks the same in any library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub stock_axis: Option<StockAxis>,
+}
+
+/// The axis of a stock's rolls scanned with one setup (FR-LVL-07).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct StockAxis {
+    pub stock: String,
+    pub setup: String,
+    pub axis: NeutralAxis,
 }
 
 impl Variant {
@@ -307,6 +325,8 @@ impl Variant {
             strip: StripState::default(),
             frames,
             recipe: None,
+            neutral_axis: None,
+            stock_axis: None,
         }
     }
 
