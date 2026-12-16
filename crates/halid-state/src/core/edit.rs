@@ -113,7 +113,7 @@ impl Core {
         Some(ScanSnapshot {
             roll: self.roll_of(&scan).ok()?,
             scan: docs.file.scan.clone(),
-            variant: VariantView::of(&scan, v, docs.analysis(&variant)),
+            variant: docs.variant_view(&scan, v),
             frames,
             frames_per_strip: docs.file.roll.format.frames_per_strip(),
             offline: self.offline.contains_key(&scan),

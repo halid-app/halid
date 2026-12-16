@@ -289,7 +289,7 @@ impl Core {
         let v = docs
             .variant(variant)
             .ok_or_else(|| not_found(Thing::Variant, variant))?;
-        Ok(VariantView::of(scan, v, docs.analysis(variant)))
+        Ok(docs.variant_view(scan, v))
     }
 
     /// Offline it isn't read: its settings are in its folder (FR-LIB-11).
@@ -393,7 +393,7 @@ impl Core {
         };
         if let Some(v) = docs.variant(variant) {
             tx.events.push(Event::VariantChanged {
-                variant: VariantView::of(scan, v, docs.analysis(variant)),
+                variant: docs.variant_view(scan, v),
             });
         }
     }

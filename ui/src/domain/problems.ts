@@ -64,3 +64,11 @@ export function analysisProblem(p: AnalysisProblem): { label: string; text: stri
       };
   }
 }
+
+/** Frames whose rebate clips in the RAW: the scan was made too bright (§4). */
+export function baseClips(frames: number): { label: string; text: string } {
+  return {
+    label: 'BASE CLIPS',
+    text: `The film base clips in the RAW of ${frames} ${frames > 1 ? 'frames' : 'frame'}: the roll was scanned too bright, so their crops and deepest shadows may be off. Scan it again a little darker, with the rebate just below clipping.`,
+  };
+}

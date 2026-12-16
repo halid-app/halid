@@ -47,6 +47,8 @@ struct ScanDocs {
     captures: HashMap<FrameId, [u32; 2]>,
     /// Each frame's latest detection: its corners unless placed by hand (FR-GEO-01).
     detections: HashMap<FrameId, Option<Corners>>,
+    /// Frames whose rebate clips in the RAW, as their latest detection found (§4).
+    base_clips: BTreeSet<FrameId>,
     /// What corners moved by hand are fitted to (FR-GEO-09).
     edges: HashMap<FrameId, Edges>,
     /// Frames whose RAW file couldn't be read, as the last analysis found (NFR-REL-03).
@@ -85,6 +87,7 @@ impl ScanDocs {
             kept_at: None,
             captures: HashMap::new(),
             detections: HashMap::new(),
+            base_clips: BTreeSet::new(),
             edges: HashMap::new(),
             unread: HashMap::new(),
             sessions: HashMap::new(),
@@ -120,6 +123,11 @@ impl ScanDocs {
 
     fn analysis(&self, variant: &VariantId) -> Option<AnalysisProblem> {
         self.sessions.get(variant)?.analysis
+    }
+
+    fn variant_view(&self, scan: &ScanId, v: &Variant) -> VariantView {
+        let clips = self.base_clips.len() as u32;
+        VariantView::of(scan, v, self.analysis(&v.meta.id), clips)
     }
 
     fn variant(&self, id: &VariantId) -> Option<&Variant> {
@@ -1541,8 +1549,9 @@ impl Core {
                 frame,
                 corners,
                 edges,
+                base_clips,
             } => {
-                self.detected(scan, &variant, rev, frame, corners, edges, tx);
+                self.detected(scan, &variant, rev, frame, corners, edges, base_clips, tx);
                 Ok(Reply::Done)
             }
             Fact::NeutralSampled {

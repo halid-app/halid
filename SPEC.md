@@ -140,7 +140,7 @@ A flat-field frame records the combined falloff of your lens and light source, s
 - Leave the holder empty (just the light source), or put **clear, unexposed leader** in it. Clear leader also normalizes the film base.
 - Expose so the brightest channel sits **just below clipping**. The app checks this (FR-LENS-03).
 - **Scan the roll in manual exposure,** every frame at the same settings. A camera left to choose (aperture priority, program) exposes each frame for what it sees. Each frame is then measured against the roll's film base at its own scan exposure, from its EXIF (§8, stage 4), but a camera's settings are nominal, good to about a tenth of a stop, and a flat-field fits only the aperture it was shot at. The import says when a roll was scanned that way (FR-IMP-10).
-- **Set it so the rebate sits just below clipping.** The brightest channel of the film's unexposed rebate should also sit just below clipping. An underexposed scan loses signal in the dense highlights: on the first test roll, the rebate sat about 2.7 stops under clipping.
+- **Set it so the rebate sits just below clipping.** The brightest channel of the film's unexposed rebate should also sit just below clipping. An underexposed scan loses signal in the dense highlights: on the first test roll, the rebate sat about 2.7 stops under clipping. Over it, the frames' crops and deepest shadows can't be trusted, and the header says *BASE CLIPS* (FR-CONV-06).
 - Shoot RAW with the same camera and settings. A slightly defocused flat is fine, even useful, because the app blurs it anyway.
 - Take a new flat whenever you change the lens, aperture, magnification or light source.
 
@@ -314,6 +314,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, the leader included. The film base shows only outside the crop, so sampling uncrops the view to the whole capture, shown as the negative, and a sample is used only from the rebate: off it, the mode bar says to move it onto the rebate. | P0 |
 | FR-CONV-04 | A frame can override the roll base, for example for a frame from a different roll. | P1 |
 | FR-CONV-05 | B&W source channel: luminance (the default), R, G or B, set on the roll page. | P1 |
+| FR-CONV-06 | **A rebate that clips.** When the rebate right outside a frame clips in the RAW (the roll scanned too bright, §4), that frame's base is the rebate as it reads, its clipped channel at the clip level: a lower bound, never the shadows of the picture, which are denser. Where the frame itself isn't found, as a clipped rebate reads like light, the rebate is looked for just inside the holder's opening. Review's and Edit's header says *BASE CLIPS*, with how many frames clip and what to do: scan the roll again a little darker, with the rebate just below clipping. | P1 |
 
 ### 6.5 Auto levels
 

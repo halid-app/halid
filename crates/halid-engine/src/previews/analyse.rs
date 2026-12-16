@@ -194,6 +194,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
                 frame: f.frame.clone(),
                 corners: d.corners,
                 edges: d.edges.clone(),
+                base_clips: d.base_clips,
             });
         }
     }

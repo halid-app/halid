@@ -632,6 +632,32 @@ fn an_analysis_that_finds_no_base_says_so_until_one_does() {
     assert_eq!(variant(&out), Some(None));
 }
 
+#[test]
+fn frames_whose_rebate_clips_are_counted_until_detected_without() {
+    let (mut core, rev) = opening(2);
+    let detected = |core: &mut Core, frame: u32, base_clips: bool| {
+        let out = ok(core.handle(Input::Fact(Fact::FrameDetected {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            rev,
+            frame: FrameId::for_index(frame),
+            corners: Some(corners(20.0, CornerOrigin::Detected)),
+            edges: Default::default(),
+            base_clips,
+        })));
+        event_of(&out, |e| match e {
+            Event::VariantChanged { variant } => Some(variant.base_clips),
+            _ => None,
+        })
+    };
+    assert_eq!(detected(&mut core, 1, true), Some(1));
+    assert_eq!(detected(&mut core, 2, true), Some(2));
+    // Detected again the same way: nothing new to say.
+    assert_eq!(detected(&mut core, 2, true), None);
+    assert_eq!(detected(&mut core, 1, false), Some(1));
+    assert_eq!(variant_view(&mut core).base_clips, 1);
+}
+
 /// What the analysis at `rev` found of frames it was to decide the skip of.
 fn found(core: &mut Core, rev: u64, blanks: &[(u32, Option<Blank>)]) -> Output {
     let blanks = blanks
@@ -879,6 +905,7 @@ fn nothing_a_superseded_analysis_found_is_kept() {
             frame: FrameId::for_index(2),
             corners: Some(corners(20.0, CornerOrigin::Detected)),
             edges: Default::default(),
+            base_clips: false,
         },
     ];
     for fact in late {
