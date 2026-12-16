@@ -498,6 +498,27 @@ mod tests {
         assert_roll_found(&placed, 3.0, 8);
     }
 
+    /// #774: a gate bent at a corner; the crop's side lies as the one across, the bend left out.
+    #[test]
+    fn a_frame_end_that_bends_leaves_the_crop_square() {
+        let specs: Vec<CaptureSpec> = roll(8)
+            .into_iter()
+            .map(|s| CaptureSpec { bend: 0.6, ..s })
+            .collect();
+        let (setup, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
+        assert!(setup
+            .iter()
+            .all(|s| s.bent.iter().filter(|&&b| b).count() == 1));
+        let lean = |a: [f32; 2], b: [f32; 2]| (b[0] - a[0]) / (b[1] - a[1]);
+        for (i, (d, truth)) in placed.iter().enumerate() {
+            let c = d.corners.expect("corners").points;
+            let apart = (lean(c[0], c[3]) - lean(c[1], c[2])).abs();
+            assert!(apart < 0.002, "{i}: its sides turn {apart} apart");
+            let worst = worst_corner(d, truth);
+            assert!(worst <= 3.0, "{i}: off by {worst:.2}");
+        }
+    }
+
     #[test]
     fn a_strip_of_rebate_inside_a_holders_window_is_left_out_of_the_crop() {
         // #433: on two of the eight the strip is too thin to read as base: placed by the roll.
