@@ -2334,6 +2334,8 @@ fn a_save_never_writes_over_a_file_a_newer_version_wrote() {
     let (_, scan) = import(&app, &folder, None);
     app.open(&scan, "default");
     let variant = folder.join(".halid/variants/default.json");
+    // A slow Windows runner can take longer than the pause below for the first save.
+    eventually(|| variant.exists().then_some(())).expect("the variant is saved");
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     // Meanwhile, a newer version of the app opened the folder too.
     std::fs::write(&variant, NEWER).unwrap();
