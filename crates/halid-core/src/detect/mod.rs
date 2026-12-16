@@ -23,7 +23,7 @@ use crate::pipeline::LinearFrame;
 use classes::Levels;
 
 /// Bump on any change to detection, so cached observations and detections are made again.
-pub const VERSION: u32 = 15;
+pub const VERSION: u32 = 16;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
