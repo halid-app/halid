@@ -180,6 +180,8 @@ pub struct CaptureSpec {
     pub angle: f32,
     /// How much longer the frame's right side is than its left, as a share of its height.
     pub keystone: f32,
+    /// How far the frame's start runs on by the end of its height, mm, from 40% of the way: a bent gate.
+    pub bend: f32,
     /// The strip runs down the capture rather than across it.
     pub vertical: bool,
     /// The pictures' N, spread about a centre: a spread of 0 is one tone.
@@ -229,6 +231,7 @@ impl CaptureSpec {
             offset: [0.0; 2],
             angle: 0.0,
             keystone: 0.0,
+            bend: 0.0,
             vertical: false,
             n_centre: 0.5,
             n_spread: 0.45,
@@ -329,10 +332,11 @@ impl CaptureSpec {
         let pitch = fw + self.gap_mm;
         let k = (s / pitch).round();
         let fs = s - k * pitch;
-        let density = if fs.abs() <= fw / 2.0 && t.abs() <= fh / 2.0 && fs < (self.blank - 0.5) * fw
-        {
+        let start = -fw / 2.0 - self.bend * ((t / fh + 0.1) / 0.6).max(0.0);
+        let inside = (start..=fw / 2.0).contains(&fs) && t.abs() <= fh / 2.0;
+        let density = if inside && fs - start < self.blank * fw {
             film.density([0.0; 3])
-        } else if fs.abs() <= fw / 2.0 && t.abs() <= fh / 2.0 {
+        } else if inside {
             let (_, scene) = scenes
                 .iter()
                 .find(|(i, _)| *i == k as i32)
