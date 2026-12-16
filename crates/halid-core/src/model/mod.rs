@@ -47,7 +47,7 @@ pub use setup::ScanSetup;
 pub use stock::{CatalogStock, Process, Stock};
 pub use variant::{
     BaseMode, BaseSettings, FineTune, FrameEdit, LevelsMode, LevelsSettings, SkipBy, StateCounts,
-    StripState, Variant, VariantLook, VariantMeta,
+    StockAxis, StripState, Variant, VariantLook, VariantMeta,
 };
 
 /// FR-IMP-02's, plus NRW: Nikon's compact-camera NEF.
@@ -185,6 +185,8 @@ mod tests {
         );
         assert_eq!(v.base.rgb, Some([0.842, 0.463, 0.271]));
         assert_eq!(v.levels.roll.unwrap().hi[2], 1.52);
+        assert_eq!(v.neutral_axis.unwrap().slope[2], 1.0889);
+        assert_eq!(v.stock_axis, None);
         assert_eq!(v.strip.active_frame, 14);
         let f = v.frame(&FrameId::for_index(12)).unwrap();
         assert_eq!(f.state, FrameState::Accepted);

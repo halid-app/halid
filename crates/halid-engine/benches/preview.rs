@@ -157,6 +157,7 @@ fn import(c: &mut Criterion) {
                     },
                     look(None),
                     frames.clone(),
+                    None,
                 );
                 loop {
                     match rx
@@ -192,6 +193,7 @@ fn import(c: &mut Criterion) {
             source.clone(),
             look(None),
             frames,
+            None,
         );
         loop {
             if let Fact::Analysed { .. } = rx
@@ -250,6 +252,7 @@ fn crop_commit(c: &mut Criterion) {
         source.clone(),
         look(None),
         vec![frame],
+        None,
     );
     let (base, roll) = loop {
         if let Fact::Analysed { base, roll, .. } = rx
@@ -356,6 +359,7 @@ fn rendered() -> (
         source.clone(),
         look(None),
         vec![frame],
+        None,
     );
     let (base, roll) = loop {
         if let Fact::Analysed { base, roll, .. } = rx

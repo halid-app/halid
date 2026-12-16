@@ -426,9 +426,10 @@ impl Shell {
                     source,
                     look,
                     frames,
+                    stock_axis,
                 } => self
                     .previews
-                    .analyse(scan, variant, rev, source, look, frames),
+                    .analyse(scan, variant, rev, source, look, frames, stock_axis),
                 Effect::Render {
                     scan,
                     variant,

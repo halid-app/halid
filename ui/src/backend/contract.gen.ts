@@ -198,7 +198,11 @@ name: string,
  */
 settings: FolderSettings, };
 
-export type Effect = { "type": "write", doc: DocRef, } | { "type": "dropPreviews", scan: ScanId, folder: string, files: Array<string>, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "readScan", scan: ScanId, folder: string, unreadable: StateProblem | null, } | { "type": "lookFor", folders: Array<ScanToLoad>, } | { "type": "lookAfter", scan: ScanId, folder: string, } | { "type": "checkDestination", folder: string, names: Array<string>, } | { "type": "checkWritable", folder: string, } | { "type": "saveAll" } | { "type": "keepThumbs", scans: Array<ScanId>, } | { "type": "analyse", scan: ScanId, variant: VariantId, rev: number, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, } | { "type": "frameFiles", scan: ScanId, folder: string, frames: Array<ScanFrame>, } | { "type": "checkFlats", flats: Array<string>, } | { "type": "findFlats", flats: Array<FlatGuess>, } | { "type": "checkImportFlat", flat: string, folder: string, rev: number, } | { "type": "readFolder", path: string, rev: number, files: Array<string>, } | { "type": "stopReadingFolder" } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "writeKeyMap", path: string, overrides: Array<KeyOverride>, } | { "type": "readKeyMap", path: string, } | { "type": "sampleNeutral", job: SampleJob, region: Crop, apply: boolean, } | { "type": "sampleBase", job: SampleJob, region: Crop, apply: boolean, } | { "type": "readRelink", scan: ScanId, chosen: string, others: Array<ScanToLoad>, } | { "type": "checkFolders", folders: Array<FolderToCheck>, } | { "type": "saveAgain", scans: Array<ScanId>, } | { "type": "listFolder", path: string, } | { "type": "peekEarlier", scan: ScanId, folder: string, name: string, } | { "type": "bringBack", scan: ScanId, folder: string, name: string, } | { "type": "swapBack", folder: string, own: string | null, name: string, } | { "type": "readImport", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, settings: SettingsChoice | null, upsideDown: boolean, } | { "type": "startOver", scan: ScanId, folder: string, } | { "type": "readCamera", raw: string, } | { "type": "readEarlier", folder: string, } | { "type": "setAside", folder: string, name: string, } | { "type": "showFolder", rev: number, } | { "type": "export", job: ExportJob, } | { "type": "cancelExport", job: number, };
+export type Effect = { "type": "write", doc: DocRef, } | { "type": "dropPreviews", scan: ScanId, folder: string, files: Array<string>, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "readScan", scan: ScanId, folder: string, unreadable: StateProblem | null, } | { "type": "lookFor", folders: Array<ScanToLoad>, } | { "type": "lookAfter", scan: ScanId, folder: string, } | { "type": "checkDestination", folder: string, names: Array<string>, } | { "type": "checkWritable", folder: string, } | { "type": "saveAll" } | { "type": "keepThumbs", scans: Array<ScanId>, } | { "type": "analyse", scan: ScanId, variant: VariantId, rev: number, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, 
+/**
+ * For the roll levels when the roll's own axis is unclear (FR-LVL-07).
+ */
+stockAxis: StockAxis | null, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, } | { "type": "frameFiles", scan: ScanId, folder: string, frames: Array<ScanFrame>, } | { "type": "checkFlats", flats: Array<string>, } | { "type": "findFlats", flats: Array<FlatGuess>, } | { "type": "checkImportFlat", flat: string, folder: string, rev: number, } | { "type": "readFolder", path: string, rev: number, files: Array<string>, } | { "type": "stopReadingFolder" } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "writeKeyMap", path: string, overrides: Array<KeyOverride>, } | { "type": "readKeyMap", path: string, } | { "type": "sampleNeutral", job: SampleJob, region: Crop, apply: boolean, } | { "type": "sampleBase", job: SampleJob, region: Crop, apply: boolean, } | { "type": "readRelink", scan: ScanId, chosen: string, others: Array<ScanToLoad>, } | { "type": "checkFolders", folders: Array<FolderToCheck>, } | { "type": "saveAgain", scans: Array<ScanId>, } | { "type": "listFolder", path: string, } | { "type": "peekEarlier", scan: ScanId, folder: string, name: string, } | { "type": "bringBack", scan: ScanId, folder: string, name: string, } | { "type": "swapBack", folder: string, own: string | null, name: string, } | { "type": "readImport", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, settings: SettingsChoice | null, upsideDown: boolean, } | { "type": "startOver", scan: ScanId, folder: string, } | { "type": "readCamera", raw: string, } | { "type": "readEarlier", folder: string, } | { "type": "setAside", folder: string, name: string, } | { "type": "showFolder", rev: number, } | { "type": "export", job: ExportJob, } | { "type": "cancelExport", job: number, };
 
 export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, unreadable: Array<UnreadableScan>, customStocks: Array<Stock>, setups: Array<SetupView>, flats: Array<FlatCheck>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem | null, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<SetupView>, } | { "type": "recipes", recipes: Array<Recipe>, byStock: { [key in string]: string }, } | { "type": "exportPresets", presets: Array<ExportPreset>, changed: boolean, } | { "type": "flats", flats: Array<FlatCheck>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, done: boolean, } | { "type": "folderReading", reading: FolderReading | null, } | { "type": "folderListed", listing: FolderListing | null, } | { "type": "import", import: ImportView, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "rollVariant", variant: VariantView | null, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, verdict: Verdict, } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "variantNotDeleted", scan: ScanId, variant: VariantId, problem: SaveProblem, } | { "type": "scanKeptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "suggested", suggestion: Suggestion, } | { "type": "taught", frame: number, frames: number, } | { "type": "previewMode", mode: PreviewMode, } | { "type": "clipboard", copied: Copied, } | { "type": "keyMap", overrides: Array<KeyOverride>, } | { "type": "destination", folder: string, writable: boolean, } | { "type": "exports", jobs: Array<JobView>, };
 
@@ -328,7 +332,15 @@ gone: string | null, } | { "type": "lookedFor", gone: Array<GoneScan>, } | { "ty
 /**
  * In stops from the roll's, where it differs: what each frame's base follows (FR-CONV-02).
  */
-exposure: { [key in FrameId]: number }, roll: Levels | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, rev: number, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, variant: VariantId, rev: number, frame: FrameId, corners: Corners | null, edges: [Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>], 
+exposure: { [key in FrameId]: number }, roll: Levels | null, 
+/**
+ * The roll's own, when clear (FR-LVL-07).
+ */
+neutralAxis: NeutralAxis | null, 
+/**
+ * The analysis's, when `roll` took it for want of its own.
+ */
+stockAxis: StockAxis | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, rev: number, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, variant: VariantId, rev: number, frame: FrameId, corners: Corners | null, edges: [Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>, Array<[[number, number], [number, number]]>], 
 /**
  * The rebate outside it clips in the RAW: the scan was made too bright (§4).
  */
@@ -903,6 +915,8 @@ export type Neighbour = { path: string,
  */
 files: number, };
 
+export type NeutralAxis = { offset: [number, number, number], slope: [number, number, number], };
+
 /**
  * What opening a scan asks about: `SetScanSetup` takes it, `KeepScanSetup` keeps the copy.
  */
@@ -1408,6 +1422,11 @@ export type Stock = {
  */
 id: string, name: string, process: Process, iso?: number, };
 
+/**
+ * The axis of a stock's rolls scanned with one setup (FR-LVL-07).
+ */
+export type StockAxis = { stock: string, setup: string, axis: NeutralAxis, };
+
 export type StockValue = { id: string, name: string, };
 
 /**
@@ -1479,7 +1498,15 @@ export type Variant = { variant: VariantMeta, base: BaseSettings, levels: Levels
 /**
  * The variant's copy of the recipe it uses (FR-ADJ-06).
  */
-recipe?: Recipe, };
+recipe?: Recipe, 
+/**
+ * FR-LVL-07: the roll's own, when its last analysis found it clear.
+ */
+neutralAxis?: NeutralAxis, 
+/**
+ * FR-LVL-07: its stock's, kept from when its own was unclear, so the scan looks the same in any library.
+ */
+stockAxis?: StockAxis, };
 
 /**
  * Unique within its scan.
@@ -1515,7 +1542,11 @@ states: Array<FrameState>,
 /**
  * Each frame's [`super::variant::VariantLook::digest`]: its thumbnail's name, offline too.
  */
-looks: Array<string>, };
+looks: Array<string>, 
+/**
+ * Its roll's own neutral axis, for its stock's other rolls to learn from (FR-LVL-07).
+ */
+neutralAxis?: NeutralAxis, };
 
 export type VariantView = { scan: ScanId, meta: VariantMeta, base: BaseSettings, levels: LevelsSettings, strip: StripState, controls: { [key in Control]?: ControlValue }, problem: AnalysisProblem | null, 
 /**

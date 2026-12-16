@@ -21,7 +21,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use halid_core::model::{FrameId, ScanFrame, ScanId, VariantId, VariantLook};
+use halid_core::model::{FrameId, ScanFrame, ScanId, StockAxis, VariantId, VariantLook};
 use halid_core::{LabConfig, LinearFrame, PreparedFrame};
 use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, FlatState, RenderFrame, Source};
 
@@ -131,6 +131,7 @@ struct AnalyseJob {
     source: Source,
     look: VariantLook,
     frames: Vec<AnalyseFrame>,
+    stock_axis: Option<StockAxis>,
 }
 
 enum Task {
@@ -554,6 +555,7 @@ impl Previews {
     }
 
     /// An `Effect::Analyse`, ahead of the renders; one asked again soon waits to settle (§9.4).
+    #[allow(clippy::too_many_arguments)] // `Effect::Analyse`'s seven fields
     pub fn analyse(
         &self,
         scan: ScanId,
@@ -562,6 +564,7 @@ impl Previews {
         source: Source,
         look: VariantLook,
         frames: Vec<AnalyseFrame>,
+        stock_axis: Option<StockAxis>,
     ) {
         let s = &self.shared;
         self.learn_files(
@@ -583,6 +586,7 @@ impl Previews {
                 source,
                 look,
                 frames,
+                stock_axis,
             }),
             Instant::now(),
         );
@@ -680,6 +684,7 @@ mod tests {
             },
             look: VariantLook::default(),
             frames: Vec::new(),
+            stock_axis: None,
         })
     }
 

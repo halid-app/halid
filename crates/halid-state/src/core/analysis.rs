@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use halid_core::edges::Edges;
 use halid_core::geometry::{CornerOrigin, Corners};
-use halid_core::model::{BaseMode, FrameEdit, FrameId, FrameState, ScanId, SkipBy, VariantId};
+use halid_core::model::{
+    BaseMode, FilmType, FrameEdit, FrameId, FrameState, ScanId, SkipBy, StockAxis, VariantId,
+};
+use halid_core::neutral::NeutralAxis;
 use halid_core::Levels;
 
 use super::{not_found, Core, Lesson, Rendering, Result, SampleJob, Stage, Tx};
@@ -89,6 +92,7 @@ impl Core {
             })
             .collect();
         let (source, look) = (self.source(scan)?, v.look());
+        let stock_axis = self.stock_axis(scan, variant);
         let session = self.docs.get_mut(scan)?.session(variant)?;
         self.next_rev += 1;
         session.analysis_rev = self.next_rev;
@@ -99,6 +103,47 @@ impl Core {
             source,
             look,
             frames,
+            stock_axis,
+        })
+    }
+
+    /// FR-LVL-07: the variant's own copy while its stock and setup are still those, else the library's.
+    fn stock_axis(&self, scan: &ScanId, variant: &VariantId) -> Option<StockAxis> {
+        let (roll, _) = self.scan_entry(scan)?;
+        let docs = self.docs.get(scan)?;
+        let v = docs.variant(variant)?;
+        if v.meta.film_type != FilmType::C41 {
+            return None;
+        }
+        let stock = roll.meta.stock.as_ref()?.id.clone();
+        let setup = docs.file.scan.scan_setup_id.clone()?;
+        if let Some(kept) = v
+            .stock_axis
+            .as_ref()
+            .filter(|k| k.stock == stock && k.setup == setup)
+        {
+            return Some(kept.clone());
+        }
+        // One axis a scan: its variants share its pixels.
+        let axes: Vec<NeutralAxis> = self
+            .rolls
+            .iter()
+            .filter(|r| r.meta.stock.as_ref().is_some_and(|s| s.id == stock))
+            .flat_map(|r| &r.scans)
+            .filter_map(|e| {
+                let summary = e.summary.as_ref()?;
+                (summary.scan_setup_id.as_ref() == Some(&setup)).then_some(())?;
+                summary
+                    .variants
+                    .iter()
+                    .filter(|s| &e.id != scan || &s.id != variant)
+                    .find_map(|s| s.neutral_axis)
+            })
+            .collect();
+        Some(StockAxis {
+            stock,
+            setup,
+            axis: NeutralAxis::median(&axes)?,
         })
     }
 
@@ -182,7 +227,7 @@ impl Core {
     }
 
     /// Exposures are kept in either base mode, as a manual base follows them too (FR-CONV-03).
-    #[allow(clippy::too_many_arguments)] // `Fact::Analysed`'s seven fields, as each fact's handler takes its own
+    #[allow(clippy::too_many_arguments)] // `Fact::Analysed`'s nine fields, as each fact's handler takes its own
     pub(super) fn analysed(
         &mut self,
         scan: &ScanId,
@@ -191,6 +236,8 @@ impl Core {
         base: Option<[f32; 3]>,
         exposure: BTreeMap<FrameId, f32>,
         roll: Option<Levels>,
+        neutral_axis: Option<NeutralAxis>,
+        stock_axis: Option<StockAxis>,
         blanks: Vec<FoundBlank>,
         tx: &mut Tx,
     ) -> Reply {
@@ -220,19 +267,26 @@ impl Core {
             v.levels.roll = roll;
             changed = true;
         }
+        // Kept once taken, so the scan doesn't follow the library's later rolls (FR-LVL-07).
+        let stock_axis = stock_axis.or_else(|| v.stock_axis.clone());
+        let recorded = v.neutral_axis != neutral_axis || v.stock_axis != stock_axis;
+        v.neutral_axis = neutral_axis;
+        v.stock_axis = stock_axis;
+        if changed || recorded {
+            tx.dirty.insert(DocRef::Variant {
+                scan: scan.clone(),
+                variant: variant.clone(),
+            });
+            self.refresh_summary(scan, tx);
+        }
         if !changed {
             if cleared {
                 self.show_variant(scan, variant, tx);
             }
             return Reply::Done;
         }
-        tx.dirty.insert(DocRef::Variant {
-            scan: scan.clone(),
-            variant: variant.clone(),
-        });
         self.show_variant(scan, variant, tx);
         self.render_all(scan, variant, tx);
-        self.refresh_summary(scan, tx);
         Reply::Done
     }
 

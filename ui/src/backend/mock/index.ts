@@ -570,6 +570,8 @@ class MockShell implements Transport {
             base: SAMPLE_BASE,
             exposure: {},
             roll: null,
+            neutralAxis: null,
+            stockAxis: null,
             blanks: [],
           },
         });

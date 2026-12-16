@@ -1,6 +1,8 @@
 //! Analysis and rendering: renders, the roll's analysis, detection and where previews render.
 
 use super::*;
+use halid_core::model::{ScanSummary, StockAxis, VariantSummary};
+use halid_core::neutral::NeutralAxis;
 
 #[test]
 fn a_detection_is_written_into_the_frame_and_is_not_a_change_to_undo() {
@@ -377,6 +379,8 @@ fn an_analysis_sets_the_base_and_levels_and_renders_every_frame_again() {
             base,
             exposure: Default::default(),
             roll: Some(levels),
+            neutral_axis: None,
+            stock_axis: None,
             blanks: Vec::new(),
         })
     };
@@ -413,6 +417,8 @@ fn an_analysis_keeps_each_frames_scan_exposure_and_renders_with_it() {
                 lo: [0.1; 3],
                 hi: [1.2; 3],
             }),
+            neutral_axis: None,
+            stock_axis: None,
             blanks: Vec::new(),
         })
     };
@@ -482,6 +488,8 @@ fn skipping_asks_for_new_roll_levels_and_keeps_every_frames_steps() {
         base: None,
         exposure: Default::default(),
         roll,
+        neutral_axis: None,
+        stock_axis: None,
         blanks: Vec::new(),
     })));
     let edits = frames(&mut core);
@@ -523,6 +531,8 @@ fn a_skip_or_an_accept_renders_nothing_until_the_analysis_moves_the_roll() {
             lo: [0.0; 3],
             hi: [1.2; 3],
         }),
+        neutral_axis: None,
+        stock_axis: None,
         blanks: Vec::new(),
     });
     assert!(renders(&ok(core.handle(same))).is_empty());
@@ -615,6 +625,8 @@ fn an_analysis_that_finds_no_base_says_so_until_one_does() {
         base: Some([0.8, 0.45, 0.25]),
         exposure: Default::default(),
         roll: None,
+        neutral_axis: None,
+        stock_axis: None,
         blanks: Vec::new(),
     })));
     assert_eq!(variant(&out), Some(None));
@@ -662,6 +674,8 @@ fn found(core: &mut Core, rev: u64, blanks: &[(u32, Option<Blank>)]) -> Output {
         base: None,
         exposure: Default::default(),
         roll: None,
+        neutral_axis: None,
+        stock_axis: None,
         blanks,
     })))
 }
@@ -804,6 +818,8 @@ fn analysed_at(rev: u64, base: [f32; 3], hi: f32) -> Input {
         base: Some(base),
         exposure: Default::default(),
         roll: roll(hi),
+        neutral_axis: None,
+        stock_axis: None,
         blanks: Vec::new(),
     })
 }
@@ -869,6 +885,8 @@ fn nothing_a_superseded_analysis_found_is_kept() {
             base: None,
             exposure: Default::default(),
             roll: None,
+            neutral_axis: None,
+            stock_axis: None,
             blanks: vec![FoundBlank {
                 frame: FrameId::for_index(2),
                 blank: Some(Blank::Unexposed),
@@ -1071,6 +1089,8 @@ fn the_analysis_after_a_frame_teaches_says_how_many_frames_to_check_it_placed_ag
         base: None,
         exposure: Default::default(),
         roll: None,
+        neutral_axis: None,
+        stock_axis: None,
         blanks: Vec::new(),
     })));
     assert_eq!(
@@ -1088,7 +1108,202 @@ fn the_analysis_after_a_frame_teaches_says_how_many_frames_to_check_it_placed_ag
         base: None,
         exposure: Default::default(),
         roll: None,
+        neutral_axis: None,
+        stock_axis: None,
         blanks: Vec::new(),
     })));
     assert!(event_of(&again, |e| matches!(e, Event::Taught { .. }).then_some(())).is_none());
+}
+
+fn axis(red: f32, blue: f32) -> NeutralAxis {
+    NeutralAxis {
+        offset: [0.01, 0.0, -0.01],
+        slope: [red, 1.0, blue],
+    }
+}
+
+/// Another roll of `stock`, scanned once with `setup`, whose own axis is `axis`.
+fn other_roll(n: u32, stock_id: &str, setup: &str, axis: NeutralAxis) -> RollEntry {
+    let mut meta = RollMeta::new(format!("r-00000000c{n:03}").as_str().into(), "other");
+    meta.stock = Some(stock(stock_id));
+    RollEntry {
+        meta,
+        scans: vec![ScanEntry {
+            id: format!("s-00000000d{n:03}").as_str().into(),
+            path: format!("/scans/other-{n}").into(),
+            summary: Some(ScanSummary {
+                scan_date: None,
+                scan_setup_id: Some(setup.into()),
+                setup: None,
+                frames: Vec::new(),
+                variants: vec![VariantSummary {
+                    id: VariantId::first(),
+                    name: "default".into(),
+                    film_type: FilmType::C41,
+                    states: Vec::new(),
+                    looks: Vec::new(),
+                    neutral_axis: Some(axis),
+                }],
+            }),
+        }],
+        pick: None,
+    }
+}
+
+/// The Portra 400 roll opened beside `others`, its scan made with `setup`.
+fn opening_among(
+    others: Vec<RollEntry>,
+    setup: Option<&str>,
+    edit: impl FnOnce(&mut Variant),
+) -> (Core, Output) {
+    let ours = RollEntry {
+        meta: meta(),
+        scans: vec![ScanEntry {
+            id: SCAN.into(),
+            path: "/scans/portra".into(),
+            summary: None,
+        }],
+        pick: None,
+    };
+    let mut core = Core::new(
+        Init {
+            library: LibraryFile::new([vec![ours], others].concat()),
+            ..Init::default()
+        },
+        Box::new(CountingIds::default()),
+    );
+    let mut file = scan_file(3);
+    file.scan.scan_setup_id = setup.map(Into::into);
+    let mut v = variant("default", &file);
+    edit(&mut v);
+    ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        kept_at: None,
+        scan: SCAN.into(),
+        files: present(&file),
+        file: Box::new(file),
+        variants: vec![v],
+    })));
+    let out = ok(command(
+        &mut core,
+        Command::OpenScan {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+        },
+    ));
+    (core, out)
+}
+
+fn stock_axis_asked(out: &Output) -> Option<StockAxis> {
+    out.effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::Analyse { stock_axis, .. } => Some(stock_axis.clone()),
+            _ => None,
+        })
+        .expect("an analysis")
+}
+
+fn analysed_with(rev: u64, own: Option<NeutralAxis>, stock: Option<StockAxis>) -> Input {
+    Input::Fact(Fact::Analysed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev,
+        base: None,
+        exposure: Default::default(),
+        roll: Some(Levels {
+            lo: [0.0; 3],
+            hi: [1.1, 1.2, 1.3],
+        }),
+        neutral_axis: own,
+        stock_axis: stock,
+        blanks: Vec::new(),
+    })
+}
+
+fn portra_on_rig(axis: NeutralAxis) -> StockAxis {
+    StockAxis {
+        stock: "kodak-portra-400".into(),
+        setup: "rig".into(),
+        axis,
+    }
+}
+
+#[test]
+fn an_analysis_is_given_the_axis_of_its_stocks_rolls_scanned_with_its_setup() {
+    let others = vec![
+        other_roll(1, "kodak-portra-400", "rig", axis(0.8, 1.1)),
+        other_roll(2, "kodak-portra-400", "rig", axis(0.9, 1.3)),
+        other_roll(3, "kodak-portra-400", "rig", axis(0.7, 1.2)),
+        other_roll(4, "kodak-portra-400", "another rig", axis(0.2, 2.0)),
+        other_roll(5, "kodak-ektar-100", "rig", axis(0.2, 2.0)),
+    ];
+    let (_, out) = opening_among(others, Some("rig"), |_| {});
+    assert_eq!(stock_axis_asked(&out), Some(portra_on_rig(axis(0.8, 1.2))));
+}
+
+#[test]
+fn with_nothing_to_learn_from_an_analysis_is_given_no_stock_axis() {
+    let one = || vec![other_roll(1, "kodak-portra-400", "rig", axis(0.8, 1.1))];
+    for (others, setup, film) in [
+        (one(), None, FilmType::C41),
+        (one(), Some("rig"), FilmType::Bw),
+        (Vec::new(), Some("rig"), FilmType::C41),
+    ] {
+        let (_, out) = opening_among(others, setup, |v| v.meta.film_type = film);
+        assert_eq!(stock_axis_asked(&out), None, "{setup:?} {film:?}");
+    }
+}
+
+#[test]
+fn the_stock_axis_an_analysis_took_is_kept_over_the_librarys() {
+    let kept = portra_on_rig(axis(0.75, 1.25));
+    let others = || vec![other_roll(1, "kodak-portra-400", "rig", axis(0.8, 1.1))];
+    let (mut core, out) = opening_among(others(), Some("rig"), |_| {});
+    let out = ok(core.handle(analysed_with(analysis(&out), None, Some(kept.clone()))));
+    let saved = written(&core, &out).into_iter().find_map(|d| match d {
+        Doc::Variant { variant, .. } => Some(variant),
+        _ => None,
+    });
+    assert_eq!(saved.and_then(|v| v.stock_axis), Some(kept.clone()));
+    let out = ok(act(&mut core, 2, Action::ToggleSkip));
+    assert_eq!(stock_axis_asked(&out), Some(kept.clone()));
+    // Kept for another stock, it's passed over for this one's.
+    let (_, out) = opening_among(others(), Some("rig"), |v| {
+        v.stock_axis = Some(StockAxis {
+            stock: "kodak-ektar-100".into(),
+            ..kept
+        })
+    });
+    assert_eq!(stock_axis_asked(&out), Some(portra_on_rig(axis(0.8, 1.1))));
+}
+
+#[test]
+fn a_rolls_own_axis_goes_in_the_library_for_its_stocks_other_rolls() {
+    let (mut core, out) = opening_among(Vec::new(), Some("rig"), |_| {});
+    ok(core.handle(analysed_with(analysis(&out), Some(axis(0.8, 1.1)), None)));
+    let ours = library(&mut core)
+        .into_iter()
+        .find(|r| r.meta.id == ROLL.into())
+        .unwrap();
+    let summary = ours.scans[0].summary.clone().unwrap();
+    assert_eq!(summary.variants[0].neutral_axis, Some(axis(0.8, 1.1)));
+}
+
+#[test]
+fn a_roll_given_another_stock_is_analysed_again() {
+    let (mut core, _) = opening_among(Vec::new(), Some("rig"), |_| {});
+    let out = ok(command(
+        &mut core,
+        Command::UpdateRollMeta {
+            roll: ROLL.into(),
+            patch: RollPatch {
+                stock: Some(Some(stock("kodak-ektar-100"))),
+                ..Default::default()
+            },
+        },
+    ));
+    assert!(out
+        .effects
+        .iter()
+        .any(|e| matches!(e, Effect::Analyse { .. })));
 }

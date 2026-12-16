@@ -104,6 +104,7 @@ fn main() {
         source.clone(),
         none.clone(),
         vec![frame],
+        None,
     );
     let (base, roll) = loop {
         if let Fact::Analysed { base, roll, .. } = rx
