@@ -35,6 +35,9 @@ const SAMPLE: usize = 36;
 const MEASURED: usize = 3;
 /// A capture's own line is sought within this of the gate's: units, slope.
 const OWN: (f32, f32) = (3.0, 0.004);
+/// A side whose halves turn apart by more than this, radians, on half the captures, bends: a straight one
+/// turns up to 0.010 (a lens's barrel), the gate of a compact camera 0.017 to 0.040 at one end.
+const BENT: f32 = 0.015;
 /// Below this weight on its two sides, an axis takes the middle of the holder's window.
 const PLACED: f32 = 8.0;
 pub(super) const LINES: usize = 4;
@@ -656,6 +659,23 @@ struct Fitted {
     motions: Vec<(Motion, f32)>,
     measured: bool,
     hidden: Sides<bool>,
+    bent: Sides<bool>,
+}
+
+/// How far each side's far half turns from its near half on the capture, where both show.
+fn bends(o: &Observation, q: &Gate, m: Motion) -> Sides<Option<f32>> {
+    let p = q.corners().map(|p| m.onto(p, o.extent));
+    let lines = lines_of(&p, o.extent);
+    let ends = sides_of(p);
+    Sides::from_fn(|side| {
+        let [a, b] = ends[side];
+        let along = side.along();
+        let (lo, hi) = (a[along].min(b[along]), a[along].max(b[along]));
+        let (pad, mid) = (ENDS * (hi - lo), (lo + hi) / 2.0);
+        let near = line_near(o, side, lines[side], (4.0, TURN / 2.0), (lo + pad, mid));
+        let far = line_near(o, side, lines[side], (4.0, TURN / 2.0), (mid, hi - pad));
+        (shows(&near) && shows(&far)).then_some(far.1 - near.1)
+    })
 }
 
 /// How far past `across`, the opposite side's own line, the holder ends on `side`, units.
@@ -699,7 +719,8 @@ fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
     let need = caps.len().min(MEASURED);
     let mut measured = false;
     let mut hidden = Sides::default();
-    for _ in 0..4 {
+    let mut bent = Sides::default();
+    for round in 0..4 {
         let own: Vec<Sides<Found>> = caps
             .par_iter()
             .zip(&motions)
@@ -747,6 +768,17 @@ fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
         if let Some(h) = h {
             (gate.c.bottom, gate.c.top) = (h / 2.0, -h / 2.0);
         }
+        if round == 0 {
+            let seen: Vec<Sides<Option<f32>>> = caps
+                .par_iter()
+                .zip(&motions)
+                .map(|(o, m)| bends(o, &gate, m.0))
+                .collect();
+            bent = Sides::from_fn(|side| {
+                middle(seen.iter().filter_map(|b| b[side]).map(f32::abs).collect())
+                    .is_some_and(|b| b > BENT)
+            });
+        }
         for side in Side::ALL {
             let slopes = own
                 .iter()
@@ -756,6 +788,13 @@ fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
             if let Some(s) = middle(slopes) {
                 gate.s[side] = s;
             }
+        }
+        // A bent side has no one direction: it takes the straight side's across, as a hidden side does.
+        for side in Side::ALL
+            .into_iter()
+            .filter(|&s| bent[s] && !bent[s.opposite()])
+        {
+            gate.s[side] = gate.s[side.opposite()];
         }
         gate = gate.centred(extent);
         motions = caps
@@ -769,6 +808,7 @@ fn fit(caps: &[&Observation], tried: &[Gate], aspect: Option<f32>) -> Fitted {
         motions,
         measured,
         hidden,
+        bent,
     }
 }
 
@@ -786,6 +826,9 @@ pub struct Setup {
     pub(super) opaque: bool,
     /// Per side: the roll's holder hides it on every capture, and the frame runs on under it.
     pub(super) hidden: Sides<bool>,
+    /// Per side: its edge bends on the roll's captures, so it lies as the side across does.
+    #[serde(default)]
+    pub(super) bent: Sides<bool>,
     /// FR-GEO-11: places the frames the gate isn't sure of instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) taught: Option<Gate>,
@@ -822,6 +865,7 @@ impl Setup {
                 turn: median(&mut turns).unwrap_or(0.0),
                 opaque,
                 hidden: f.hidden.map(|hidden| hidden && opaque),
+                bent: f.bent,
                 taught: None,
             }
         };
@@ -954,6 +998,13 @@ pub(super) fn locate(o: &Observation, setup: &Setup) -> Option<Located> {
         if shown[side] {
             (frame.c[side], frame.s[side]) = (own[side].0, own[side].1);
         }
+    }
+    // A bent side shown: its place from the capture, its direction from the side across.
+    for side in Side::ALL
+        .into_iter()
+        .filter(|&s| shown[s] && setup.bent[s] && !setup.bent[s.opposite()])
+    {
+        frame.s[side] = frame.s[side.opposite()];
     }
     // A hidden side lies as the one across, where the holder ends: its place, not its direction.
     for side in Side::ALL
