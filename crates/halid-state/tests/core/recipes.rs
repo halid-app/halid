@@ -100,7 +100,7 @@ fn imported(out: &Output) -> ScanId {
 fn saved_variant(core: &Core, out: &Output) -> Option<Variant> {
     written(core, out).into_iter().find_map(|d| {
         if let Doc::Variant { variant, .. } = d {
-            Some(variant)
+            Some(*variant)
         } else {
             None
         }

@@ -12,10 +12,11 @@ use halid_core::model::{
     BaseSettings, CatalogStock, Date, DateTime, ExportPreset, ExportPresetsFile, FilmSize,
     FilmType, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile,
     Pick, Preferences, PreferencesFile, Process, Recipe, RecipesFile, RollEntry, RollId, RollMeta,
-    Scan, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile,
-    StripState, Variant, VariantId, VariantLook, VariantMeta,
+    Scan, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StockAxis,
+    StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
 pub use halid_core::model::{Exposure, RawFile, RawIdentity};
+use halid_core::neutral::NeutralAxis;
 use halid_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
@@ -780,6 +781,10 @@ pub enum Fact {
         /// In stops from the roll's, where it differs: what each frame's base follows (FR-CONV-02).
         exposure: BTreeMap<FrameId, f32>,
         roll: Option<Levels>,
+        /// The roll's own, when clear (FR-LVL-07).
+        neutral_axis: Option<NeutralAxis>,
+        /// The analysis's, when `roll` took it for want of its own.
+        stock_axis: Option<StockAxis>,
         blanks: Vec<FoundBlank>,
     },
     /// What an import's progress counts (FR-IMP-04).
@@ -2360,7 +2365,7 @@ pub enum Doc {
         scan: ScanId,
         /// The scan's, which a folder with no saved state must hold the RAW files of (FR-LIB-11).
         frames: Vec<ScanFrame>,
-        variant: Variant,
+        variant: Box<Variant>,
     },
 }
 
@@ -2448,6 +2453,8 @@ pub enum Effect {
         source: Source,
         look: VariantLook,
         frames: Vec<AnalyseFrame>,
+        /// For the roll levels when the roll's own axis is unclear (FR-LVL-07).
+        stock_axis: Option<StockAxis>,
     },
     /// [`Fact::Rendered`] for each frame, at its revision (§9.4).
     Render {

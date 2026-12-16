@@ -1492,8 +1492,21 @@ impl Core {
                 base,
                 exposure,
                 roll,
+                neutral_axis,
+                stock_axis,
                 blanks,
-            } => Ok(self.analysed(&scan, &variant, rev, base, exposure, roll, blanks, tx)),
+            } => Ok(self.analysed(
+                &scan,
+                &variant,
+                rev,
+                base,
+                exposure,
+                roll,
+                neutral_axis,
+                stock_axis,
+                blanks,
+                tx,
+            )),
             Fact::FrameRead {
                 scan,
                 frame,
@@ -1707,7 +1720,7 @@ impl Core {
                     folder: self.folder(scan)?,
                     scan: scan.clone(),
                     frames: docs.file.scan.frames.clone(),
-                    variant: docs.variant(variant)?.clone(),
+                    variant: Box::new(docs.variant(variant)?.clone()),
                 }
             }
         })

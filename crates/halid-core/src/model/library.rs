@@ -13,6 +13,7 @@ use super::variant::{StateCounts, Variant};
 use super::{FilmType, FrameState};
 use crate::geometry::ScanOptics;
 use crate::lab::LabConfig;
+use crate::neutral::NeutralAxis;
 
 /// Its metadata is the working copy, written back to an offline scan when it returns (§9.6).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,7 +63,7 @@ pub struct ScanSummary {
     pub variants: Vec<VariantSummary>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct VariantSummary {
@@ -74,6 +75,10 @@ pub struct VariantSummary {
     /// Each frame's [`super::variant::VariantLook::digest`]: its thumbnail's name, offline too.
     #[serde(default)]
     pub looks: Vec<String>,
+    /// Its roll's own neutral axis, for its stock's other rolls to learn from (FR-LVL-07).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub neutral_axis: Option<NeutralAxis>,
 }
 
 impl VariantSummary {
@@ -115,6 +120,7 @@ impl ScanSummary {
                                     .unwrap_or_default()
                             })
                             .collect(),
+                        neutral_axis: v.neutral_axis,
                     }
                 })
                 .collect(),

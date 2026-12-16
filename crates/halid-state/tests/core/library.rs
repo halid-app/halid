@@ -587,7 +587,7 @@ fn a_scan_removed_and_added_back_starts_afresh() {
     let state = FolderState::Saved {
         scan: Box::new(ExistingScan {
             file: (*file).clone(),
-            variants: vec![variant],
+            variants: vec![*variant],
         }),
     };
     let import = FolderImport {

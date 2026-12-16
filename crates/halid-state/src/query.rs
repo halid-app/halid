@@ -484,6 +484,7 @@ mod tests {
                         })
                         .collect(),
                     looks: Vec::new(),
+                    neutral_axis: None,
                 }],
             }),
         };

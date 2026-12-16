@@ -1100,7 +1100,7 @@ fn a_damaged_scan_starts_over_in_its_roll() {
         .into_iter()
         .filter_map(|d| {
             if let Doc::Variant { variant, .. } = d {
-                Some(variant)
+                Some(*variant)
             } else {
                 None
             }

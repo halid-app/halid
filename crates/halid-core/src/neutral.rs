@@ -2,6 +2,8 @@
 
 use std::ops::RangeInclusive;
 
+use serde::{Deserialize, Serialize};
+
 use crate::levels::Levels;
 
 /// Green is what the axis is measured along; red and blue are fitted to it.
@@ -29,7 +31,8 @@ const MIN_BAND_PIXELS: f64 = 25.0;
 /// A film's dye layers' contrasts, as the camera sees them, are within a factor of two.
 pub const SLOPES: RangeInclusive<f32> = 0.5..=2.0;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct NeutralAxis {
     pub offset: [f32; 3],
     pub slope: [f32; 3],
@@ -47,6 +50,17 @@ impl NeutralAxis {
 
     pub fn at(&self, c: usize, g: f32) -> f32 {
         self.offset[c] + self.slope[c] * g
+    }
+
+    /// Each term's median: several rolls' axes as one.
+    pub fn median(axes: &[NeutralAxis]) -> Option<Self> {
+        let term = |of: fn(&NeutralAxis) -> [f32; 3], c: usize| {
+            crate::image::median_in_place(&mut axes.iter().map(|a| of(a)[c]).collect::<Vec<_>>())
+        };
+        Some(Self {
+            offset: [term(|a| a.offset, 0)?, 0.0, term(|a| a.offset, 2)?],
+            slope: [term(|a| a.slope, 0)?, 1.0, term(|a| a.slope, 2)?],
+        })
     }
 
     pub fn levels(&self, levels: &Levels) -> Levels {
@@ -390,6 +404,17 @@ mod tests {
             .map(|p| p[RED] - truth.at(RED, p[GREEN]))
             .collect();
         assert!(crate::image::median_in_place(&mut reds).unwrap() < -0.15);
+    }
+
+    #[test]
+    fn several_rolls_axes_make_one_term_by_term() {
+        let axis = |r: f32, b: f32| NeutralAxis {
+            offset: [r / 10.0, 0.0, b / 10.0],
+            slope: [r, 1.0, b],
+        };
+        let one = NeutralAxis::median(&[axis(0.7, 1.3), axis(0.9, 1.1), axis(0.8, 1.2)]).unwrap();
+        assert_eq!(one, axis(0.8, 1.2));
+        assert_eq!(NeutralAxis::median(&[]), None);
     }
 
     #[test]
