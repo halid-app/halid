@@ -6,6 +6,14 @@ What changes in each release of Halid, newest first. Versions follow [Semantic V
 Each release's notes are written with the changes themselves, as change files in `.changeset/`, and gathered here by
 [Knope](https://knope.tech) when the release is prepared ([CONTRIBUTING.md](CONTRIBUTING.md#the-changelog)).
 
+## 0.1.3 (2026-12-17)
+
+### Features
+
+#### Halid tells you when an update is ready, while you work
+
+With *Check for updates* on, Halid also looks while it's open, still at most once a day. It downloads a new release in the background, then a small note at the bottom right says it's ready to install, with what's new in it. The note stays until you answer it and never takes a key meant for your work. Nothing installs until you say so, and never during an export.
+
 ## 0.1.2 (2026-12-16)
 
 ### Features
