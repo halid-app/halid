@@ -41,6 +41,7 @@ import { ScanPage } from './pages/ScanPage';
 import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
 import { useData } from './store/data';
+import { Toasts } from './ui';
 
 export function App() {
   const screen = useApp((s) => s.screen);
@@ -97,7 +98,9 @@ export function App() {
       <ExportQueue />
       <QuitDialog />
       <UpdateDialog />
-      <ExportToast />
+      <Toasts>
+        <ExportToast />
+      </Toasts>
       <InfoTipPopover />
     </>
   );

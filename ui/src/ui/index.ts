@@ -23,3 +23,4 @@ export { SprocketBand } from './SprocketBand';
 export { StepKey } from './StepKey';
 export { StripFrame } from './StripFrame';
 export { BeforeBadge, CapsLabel, CopyableText, Note, ProgressBar, SelectionMarker } from './Text';
+export { Toast, Toasts } from './Toast';
