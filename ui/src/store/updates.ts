@@ -1,9 +1,7 @@
-// Opt-in updates (NFR-DIST-02): checked at start only when Check for updates is on (NFR-PRIV-01); never installed during an export.
+// Opt-in updates (NFR-DIST-02): looked for only when Check for updates is on (NFR-PRIV-01); never installed during an export.
 import { backend } from '../backend';
 import type { UpdateCheck } from '../backend/client';
-import type { Screen } from '../domain/types';
-import { keyLabel } from '../keys/describe';
-import type { Overlay, OverlayHost } from './overlays';
+import type { OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
 
 export interface UpdateOffer {
@@ -13,27 +11,45 @@ export interface UpdateOffer {
 
 export interface UpdatesState {
   update: UpdateOffer | null;
+  /** Downloaded while Halid was open, and not answered yet: its toast shows. */
+  updateReady: boolean;
 }
 
-export const initialUpdates = (): UpdatesState => ({ update: null });
+export const initialUpdates = (): UpdatesState => ({ update: null, updateReady: false });
 
 export interface UpdatesActions {
-  /** At start, when Check for updates is on: at most once a day, quietly. */
-  checkUpdatesAtStart(): Promise<void>;
+  /** Quietly, at start and every hour while open: the app asks at most once a day. */
+  lookForUpdates(): Promise<void>;
   /** Help's Check for updates…: now, and say what it found. */
   checkUpdatesNow(): Promise<void>;
+  /** The toast's What's new: the dialog, with the notes. */
+  showUpdate(): void;
   installUpdate(): Promise<void>;
 }
 
 export interface UpdatesHost
-  extends
-    Pick<SliceHost<{ screen: Screen; overlay: Overlay }>, 'state' | 'say'>,
-    OverlayHost<'update', Partial<UpdatesState>> {
+  extends Pick<SliceHost<UpdatesState>, 'set' | 'say'>, OverlayHost<'update', Partial<UpdatesState>> {
   wanted(): boolean;
   exporting(): boolean;
 }
 
 const AFTER_EXPORT = 'After the export: Halid installs an update only when nothing is being written';
+const LOOK_EVERY_MS = 60 * 60 * 1000;
+
+let watching: ReturnType<typeof setInterval> | undefined;
+
+/** At start, then every hour while Halid is open. */
+export function watchForUpdates(look: () => Promise<void>) {
+  stopWatchingForUpdates();
+  const quietly = () => void look().catch(() => {});
+  quietly();
+  watching = setInterval(quietly, LOOK_EVERY_MS);
+}
+
+export function stopWatchingForUpdates() {
+  clearInterval(watching);
+  watching = undefined;
+}
 
 /** What Help says when a check it asked for finds no update. */
 function checkedText(c: UpdateCheck): string | null {
@@ -50,28 +66,29 @@ function checkedText(c: UpdateCheck): string | null {
   }
 }
 
+const offer = (c: { version: string; notes: string | null }): UpdateOffer => ({ version: c.version, notes: c.notes });
+
 export function updatesActions(host: UpdatesHost): UpdatesActions {
-  const offer = (c: UpdateCheck) => {
-    if (c.type === 'available') host.open('update', { update: { version: c.version, notes: c.notes } });
-  };
   return {
-    async checkUpdatesAtStart() {
+    async lookForUpdates() {
       if (!host.wanted()) return;
-      const from = host.state().screen;
       const found = await backend().platform.checkUpdate(false);
-      // Begun meanwhile, a dialog would take a key meant for the work (↵ accepts a frame): the status line says where the update is.
-      const { screen, overlay } = host.state();
-      if (found.type === 'available' && (overlay || screen !== from))
-        return host.say(
-          `Halid ${found.version} is out · Help (${keyLabel('help.open')}) › Check for updates… installs it`,
-        );
-      offer(found);
+      if (found.type !== 'available') return;
+      try {
+        await backend().platform.downloadUpdate();
+      } catch (e) {
+        return host.say(`Couldn’t download Halid ${found.version}: ${String(e)}`);
+      }
+      host.set({ update: offer(found), updateReady: true });
     },
     async checkUpdatesNow() {
       const found = await backend().platform.checkUpdate(true);
-      offer(found);
+      if (found.type === 'available') host.open('update', { update: offer(found), updateReady: false });
       const text = checkedText(found);
       if (text) host.say(text);
+    },
+    showUpdate() {
+      host.open('update', { updateReady: false });
     },
     async installUpdate() {
       if (host.exporting()) return host.say(AFTER_EXPORT);

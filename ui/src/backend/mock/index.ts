@@ -715,6 +715,9 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
         ? { type: 'available', version: update, notes: options.notes ?? updateNotes(update), date: null }
         : { type: 'notSetUp' };
     },
+    async downloadUpdate() {
+      recorded.downloads.push(Date.now());
+    },
     async installUpdate() {
       recorded.installs.push(Date.now());
     },
@@ -729,6 +732,7 @@ export const recorded = {
   quits: [] as number[],
   logged: [] as string[],
   updateChecks: [] as boolean[],
+  downloads: [] as number[],
   installs: [] as number[],
 };
 const updateNotes = (version: string) => `## ${version}\n\n### Features\n\n- What's new in ${version}.\n`;

@@ -226,7 +226,7 @@ From SPEC.md §10, *Visual direction*:
   - It shows over a dialog's dimmed backdrop, so what a dialog says is read there too.
   - With keyboard focus on a control that has a tip, it says the tip, in two lines of small type, so the tip covers none of the controls `Tab` goes to next. It takes two thirds of the line then, and the page's hints give way. The tip goes when focus leaves the control, and a new message takes its place. The pointer on a label still shows the tip under it.
   - A message that tells the person to do something names its key from the key map.
-  - **Toasts** are only for events that carry an action, a finished export with *Show what failed* (§10.6).
+  - **Toasts** are only for events that carry an action: a finished export with *Show what failed* (§10.6), and an update ready to install (NFR-DIST-02). They stack at the bottom right and take no keys.
 
 ## Colors
 
@@ -281,7 +281,7 @@ Each step is a `text-<step>` utility that sets its size and, where it has them, 
 Spacing is Tailwind’s 4px scale, whose steps `0.5`, `1`, `1.5`, `2`, `3`, `4`, `5`, `6`, `8`, `10` are the design’s. Fixed sizes are spacing utilities of their own (`h-header`, `w-sidebar-default`):
 
 - **Fixed sizes: h-header, h-control, h-keycap, h-hint-line, w-sidebar-default …:** `header` 44px, `control` 28px, `control-l` 32px, `keycap` 18px, `deck-a` 214px, `deck-b` 246px, `hint-line` 32px, `deck-levels` 272px, `mode-bar` 44px, `frame-line` 28px, `slider-track` 2px, `slider-thumb-w` 5px, `slider-thumb-h` 14px, `slider-value-field` 64px, `loupe` 176px, `zoom-navigator-max` 150px, `sidebar-default` 380px, `sidebar-min` 320px, `sidebar-max` 560px, `tab` 24px, `step-button` 24px, `step-value` 19px, `tooltip-w` 240px, `form-label` 96px, `fact-label` 88px
-- **Export sizes: w-export-dialog, w-queue-panel, w-export-toast, w-indicator-bar, w-export-label:** `export-dialog` 580px, `queue-panel` 540px, `export-toast` 460px, `indicator-bar` 72px, `export-label` 104px, `queue-offset` 44px
+- **Export sizes: w-export-dialog, w-queue-panel, w-toast, w-indicator-bar, w-export-label:** `export-dialog` 580px, `queue-panel` 540px, `toast` 460px, `indicator-bar` 72px, `export-label` 104px, `queue-offset` 44px
 
 ## Elevation & Depth
 

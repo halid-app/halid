@@ -34,7 +34,7 @@ function NewVersions({ open }: { open: boolean }) {
   const said = first ? picked : on;
   const wasOpen = useRef(open);
   useEffect(() => {
-    if (wasOpen.current && !open && first && picked) void useApp.getState().checkUpdatesAtStart();
+    if (wasOpen.current && !open && first && picked) void useApp.getState().lookForUpdates();
     wasOpen.current = open;
   }, [open, first, picked]);
   const say = (yes: boolean) => {

@@ -11,6 +11,7 @@ import { HelpSheet } from './features/help/HelpSheet';
 import { LicencesDialog } from './features/help/LicencesDialog';
 import { ShortcutSheet } from './features/help/ShortcutSheet';
 import { UpdateDialog } from './features/help/UpdateDialog';
+import { UpdateToast } from './features/help/UpdateToast';
 import { WelcomeDialog } from './features/help/WelcomeDialog';
 import { WhatsNewDialog } from './features/help/WhatsNewDialog';
 import { ConfirmSetupDialog } from './features/import/ConfirmSetupDialog';
@@ -41,6 +42,7 @@ import { ScanPage } from './pages/ScanPage';
 import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
 import { useData } from './store/data';
+import { Toasts } from './ui';
 
 export function App() {
   const screen = useApp((s) => s.screen);
@@ -97,7 +99,10 @@ export function App() {
       <ExportQueue />
       <QuitDialog />
       <UpdateDialog />
-      <ExportToast />
+      <Toasts>
+        <UpdateToast />
+        <ExportToast />
+      </Toasts>
       <InfoTipPopover />
     </>
   );

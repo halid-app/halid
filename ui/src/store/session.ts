@@ -4,6 +4,7 @@ import type { Batch, DocRef, Suggestion } from '../backend/contract.gen';
 import { applyBatch, emptyData, useData } from './data';
 import { gpuFrame } from '../gpu/frame';
 import { resetUi, useApp } from './app';
+import { watchForUpdates } from './updates';
 import { watchDisplay } from './display';
 import { runCommand } from '../commands';
 import { keyLabel } from '../keys/describe';
@@ -105,10 +106,7 @@ export async function startSession(make?: () => Promise<Backend>) {
   );
   if (!useApp.getState().welcomeIfFirst(version) && version) useApp.getState().whatsNewIfUpdated(version);
   // A newer release, when Check for updates is on (NFR-DIST-02).
-  void useApp
-    .getState()
-    .checkUpdatesAtStart()
-    .catch(() => {});
+  watchForUpdates(() => useApp.getState().lookForUpdates());
   // A lost GPU context goes back to the CPU (FR-VIEW-05).
   gpuFrame().onLost = () => void b.call({ type: 'reportGpu', report: { type: 'lost' } }).catch(() => {});
 }

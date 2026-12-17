@@ -87,8 +87,13 @@ describe('Updates', () => {
     await refused('The signature verification failed');
   });
 
-  it('installs a signed update, and starts again as it', async () => {
+  it('installs a signed update downloaded while open, and starts again as it', async () => {
     release = 'signed';
+    // As a look while open does: the install then uses the bundle downloaded.
+    await browser.execute(async () => {
+      await window.__TAURI_INTERNALS__.invoke('check_update', { force: true });
+      await window.__TAURI_INTERNALS__.invoke('download_update');
+    });
     await checkAndInstall();
     // The new app's WebDriver comes up on the old one's port: it has the old one's environment.
     await browser.waitUntil(
@@ -112,6 +117,7 @@ describe('Updates', () => {
       timeoutMsg: `it didn't start again as ${version}`,
     });
     expect(bundled()).toBe(version);
+    // Each once: Help's check kept the download, and the install used it.
     expect(asked.filter((u) => u.endsWith('.tar.gz'))).toEqual([
       '/other-key/Halid.app.tar.gz',
       '/tampered/Halid.app.tar.gz',

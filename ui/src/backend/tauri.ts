@@ -195,6 +195,7 @@ export async function createTauriBackend(): Promise<Backend> {
       log: (message) => void invoke('log_ui', { message }).catch(() => {}),
       appInfo: () => invoke<AppInfo>('app_info'),
       checkUpdate: (force) => invoke<UpdateCheck>('check_update', { force }),
+      downloadUpdate: () => invoke<void>('download_update'),
       installUpdate: () => invoke<void>('install_update'),
     },
   );

@@ -122,10 +122,10 @@ for (const [k, v] of Object.entries(t.size)) {
   else add(`spacing-${kebab(k)}`, px(v));
 }
 
-group('Export sizes: w-export-dialog, w-queue-panel, w-export-toast, w-indicator-bar, w-export-label');
+group('Export sizes: w-export-dialog, w-queue-panel, w-toast, w-indicator-bar, w-export-label');
 add('spacing-export-dialog', t.export.dialogWidth);
 add('spacing-queue-panel', t.export.queuePanelWidth);
-add('spacing-export-toast', t.export.toastWidth);
+add('spacing-toast', t.export.toastWidth);
 add('spacing-indicator-bar', t.export.indicatorBarWidth);
 add('spacing-export-label', t.export.labelColumn);
 add('spacing-queue-offset', t.export.queueOffsetBottom);

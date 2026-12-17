@@ -89,6 +89,8 @@ export interface Platform {
   appInfo(): Promise<AppInfo>;
   /** At most once a day unless `force`: it's the one request the app makes (NFR-PRIV-01). */
   checkUpdate(force: boolean): Promise<UpdateCheck>;
+  /** The update the last check found, kept for its install. */
+  downloadUpdate(): Promise<void>;
   /** Refused while an export runs. */
   installUpdate(): Promise<void>;
 }
