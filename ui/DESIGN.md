@@ -226,7 +226,7 @@ From SPEC.md §10, *Visual direction*:
   - It shows over a dialog's dimmed backdrop, so what a dialog says is read there too.
   - With keyboard focus on a control that has a tip, it says the tip, in two lines of small type, so the tip covers none of the controls `Tab` goes to next. It takes two thirds of the line then, and the page's hints give way. The tip goes when focus leaves the control, and a new message takes its place. The pointer on a label still shows the tip under it.
   - A message that tells the person to do something names its key from the key map.
-  - **Toasts** are only for events that carry an action, a finished export with *Show what failed* (§10.6).
+  - **Toasts** are only for events that carry an action: a finished export with *Show what failed* (§10.6), and an update ready to install (NFR-DIST-02). They stack at the bottom right and take no keys.
 
 ## Colors
 

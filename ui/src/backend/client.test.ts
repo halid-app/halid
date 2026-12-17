@@ -23,6 +23,7 @@ const platform: Platform = {
   log: () => {},
   appInfo: async () => ({ version: 'test', os: 'test', logPath: null }),
   checkUpdate: async () => ({ type: 'notSetUp' }),
+  downloadUpdate: async () => {},
   installUpdate: async () => {},
 };
 

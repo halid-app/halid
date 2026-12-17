@@ -2,11 +2,11 @@
 
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use halid_engine::Engine;
 use serde::{Deserialize, Serialize};
+use tauri::async_runtime::Mutex;
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -16,14 +16,21 @@ const FILE: &str = "updates.json";
 
 pub struct Updates {
     file: PathBuf,
-    pending: Mutex<Option<Update>>,
+    // Async: an install waits for the download under way, then uses it.
+    found: Mutex<Option<Found<Update>>>,
+}
+
+/// The update a check found, and its bundle once downloaded.
+struct Found<U, B = Vec<u8>> {
+    update: U,
+    bytes: Option<B>,
 }
 
 impl Updates {
     pub fn new(data_dir: &Path) -> Self {
         Self {
             file: data_dir.join(FILE),
-            pending: Mutex::default(),
+            found: Mutex::default(),
         }
     }
 
@@ -131,7 +138,7 @@ pub async fn check_update<R: Runtime>(
                 notes: update.body.clone(),
                 date: update.date.map(|d| d.to_string()),
             };
-            *updates.pending.lock().expect("not poisoned") = Some(update);
+            keep(&mut *updates.found.lock().await, update, |u| &u.version);
             found
         }
         Ok(None) => UpdateCheck::UpToDate,
@@ -144,6 +151,19 @@ pub async fn check_update<R: Runtime>(
     })
 }
 
+/// Quietly, once a check at start or while open found one, so it installs at once when asked.
+#[tauri::command]
+pub async fn download_update(updates: State<'_, Updates>) -> Result<(), String> {
+    let mut found = updates.found.lock().await;
+    let found = found.as_mut().ok_or(NOTHING_FOUND)?;
+    let bytes = bundle(found, async |update: &Update| {
+        update.download(|_, _| {}, || {}).await
+    })
+    .await?;
+    found.bytes = Some(bytes);
+    Ok(())
+}
+
 /// Everything is saved as the app ends (`RunEvent::Exit`), before the new version starts.
 #[tauri::command]
 pub async fn install_update<R: Runtime>(
@@ -152,7 +172,7 @@ pub async fn install_update<R: Runtime>(
 ) -> Result<(), String> {
     let exporting = || app.state::<Engine>().exporting();
     install(
-        &updates.pending,
+        &updates.found,
         exporting,
         async |update: &Update| update.download(|_, _| {}, || {}).await,
         |update, bytes| {
@@ -165,9 +185,36 @@ pub async fn install_update<R: Runtime>(
     app.restart();
 }
 
+/// A check that finds the release already downloaded keeps it, with the bundle its signature checked.
+fn keep<U, B>(found: &mut Option<Found<U, B>>, update: U, version: impl Fn(&U) -> &str) {
+    let downloaded = found
+        .as_ref()
+        .is_some_and(|f| f.bytes.is_some() && version(&f.update) == version(&update));
+    if !downloaded {
+        *found = Some(Found {
+            update,
+            bytes: None,
+        });
+    }
+}
+
+/// The bundle downloaded already, or now.
+async fn bundle<U, B, E: Display>(
+    found: &mut Found<U, B>,
+    download: impl AsyncFnOnce(&U) -> Result<B, E>,
+) -> Result<B, String> {
+    match found.bytes.take() {
+        Some(bytes) => Ok(bytes),
+        None => download(&found.update).await.map_err(|e| {
+            log::warn!("the update's download failed: {e}");
+            e.to_string()
+        }),
+    }
+}
+
 /// Exports are checked after the download too: the dialog may close and one start meanwhile.
 async fn install<U, B, E: Display>(
-    pending: &Mutex<Option<U>>,
+    found: &Mutex<Option<Found<U, B>>>,
     exporting: impl Fn() -> bool,
     download: impl AsyncFnOnce(&U) -> Result<B, E>,
     install: impl FnOnce(&U, B) -> Result<(), E>,
@@ -175,27 +222,20 @@ async fn install<U, B, E: Display>(
     if exporting() {
         return Err(EXPORTING.into());
     }
-    let Some(update) = pending.lock().expect("not poisoned").take() else {
-        return Err("no update found".into());
-    };
-    let keep = |update| *pending.lock().expect("not poisoned") = Some(update);
-    let bytes = match download(&update).await {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            log::warn!("the update's download failed: {e}");
-            keep(update);
-            return Err(e.to_string());
-        }
-    };
+    let mut found = found.lock().await;
+    let found = found.as_mut().ok_or(NOTHING_FOUND)?;
+    let bytes = bundle(found, download).await?;
     if exporting() {
-        keep(update);
+        found.bytes = Some(bytes);
         return Err(EXPORTING.into());
     }
-    install(&update, bytes).map_err(|e| {
+    install(&found.update, bytes).map_err(|e| {
         log::error!("the update couldn't be installed: {e}");
         e.to_string()
     })
 }
+
+const NOTHING_FOUND: &str = "no update found";
 
 /// Why an install was refused while an export runs: the UI says so in its words.
 const EXPORTING: &str = "exporting";
@@ -210,13 +250,20 @@ mod tests {
         installed: Option<&'static str>,
     }
 
+    fn found(update: &'static str) -> Mutex<Option<Found<&'static str, &'static str>>> {
+        Mutex::new(Some(Found {
+            update,
+            bytes: None,
+        }))
+    }
+
     #[test]
     fn an_export_started_during_the_download_keeps_the_update_for_later() {
-        let pending = Mutex::new(Some("0.2.0"));
+        let found = found("0.2.0");
         let exporting = std::cell::Cell::new(false);
         let seen = std::cell::RefCell::new(Seen::default());
         let done = tauri::async_runtime::block_on(install(
-            &pending,
+            &found,
             || exporting.get(),
             async |_: &&str| {
                 seen.borrow_mut().downloads += 1;
@@ -237,28 +284,72 @@ mod tests {
                 installed: None
             }
         );
-        assert_eq!(*pending.lock().unwrap(), Some("0.2.0"), "kept");
+        // The export written, the bundle kept is installed.
+        exporting.set(false);
+        let done = tauri::async_runtime::block_on(install(
+            &found,
+            || false,
+            async |_: &&str| -> Result<&str, String> { unreachable!("downloaded already") },
+            |&update, _| {
+                seen.borrow_mut().installed = Some(update);
+                Ok(())
+            },
+        ));
+        assert_eq!(done, Ok(()));
+        assert_eq!(seen.borrow().installed, Some("0.2.0"));
     }
 
     #[test]
     fn an_install_that_fails_or_meets_an_export_says_why() {
-        let pending = Mutex::new(Some("0.2.0"));
+        let found = found("0.2.0");
         let done = tauri::async_runtime::block_on(install(
-            &pending,
+            &found,
             || false,
             async |_: &&str| Ok("bytes"),
             |_, _| Err("the app is on a read-only volume"),
         ));
         assert_eq!(done, Err("the app is on a read-only volume".into()));
         // And nothing installs with an export under way.
-        *pending.lock().unwrap() = Some("0.2.0");
         let done = tauri::async_runtime::block_on(install(
-            &pending,
+            &found,
             || true,
             async |_: &&str| -> Result<&str, &str> { unreachable!("no download") },
             |_, _| unreachable!("no install"),
         ));
         assert_eq!(done, Err(EXPORTING.into()));
+        let none = Mutex::new(None);
+        let done = tauri::async_runtime::block_on(install(
+            &none,
+            || false,
+            async |_: &&str| -> Result<&str, &str> { unreachable!("no download") },
+            |_, _| unreachable!("no install"),
+        ));
+        assert_eq!(done, Err(NOTHING_FOUND.into()));
+    }
+
+    #[test]
+    fn a_check_that_finds_the_release_downloaded_keeps_its_bundle() {
+        // A release is its version and where its bundle is.
+        fn version<'r>(u: &'r (&str, &str)) -> &'r str {
+            u.0
+        }
+        let mut found = Some(Found {
+            update: ("0.2.0", "a"),
+            bytes: None,
+        });
+        keep(&mut found, ("0.2.0", "b"), version);
+        assert_eq!(
+            found.as_ref().map(|f| f.update),
+            Some(("0.2.0", "b")),
+            "not downloaded: the newer find"
+        );
+        found.as_mut().unwrap().bytes = Some("bytes");
+        keep(&mut found, ("0.2.0", "c"), version);
+        let kept = found.as_ref().map(|f| (f.update, f.bytes));
+        assert_eq!(kept, Some((("0.2.0", "b"), Some("bytes"))));
+        keep(&mut found, ("0.3.0", "d"), version);
+        let newer = found.as_ref().map(|f| (f.update, f.bytes));
+        assert_eq!(newer, Some((("0.3.0", "d"), None)));
     }
 
     #[test]

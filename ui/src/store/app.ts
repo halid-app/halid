@@ -75,7 +75,13 @@ import {
 } from './selection';
 import { initialSheet, sheetActions, type SheetActions, type SheetState } from './sheet';
 import { initialSuggest, suggestActions, type SuggestActions, type SuggestState } from './suggest';
-import { initialUpdates, updatesActions, type UpdatesActions, type UpdatesState } from './updates';
+import {
+  initialUpdates,
+  stopWatchingForUpdates,
+  updatesActions,
+  type UpdatesActions,
+  type UpdatesState,
+} from './updates';
 import { initialZoom, zoomActions, type ZoomActions, type ZoomState } from './zoom';
 
 export interface AppState
@@ -769,6 +775,7 @@ watchImport(useApp);
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {
   stopExportToast();
+  stopWatchingForUpdates();
   resetNav();
   useApp.setState(initialState());
 }

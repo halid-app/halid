@@ -171,6 +171,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         third_party_notices,
         changelog,
         updates::check_update,
+        updates::download_update,
         updates::install_update,
         #[cfg(feature = "e2e")]
         e2e_pid,

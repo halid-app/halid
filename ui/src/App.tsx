@@ -11,6 +11,7 @@ import { HelpSheet } from './features/help/HelpSheet';
 import { LicencesDialog } from './features/help/LicencesDialog';
 import { ShortcutSheet } from './features/help/ShortcutSheet';
 import { UpdateDialog } from './features/help/UpdateDialog';
+import { UpdateToast } from './features/help/UpdateToast';
 import { WelcomeDialog } from './features/help/WelcomeDialog';
 import { WhatsNewDialog } from './features/help/WhatsNewDialog';
 import { ConfirmSetupDialog } from './features/import/ConfirmSetupDialog';
@@ -99,6 +100,7 @@ export function App() {
       <QuitDialog />
       <UpdateDialog />
       <Toasts>
+        <UpdateToast />
         <ExportToast />
       </Toasts>
       <InfoTipPopover />

@@ -5,6 +5,7 @@ import { useData } from '../../store/data';
 import { useAppInfo } from '../../hooks/useAppInfo';
 import { ChangelogMarkdown, ChangelogText } from './ChangelogText';
 import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
+import { installNote } from './UpdateToast';
 
 /** The releases after the running one when the notes are a changelog's (NFR-DIST-02); else as written. */
 function UpdateNotes({ notes, version, running }: { notes: string; version: string; running: string | undefined }) {
@@ -45,11 +46,7 @@ export function UpdateDialog() {
           <UpdateNotes notes={update.notes} version={update.version} running={running} />
         </div>
       )}
-      <span className="text-control leading-[1.55] text-fg-tertiary">
-        {exporting
-          ? 'It can be installed once the export is written.'
-          : 'Halid saves everything, installs it and starts again. Your rolls and settings stay as they are.'}
-      </span>
+      <span className="text-control leading-[1.55] text-fg-tertiary">{installNote(exporting)}</span>
     </ConfirmDialog>
   );
 }
