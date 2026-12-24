@@ -18,6 +18,7 @@ use halid_state::*;
 mod analysis;
 mod edit;
 mod export;
+mod find;
 mod import;
 mod ipc;
 mod library;

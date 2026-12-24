@@ -163,6 +163,7 @@ fn a_snapshot_has_everything() {
             Event::Exports { .. } => "exports",
             Event::FolderReading { .. } => "folder reading",
             Event::FolderListed { .. } => "folder listed",
+            Event::FindScans { .. } => "find scans",
             Event::Import { .. } => "import",
             _ => "other",
         })
@@ -180,6 +181,7 @@ fn a_snapshot_has_everything() {
             "exports",
             "folder reading",
             "folder listed",
+            "find scans",
             "view",
             "import"
         ]

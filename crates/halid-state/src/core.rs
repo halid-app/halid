@@ -3,6 +3,7 @@
 mod analysis;
 mod edit;
 mod export;
+mod find;
 mod import;
 mod library;
 mod presets;
@@ -310,6 +311,8 @@ struct Tx {
     work: Work,
     /// The export presets changed, or the settings in use.
     presets: bool,
+    /// The search for scans changed.
+    find: bool,
 }
 
 impl Tx {
@@ -420,6 +423,11 @@ pub struct Core {
     clipboard: Option<(FrameId, u32, FrameEdit, controls::Values)>,
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
+    /// The search for scans under a folder (FR-LIB-15), and what it was last sent as.
+    find: Option<find::Find>,
+    last_find: Option<FindView>,
+    /// The revision of the found folders being read to add.
+    adding: Option<u64>,
     folder: ImportFolder,
     /// As chosen (FR-IMP-06), and what its steps were last told of it.
     import: ImportSetup,
@@ -489,6 +497,9 @@ fn at_once(command: &Command) -> Option<&ScanId> {
         | Command::RelinkScan { .. }
         | Command::CheckScans
         | Command::ScanFolder { .. }
+        | Command::FindScans { .. }
+        | Command::CloseFindScans
+        | Command::AddFoundScans
         | Command::PickNeutral { .. }
         | Command::SampleBase { .. }
         | Command::SetLibraryQuery { .. }
@@ -585,6 +596,9 @@ impl Core {
             held: None,
             folder_look: FolderLook::Idle,
             open_look: FolderLook::Idle,
+            find: None,
+            last_find: None,
+            adding: None,
             folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
@@ -1026,6 +1040,15 @@ impl Core {
                 tx.effects.push(Effect::ListFolder { path });
                 Ok(Reply::Pending)
             }
+            Command::FindScans { path } => {
+                self.find_scans(path, tx);
+                Ok(Reply::Done)
+            }
+            Command::CloseFindScans => {
+                self.close_find_scans(tx);
+                Ok(Reply::Done)
+            }
+            Command::AddFoundScans => self.add_found_scans(tx),
             // A scan without a folder is refused as one that can't start over.
             Command::StartOver { scan } => match self.folder(&scan) {
                 Some(folder) => {
@@ -1469,6 +1492,22 @@ impl Core {
                 self.folder_read(rev, files, tx);
                 Ok(Reply::Done)
             }
+            Fact::FindProgress { rev, looked, found } => {
+                self.find_progress(rev, looked, found, tx);
+                Ok(Reply::Done)
+            }
+            Fact::ScansFound { rev, looked, found } => {
+                self.scans_found(rev, looked, found, tx);
+                Ok(Reply::Done)
+            }
+            Fact::FoundRead {
+                rev,
+                folders,
+                restored,
+            } => {
+                self.found_read(rev, folders, restored, tx);
+                Ok(Reply::Done)
+            }
             Fact::Import(f) => {
                 let imported = self.import(*f, tx);
                 if matches!(imported, Ok(Reply::Imported { .. })) {
@@ -1669,6 +1708,20 @@ impl Core {
         }
         if tx.presets {
             tx.events.push(self.presets_event());
+        }
+        if tx.find
+            || (self.find_shown()
+                && (rolls_changed
+                    || tx
+                        .events
+                        .iter()
+                        .any(|e| matches!(e, Event::ScanStatus { .. }))))
+        {
+            let find = self.find_view();
+            if find != self.last_find {
+                self.last_find = find.clone();
+                tx.events.push(Event::FindScans { find });
+            }
         }
         self.check_new_flats(tx);
     }

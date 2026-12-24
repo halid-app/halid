@@ -137,6 +137,7 @@ function listed({ rolls, roll: r, offline, values, months, prefs, teaches }: Pal
   return [
     item('Go', 'nav.library'),
     item('Go', 'import.open'),
+    item('Go', 'import.findScans'),
     item('Go', 'export.open'),
     item('Go', 'export.frame', { in: onScan }),
     item('Go', 'queue.toggle'),

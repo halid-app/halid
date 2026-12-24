@@ -45,9 +45,11 @@ export interface AppInfo {
 
 export interface FolderPicker {
   /** The picker opens beside it, in its parent. */
-  near: string;
+  near?: string;
   /** "Locate…" (FR-LIB-11): the roll's name. */
   locate?: string;
+  /** To search for every scan under it (FR-LIB-15). */
+  find?: boolean;
 }
 
 /** The app's `updates` module (NFR-DIST-02). */

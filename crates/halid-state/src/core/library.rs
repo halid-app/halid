@@ -53,6 +53,10 @@ impl Core {
             jobs: self.exports.views(),
         });
         tx.events.extend(self.folder_events());
+        self.last_find = self.find_view();
+        tx.events.push(Event::FindScans {
+            find: self.last_find.clone(),
+        });
         self.last_import = None;
         tx.import = true;
     }

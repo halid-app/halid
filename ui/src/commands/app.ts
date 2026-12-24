@@ -5,6 +5,7 @@ import { placeScopes } from '../keys/scopes';
 import { curRoll, useApp } from '../store/app';
 import { useData } from '../store/data';
 import { blurActive, focusById, IDS } from '../store/dom';
+import { addable } from '../domain/find';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -36,6 +37,17 @@ export const appCommands = defineCommands({
   'review.open': { title: 'Review this roll', run: () => void showScan('scan') },
   'edit.open': { title: 'Edit the current frame', run: () => void showScan('detail') },
   'import.open': { title: 'Import a roll…', run: () => s().goImport() },
+  // FR-LIB-15: every scan under a folder, with their settings; `path` searched, or one asked for.
+  'import.findScans': {
+    title: 'Find scans in a folder…',
+    keywords: ['NAS', 'share', 'another computer', 'restore library'],
+    run: (a?: { path: string }) => void s().findScans(a?.path),
+  },
+  'find.add': {
+    title: 'Add found scans',
+    enabled: () => addable(useData.getState().find),
+    run: () => void s().addFound(),
+  },
   'export.open': { title: 'Export…', run: () => void s().openExport() },
   'export.frame': { title: 'Export this frame…', run: () => void s().openExport('frame') },
   'export.settings': { title: 'Export settings…', run: () => void s().openExport('roll', true) },

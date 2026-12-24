@@ -41,6 +41,7 @@ const OVERLAYS = {
   update: { name: 'An update', primary: 'dlg-update' },
   relinkNotice: { name: 'Relinked', primary: 'dlg-relink-ok', owns: ['relink'] },
   relinkError: { name: 'Not this scan', primary: 'dlg-relink-another', owns: ['relink'] },
+  findScans: { name: 'Find scans', primary: 'dlg-find-scans' },
   paste: { name: 'Paste settings', primary: 'dlg-paste', owns: ['pasteChoice'] },
   queue: { name: 'the export queue', primary: 'dlg-queue' },
   quit: { name: 'Quit while exporting', primary: 'dlg-quit' },

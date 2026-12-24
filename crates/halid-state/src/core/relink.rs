@@ -71,7 +71,12 @@ impl Core {
     }
 
     /// Whether the scan's state was written there.
-    fn relink_to(&mut self, scan: &ScanId, folder: FoundFolder, tx: &mut Tx) -> Result<bool> {
+    pub(super) fn relink_to(
+        &mut self,
+        scan: &ScanId,
+        folder: FoundFolder,
+        tx: &mut Tx,
+    ) -> Result<bool> {
         let loaded = self.docs.contains_key(scan);
         let from = self.folder(scan);
         let to = folder.path.clone();

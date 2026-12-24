@@ -1,5 +1,5 @@
 // The import wizard (FR-IMP-01…07); its scan setup, film side and flat-field are the core's (`DataState.importView`).
-import { backend } from '../backend';
+import { backend, CommandFailure } from '../backend';
 import type {
   FlatChoice,
   FolderListing,
@@ -23,6 +23,7 @@ import type { Screen } from '../domain/types';
 import { cycle } from '../lib/lists';
 import { useData, type DataState, type ImportFolder } from './data';
 import { blurActive, focusedChoice } from './dom';
+import { errorText } from './messages';
 import type { Overlay, OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
 import type { useApp } from './app';
@@ -111,6 +112,8 @@ export interface ImportState {
   askWhenRead: string | null;
   /** The roll went in upside down (FR-GEO-12): this roll's alone, not the setup's. */
   upsideDown: boolean;
+  /** The folder last chosen had no RAW files of its own: its scans can be looked for instead (FR-LIB-15). */
+  empty: string | null;
   /** What the import made, once the backend has it; `adopted` when it came back with its own settings. */
   imported: { roll: RollId; scan: ScanId; adopted: boolean } | null;
 }
@@ -280,6 +283,7 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     settings: null,
     askWhenRead: null,
     upsideDown: false,
+    empty: null,
     imported: null,
   };
 };
@@ -348,8 +352,18 @@ export function importActions(host: ImportHost): ImportActions {
   const readFolder = async (path: string, ask = false) => {
     // Another folder, dropped on the window while the last one's question was open, asks its own (FR-IMP-09).
     if (host.state().overlay === 'importSettings') host.close();
-    impSet({ askWhenRead: ask ? path : null });
-    await host.send({ type: 'scanFolder', path });
+    impSet({ askWhenRead: ask ? path : null, empty: null });
+    try {
+      await backend().call({ type: 'scanFolder', path });
+    } catch (e) {
+      if (!(e instanceof CommandFailure)) throw e;
+      // A folder of folders: the scans under it can be looked for instead (FR-LIB-15).
+      if (e.error.type === 'emptyFolder') impSet({ empty: path });
+      else {
+        const text = errorText(e.error);
+        if (text) host.say(text);
+      }
+    }
   };
 
   const chooseFolder = async () => {

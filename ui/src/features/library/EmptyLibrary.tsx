@@ -22,6 +22,12 @@ export function EmptyLibrary() {
         <span className="text-small text-fg-tertiary">or drop a folder anywhere</span>
       </div>
       <div className="flex items-center gap-1 text-small text-fg-tertiary">
+        Scans with Halid settings already, from another computer?
+        <Button variant="ghost" size="26" onClick={() => runCommand('import.findScans')}>
+          Find scans in a folder…
+        </Button>
+      </div>
+      <div className="flex items-center gap-1 text-small text-fg-tertiary">
         New to Halid?
         <Button variant="ghost" size="26" onClick={() => runCommand('welcome.open')}>
           Welcome
