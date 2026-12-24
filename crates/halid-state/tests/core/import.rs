@@ -337,6 +337,7 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
         files: present(&file),
         file: Box::new(file),
         variants: vec![v],
+        stamps: Stamps::default(),
     })));
     let saved = scan_files(&core, &out)
         .into_iter()
@@ -636,6 +637,7 @@ fn carried() -> ExistingScan {
     ExistingScan {
         file,
         variants: vec![v],
+        stamps: Stamps::default(),
     }
 }
 
@@ -869,6 +871,7 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
         files: present(&file),
         variants: vec![variant("default", &file)],
         file: Box::new(file),
+        stamps: Stamps::default(),
     })));
     assert!(read.batch.events.contains(&Event::ScanUnreadable {
         scan: SCAN.into(),
@@ -908,6 +911,7 @@ fn damaged() -> Core {
         files: present(&file),
         variants: vec![variant("warm", &file)],
         file: Box::new(file),
+        stamps: Stamps::default(),
     })));
     let init = Init {
         library: LibraryFile::new(library(&mut core)),
@@ -1592,6 +1596,7 @@ fn a_renamed_raw_is_found_again_and_a_gone_one_shows_as_missing() {
         files: now,
         variants: vec![variant("default", &file)],
         file: Box::new(file),
+        stamps: Stamps::default(),
     })));
     let saved = scan_files(&core, &out)
         .into_iter()
@@ -1648,6 +1653,7 @@ fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
         files: now.clone(),
         variants: vec![variant("default", &file)],
         file: Box::new(file),
+        stamps: Stamps::default(),
     })));
     ok(command(
         &mut core,

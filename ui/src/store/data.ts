@@ -93,6 +93,8 @@ export interface DataState {
   importView: ImportView | null;
   /** The search for every scan under a folder (FR-LIB-15), as the core sorts what it found. */
   find: FindView | null;
+  /** Scans whose files changed on another computer while they had changes to save here, oldest first (FR-DATA-09). */
+  changedElsewhere: ScanId[];
   /** Null until the backend sends them. */
   preferences: Preferences | null;
   /** The preferences as their controls read them (the Preferences sheet). */
@@ -134,6 +136,7 @@ export const emptyData = (): DataState => ({
   importFolder: { reading: null, listing: null },
   importView: null,
   find: null,
+  changedElsewhere: [],
   preferences: null,
   preferenceValues: {},
   keymap: [],
@@ -220,6 +223,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, importView: e.import };
     case 'findScans':
       return { ...s, find: e.find };
+    case 'changedElsewhere':
+      return { ...s, changedElsewhere: e.scans };
     case 'libraryView':
       return { ...s, view: e.view };
     case 'exports':
@@ -254,6 +259,7 @@ function apply(s: DataState, e: Event): DataState {
     case 'saveFailed':
     case 'variantNotDeleted':
     case 'restored':
+    case 'scanReloaded':
     case 'suggested':
     case 'taught':
       return s;

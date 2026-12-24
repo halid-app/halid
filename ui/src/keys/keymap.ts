@@ -282,6 +282,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.relinkNotice', 'Enter', 'relink.ok'),
   bind('dialog.relinkError', 'Enter', 'relink.another'),
   bind('dialog.findScans', 'Enter', 'find.add'),
+  bind('dialog.changedElsewhere', 'Enter', 'elsewhere.takeTheirs'),
+  bind('dialog.changedElsewhere', 'k', 'elsewhere.keepMine'),
   ...PASTE_GROUPS.map(({ group }, i) => bind('dialog.paste', String(i + 1), 'paste.toggle', { group })),
   bind('dialog.paste', 'Enter', 'paste.confirm'),
 

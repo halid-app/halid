@@ -17,6 +17,7 @@ use halid_state::*;
 
 mod analysis;
 mod edit;
+mod elsewhere;
 mod export;
 mod find;
 mod import;
@@ -150,6 +151,7 @@ fn opening_in(mut core: Core, frames: u32, edit: impl FnOnce(&mut Variant)) -> (
         files: present(&file),
         file: Box::new(file),
         variants: vec![v],
+        stamps: Stamps::default(),
     })));
     let out = ok(command(
         &mut core,

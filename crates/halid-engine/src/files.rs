@@ -8,10 +8,10 @@ use halid_core::model::{
     ScanFile, ScanFrame, ScanId, SetupsFile, StocksFile,
 };
 use halid_io::library_store::{self, AppFile};
-use halid_io::{ScanStore, StoreError};
+use halid_io::{Fingerprint, Fingerprints, ScanStore, StoreError, Written};
 use halid_state::{
     Doc, EarlierSettings, ExistingScan, FileProblem, FolderCheck, FolderSettings, FolderState,
-    FoundFolder, Init, SavedIds, ScanBrief, SettingsFound, StateProblem,
+    FoundFolder, Init, SavedIds, ScanBrief, SettingsFound, Stamp, Stamps, StateProblem,
 };
 
 use crate::budget::{on_threads, DECODES};
@@ -111,10 +111,46 @@ fn kept<F: AppFile>(dir: &Path, restored: &mut Vec<PathBuf>) -> Result<F, StoreE
     Ok(file.value)
 }
 
-/// Atomically; returns the data directory's fallback when the folder couldn't take it.
-pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Option<PathBuf>, StoreError> {
+/// What a scan's file holds once saved, and the data directory's fallback when the folder couldn't take it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wrote {
+    pub stamp: Stamp,
+    pub kept_at: Option<PathBuf>,
+}
+
+/// As the core tells files apart (FR-DATA-09).
+pub fn stamp(fingerprint: Fingerprint) -> Stamp {
+    Stamp(format!("{fingerprint:016x}"))
+}
+
+/// One this shell didn't make expects nothing, as none did.
+fn fingerprint_of(stamp: &Option<Stamp>) -> Option<Fingerprint> {
+    stamp
+        .as_ref()
+        .and_then(|s| Fingerprint::from_str_radix(&s.0, 16).ok())
+}
+
+fn stamps(f: Fingerprints) -> Stamps {
+    Stamps {
+        scan: f.scan.map(stamp),
+        variants: f.variants.into_iter().map(|(v, f)| (v, stamp(f))).collect(),
+    }
+}
+
+/// A scan's files as they are now (FR-DATA-09).
+pub fn saved_stamps(dirs: &Dirs, folder: &Path) -> Result<Stamps, StoreError> {
+    dirs.scan(folder).fingerprints().map(stamps)
+}
+
+/// Atomically, over only the file the core last knew; a scan's file says what it holds now.
+pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Option<Wrote>, StoreError> {
     let app = |()| None;
-    let scan = |folder: &Path, at: PathBuf| kept_at(dirs, folder, &at);
+    let scan = |folder: &Path, w: Written| {
+        Some(Wrote {
+            stamp: stamp(w.fingerprint),
+            kept_at: kept_at(dirs, folder, &w.path),
+        })
+    };
     match doc {
         Doc::Library { file } => library_store::save(&dirs.data, file).map(app),
         Doc::CustomStocks { file } => library_store::save(&dirs.config, file).map(app),
@@ -123,21 +159,22 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Option<PathBuf>, StoreError> {
         Doc::ExportPresets { file } => library_store::save(&dirs.config, file).map(app),
         Doc::Preferences { file } => library_store::save(&dirs.config, file).map(app),
         Doc::KeyMap { file } => library_store::save(&dirs.config, file).map(app),
-        Doc::Scan { folder, file } => dirs
+        Doc::Scan { folder, file, base } => dirs
             .scan(folder)
             .of_frames(&file.scan.frames, raw_files)
-            .save_scan(file)
-            .map(|at| scan(folder, at)),
+            .save_scan_over(file, fingerprint_of(base))
+            .map(|w| scan(folder, w)),
         Doc::Variant {
             folder,
             scan: id,
             frames,
             variant,
+            base,
         } => dirs
             .scan(folder)
             .of_frames(frames, raw_files)
-            .save_variant(id, variant)
-            .map(|at| scan(folder, at)),
+            .save_variant_over(id, variant, fingerprint_of(base))
+            .map(|w| scan(folder, w)),
     }
 }
 
@@ -192,6 +229,7 @@ pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan
                 scan: Box::new(ExistingScan {
                     file: saved.file,
                     variants: saved.variants,
+                    stamps: stamps(saved.fingerprints),
                 }),
             };
             ReadScan {
@@ -404,9 +442,10 @@ pub fn file_problem(e: &StoreError) -> FileProblem {
         StoreError::Io { source, .. } => FileProblem::of(source),
         StoreError::ReadOnly { .. } => FileProblem::ReadOnly,
         StoreError::Missing { .. } | StoreError::NotThisScan { .. } => FileProblem::NotFound,
-        StoreError::TooNew { .. } | StoreError::Invalid { .. } | StoreError::InUse { .. } => {
-            FileProblem::Other
-        }
+        StoreError::TooNew { .. }
+        | StoreError::Invalid { .. }
+        | StoreError::InUse { .. }
+        | StoreError::ChangedElsewhere { .. } => FileProblem::Other,
     }
 }
 
@@ -428,6 +467,7 @@ pub fn state_problem(e: StoreError) -> StateProblem {
         | StoreError::ReadOnly { path }
         | StoreError::Missing { path }
         | StoreError::NotThisScan { path, .. }
+        | StoreError::ChangedElsewhere { path, .. }
         | StoreError::InUse { path } => StateProblem::Unreadable {
             file: path,
             problem,

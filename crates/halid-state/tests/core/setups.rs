@@ -342,6 +342,7 @@ fn opened_with_flat(core: &mut Core, flat: &str) -> Output {
         files: present(&file),
         file: Box::new(file),
         variants: vec![v],
+        stamps: Stamps::default(),
     })));
     assert!(out.effects.iter().any(
         |e| matches!(e, Effect::CheckFlats { flats } if flats == &[std::path::PathBuf::from(flat)])
@@ -963,6 +964,7 @@ fn a_located_flat_field_is_where_the_scans_read_later_find_it() {
             files: present(&file),
             file: Box::new(file),
             variants: vec![v],
+            stamps: Stamps::default(),
         })))
     };
     let flat_of = |core: &mut Core, id: &str| {

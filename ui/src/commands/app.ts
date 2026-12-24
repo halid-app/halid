@@ -43,6 +43,16 @@ export const appCommands = defineCommands({
     keywords: ['NAS', 'share', 'another computer', 'restore library'],
     run: (a?: { path: string }) => void s().findScans(a?.path),
   },
+  'elsewhere.takeTheirs': {
+    title: 'Take the other computer’s version',
+    enabled: () => useData.getState().changedElsewhere.length > 0,
+    run: () => void s().takeTheirs(),
+  },
+  'elsewhere.keepMine': {
+    title: 'Keep my changes',
+    enabled: () => useData.getState().changedElsewhere.length > 0,
+    run: () => void s().keepMine(),
+  },
   'find.add': {
     title: 'Add found scans',
     enabled: () => addable(useData.getState().find),

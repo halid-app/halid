@@ -12,7 +12,7 @@ use halid_core::model::{
 use crate::dirs::Renamed;
 use crate::migrate::scan_v1_split::{self, RollFileV1};
 use crate::migrate::{self, with_variant};
-use crate::versioned::{self, is_read_only, Loaded, StoreError};
+use crate::versioned::{self, is_read_only, Fingerprint, Loaded, StoreError};
 
 pub const STATE_DIR: &str = ".halid";
 pub const OLD_STATE_DIR: &str = ".filmconv";
@@ -56,6 +56,7 @@ pub struct LoadedScan {
     pub migrated_from: Option<PathBuf>,
     /// Set when it was damaged and came from its `.bak`.
     pub restored: bool,
+    pub fingerprint: Fingerprint,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,6 +67,21 @@ pub struct SavedScan {
     pub restored: Vec<PathBuf>,
     /// The fallback it was read from: the folder couldn't take it (FR-DATA-02).
     pub kept_at: Option<PathBuf>,
+    pub fingerprints: Fingerprints,
+}
+
+/// A scan's files as they are on disk: what tells a change made elsewhere.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fingerprints {
+    pub scan: Option<Fingerprint>,
+    pub variants: Vec<(VariantId, Fingerprint)>,
+}
+
+/// Where a file went, and what it holds now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Written {
+    pub path: PathBuf,
+    pub fingerprint: Fingerprint,
 }
 
 impl ScanStore {
@@ -154,6 +170,7 @@ impl ScanStore {
             let Some(Loaded {
                 value: file,
                 restored,
+                fingerprint,
             }) = versioned::read(&path, migrate::SCAN, SCHEMA_VERSION)?
             else {
                 return Ok(None);
@@ -165,6 +182,7 @@ impl ScanStore {
                 path,
                 migrated_from: None,
                 restored: restored.is_some(),
+                fingerprint,
             }));
         }
         let Some((v1_path, v1)) = self.read_v1()? else {
@@ -173,7 +191,7 @@ impl ScanStore {
         let (file, variant) = scan_v1_split::split(v1, ids);
         // The variant first: scan.json is the commit point, so a crash between migrates again.
         self.save_variant(&file.scan.id, &variant)?;
-        let path = self.save_scan(&file)?;
+        let Written { path, fingerprint } = self.save_scan_over(&file, None)?;
         self.retire_v1();
         log::info!(
             "migrated {} to schema v{SCHEMA_VERSION} (kept as {V1_KEPT})",
@@ -184,6 +202,7 @@ impl ScanStore {
             path,
             migrated_from: Some(v1_path),
             restored: false,
+            fingerprint,
         }))
     }
 
@@ -246,9 +265,14 @@ impl ScanStore {
             .into_iter()
             .collect();
         let mut variants = Vec::new();
+        let mut fingerprints = Fingerprints {
+            scan: Some(scan.fingerprint),
+            variants: Vec::new(),
+        };
         for id in self.variant_ids()? {
             if let Some(v) = self.read_variant(&id)? {
                 restored.extend(v.restored);
+                fingerprints.variants.push((id, v.fingerprint));
                 variants.push(v.value);
             }
         }
@@ -258,15 +282,50 @@ impl ScanStore {
             variants,
             restored,
             kept_at,
+            fingerprints,
         }))
     }
 
+    /// Its files as they are now, read but not parsed: one that can't be read changed too.
+    pub fn fingerprints(&self) -> Result<Fingerprints, StoreError> {
+        let of = |rel: &Path| -> Result<Option<Fingerprint>, StoreError> {
+            let Some(path) = self.locate(rel)? else {
+                return Ok(None);
+            };
+            match std::fs::read(&path) {
+                Ok(bytes) => Ok(Some(versioned::fingerprint(&bytes))),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(StoreError::io(&path, e)),
+            }
+        };
+        let mut variants = Vec::new();
+        for id in self.variant_ids()? {
+            if let Some(f) = of(&variant_path(&id)?)? {
+                variants.push((id, f));
+            }
+        }
+        Ok(Fingerprints {
+            scan: of(Path::new(SCAN_FILE))?,
+            variants,
+        })
+    }
+
     pub fn save_scan(&self, file: &ScanFile) -> Result<PathBuf, StoreError> {
+        self.save_scan_over(file, None).map(|w| w.path)
+    }
+
+    /// Over the file only while it's the one `base` fingerprints ([`StoreError::ChangedElsewhere`]).
+    pub fn save_scan_over(
+        &self,
+        file: &ScanFile,
+        base: Option<Fingerprint>,
+    ) -> Result<Written, StoreError> {
         let saved = with_flat(file.clone(), |flat| saved_flat(flat, &self.folder));
         self.write(
             &file.scan.id,
             Path::new(SCAN_FILE),
             &versioned::to_json(&saved),
+            base,
         )
     }
 
@@ -399,11 +458,22 @@ impl ScanStore {
     }
 
     pub fn save_variant(&self, scan: &ScanId, variant: &Variant) -> Result<PathBuf, StoreError> {
+        self.save_variant_over(scan, variant, None).map(|w| w.path)
+    }
+
+    /// Over the file only while it's the one `base` fingerprints ([`StoreError::ChangedElsewhere`]).
+    pub fn save_variant_over(
+        &self,
+        scan: &ScanId,
+        variant: &Variant,
+        base: Option<Fingerprint>,
+    ) -> Result<Written, StoreError> {
         let rel = variant_path(&variant.meta.id)?;
         self.write(
             scan,
             &rel,
             &versioned::to_json(&VariantFile::new(variant.clone())),
+            base,
         )
     }
 
@@ -455,7 +525,13 @@ impl ScanStore {
     }
 
     /// Into the fallback when the folder is read-only; returns where it went.
-    fn write(&self, scan: &ScanId, rel: &Path, bytes: &[u8]) -> Result<PathBuf, StoreError> {
+    fn write(
+        &self,
+        scan: &ScanId,
+        rel: &Path,
+        bytes: &[u8],
+        base: Option<Fingerprint>,
+    ) -> Result<Written, StoreError> {
         if !self.folder.is_dir() {
             return Err(StoreError::Missing {
                 path: self.folder.clone(),
@@ -465,8 +541,8 @@ impl ScanStore {
         let state = self.state_dir_to_write();
         let new = !state.exists();
         let primary = state.join(rel);
-        match versioned::write_bytes(&primary, bytes) {
-            Ok(()) => {
+        match versioned::write_over(&primary, bytes, base) {
+            Ok(fingerprint) => {
                 if new {
                     hide(&state);
                 }
@@ -474,13 +550,16 @@ impl ScanStore {
                 if let Some(fb) = &self.fallback {
                     let _ = std::fs::remove_file(fb.join(rel));
                 }
-                Ok(primary)
+                Ok(Written {
+                    path: primary,
+                    fingerprint,
+                })
             }
             Err(StoreError::Io { source, .. }) if is_read_only(&source) => match &self.fallback {
                 Some(fb) => {
                     let path = fb.join(rel);
-                    versioned::write_bytes(&path, bytes)?;
-                    Ok(path)
+                    let fingerprint = versioned::write_over(&path, bytes, base)?;
+                    Ok(Written { path, fingerprint })
                 }
                 None => Err(StoreError::ReadOnly {
                     path: self.folder.clone(),
@@ -760,6 +839,7 @@ mod tests {
 
     use super::*;
     use crate::migrate::scan_v1_split::tests::V1_EXAMPLE;
+    use crate::versioned::fingerprint;
 
     const SCAN: &str = "s-000000000001";
 
@@ -888,9 +968,56 @@ mod tests {
                 file,
                 variants: vec![v],
                 restored: vec![],
-                kept_at: None
+                kept_at: None,
+                fingerprints: store.fingerprints().unwrap(),
             }
         );
+    }
+
+    #[test]
+    fn a_file_changed_elsewhere_is_never_written_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (file, mut v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        let ours = store.save_variant_over(&SCAN.into(), &v, None).unwrap();
+        let loaded = store.load(&mut CountingIds::default()).unwrap().unwrap();
+        assert_eq!(loaded.fingerprints, store.fingerprints().unwrap());
+        assert_eq!(
+            loaded.fingerprints.variants,
+            [(VariantId::first(), ours.fingerprint)]
+        );
+
+        // Saved again from here: the file is the one it last wrote.
+        v.frame_mut(&"f001".into()).unwrap().lab.d = 1;
+        let ours = store
+            .save_variant_over(&SCAN.into(), &v, Some(ours.fingerprint))
+            .unwrap();
+        // Then on another computer.
+        let theirs = std::fs::read(&ours.path).unwrap();
+        let theirs = String::from_utf8(theirs)
+            .unwrap()
+            .replace("\"d\": 1", "\"d\": 2");
+        std::fs::write(&ours.path, &theirs).unwrap();
+        v.frame_mut(&"f001".into()).unwrap().lab.d = 3;
+        let refused = store.save_variant_over(&SCAN.into(), &v, Some(ours.fingerprint));
+        let Err(StoreError::ChangedElsewhere { path, found }) = refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(
+            (path, found),
+            (ours.path.clone(), fingerprint(theirs.as_bytes()))
+        );
+        assert_eq!(
+            std::fs::read_to_string(&ours.path).unwrap(),
+            theirs,
+            "left as it is"
+        );
+        // Over theirs once it says so, as on "Keep mine".
+        store
+            .save_variant_over(&SCAN.into(), &v, Some(found))
+            .unwrap();
+        assert_eq!(store.load_variants().unwrap(), [v]);
     }
 
     #[test]

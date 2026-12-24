@@ -612,7 +612,11 @@ impl Core {
         files: &[RawFile],
         tx: &mut Tx,
     ) -> Result<(RollId, ScanId)> {
-        let ExistingScan { file, variants } = existing;
+        let ExistingScan {
+            file,
+            variants,
+            stamps,
+        } = existing;
         let scan = file.scan.id.clone();
         if self.scan_entry(&scan).is_some() {
             return Err(CommandError::AlreadyInLibrary { scan });
@@ -639,7 +643,7 @@ impl Core {
                 );
             }
         }
-        self.load(&scan, file, variants, tx);
+        self.load(&scan, file, variants, stamps, tx);
         self.take_files(&scan, files, tx);
         let i = self.roll_index(&roll).expect("added above");
         if self.rolls[i].pick.is_none() {
@@ -660,6 +664,7 @@ impl Core {
         scan: &ScanId,
         mut file: ScanFile,
         variants: Vec<Variant>,
+        stamps: Stamps,
         tx: &mut Tx,
     ) {
         // Before schema v3 a scan kept no copy of its setup: it takes the library's as it is now.
@@ -718,8 +723,13 @@ impl Core {
                 });
             }
         }
-        self.docs
-            .insert(scan.clone(), ScanDocs::new(file, variants));
+        self.docs.insert(
+            scan.clone(),
+            ScanDocs {
+                stamps,
+                ..ScanDocs::new(file, variants)
+            },
+        );
         self.readable(scan, tx);
         self.set_online(scan, tx);
         self.sync_roll_copy(scan, tx);

@@ -2,6 +2,7 @@
 
 mod analysis;
 mod edit;
+mod elsewhere;
 mod export;
 mod find;
 mod import;
@@ -55,6 +56,8 @@ struct ScanDocs {
     /// Frames whose RAW file couldn't be read, as the last analysis found (NFR-REL-03).
     unread: HashMap<FrameId, FileProblem>,
     sessions: HashMap<VariantId, Session>,
+    /// Its files as last read or written here (FR-DATA-09).
+    stamps: Stamps,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -92,6 +95,7 @@ impl ScanDocs {
             edges: HashMap::new(),
             unread: HashMap::new(),
             sessions: HashMap::new(),
+            stamps: Stamps::default(),
         }
     }
 
@@ -428,6 +432,12 @@ pub struct Core {
     last_find: Option<FindView>,
     /// The revision of the found folders being read to add.
     adding: Option<u64>,
+    /// Scans whose files changed elsewhere while they had changes to save, oldest first, with what their files hold now (FR-DATA-09).
+    elsewhere: Vec<(ScanId, BTreeMap<DocRef, Stamp>)>,
+    /// The open scan's files being looked at, and the revision asked for.
+    looking_saved: Option<(ScanId, u64)>,
+    /// Scans being read again, to take what was saved elsewhere.
+    reloading: BTreeSet<ScanId>,
     folder: ImportFolder,
     /// As chosen (FR-IMP-06), and what its steps were last told of it.
     import: ImportSetup,
@@ -496,6 +506,8 @@ fn at_once(command: &Command) -> Option<&ScanId> {
         | Command::ImportScan { .. }
         | Command::RelinkScan { .. }
         | Command::CheckScans
+        | Command::KeepMine { .. }
+        | Command::TakeTheirs { .. }
         | Command::ScanFolder { .. }
         | Command::FindScans { .. }
         | Command::CloseFindScans
@@ -599,6 +611,9 @@ impl Core {
             find: None,
             last_find: None,
             adding: None,
+            elsewhere: Vec::new(),
+            looking_saved: None,
+            reloading: BTreeSet::new(),
             folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
@@ -1034,8 +1049,11 @@ impl Core {
             }
             Command::CheckScans => {
                 self.check_folders(tx);
+                self.check_saved(tx);
                 Ok(Reply::Done)
             }
+            Command::KeepMine { scan } => self.keep_mine(scan, tx),
+            Command::TakeTheirs { scan } => self.take_theirs(scan, tx),
             Command::ScanFolder { path } => {
                 tx.effects.push(Effect::ListFolder { path });
                 Ok(Reply::Pending)
@@ -1251,18 +1269,23 @@ impl Core {
                 variants,
                 files,
                 kept_at,
+                stamps,
             } => {
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                let reloading = self.reloading.remove(&scan);
                 // Another scan's state: nothing of it is taken or written over (FR-LIB-11).
                 if !self.is_its_folder(&scan, Some(&file.scan.id), Some(&files)) {
                     self.set_offline(&scan, None, tx);
                     return Ok(Reply::Done);
                 }
-                self.load(&scan, *file, variants, tx);
+                self.load(&scan, *file, variants, stamps, tx);
                 self.kept_in(scan.clone(), kept_at, tx);
                 self.take_files(&scan, &files, tx);
                 self.find_flats(tx);
+                if reloading {
+                    self.reloaded(&scan, tx);
+                }
                 Ok(Reply::Done)
             }
             Fact::LookedFor { gone } => {
@@ -1288,6 +1311,22 @@ impl Core {
             Fact::SavedAll => Ok(Reply::Done),
             Fact::KeptAt { scan, at } => {
                 self.kept_in(scan, at, tx);
+                Ok(Reply::Done)
+            }
+            Fact::Saved {
+                doc,
+                stamp,
+                kept_at,
+            } => {
+                self.saved(doc, stamp, kept_at, tx);
+                Ok(Reply::Done)
+            }
+            Fact::ChangedElsewhere { doc, stamp } => {
+                self.changed_elsewhere(doc, stamp, tx);
+                Ok(Reply::Done)
+            }
+            Fact::SavedChecked { scan, rev, stamps } => {
+                self.saved_checked(scan, rev, stamps, tx);
                 Ok(Reply::Done)
             }
             Fact::DestinationChecked {
@@ -1332,6 +1371,7 @@ impl Core {
                 relinked
             }
             Fact::ScanUnavailable { scan, gone } => {
+                self.reloading.remove(&scan);
                 self.scan_entry(&scan)
                     .ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 self.set_offline(&scan, gone, tx);
@@ -1360,7 +1400,10 @@ impl Core {
                 }
                 Ok(Reply::Done)
             }
-            Fact::ScanUnreadable { scan, problem } => self.scan_unreadable(scan, problem, tx),
+            Fact::ScanUnreadable { scan, problem } => {
+                self.reloading.remove(&scan);
+                self.scan_unreadable(scan, problem, tx)
+            }
             Fact::StartingOver { scan, files } => self.start_over(scan, files, tx),
             Fact::FlatChecked { check } => match check {
                 FlatReport::Checked {
@@ -1666,6 +1709,7 @@ impl Core {
                 tx.effects.push(Effect::Write { doc: doc.clone() });
             }
         }
+        self.drop_stale_check(&tx.dirty);
         // Work waits for word of its flat-field file, so none starts on one that's gone (§9.6).
         let mut work = std::mem::take(&mut self.waiting);
         let asked = std::mem::take(&mut tx.work);
@@ -1772,10 +1816,14 @@ impl Core {
                     overrides: self.keymap.clone(),
                 },
             },
-            DocRef::Scan { scan } => Doc::Scan {
-                folder: self.folder(scan)?,
-                file: Box::new(self.docs.get(scan)?.file.clone()),
-            },
+            DocRef::Scan { scan } => {
+                let docs = self.docs.get(scan)?;
+                Doc::Scan {
+                    folder: self.folder(scan)?,
+                    file: Box::new(docs.file.clone()),
+                    base: docs.stamps.scan.clone(),
+                }
+            }
             DocRef::Variant { scan, variant } => {
                 let docs = self.docs.get(scan)?;
                 Doc::Variant {
@@ -1783,6 +1831,7 @@ impl Core {
                     scan: scan.clone(),
                     frames: docs.file.scan.frames.clone(),
                     variant: Box::new(docs.variant(variant)?.clone()),
+                    base: docs.stamps.variants.get(variant).cloned(),
                 }
             }
         })

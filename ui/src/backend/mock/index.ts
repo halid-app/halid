@@ -5,6 +5,7 @@ import type {
   Corners,
   DocRef,
   Effect,
+  ExistingScan,
   ExportJob,
   Fact,
   FlatCheck,
@@ -27,7 +28,7 @@ import { createBackend, type Backend, type Transport } from '../client';
 import { baseName } from '../../lib/paths';
 import { CAPTURE, mockCorners, mockEdges, surfaceAt } from '../../mock/capture';
 import { FLAT_FILES, PICKED_FLATS, SCAN_CAMERA, seed, SHARE, UNSURE, type MockFlat } from '../../mock/seed';
-import { filesOf, MockDisk, rawFiles, type ScanFolder } from './disk';
+import { filesOf, MockDisk, rawFiles } from './disk';
 import { captureOf, mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
 
@@ -41,12 +42,11 @@ function flatOn(path: string, againstScans: boolean): MockFlat | 'missing' {
   return { ...flat, warnings: flat.warnings.filter(exposure) };
 }
 
-const scanLoaded = (scan: ScanId, folder: ScanFolder): Fact => ({
+const scanLoaded = (scan: ScanId, existing: ExistingScan): Fact => ({
   type: 'scanLoaded',
   scan,
-  file: folder.file,
-  variants: [...folder.variants.values()],
-  files: filesOf(folder.file),
+  ...existing,
+  files: filesOf(existing.file),
   keptAt: null,
 });
 
@@ -94,7 +94,8 @@ class MockShell implements Transport {
       setups: this.disk.setups,
     });
     for (const r of this.disk.library)
-      for (const s of r.scans) this.run({ kind: 'fact', input: scanLoaded(s.id, this.disk.folder(s.path)!) });
+      for (const s of r.scans)
+        this.run({ kind: 'fact', input: scanLoaded(s.id, this.disk.existing(this.disk.folder(s.path)!)) });
     this.deferWrites = false;
     this.writeDue();
     this.core.init({
@@ -122,11 +123,20 @@ class MockShell implements Transport {
   private deferWrites = false;
 
   private writeDue() {
-    for (const ref of this.due.values()) {
-      const doc = this.core.document(ref);
-      if (doc) this.disk.write(doc);
-    }
+    const due = [...this.due.values()];
     this.due.clear();
+    for (const doc of due) {
+      const content = this.core.document(doc);
+      const wrote = content && this.disk.write(content);
+      if (!wrote) continue;
+      this.run({
+        kind: 'fact',
+        input:
+          'changed' in wrote
+            ? { type: 'changedElsewhere', doc, stamp: wrote.changed }
+            : { type: 'saved', doc, stamp: wrote.stamp, keptAt: null },
+      });
+    }
   }
 
   onBatch(listener: (batch: Batch) => void) {
@@ -143,7 +153,7 @@ class MockShell implements Transport {
     if (damaged) return { type: 'scanUnreadable', scan, problem: { type: 'damaged', file: damaged } };
     const folder = this.disk.read(path);
     return folder
-      ? scanLoaded(scan, folder)
+      ? scanLoaded(scan, this.disk.existing(folder))
       : { type: 'scanUnavailable', scan, gone: this.disk.exists(path) ? null : this.disk.goneFrom(path) };
   }
 
@@ -282,6 +292,12 @@ class MockShell implements Transport {
         }),
     },
     // The mock's RAW files are never renamed, so they aren't listed again.
+    // The mock writes at once: nothing waits to be saved.
+    checkSaved: {
+      phase: 1,
+      run: ({ scan, folder, rev }) =>
+        this.aside.push({ type: 'savedChecked', scan, rev, stamps: this.disk.stamps(folder) }),
+    },
     checkFolders: {
       phase: 0,
       run: ({ folders }) =>
@@ -342,7 +358,7 @@ class MockShell implements Transport {
           settings?.type === 'unreadable'
             ? settings
             : settings && folder
-              ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
+              ? { type: 'saved', scan: this.disk.existing(folder) }
               : { type: 'fresh' };
         this.answers.push({ type: 'import', ...fact(state) });
       },
@@ -408,7 +424,7 @@ class MockShell implements Transport {
           name,
           path,
           files: filesOf(folder.file),
-          state: { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } },
+          state: { type: 'saved', scan: this.disk.existing(folder) },
           setAside,
           keptAt: null,
           restored: [],
@@ -801,6 +817,10 @@ export function plugIn(path: string) {
 /** A folder moved away, its drive still there. */
 export function moveAway(path: string) {
   inUse?.moveAway(path);
+}
+/** As another computer saves a change to a scan's folder (FR-DATA-09). */
+export function changeElsewhere(path: string) {
+  inUse?.changeElsewhere(path);
 }
 export function requestQuit() {
   for (const l of quitListeners) l();

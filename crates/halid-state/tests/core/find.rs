@@ -36,6 +36,7 @@ fn read(path: &str, file: &ScanFile) -> FoundFolder {
             scan: Box::new(ExistingScan {
                 variants: vec![variant("default", file)],
                 file: file.clone(),
+                stamps: Stamps::default(),
             }),
         },
     }

@@ -162,6 +162,7 @@ impl Core {
         let docs = self.docs.get_mut(scan).expect("loaded");
         let variant = docs.variants.remove(position);
         let session = docs.sessions.remove(&variant.meta.id).unwrap_or_default();
+        docs.stamps.variants.remove(&variant.meta.id);
         let i = self.roll_index(roll).expect("exists");
         let pick = self.rolls[i].pick.clone();
         if moved.is_some() {
