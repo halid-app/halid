@@ -114,6 +114,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
   const first = useData((d) => d.order.length === 0);
   const { reading, listing: l } = folder;
   const shown = reading?.path ?? l?.path;
+  const empty = reading ? null : imp.empty;
   const head = FOLDER_HEADS[fast ? 'repeat' : first && l && freshScan(imp, l) ? 'first' : 'folder'];
   const about = head.about();
   const summary: [string, string][] = l
@@ -162,6 +163,29 @@ export function FolderStep({ imp }: { imp: ImportState }) {
           </Button>
         )}
       </div>
+      {empty ? (
+        <Notice
+          label="NO RAW FILES"
+          tone="info"
+          actions={
+            <Button className="h-7 self-start px-3" onClick={() => runCommand('import.findScans', { path: empty })}>
+              Find scans in {baseName(empty)}…
+            </Button>
+          }
+        >
+          {baseName(empty)} has no RAW files of its own. If its folders hold scans with Halid settings, from another
+          computer or a library that was lost, Halid can find them all and add them with their settings.
+        </Notice>
+      ) : (
+        !shown && (
+          <span className="flex items-center gap-1 text-small text-fg-tertiary">
+            Scans with Halid settings already, from another computer?
+            <Button variant="ghost" size="26" onClick={() => runCommand('import.findScans')}>
+              Find scans in a folder…
+            </Button>
+          </span>
+        )
+      )}
       {l && (
         // The folder summed up, dimmed while the next is read.
         <div className={cn('flex flex-col gap-4', reading && 'opacity-40')}>

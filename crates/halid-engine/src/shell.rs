@@ -1,6 +1,7 @@
 //! The shell around the core (§9.3), one input at a time on the engine's thread.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -16,6 +17,7 @@ use halid_state::{
 use crate::autosave::Autosave;
 use crate::export::Exports;
 use crate::files::{self, Dirs};
+use crate::find;
 use crate::folder;
 use crate::previews::{Previews, SampleError};
 use crate::writer::Writer;
@@ -46,6 +48,8 @@ pub struct Shell {
     bring_backs: Vec<(ScanId, PathBuf, String)>,
     /// After the batch that asked ([`Effect::SaveAll`]): a save may find a folder gone.
     saving_all: bool,
+    /// The revision of the search for scans wanted ([`Effect::FindScans`]); 0 for none.
+    finding: Arc<AtomicU64>,
     /// The data directory, held while the shell runs ([`halid_io::dirs::hold`]).
     _held: std::fs::File,
 }
@@ -81,6 +85,7 @@ impl Shell {
             answers: Vec::new(),
             bring_backs: Vec::new(),
             saving_all: false,
+            finding: Arc::default(),
             _held: held,
         };
         shell.run(Input::Fact(Fact::Started));
@@ -604,6 +609,37 @@ impl Shell {
                         report(Fact::FoldersChecked { folders });
                     });
                 }
+                Effect::FindScans { root, rev } => {
+                    self.finding.store(rev, Ordering::SeqCst);
+                    let (dirs, finding) = (self.dirs.clone(), self.finding.clone());
+                    self.previews.aside(move |report| {
+                        let wanted = || finding.load(Ordering::SeqCst) == rev;
+                        let progress = |looked, found| {
+                            if wanted() {
+                                report(Fact::FindProgress { rev, looked, found });
+                            }
+                        };
+                        let Some((looked, found)) = find::walk(&dirs, &root, &wanted, &progress)
+                        else {
+                            return;
+                        };
+                        if wanted() {
+                            report(Fact::ScansFound { rev, looked, found });
+                        }
+                    });
+                }
+                Effect::StopFindingScans => self.finding.store(0, Ordering::SeqCst),
+                Effect::ReadFound { rev, folders } => {
+                    let dirs = self.dirs.clone();
+                    self.previews.aside(move |report| {
+                        let (folders, restored) = files::read_found(&dirs, &folders);
+                        report(Fact::FoundRead {
+                            rev,
+                            folders,
+                            restored,
+                        });
+                    });
+                }
                 Effect::SaveAgain { scans } => self
                     .autosave
                     .retry(now, |doc| scan_of(doc).is_some_and(|s| scans.contains(s))),
@@ -728,6 +764,7 @@ fn touches_saved_state(effect: &Effect) -> bool {
         | Effect::ReadImport { .. }
         | Effect::ReadRelink { .. }
         | Effect::ListFolder { .. }
+        | Effect::ReadFound { .. }
         | Effect::ReadEarlier { .. }
         | Effect::SetAside { .. } => true,
         // A look is only whether the folder is there: it never waits.
@@ -751,6 +788,8 @@ fn touches_saved_state(effect: &Effect) -> bool {
         | Effect::SampleNeutral { .. }
         | Effect::SampleBase { .. }
         | Effect::CheckFolders { .. }
+        | Effect::FindScans { .. }
+        | Effect::StopFindingScans
         | Effect::StartOver { .. }
         | Effect::ReadCamera { .. }
         | Effect::CheckImportFlat { .. }

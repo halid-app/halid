@@ -19,6 +19,7 @@ import type {
   ScanFile,
   ScanId,
   ScanSetup,
+  SettingsFound,
   Stock,
   Variant,
 } from '../contract.gen';
@@ -76,6 +77,13 @@ export class MockDisk {
         variants: new Map(f.variants.map((v) => [v.variant.id, v])),
         pixels: f.pixels,
       });
+    for (const f of seed.share)
+      this.folders.set(f.path, {
+        file: f.file,
+        variants: new Map(f.variants.map((v) => [v.variant.id, v])),
+        pixels: f.pixels,
+      });
+    for (const d of seed.damaged) this.damaged.add(d);
     for (const s of seed.samples) this.samples.set(s.path, s);
     this.disconnected = new Set(seed.offline);
     this.readOnly = seed.readOnly;
@@ -155,6 +163,28 @@ export class MockDisk {
       ? { type: 'saved', scan: { file: f.file, variants: [...f.variants.values()] } }
       : { type: 'fresh' };
     return { path, files: rawFiles(files), state };
+  }
+
+  /** Every folder with saved state under `root`, as the engine's walk finds them, and the folders it looks in (FR-LIB-15). */
+  findScans(root: string): { looked: number; found: SettingsFound[] } {
+    const under = (p: string) => (p === root || p.startsWith(`${root}/`)) && this.isOnline(p);
+    const paths = [...new Set([...this.folders.keys(), ...this.damaged])].filter(under).sort();
+    const found = paths.map((path): SettingsFound => {
+      const settings = this.settings(path)!;
+      const f = settings.type === 'saved' ? this.read(path)?.file : undefined;
+      return { path, ids: f ? { roll: f.roll.id, scan: f.scan.id } : null, settings };
+    });
+    const looked = new Set([root]);
+    for (const p of [...paths, ...this.samples.keys(), ...this.rawOnly.keys()].filter(under))
+      for (let q = p; q.length > root.length; q = parentOf(q)) looked.add(q);
+    return { looked: looked.size, found };
+  }
+
+  /** As an import reads it: its RAW files and its saved state, or why that can't be read. */
+  readFound(path: string): FoundFolder {
+    const damaged = this.damagedFile(path);
+    if (!damaged) return this.found(path);
+    return { path, files: [], state: { type: 'unreadable', problem: { type: 'damaged', file: damaged } } };
   }
 
   exists(path: string) {

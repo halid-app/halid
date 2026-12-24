@@ -189,18 +189,22 @@ impl ScanStore {
 
     /// As [`ScanStore::load_scan`] reads it, writing nothing: an M0 folder split in memory.
     pub fn peek_scan(&self) -> Result<Option<ScanFile>, StoreError> {
+        Ok(self.peek_scan_ids()?.map(|(file, _)| file))
+    }
+
+    /// [`ScanStore::peek_scan`], and whether its IDs are its own: an M0 folder's are made up until it's migrated.
+    pub fn peek_scan_ids(&self) -> Result<Option<(ScanFile, bool)>, StoreError> {
         if let Some(path) = self.locate(Path::new(SCAN_FILE))? {
             let file = versioned::peek(&path, |bytes, path| {
                 versioned::parse(bytes, path, migrate::SCAN, SCHEMA_VERSION)
             })?;
-            return Ok(file.map(|f| self.loaded(f)));
+            return Ok(file.map(|f| (self.loaded(f), true)));
         }
         let Some((_, v1)) = self.read_v1()? else {
             return Ok(None);
         };
-        Ok(Some(
-            scan_v1_split::split(v1, &mut halid_core::model::CountingIds::default()).0,
-        ))
+        let file = scan_v1_split::split(v1, &mut halid_core::model::CountingIds::default()).0;
+        Ok(Some((file, false)))
     }
 
     /// The newest scan or variant file, the folder's or the fallback's; `None` if none, or unknown.
@@ -1066,17 +1070,22 @@ mod tests {
         store.save_scan(&file).unwrap();
         let path = dir.path().join(".halid/scan.json");
         std::fs::write(&path, b"{").unwrap();
-        assert_eq!(store.peek_scan().unwrap(), Some(file), "from its .bak");
+        assert_eq!(
+            store.peek_scan_ids().unwrap(),
+            Some((file, true)),
+            "from its .bak, its IDs its own"
+        );
         assert_eq!(std::fs::read(&path).unwrap(), b"{");
         // An M0 folder: its roll.json, read in memory.
         let m0 = tempfile::tempdir().unwrap();
         std::fs::create_dir(m0.path().join(".filmconv")).unwrap();
         std::fs::write(m0.path().join(".filmconv/roll.json"), V1_EXAMPLE).unwrap();
-        let peeked = ScanStore::new(m0.path(), None)
-            .peek_scan()
+        let (peeked, own) = ScanStore::new(m0.path(), None)
+            .peek_scan_ids()
             .unwrap()
             .unwrap();
         assert!(!peeked.scan.frames.is_empty());
+        assert!(!own, "made up until it's migrated");
         let names: Vec<_> = std::fs::read_dir(m0.path().join(".filmconv"))
             .unwrap()
             .map(|e| e.unwrap().file_name())

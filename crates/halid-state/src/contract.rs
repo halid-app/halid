@@ -88,6 +88,14 @@ pub enum Command {
     ScanFolder {
         path: PathBuf,
     },
+    /// Every scan folder under `path` with saved settings (FR-LIB-15), shown before anything is added.
+    FindScans {
+        path: PathBuf,
+    },
+    /// The search stops, if it hasn't ended, and what it found goes.
+    CloseFindScans,
+    /// What the search found to add or relink; replies at once, the shell reading off its thread.
+    AddFoundScans,
     /// Start over a scan whose saved state is damaged with no good copy (NFR-REL-02).
     StartOver {
         scan: ScanId,
@@ -675,6 +683,27 @@ pub enum Fact {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         rev: u64,
         files: Vec<RawGlance>,
+    },
+    /// How many folders the search at `rev` has looked in, and how many with settings it found.
+    FindProgress {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        looked: u32,
+        found: u32,
+    },
+    /// Every folder with settings under the one searched at `rev`, in path order.
+    ScansFound {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        looked: u32,
+        found: Vec<SettingsFound>,
+    },
+    /// The folders to add, read as an import reads them; `restored`, files back from their `.bak`.
+    FoundRead {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        folders: Vec<FoundFolder>,
+        restored: Vec<PathBuf>,
     },
     /// A folder to import, read: its files and the state it carries.
     Import(Box<FolderImport>),
@@ -1305,6 +1334,127 @@ pub struct FoundFolder {
 pub struct FoundScan {
     pub scan: ScanId,
     pub folder: FoundFolder,
+}
+
+/// A folder the search found with saved settings (FR-LIB-15), read without changing anything.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsFound {
+    pub path: PathBuf,
+    /// None when they can't be read, or for an M0 folder: its IDs are made when it's first read.
+    pub ids: Option<SavedIds>,
+    pub settings: FolderSettings,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SavedIds {
+    pub roll: RollId,
+    pub scan: ScanId,
+}
+
+/// The search for scans under a folder (FR-LIB-15).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FindView {
+    pub root: PathBuf,
+    pub stage: FindStage,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum FindStage {
+    Looking {
+        looked: u32,
+        found: u32,
+    },
+    /// `adds` and `relinks`: what Add would do.
+    Found {
+        looked: u32,
+        rolls: Vec<FoundRoll>,
+        unreadable: Vec<UnreadableFound>,
+        adds: u32,
+        relinks: u32,
+    },
+    Adding {
+        folders: u32,
+    },
+    /// `rolls`: new to the library; `left`: changed since they were found, so left as they are.
+    Added {
+        added: u32,
+        relinked: u32,
+        rolls: u32,
+        left: u32,
+    },
+}
+
+/// Its scans in path order; the rolls in the order their first scan was found.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FoundRoll {
+    /// None for an M0 folder's, which becomes a roll of its own.
+    pub roll: Option<RollId>,
+    /// The library's name for it, or the one its first scan carries.
+    pub name: String,
+    pub in_library: bool,
+    pub scans: Vec<FoundScanView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FoundScanView {
+    pub path: PathBuf,
+    pub frames: u32,
+    pub scanned: Option<Date>,
+    /// When its settings were last saved, in seconds since 1970 (UTC).
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub saved: Option<u64>,
+    pub verdict: FoundVerdict,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum FoundVerdict {
+    /// A scan the library doesn't have: added with its settings.
+    Add,
+    /// The library's, offline: its folder moved here, and Add relinks it (FR-LIB-11).
+    Relink {
+        from: PathBuf,
+    },
+    /// The library's, at this folder.
+    InLibrary,
+    /// The library's, whose own folder is there: this one is a copy.
+    ElsewhereInLibrary {
+        at: PathBuf,
+    },
+    /// The same scan as a folder found before it, which is the one taken.
+    Copy {
+        of: PathBuf,
+    },
+}
+
+/// Never written to (NFR-REL-02).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct UnreadableFound {
+    pub path: PathBuf,
+    pub problem: StateProblem,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1939,6 +2089,9 @@ pub enum CommandError {
     },
     #[error("nothing to export")]
     NothingToExport,
+    /// The search hasn't ended, or found nothing to add or relink.
+    #[error("nothing found to add")]
+    NothingFound,
 }
 
 /// A folder of RAW files without saved state has only its files' count.
@@ -2105,6 +2258,10 @@ pub enum Event {
     /// It stays until another is, or the import lets it go (none).
     FolderListed {
         listing: Option<FolderListing>,
+    },
+    /// From `find_scans` until `close_find_scans` (none).
+    FindScans {
+        find: Option<FindView>,
     },
     Import {
         import: ImportView,
@@ -2536,6 +2693,20 @@ pub enum Effect {
         scan: ScanId,
         chosen: PathBuf,
         others: Vec<ScanToLoad>,
+    },
+    /// [`Fact::FindProgress`], then [`Fact::ScansFound`], off the thread, writing nothing; a newer one supersedes it.
+    FindScans {
+        root: PathBuf,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+    },
+    /// The search under way stops, and reports nothing more.
+    StopFindingScans,
+    /// [`Fact::FoundRead`], off the thread.
+    ReadFound {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        folders: Vec<PathBuf>,
     },
     /// [`Fact::FoldersChecked`], off the thread: a share that doesn't answer waits its timeout.
     CheckFolders {

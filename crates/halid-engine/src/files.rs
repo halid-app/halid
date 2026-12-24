@@ -11,7 +11,7 @@ use halid_io::library_store::{self, AppFile};
 use halid_io::{ScanStore, StoreError};
 use halid_state::{
     Doc, EarlierSettings, ExistingScan, FileProblem, FolderCheck, FolderSettings, FolderState,
-    Init, ScanBrief, StateProblem,
+    FoundFolder, Init, SavedIds, ScanBrief, SettingsFound, StateProblem,
 };
 
 use crate::budget::{on_threads, DECODES};
@@ -72,6 +72,11 @@ impl Dirs {
 
     fn scan(&self, folder: &Path) -> ScanStore {
         ScanStore::new(folder, Some(&self.data))
+    }
+
+    /// Where a read-only scan folder's state is kept (FR-DATA-02).
+    pub fn scan_fallback(&self, folder: &Path) -> Option<PathBuf> {
+        self.scan(folder).fallback_dir().map(Path::to_path_buf)
     }
 }
 
@@ -210,6 +215,24 @@ pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan
     }
 }
 
+/// What the search found, read as an import reads them, side by side; and the files back from their `.bak`.
+pub fn read_found(dirs: &Dirs, folders: &[PathBuf]) -> (Vec<FoundFolder>, Vec<PathBuf>) {
+    let read = on_threads(folders, |path| {
+        let read = read_scan(dirs, path, &mut halid_io::RandomIds);
+        if let Some(why) = &read.failed {
+            log::warn!("couldn't read {}'s saved state: {why}", path.display());
+        }
+        let folder = FoundFolder {
+            path: path.clone(),
+            files: raw_files(path, read.frames()),
+            state: read.state,
+        };
+        (folder, read.restored)
+    });
+    let (folders, restored): (Vec<_>, Vec<_>) = read.into_iter().unzip();
+    (folders, restored.into_iter().flatten().collect())
+}
+
 /// As `<name>.<suffix>`, nothing deleted: returns where it went.
 pub fn set_aside(dirs: &Dirs, folder: &Path, suffix: &str) -> Result<Vec<PathBuf>, StoreError> {
     dirs.scan(folder).set_aside(suffix)
@@ -220,10 +243,24 @@ pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
     peek(&dirs.scan(folder), false)
 }
 
-/// With `whole`, every variant too, any of which can make them unreadable.
+/// A folder the search found with settings (FR-LIB-15), read without changing anything.
+pub fn peek_found(dirs: &Dirs, folder: &Path) -> Option<SettingsFound> {
+    let (settings, ids) = peek_ids(&dirs.scan(folder), false)?;
+    Some(SettingsFound {
+        path: folder.to_path_buf(),
+        ids,
+        settings,
+    })
+}
+
 fn peek(store: &ScanStore, whole: bool) -> Option<FolderSettings> {
-    let read = || -> Result<Option<ScanFile>, StoreError> {
-        let Some(file) = store.peek_scan()? else {
+    peek_ids(store, whole).map(|(settings, _)| settings)
+}
+
+/// With `whole`, every variant too, any of which can make them unreadable; the IDs when they're its own.
+fn peek_ids(store: &ScanStore, whole: bool) -> Option<(FolderSettings, Option<SavedIds>)> {
+    let read = || -> Result<Option<(ScanFile, bool)>, StoreError> {
+        let Some(file) = store.peek_scan_ids()? else {
             return Ok(None);
         };
         if whole {
@@ -235,19 +272,27 @@ fn peek(store: &ScanStore, whole: bool) -> Option<FolderSettings> {
     };
     match read() {
         Ok(None) => None,
-        Ok(Some(file)) => {
+        Ok(Some((file, own))) => {
             let saved = store
                 .last_saved()
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_secs());
-            Some(FolderSettings::Saved {
+            let ids = own.then(|| SavedIds {
+                roll: file.roll.id.clone(),
+                scan: file.scan.id.clone(),
+            });
+            let settings = FolderSettings::Saved {
                 scan: Box::new(ScanBrief::of(&file)),
                 saved,
-            })
+            };
+            Some((settings, ids))
         }
-        Err(e) => Some(FolderSettings::Unreadable {
-            problem: state_problem(e),
-        }),
+        Err(e) => Some((
+            FolderSettings::Unreadable {
+                problem: state_problem(e),
+            },
+            None,
+        )),
     }
 }
 

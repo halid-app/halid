@@ -2608,3 +2608,72 @@ fn no_raw_file_is_ever_changed() {
         "beside them, only its state, the state set aside and the exports"
     );
 }
+
+fn find_stage(app: &App, from: usize, pick: impl Fn(&FindStage) -> bool) -> FindStage {
+    app.wait_for_after(from, |e| match e {
+        Event::FindScans {
+            find: Some(FindView { stage, .. }),
+        } if pick(stage) => Some(stage.clone()),
+        _ => None,
+    })
+}
+
+/// On another computer, the share's scans come back with their settings, nothing written while it looks (FR-LIB-15).
+#[test]
+fn a_new_computer_finds_every_scan_on_the_share_and_adds_them() {
+    let share = Lab::new();
+    let (roll, scan) = {
+        let app = share.start();
+        let folder = share.folder("2026/hp5", 3);
+        import(&app, &folder, None)
+    };
+    let saved = share.root.join("scans/2026/hp5/.halid/scan.json");
+    let before = std::fs::read(&saved).unwrap();
+    std::fs::create_dir_all(share.root.join("scans/broken/.halid")).unwrap();
+    std::fs::write(share.root.join("scans/broken/.halid/scan.json"), b"{").unwrap();
+
+    let other = Lab::new();
+    let app = other.start();
+    let from = app.batches.lock().unwrap().len();
+    app.ok(Command::FindScans {
+        path: share.root.join("scans"),
+    });
+    let FindStage::Found {
+        rolls,
+        unreadable,
+        adds,
+        ..
+    } = find_stage(&app, from, |s| matches!(s, FindStage::Found { .. }))
+    else {
+        unreachable!()
+    };
+    assert_eq!(adds, 1);
+    assert_eq!(rolls[0].roll, Some(roll.clone()));
+    assert_eq!(unreadable.len(), 1, "the damaged one is listed");
+    assert_eq!(
+        std::fs::read(&saved).unwrap(),
+        before,
+        "nothing written while it looks"
+    );
+    assert_eq!(
+        std::fs::read(share.root.join("scans/broken/.halid/scan.json")).unwrap(),
+        b"{"
+    );
+
+    let from = app.batches.lock().unwrap().len();
+    app.ok(Command::AddFoundScans);
+    let added = find_stage(&app, from, |s| matches!(s, FindStage::Added { .. }));
+    assert_eq!(
+        added,
+        FindStage::Added {
+            added: 1,
+            relinked: 0,
+            rolls: 1,
+            left: 0
+        }
+    );
+    let (rolls, _) = app.library();
+    assert_eq!(rolls.len(), 1);
+    assert_eq!(rolls[0].meta.id, roll);
+    assert_eq!(rolls[0].scans[0].id, scan);
+}

@@ -598,6 +598,20 @@ impl Core {
         files: &[RawFile],
         tx: &mut Tx,
     ) -> Result<(RollId, ScanId)> {
+        let (roll, scan) = self.take_in(path, existing, files, tx)?;
+        // The progress counts the frames analysing reads.
+        self.track_import(&scan, tx);
+        Ok((roll, scan))
+    }
+
+    /// Into its own roll, which comes back if the library doesn't have it.
+    pub(super) fn take_in(
+        &mut self,
+        path: PathBuf,
+        existing: ExistingScan,
+        files: &[RawFile],
+        tx: &mut Tx,
+    ) -> Result<(RollId, ScanId)> {
         let ExistingScan { file, variants } = existing;
         let scan = file.scan.id.clone();
         if self.scan_entry(&scan).is_some() {
@@ -635,10 +649,9 @@ impl Core {
                 variant: first,
             });
         }
-        // Previews are made at import too (§9.4); the progress counts the frames analysing reads.
+        // Previews are made at import too (§9.4): the library shows its thumbnails.
         self.render_scan_again(&scan, tx);
         tx.roll(&roll);
-        self.track_import(&scan, tx);
         Ok((roll, scan))
     }
 

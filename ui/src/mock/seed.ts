@@ -162,6 +162,10 @@ export interface Seed {
   rolls: RollEntry[];
   folders: SeedFolder[];
   samples: SampleFolder[];
+  /** Scan folders with saved state the library doesn't list (FR-LIB-15). */
+  share: SeedFolder[];
+  /** Folders whose saved state can't be read. */
+  damaged: string[];
   offline: string[];
   readOnly: string[];
   exported: string[];
@@ -351,6 +355,77 @@ const ROLLS: RollSpec[] = [
   },
 ];
 
+/** A share holding scan folders (FR-LIB-15). */
+export const SHARE = '/Volumes/NAS/Film';
+
+/** Rolls kept on the share that the library doesn't have. */
+const ON_SHARE: RollSpec[] = [
+  {
+    id: 'nas-p1',
+    name: 'Portra 160 · Mar 2026',
+    stock: stock('kodak-portra-160', 'Kodak Portra 160', 'c41'),
+    film: 'c41',
+    format: '35mm',
+    shot: { start: '2026-03-08', end: '2026-03-14' },
+    camera: 'Nikon FM2',
+    lens: 'Nikkor 50mm f/1.8',
+    notes: '',
+    pick: ['nas-p1-1', 'default'],
+    scans: [
+      {
+        id: 'nas-p1-1',
+        path: `${SHARE}/2026/03 portra`,
+        date: '2026-03-20',
+        setup: 'led',
+        frames: 36,
+        pixels: keys('pt', 'nas-p1'),
+        variants: [{ id: 'default', name: 'default', accepted: [0, 36], activeFrame: 1 }],
+      },
+      {
+        id: 'nas-p1-2',
+        path: `${SHARE}/2026/03 portra/rescan`,
+        date: '2026-04-02',
+        setup: 'led',
+        frames: 36,
+        pixels: keys('pt', 'nas-p1b'),
+        variants: [{ id: 'default', name: 'default', accepted: [0, 10], activeFrame: 11 }],
+      },
+    ],
+  },
+  {
+    id: 'nas-hp',
+    name: 'HP5 · Feb 2026',
+    stock: stock('ilford-hp5-plus', 'Ilford HP5 Plus', 'bw'),
+    film: 'bw',
+    format: '6x6',
+    shot: { start: '2026-02-11' },
+    camera: 'Hasselblad 500C/M',
+    lens: 'Planar 80mm f/2.8',
+    notes: '',
+    pick: ['nas-hp-1', 'default'],
+    scans: [
+      {
+        id: 'nas-hp-1',
+        path: `${SHARE}/2026/02 hp5`,
+        date: '2026-02-15',
+        setup: 'led',
+        frames: 12,
+        pixels: keys('hp', 'nas-hp'),
+        variants: [{ id: 'default', name: 'default', accepted: [0, 12], activeFrame: 1 }],
+      },
+    ],
+  },
+];
+
+/** On the share too: a copy of a library scan, and Tri-X, offline in the library, moved there. */
+const COPIED_TO_SHARE: Record<string, string> = {
+  'cs-1': `${SHARE}/backup/2026-09 cinestill`,
+  'tx-1': `${SHARE}/2026/06 trix`,
+};
+
+/** On the share, saved state that can't be read (NFR-REL-02). */
+const DAMAGED_ON_SHARE = `${SHARE}/2025/12 damaged`;
+
 const cineStill = (i: number, cast: LabCorrection): FrameEdit =>
   i === 2
     ? edit('skipped')
@@ -483,6 +558,12 @@ export function seed(rolls = ROLLS.length): Seed {
   return {
     rolls: entries,
     folders: specs.flatMap((r) => r.scans.map((s) => folder(r, s))),
+    share: [
+      ...ON_SHARE.flatMap((r) => r.scans.map((s) => folder(r, s))),
+      ...ROLLS.flatMap((r) =>
+        r.scans.flatMap((s) => (COPIED_TO_SHARE[s.id] ? [folder(r, { ...s, path: COPIED_TO_SHARE[s.id] })] : [])),
+      ),
+    ],
     samples: [
       // Scanned in manual exposure, its flat-field at an exposure of its own.
       {
@@ -504,6 +585,7 @@ export function seed(rolls = ROLLS.length): Seed {
         pixels: keys('p4'),
       },
     ],
+    damaged: [DAMAGED_ON_SHARE],
     offline: ['/Volumes/ARCHIVE-02'],
     readOnly: ['/Users/eva/Scans/2026-07 hp5 b'],
     exported: [

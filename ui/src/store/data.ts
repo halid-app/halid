@@ -9,6 +9,7 @@ import type {
   Copied,
   Event,
   ExportPreset,
+  FindView,
   FlatCheck,
   FolderListing,
   FolderReading,
@@ -90,6 +91,8 @@ export interface DataState {
   importFolder: ImportFolder;
   /** The import being set up, as the core works it out from its choices and its folder (FR-IMP-06). */
   importView: ImportView | null;
+  /** The search for every scan under a folder (FR-LIB-15), as the core sorts what it found. */
+  find: FindView | null;
   /** Null until the backend sends them. */
   preferences: Preferences | null;
   /** The preferences as their controls read them (the Preferences sheet). */
@@ -130,6 +133,7 @@ export const emptyData = (): DataState => ({
   imports: {},
   importFolder: { reading: null, listing: null },
   importView: null,
+  find: null,
   preferences: null,
   preferenceValues: {},
   keymap: [],
@@ -214,6 +218,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, importFolder: { ...s.importFolder, listing: e.listing } };
     case 'import':
       return { ...s, importView: e.import };
+    case 'findScans':
+      return { ...s, find: e.find };
     case 'libraryView':
       return { ...s, view: e.view };
     case 'exports':

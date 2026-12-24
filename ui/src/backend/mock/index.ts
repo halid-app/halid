@@ -26,7 +26,7 @@ import { LIBRARY_SCHEMA_VERSION } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
 import { baseName } from '../../lib/paths';
 import { CAPTURE, mockCorners, mockEdges, surfaceAt } from '../../mock/capture';
-import { FLAT_FILES, PICKED_FLATS, SCAN_CAMERA, seed, UNSURE, type MockFlat } from '../../mock/seed';
+import { FLAT_FILES, PICKED_FLATS, SCAN_CAMERA, seed, SHARE, UNSURE, type MockFlat } from '../../mock/seed';
 import { filesOf, MockDisk, rawFiles, type ScanFolder } from './disk';
 import { captureOf, mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
@@ -293,6 +293,23 @@ class MockShell implements Transport {
             return { scan, folder, gone: there ? null : this.disk.goneFrom(folder), holds, files: null };
           }),
         }),
+    },
+    // The mock's walk ends at once: what it found is told after the input, as the engine's would be.
+    findScans: {
+      phase: 0,
+      run: ({ root, rev }) => {
+        const { looked, found } = this.disk.findScans(root);
+        this.aside.push(
+          { type: 'findProgress', rev, looked, found: found.length },
+          { type: 'scansFound', rev, looked, found },
+        );
+      },
+    },
+    stopFindingScans: { phase: 0, run: () => {} },
+    readFound: {
+      phase: 0,
+      run: ({ rev, folders }) =>
+        this.aside.push({ type: 'foundRead', rev, folders: folders.map((p) => this.disk.readFound(p)), restored: [] }),
     },
     // The mock writes at once: nothing waits to be saved again.
     saveAgain: { phase: 0, run: () => {} },
@@ -656,7 +673,8 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   let located = 0;
   return createBackend(shell, shell.previews, {
     async chooseFolder(picker) {
-      if (!picker?.locate) return folders[chosen++ % folders.length] ?? null;
+      if (picker?.find) return SHARE;
+      if (!picker?.locate || !picker.near) return folders[chosen++ % folders.length] ?? null;
       const place = locations(disk, picker.near)[located++ % 4];
       place.go?.();
       return place.path;

@@ -7,6 +7,7 @@ mod budget;
 mod cache;
 pub mod export;
 mod files;
+mod find;
 pub mod folder;
 mod frames;
 pub mod previews;

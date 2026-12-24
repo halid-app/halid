@@ -91,8 +91,12 @@ export async function createTauriBackend(): Promise<Backend> {
       async chooseFolder(picker) {
         const path = await open({
           directory: true,
-          title: picker?.locate ? `Locate ${picker.locate}` : 'Choose a folder of RAW files',
-          defaultPath: picker && parentOf(picker.near),
+          title: picker?.locate
+            ? `Locate ${picker.locate}`
+            : picker?.find
+              ? 'Choose a folder to search for scans'
+              : 'Choose a folder of RAW files',
+          defaultPath: picker?.near && parentOf(picker.near),
         });
         return typeof path === 'string' ? path : null;
       },
