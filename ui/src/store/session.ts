@@ -11,6 +11,8 @@ import { keyLabel } from '../keys/describe';
 import { MENU_RUNS } from '../keys/menuKeys';
 import { saveProblemText } from '../domain/problems';
 import { baseName } from '../lib/paths';
+import { reloadedText, scanOf } from '../domain/elsewhere';
+import { askAgain } from './elsewhere';
 
 let disconnect: (() => void) | null = null;
 
@@ -41,6 +43,7 @@ function tell(batch: Batch) {
     if (e.type === 'variantNotDeleted')
       useApp.getState().say(`Couldn’t delete the variant: ${saveProblemText(e.problem)}`);
     if (e.type === 'restored') useApp.getState().say(restoredText(e.files));
+    if (e.type === 'scanReloaded') useApp.getState().say(reloadedText(scanOf(useData.getState().rolls, e.scan)));
     if (e.type === 'suggested') useApp.getState().say(SUGGESTIONS[e.suggestion.type]());
     if (e.type === 'taught') useApp.getState().say(taughtText(e.frame, e.frames));
   }
@@ -66,7 +69,11 @@ export async function startSession(make?: () => Promise<Backend>) {
   const stopWarnings = b.subscribe(tell);
   const stopDrops = b.platform.onDropFolder((path) => void useApp.getState().dropFolder(path));
   // Back in the window: drives may have come and gone (FR-LIB-11).
-  const stopFocus = b.platform.onFocus(() => void b.call({ type: 'checkScans' }).catch(() => {}));
+  // And another computer may have saved the open scan (FR-DATA-09).
+  const stopFocus = b.platform.onFocus(() => {
+    askAgain(useApp);
+    void b.call({ type: 'checkScans' }).catch(() => {});
+  });
   // Quitting would stop an export: ask first (§10.6).
   const stopQuit = b.platform.onQuitRequested(() => useApp.getState().askQuit());
   // The theme and the UI's scale, from the preferences (NFR-ACC-01).

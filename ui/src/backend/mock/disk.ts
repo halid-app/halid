@@ -2,6 +2,7 @@
 import type {
   Doc,
   EarlierSettings,
+  ExistingScan,
   ExportFailure,
   ExportPreset,
   FolderSettings,
@@ -20,6 +21,8 @@ import type {
   ScanId,
   ScanSetup,
   SettingsFound,
+  Stamp,
+  Stamps,
   Stock,
   Variant,
 } from '../contract.gen';
@@ -48,6 +51,21 @@ export const rawFiles = (names: string[]): RawFile[] =>
   names.map((name) => ({ name, identity: { size: 0, captured: null } }));
 
 export const filesOf = (file: ScanFile): RawFile[] => rawFiles(file.scan.frames.map((f) => f.file));
+
+/** A file's content, as the engine's fingerprint tells it apart (FR-DATA-09): FNV-1a of its JSON. */
+function stamp(content: ScanFile | Variant): Stamp {
+  let h = 0x811c9dc5;
+  for (const c of JSON.stringify(content)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
+const stampsOf = (f: ScanFolder): Stamps => ({
+  scan: stamp(f.file),
+  variants: Object.fromEntries([...f.variants].map(([id, v]) => [id, stamp(v)])),
+});
+
+/** What a write of a scan's file did: what the file holds now, or what it held that wasn't written over. */
+export type Wrote = { stamp: Stamp } | { changed: Stamp };
 
 export class MockDisk {
   library: RollEntry[];
@@ -159,9 +177,7 @@ export class MockDisk {
   found(path: string): FoundFolder {
     const f = this.read(path);
     const files = f ? f.file.scan.frames.map((x) => x.file) : (this.rawOnly.get(path) ?? []);
-    const state: FoundFolder['state'] = f
-      ? { type: 'saved', scan: { file: f.file, variants: [...f.variants.values()] } }
-      : { type: 'fresh' };
+    const state: FoundFolder['state'] = f ? { type: 'saved', scan: this.existing(f) } : { type: 'fresh' };
     return { path, files: rawFiles(files), state };
   }
 
@@ -265,6 +281,29 @@ export class MockDisk {
     return this.isOnline(path) ? this.folders.get(path) : undefined;
   }
 
+  existing(f: ScanFolder): ExistingScan {
+    return { file: f.file, variants: [...f.variants.values()], stamps: stampsOf(f) };
+  }
+
+  /** Its files as they are now; none when they can't be read. */
+  stamps(path: string): Stamps | null {
+    const f = this.read(path);
+    return f ? stampsOf(f) : null;
+  }
+
+  /** As another computer saves a change to it: its first variant's first frame three steps darker. */
+  changeElsewhere(path: string) {
+    const f = this.folders.get(path);
+    const [id, v] = f ? [...f.variants][0] : [];
+    if (!f || !id || !v) return;
+    const frames = Object.fromEntries(
+      Object.entries(v.frames).map(([frame, edit], i) =>
+        i === 0 ? [frame, { ...edit, lab: { ...edit.lab, d: edit.lab.d + 3 } }] : [frame, edit],
+      ),
+    );
+    f.variants.set(id, { ...v, frames });
+  }
+
   pathOf(scan: ScanId): string | undefined {
     return findScan(this.library, scan)?.entry.path;
   }
@@ -293,7 +332,8 @@ export class MockDisk {
     return this.samples.get(path)?.pixels ?? this.read(path)?.pixels;
   }
 
-  write(doc: Doc) {
+  /** A scan's file is never written over one changed since `base` (FR-DATA-09). */
+  write(doc: Doc): Wrote | null {
     switch (doc.type) {
       case 'library':
         this.library = doc.file.rolls;
@@ -317,16 +357,23 @@ export class MockDisk {
         this.keymap = doc.file.overrides;
         break;
       case 'scan': {
+        const there = this.folders.get(doc.folder);
+        if (there && doc.base !== null && stamp(there.file) !== doc.base) return { changed: stamp(there.file) };
         this.rawOnly.delete(doc.folder);
-        const known = this.folders.get(doc.folder) ?? this.copied(doc.file.scan.id);
+        const known = there ?? this.copied(doc.file.scan.id);
         const pixels = known?.pixels ?? this.samples.get(doc.folder)?.pixels ?? { photo: '', pixels: '' };
         this.folders.set(doc.folder, { file: doc.file, variants: known?.variants ?? new Map(), pixels });
-        break;
+        return { stamp: stamp(doc.file) };
       }
-      case 'variant':
-        this.folders.get(doc.folder)?.variants.set(doc.variant.variant.id, doc.variant);
-        break;
+      case 'variant': {
+        const f = this.folders.get(doc.folder);
+        const there = f?.variants.get(doc.variant.variant.id);
+        if (there && doc.base !== null && stamp(there) !== doc.base) return { changed: stamp(there) };
+        f?.variants.set(doc.variant.variant.id, doc.variant);
+        return f ? { stamp: stamp(doc.variant) } : null;
+      }
     }
+    return null;
   }
 
   /** For a copy of its RAW files that gets its state: its pixels. */

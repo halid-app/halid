@@ -51,6 +51,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
         files: present(&file),
         variants: vec![variant("default", &file)],
         file: Box::new(file),
+        stamps: Stamps::default(),
     })));
     let again = ok(core.handle(Input::Fact(Fact::FoldersChecked {
         folders: vec![FolderCheck {
@@ -124,6 +125,7 @@ fn a_drive_not_connected_is_named_in_the_library_view_until_its_scans_are_back()
         files: present(&file),
         variants: vec![variant("default", &file)],
         file: Box::new(file),
+        stamps: Stamps::default(),
     })));
     assert!(back.batch.events.contains(&Event::ScanStatus {
         scan: SCAN.into(),
@@ -184,6 +186,7 @@ fn an_answer_about_a_folder_a_scan_has_left_is_dropped() {
             state: saved(Some(ExistingScan {
                 variants: vec![variant("default", &file)],
                 file,
+                stamps: Stamps::default(),
             })),
         }),
         others: Vec::new(),
@@ -243,6 +246,7 @@ fn a_folder_holding_another_scans_state_is_not_read_as_this_one() {
         files: present(&other),
         variants: vec![variant("default", &other)],
         file: Box::new(other),
+        stamps: Stamps::default(),
     })));
     assert!(out.batch.events.contains(&Event::ScanStatus {
         scan: SCAN.into(),
@@ -328,6 +332,7 @@ fn loaded_from(files: Vec<RawFile>) -> Core {
         files,
         variants: vec![variant("default", &file)],
         file: Box::new(file),
+        stamps: Stamps::default(),
     })));
     core
 }
@@ -413,6 +418,7 @@ fn with_second_scan(core: &mut Core, id: &str, path: &str) {
         scan: Box::new(ExistingScan {
             variants: vec![variant("default", &file)],
             file,
+            stamps: Stamps::default(),
         }),
     };
     f.settings = Some(SettingsChoice::Keep);
@@ -554,6 +560,7 @@ fn a_relink_decides_from_what_the_folder_holds() {
         Some(ExistingScan {
             variants: vec![],
             file: other,
+            stamps: Stamps::default(),
         }),
     );
     assert_eq!(

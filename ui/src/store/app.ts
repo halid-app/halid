@@ -40,6 +40,7 @@ import {
 } from './export';
 import { clipboardActions, initialClipboard, type ClipboardActions, type ClipboardState } from './clipboard';
 import { failureActions, initialFailure, type FailureActions, type FailureState } from './failure';
+import { elsewhereActions, watchElsewhere, type ElsewhereActions } from './elsewhere';
 import { findActions, watchFind, type FindActions } from './find';
 import { helpActions, initialHelp, type HelpActions, type HelpState } from './help';
 import { importActions, initialImport, watchImport, type ImportActions, type ImportState } from './import';
@@ -140,6 +141,7 @@ export interface Actions
     PresetActions,
     RelinkActions,
     FindActions,
+    ElsewhereActions,
     ExportActions,
     ImportActions,
     PickerActions,
@@ -665,6 +667,7 @@ export const useApp = create<Store>()((set, get) => {
     }),
 
     ...findActions(host),
+    ...elsewhereActions(host),
 
     ...modeActions({ ...host, frame: () => activeFrame(get()), act, newRun }),
 
@@ -767,6 +770,7 @@ export const useApp = create<Store>()((set, get) => {
 
 watchNav(useApp);
 watchFind(useApp);
+watchElsewhere(useApp);
 // A message is about the page it was said on, the failure page too: messages said on arriving come after the page change.
 useApp.subscribe((s, prev) => {
   if ((s.screen !== prev.screen || s.rollId !== prev.rollId || s.failure !== prev.failure) && s.status === prev.status)

@@ -19,6 +19,7 @@ import { FolderSettingsDialog } from './features/import/FolderSettings';
 import { NewerSetupDialog } from './features/import/NewerSetupDialog';
 import { SetupLibrary } from './features/import/SetupLibrary';
 import { FindScansDialog } from './features/library/FindScansDialog';
+import { ChangedElsewhereDialog } from './features/app/ChangedElsewhereDialog';
 import { RelinkErrorDialog, RelinkNoticeDialog } from './features/library/RelinkDialogs';
 import { RemoveDialog } from './features/library/RemoveDialog';
 import { SleeveOverlay } from './features/library/SleeveOverlay';
@@ -97,6 +98,7 @@ export function App() {
       )}
       {/* Import, Preferences and Help need no roll: an empty library has the palette too. */}
       <FindScansDialog />
+      <ChangedElsewhereDialog />
       <CommandPalette />
       <ExportQueue />
       <QuitDialog />

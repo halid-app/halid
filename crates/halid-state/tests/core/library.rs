@@ -29,9 +29,10 @@ fn loading_brings_the_scans_copy_of_the_roll_up_to_date() {
         files: present(&file),
         file: Box::new(file),
         variants: vec![v],
+        stamps: Stamps::default(),
     })));
     let scan_doc = written(&core, &out).into_iter().find_map(|d| match d {
-        Doc::Scan { file, folder } => Some((file.roll.name.clone(), folder.clone())),
+        Doc::Scan { file, folder, .. } => Some((file.roll.name.clone(), folder.clone())),
         _ => None,
     });
     assert_eq!(
@@ -74,6 +75,7 @@ fn a_pick_naming_a_variant_the_folder_no_longer_holds_moves_to_one_it_has() {
         files: present(&file),
         file: Box::new(file),
         variants: vec![warm],
+        stamps: Stamps::default(),
     })));
     assert_eq!(
         library(&mut core)[0].pick,
@@ -106,6 +108,7 @@ fn a_pick_naming_a_variant_the_folder_no_longer_holds_moves_to_one_it_has() {
         files: present(&file),
         file: Box::new(file),
         variants,
+        stamps: Stamps::default(),
     })));
     assert_eq!(
         library(&mut core)[0].pick,
@@ -588,6 +591,7 @@ fn a_scan_removed_and_added_back_starts_afresh() {
         scan: Box::new(ExistingScan {
             file: (*file).clone(),
             variants: vec![*variant],
+            stamps: Stamps::default(),
         }),
     };
     let import = FolderImport {

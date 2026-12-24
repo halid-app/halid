@@ -60,6 +60,7 @@ fn a_command_waits_for_its_folder_looked_for_and_its_scan_read() {
         files: present(&file),
         file: Box::new(file),
         variants: vec![v],
+        stamps: Stamps::default(),
     })));
     assert!(opened(&out));
     // Read, its folder is still looked for: gone, the scan is offline before the command.
@@ -164,6 +165,7 @@ fn a_snapshot_has_everything() {
             Event::FolderReading { .. } => "folder reading",
             Event::FolderListed { .. } => "folder listed",
             Event::FindScans { .. } => "find scans",
+            Event::ChangedElsewhere { .. } => "changed elsewhere",
             Event::Import { .. } => "import",
             _ => "other",
         })
@@ -182,6 +184,7 @@ fn a_snapshot_has_everything() {
             "folder reading",
             "folder listed",
             "find scans",
+            "changed elsewhere",
             "view",
             "import"
         ]

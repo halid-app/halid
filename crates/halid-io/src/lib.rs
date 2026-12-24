@@ -22,5 +22,5 @@ pub use image_io::{
     TiffCompression,
 };
 pub use metadata::Embedded;
-pub use scan_store::{LoadedScan, SavedScan, ScanStore};
-pub use versioned::{Loaded, StoreError};
+pub use scan_store::{Fingerprints, LoadedScan, SavedScan, ScanStore, Written};
+pub use versioned::{fingerprint, Fingerprint, Loaded, StoreError};

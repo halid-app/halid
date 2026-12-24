@@ -1,7 +1,6 @@
 //! Documents written on a thread of their own (FR-DATA-03), so no command waits for a save.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -10,7 +9,7 @@ use halid_io::StoreError;
 use halid_state::{Doc, DocRef};
 
 /// Where a scan's state went (FR-DATA-02).
-pub type SaveResult = Result<Option<PathBuf>, StoreError>;
+pub type SaveResult = Result<Option<crate::files::Wrote>, StoreError>;
 
 /// How each document is written: [`crate::files::save`], or a test's.
 pub type Save = Arc<dyn Fn(&Doc) -> SaveResult + Send + Sync>;
@@ -20,7 +19,7 @@ pub type Saved = (DocRef, std::thread::Result<SaveResult>);
 
 #[derive(Default)]
 struct Saves {
-    in_hand: usize,
+    in_hand: Vec<DocRef>,
     done: Vec<Saved>,
 }
 
@@ -43,8 +42,10 @@ impl Writer {
                     let result = catch_unwind(AssertUnwindSafe(|| save(&doc)));
                     let (saves, settled) = &*shared;
                     let mut s = saves.lock().unwrap();
+                    if let Some(i) = s.in_hand.iter().position(|k| k == &key) {
+                        s.in_hand.remove(i);
+                    }
                     s.done.push((key, result));
-                    s.in_hand -= 1;
                     settled.notify_all();
                     drop(s);
                     wake();
@@ -59,7 +60,7 @@ impl Writer {
     }
 
     pub fn save(&self, key: DocRef, doc: Doc) {
-        self.saves.0.lock().unwrap().in_hand += 1;
+        self.saves.0.lock().unwrap().in_hand.push(key.clone());
         let tx = self
             .tx
             .as_ref()
@@ -73,9 +74,15 @@ impl Writer {
         let (saves, settled) = &*self.saves;
         drop(
             settled
-                .wait_while(saves.lock().unwrap(), |s| s.in_hand > 0)
+                .wait_while(saves.lock().unwrap(), |s| !s.in_hand.is_empty())
                 .unwrap(),
         );
+    }
+
+    /// A save of `key` given and not yet taken back: what the next one expects to find isn't known yet (FR-DATA-09).
+    pub fn holds(&self, key: &DocRef) -> bool {
+        let s = self.saves.0.lock().unwrap();
+        s.in_hand.contains(key) || s.done.iter().any(|(k, _)| k == key)
     }
 
     pub fn take_done(&self) -> Vec<Saved> {

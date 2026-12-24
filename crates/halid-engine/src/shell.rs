@@ -256,13 +256,18 @@ impl Shell {
         let files = files::raw_files(&folder, read.frames());
         self.answers.push(match read.state {
             FolderState::Saved { scan: saved } => {
-                let ExistingScan { file, variants } = *saved;
+                let ExistingScan {
+                    file,
+                    variants,
+                    stamps,
+                } = *saved;
                 Fact::ScanLoaded {
                     scan,
                     file: Box::new(file),
                     variants,
                     files,
                     kept_at: read.kept_at,
+                    stamps,
                 }
             }
             FolderState::Fresh => Fact::ScanUnavailable {
@@ -629,6 +634,19 @@ impl Shell {
                     });
                 }
                 Effect::StopFindingScans => self.finding.store(0, Ordering::SeqCst),
+                Effect::CheckSaved { scan, folder, rev } => {
+                    // What it has to save first: a change made elsewhere then refuses that save, and is asked about.
+                    let due = self.autosave.take(|d| scan_of(d) == Some(&scan));
+                    self.save(due);
+                    self.settle();
+                    let dirs = self.dirs.clone();
+                    self.previews.aside(move |report| {
+                        let stamps = files::saved_stamps(&dirs, &folder)
+                            .inspect_err(|e| log::warn!("couldn't look at {scan}'s state: {e}"))
+                            .ok();
+                        report(Fact::SavedChecked { scan, rev, stamps });
+                    });
+                }
                 Effect::ReadFound { rev, folders } => {
                     let dirs = self.dirs.clone();
                     self.previews.aside(move |report| {
@@ -704,6 +722,10 @@ impl Shell {
     /// The content now, written on the writer's thread; one gone since is skipped.
     fn save(&mut self, docs: Vec<DocRef>) {
         for key in docs {
+            // Its last save's word first: the core expects to find what that wrote.
+            if self.writer.holds(&key) {
+                self.settle();
+            }
             if let Some(doc) = self.core.document(&key) {
                 self.writer.save(key, doc);
             }
@@ -719,10 +741,13 @@ impl Shell {
     pub fn saved(&mut self) {
         for (key, result) in self.writer.take_done() {
             match result.unwrap_or_else(|panic| std::panic::resume_unwind(panic)) {
-                Ok(at) => {
-                    if let DocRef::Scan { scan } = key {
-                        self.run(Input::Fact(Fact::KeptAt { scan, at }));
-                    }
+                Ok(None) => {}
+                Ok(Some(files::Wrote { stamp, kept_at })) => {
+                    self.run(Input::Fact(Fact::Saved {
+                        doc: key,
+                        stamp,
+                        kept_at,
+                    }));
                 }
                 Err(e) => self.save_failed(key, e),
             }
@@ -741,6 +766,10 @@ impl Shell {
                 };
                 let scan = scan.clone();
                 self.run(Input::Fact(Fact::ScanUnavailable { scan, gone }));
+            }
+            (StoreError::ChangedElsewhere { found, .. }, _) => {
+                let stamp = files::stamp(*found);
+                self.run(Input::Fact(Fact::ChangedElsewhere { doc: key, stamp }));
             }
             _ => {
                 log::warn!("couldn't save {key:?}: {e}");
@@ -790,6 +819,8 @@ fn touches_saved_state(effect: &Effect) -> bool {
         | Effect::CheckFolders { .. }
         | Effect::FindScans { .. }
         | Effect::StopFindingScans
+        // It saves what it must and settles on its own.
+        | Effect::CheckSaved { .. }
         | Effect::StartOver { .. }
         | Effect::ReadCamera { .. }
         | Effect::CheckImportFlat { .. }

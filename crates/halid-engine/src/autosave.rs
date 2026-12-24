@@ -60,6 +60,20 @@ impl Autosave {
         due
     }
 
+    /// Those `which` picks, pending or failed: a scan's, before its files are looked at.
+    pub fn take(&mut self, which: impl Fn(&DocRef) -> bool) -> Vec<DocRef> {
+        let picked: BTreeSet<DocRef> = self
+            .failed
+            .iter()
+            .chain(self.pending.keys())
+            .filter(|d| which(d))
+            .cloned()
+            .collect();
+        self.failed.retain(|d| !picked.contains(d));
+        self.pending.retain(|d, _| !picked.contains(d));
+        picked.into_iter().collect()
+    }
+
     /// Everything pending, and every failed save: when a scan closes and on quit.
     pub fn take_all(&mut self) -> Vec<DocRef> {
         let mut all = std::mem::take(&mut self.failed);

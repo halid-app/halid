@@ -122,7 +122,7 @@ impl Core {
         self.set_folder(scan, folder.path, tx);
         let wrote = saved.is_none();
         match saved {
-            Some(e) if !loaded => self.load(scan, e.file, e.variants, tx),
+            Some(e) if !loaded => self.load(scan, e.file, e.variants, e.stamps, tx),
             _ => self.scan_available(scan, tx),
         }
         self.take_files(scan, &folder.files, tx);

@@ -53,6 +53,8 @@ pub fn load<F: AppFile>(dir: &Path) -> Result<Loaded<F>, StoreError> {
     Ok(file.unwrap_or_else(|| Loaded {
         value: stamped(F::default()),
         restored: None,
+        // Nothing on disk yet.
+        fingerprint: versioned::fingerprint(&[]),
     }))
 }
 

@@ -2677,3 +2677,63 @@ fn a_new_computer_finds_every_scan_on_the_share_and_adds_them() {
     assert_eq!(rolls[0].meta.id, roll);
     assert_eq!(rolls[0].scans[0].id, scan);
 }
+
+/// Frame 1's and frame 2's density, as the scan's default variant is saved.
+fn densities(folder: &Path) -> [i32; 2] {
+    let v = halid_io::ScanStore::new(folder, None)
+        .load_variant(&VariantId::first())
+        .unwrap()
+        .unwrap();
+    [1, 2].map(|i| v.frame(&FrameId::for_index(i)).unwrap().lab.d)
+}
+
+/// Two computers on one share: neither writes over what the other saved, unasked (FR-DATA-09).
+#[test]
+fn a_change_saved_on_another_computer_is_never_written_over_unasked() {
+    let home = Lab::new();
+    let folder = home.folder("portra", 2);
+    let a = home.start();
+    let (_, scan) = import(&a, &folder, None);
+    a.ok(Command::CloseScan);
+
+    let away = Lab::new();
+    let b = away.start();
+    import(&b, &folder, None);
+    b.ok(Command::CloseScan);
+    a.open(&scan, "default");
+    b.open(&scan, "default");
+    b.act(1, STEP_D);
+    b.ok(Command::CloseScan);
+    assert_eq!(densities(&folder), [1, 0]);
+
+    // With nothing to save, on focus it reads what the other saved.
+    let from = a.batches.lock().unwrap().len();
+    a.check_scans();
+    a.wait_for_after(from, |e| {
+        matches!(e, Event::ScanReloaded { .. }).then_some(())
+    });
+    let opened = a
+        .last(|e| match e {
+            Event::ScanOpened { snapshot } => Some(snapshot.frames[0].edit.lab.d),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(opened, 1);
+
+    // Saved there again before this one's change is: its save is refused, and it asks.
+    b.open(&scan, "default");
+    b.act(1, STEP_D);
+    b.ok(Command::CloseScan);
+    let from = a.batches.lock().unwrap().len();
+    a.act(2, STEP_D);
+    let asked = a.wait_for_after(from, |e| match e {
+        Event::ChangedElsewhere { scans } if !scans.is_empty() => Some(scans.clone()),
+        _ => None,
+    });
+    assert_eq!(asked, std::slice::from_ref(&scan));
+    assert_eq!(densities(&folder), [2, 0], "theirs, left as it is");
+
+    a.ok(Command::KeepMine { scan: scan.clone() });
+    a.ok(Command::CloseScan);
+    assert_eq!(densities(&folder), [1, 1], "mine, over theirs once asked");
+}

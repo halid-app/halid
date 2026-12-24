@@ -1182,6 +1182,7 @@ fn opening_among(
         files: present(&file),
         file: Box::new(file),
         variants: vec![v],
+        stamps: Stamps::default(),
     })));
     let out = ok(command(
         &mut core,

@@ -82,8 +82,16 @@ pub enum Command {
         scan: ScanId,
         path: PathBuf,
     },
-    /// On window focus (FR-LIB-11); replies at once, the shell looking off its thread.
+    /// On window focus (FR-LIB-11, FR-DATA-09); replies at once, the shell looking off its thread.
     CheckScans,
+    /// A scan's files changed elsewhere while it had changes to save (FR-DATA-09): write those over them.
+    KeepMine {
+        scan: ScanId,
+    },
+    /// The same, read again from its folder: the changes not saved go.
+    TakeTheirs {
+        scan: ScanId,
+    },
     /// List a folder before importing it (FR-IMP-01, -02); one without RAW files is refused.
     ScanFolder {
         path: PathBuf,
@@ -633,6 +641,7 @@ pub enum Fact {
         variants: Vec<Variant>,
         files: Vec<RawFile>,
         kept_at: Option<PathBuf>,
+        stamps: Stamps,
     },
     /// A scan's folder is missing, or isn't its own (FR-LIB-11).
     ScanUnavailable {
@@ -728,10 +737,27 @@ pub enum Fact {
         variant: VariantId,
         problem: SaveProblem,
     },
-    /// The fallback a scan's state was saved to (FR-DATA-02); `None` once it's in its folder again.
+    /// The fallback a scan's state was read from (FR-DATA-02); `None` once it's in its folder again.
     KeptAt {
         scan: ScanId,
         at: Option<PathBuf>,
+    },
+    /// A scan's or a variant's file saved, and what it holds now; for a scan, the fallback it went to (FR-DATA-02), `None` in its folder.
+    Saved {
+        doc: DocRef,
+        stamp: Stamp,
+        kept_at: Option<PathBuf>,
+    },
+    /// Not saved: the file changed since it was last read or written here (FR-DATA-09), and holds `stamp`.
+    ChangedElsewhere {
+        doc: DocRef,
+        stamp: Stamp,
+    },
+    /// A scan's files as they are now; none when they couldn't be read.
+    SavedChecked {
+        scan: ScanId,
+        rev: u64,
+        stamps: Option<Stamps>,
     },
     /// Everything still to save is saved, or was tried: what failed is reported on its own.
     SavedAll,
@@ -1317,6 +1343,21 @@ pub struct SetupDraft {
 pub struct ExistingScan {
     pub file: ScanFile,
     pub variants: Vec<Variant>,
+    pub stamps: Stamps,
+}
+
+/// A file's content as the shell tells it apart (FR-DATA-09): equal while the file is unchanged.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+pub struct Stamp(pub String);
+
+/// A scan's files as they were read or written: what tells a change made elsewhere.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Stamps {
+    pub scan: Option<Stamp>,
+    pub variants: BTreeMap<VariantId, Stamp>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2310,6 +2351,14 @@ pub enum Event {
     Restored {
         files: Vec<PathBuf>,
     },
+    /// Scans whose files changed elsewhere while they had changes to save (FR-DATA-09), oldest first: each is asked about.
+    ChangedElsewhere {
+        scans: Vec<ScanId>,
+    },
+    /// The open scan, read again: its files changed elsewhere, and it had nothing to save (FR-DATA-09).
+    ScanReloaded {
+        scan: ScanId,
+    },
     /// Something to offer the user, once, as it becomes likely they want it.
     Suggested {
         suggestion: Suggestion,
@@ -2525,6 +2574,8 @@ pub enum Doc {
     Scan {
         folder: PathBuf,
         file: Box<ScanFile>,
+        /// The file as last read or written here: one changed since isn't written over (FR-DATA-09).
+        base: Option<Stamp>,
     },
     /// `<folder>/.halid/variants/<id>.json`.
     Variant {
@@ -2533,7 +2584,24 @@ pub enum Doc {
         /// The scan's, which a folder with no saved state must hold the RAW files of (FR-LIB-11).
         frames: Vec<ScanFrame>,
         variant: Box<Variant>,
+        base: Option<Stamp>,
     },
+}
+
+impl DocRef {
+    /// The scan whose folder holds it.
+    pub fn scan(&self) -> Option<&ScanId> {
+        match self {
+            DocRef::Scan { scan } | DocRef::Variant { scan, .. } => Some(scan),
+            DocRef::Library
+            | DocRef::CustomStocks
+            | DocRef::Setups
+            | DocRef::Recipes
+            | DocRef::ExportPresets
+            | DocRef::Preferences
+            | DocRef::KeyMap => None,
+        }
+    }
 }
 
 impl Doc {
@@ -2711,6 +2779,12 @@ pub enum Effect {
     /// [`Fact::FoldersChecked`], off the thread: a share that doesn't answer waits its timeout.
     CheckFolders {
         folders: Vec<FolderToCheck>,
+    },
+    /// [`Fact::SavedChecked`] off the thread, once the scan's changes waiting to be saved are (FR-DATA-09).
+    CheckSaved {
+        scan: ScanId,
+        folder: PathBuf,
+        rev: u64,
     },
     /// What the shell couldn't save while their folders were gone.
     SaveAgain {

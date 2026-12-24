@@ -444,6 +444,7 @@ fn an_unloaded_scan_is_read_before_its_plan() {
         files: present(&file),
         file: Box::new(file),
         variants: vec![v],
+        stamps: Stamps::default(),
     })));
     let p = plan(&mut core, ExportScope::Roll);
     assert_eq!(p.auto, [1, 2, 3, 4]);

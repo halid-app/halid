@@ -57,6 +57,7 @@ impl Core {
         tx.events.push(Event::FindScans {
             find: self.last_find.clone(),
         });
+        tx.events.push(self.elsewhere_event());
         self.last_import = None;
         tx.import = true;
     }
@@ -414,6 +415,7 @@ impl Core {
         }
         for scan in &scans {
             self.docs.remove(scan);
+            self.forget_elsewhere(scan, tx);
             self.offline.remove(scan);
             self.readable(scan, tx);
             self.importing.remove(scan);

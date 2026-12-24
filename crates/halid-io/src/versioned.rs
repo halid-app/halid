@@ -44,11 +44,27 @@ pub enum StoreError {
         /// The scan whose state it holds; none when it holds other RAW files and no state.
         found: Option<ScanId>,
     },
+    /// Changed since the caller last read or wrote it, by another computer or another program: never written over.
+    #[error("{path}: changed since it was last read")]
+    ChangedElsewhere {
+        path: PathBuf,
+        found: Fingerprint,
+    },
     /// Another copy of Halid holds the data directory: they'd write over each other.
     #[error("{path}: another copy of Halid has this library open")]
     InUse {
         path: PathBuf,
     },
+}
+
+/// A file's content, as a hash: compared only within one run of the app, so std's hasher does.
+pub type Fingerprint = u64;
+
+pub fn fingerprint(bytes: &[u8]) -> Fingerprint {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut h = DefaultHasher::new();
+    h.write(bytes);
+    h.finish()
 }
 
 fn holding(found: &Option<ScanId>) -> String {
@@ -72,6 +88,8 @@ pub struct Loaded<T> {
     pub value: T,
     /// The damaged file, when this came from its `.bak`: what the user is told (NFR-REL-02).
     pub restored: Option<PathBuf>,
+    /// The file as it is on disk now.
+    pub fingerprint: Fingerprint,
 }
 
 impl<T> Loaded<T> {
@@ -79,6 +97,7 @@ impl<T> Loaded<T> {
         Loaded {
             value: f(self.value),
             restored: self.restored,
+            fingerprint: self.fingerprint,
         }
     }
 }
@@ -196,19 +215,19 @@ pub fn load<T>(
         return Ok(Some(Loaded {
             value: read.value,
             restored: None,
+            fingerprint: read.fingerprint,
         }));
     };
     // Best effort: a read-only folder reads from the `.bak` again next time.
-    if write_atomic(&damaged_path(path), Overwrite::Replace, |w| {
+    let put_back = write_atomic(&damaged_path(path), Overwrite::Replace, |w| {
         w.write_all(&damaged)
     })
     .is_ok()
-    {
-        let _ = write_atomic(path, Overwrite::Replace, |w| w.write_all(&good));
-    }
+        && write_atomic(path, Overwrite::Replace, |w| w.write_all(&good)).is_ok();
     Ok(Some(Loaded {
         value: read.value,
         restored: Some(path.to_path_buf()),
+        fingerprint: fingerprint(if put_back { &good } else { &damaged }),
     }))
 }
 
@@ -223,6 +242,8 @@ pub fn peek<T>(
 /// When damaged, its bytes and its `.bak`'s, which it came from.
 struct ReadOrBak<T> {
     value: T,
+    /// The bytes read from the file itself.
+    fingerprint: Fingerprint,
     from_bak: Option<(Vec<u8>, Vec<u8>)>,
 }
 
@@ -239,6 +260,7 @@ fn read_or_bak<T>(
         Ok(value) => {
             return Ok(Some(ReadOrBak {
                 value,
+                fingerprint: fingerprint(&bytes),
                 from_bak: None,
             }))
         }
@@ -251,6 +273,7 @@ fn read_or_bak<T>(
     match parse(&good, path) {
         Ok(value) => Ok(Some(ReadOrBak {
             value,
+            fingerprint: fingerprint(&bytes),
             from_bak: Some((bytes, good)),
         })),
         Err(StoreError::Invalid { .. }) => Err(damage),
@@ -267,11 +290,21 @@ pub fn to_json<T: Serialize>(value: &T) -> Vec<u8> {
 
 /// Keeps the file it replaces as `<name>.bak`; never replaces a newer one ([`StoreError::TooNew`]).
 pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    write_over(path, bytes, None).map(|_| ())
+}
+
+/// [`write_bytes`], over the file only if it's still the one `base` fingerprints; none when there was none.
+pub fn write_over(
+    path: &Path,
+    bytes: &[u8],
+    base: Option<Fingerprint>,
+) -> Result<Fingerprint, StoreError> {
     std::fs::create_dir_all(path.parent().expect("a file path has a parent"))
         .map_err(|e| StoreError::io(path, e))?;
     match std::fs::read(path) {
         Ok(old) => {
-            if let Some(found) = schema_version(&old) {
+            let version = schema_version(&old);
+            if let Some(found) = version {
                 let ours = schema_version(bytes).unwrap_or(0);
                 if found > ours {
                     return Err(StoreError::TooNew {
@@ -280,6 +313,15 @@ pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
                         supported: ours as u32,
                     });
                 }
+            }
+            let found = fingerprint(&old);
+            if base.is_some_and(|base| base != found) {
+                return Err(StoreError::ChangedElsewhere {
+                    path: path.to_path_buf(),
+                    found,
+                });
+            }
+            if version.is_some() {
                 let bak = backup_path(path);
                 write_atomic(&bak, Overwrite::Replace, |w| w.write_all(&old))
                     .map_err(|e| StoreError::io(&bak, e))?;
@@ -289,7 +331,8 @@ pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
         Err(e) => return Err(StoreError::io(path, e)),
     }
     write_atomic(path, Overwrite::Replace, |w| w.write_all(bytes))
-        .map_err(|e| StoreError::io(path, e))
+        .map_err(|e| StoreError::io(path, e))?;
+    Ok(fingerprint(bytes))
 }
 
 pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
