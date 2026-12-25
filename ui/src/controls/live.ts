@@ -63,12 +63,14 @@ const PREFERENCE_ACTIONS: PreferenceActions = {
 const preferenceInput = (
   controls: readonly ControlSpec[],
   d: Pick<DataState, 'preferenceValues' | 'preview' | 'keymap' | 'setups'> & { preferences: Preferences },
+  updatable: boolean,
 ): PreferenceInput => ({
   specs: specsOf(controls),
   values: d.preferenceValues,
   preview: d.preview,
   keysChanged: d.keymap.filter((o) => o.preset === d.preferences.keys).map((o) => o.command),
   setups: d.setups.length,
+  updatable,
 });
 
 const presetsOf = (d: Pick<DataState, 'exportPresets' | 'presetChanged' | 'preferences'>): ExportInput['presets'] => ({
@@ -147,15 +149,16 @@ export function usePreferenceRows(): Row[] {
   const preview = useData((d) => d.preview);
   const keymap = useData((d) => d.keymap);
   const setups = useData((d) => d.setups);
+  const updatable = useApp((s) => s.updatable);
   return useMemo(
     () =>
       preferences
         ? preferenceRows(
-            preferenceInput(controls, { preferenceValues: values, preview, keymap, setups, preferences }),
+            preferenceInput(controls, { preferenceValues: values, preview, keymap, setups, preferences }, updatable),
             PREFERENCE_ACTIONS,
           )
         : [],
-    [controls, values, preferences, preview, keymap, setups],
+    [controls, values, preferences, preview, keymap, setups, updatable],
   );
 }
 
@@ -231,7 +234,10 @@ function liveRows(): Row[] {
   if (s.overlay === 'export') return s.exportSettingsOpen ? dialogRows(s.exportPlan, d) : [];
   if (s.overlay === 'prefs')
     return d.preferences
-      ? preferenceRows(preferenceInput(d.catalog.controls, { ...d, preferences: d.preferences }), PREFERENCE_ACTIONS)
+      ? preferenceRows(
+          preferenceInput(d.catalog.controls, { ...d, preferences: d.preferences }, s.updatable),
+          PREFERENCE_ACTIONS,
+        )
       : [];
   if (s.screen === 'roll') {
     const roll = s.rollId ? d.rolls[s.rollId] : undefined;

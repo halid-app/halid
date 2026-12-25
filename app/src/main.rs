@@ -62,13 +62,14 @@ fn log_ui(message: String) {
     log::error!(target: "halid::ui", "{message}");
 }
 
-/// The app, for Copy diagnostics (FR-HELP-05).
+/// The app, for Copy diagnostics (FR-HELP-05), and whether it can update (NFR-DIST-02).
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppInfo {
     version: String,
     os: String,
     log_path: Option<PathBuf>,
+    updates: bool,
 }
 
 /// As the bundle and the updater know it: the build's config may override the workspace's.
@@ -79,6 +80,7 @@ fn app_info<R: Runtime>(app: AppHandle<R>, log: tauri::State<'_, LogFile>) -> Ap
         version,
         os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
         log_path: log.0.clone(),
+        updates: updates::set_up(&app),
     }
 }
 

@@ -605,8 +605,10 @@ interface MockOptions {
   fresh?: boolean;
   /** The first roll's scan has damaged settings with no good copy. */
   damaged?: boolean;
-  /** What an update check finds (NFR-DIST-02); without one, the mock is a build with no update key. */
+  /** What an update check finds (NFR-DIST-02); none unless given. */
   update?: string;
+  /** A build without the updater's key, as one from source: it never looks, and nothing asks. */
+  keyless?: boolean;
   notes?: string;
   version?: string;
   /** A sample unless given; null for a build without one. */
@@ -627,6 +629,7 @@ function urlOptions(): MockOptions {
     fresh: q.has('fresh'),
     damaged: q.has('damaged'),
     update: q.get('update') || undefined,
+    keyless: q.has('keyless'),
     updatedFrom: q.get('updatedFrom') || undefined,
     glanceMs: Number(q.get('glanceMs')) || undefined,
   };
@@ -634,7 +637,7 @@ function urlOptions(): MockOptions {
 
 export async function createMockBackend(given: MockOptions = {}): Promise<Backend> {
   const options = { ...urlOptions(), ...given };
-  const { fresh, update, updatedFrom } = options;
+  const { fresh, update, keyless, updatedFrom } = options;
   const library = seed(options.rolls);
   const version = options.version ?? (updatedFrom ? SAMPLE_NEWEST : 'mock');
   const disk = new MockDisk(fresh ? { ...library, rolls: [], folders: [], offline: [] } : library);
@@ -708,12 +711,13 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
     log(message) {
       recorded.logged.push(message);
     },
-    appInfo: async () => ({ version, os: 'browser', logPath: null }),
+    appInfo: async () => ({ version, os: 'browser', logPath: null, updates: !keyless }),
     async checkUpdate(force) {
       recorded.updateChecks.push(force);
+      if (keyless) return { type: 'notSetUp' };
       return update
         ? { type: 'available', version: update, notes: options.notes ?? updateNotes(update), date: null }
-        : { type: 'notSetUp' };
+        : { type: 'upToDate' };
     },
     async downloadUpdate() {
       recorded.downloads.push(Date.now());

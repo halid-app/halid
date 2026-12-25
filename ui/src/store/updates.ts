@@ -13,9 +13,11 @@ export interface UpdatesState {
   update: UpdateOffer | null;
   /** Downloaded while Halid was open, and not answered yet: its toast shows. */
   updateReady: boolean;
+  /** The build has the updater's key: without it, nothing asks about updates. */
+  updatable: boolean;
 }
 
-export const initialUpdates = (): UpdatesState => ({ update: null, updateReady: false });
+export const initialUpdates = (): UpdatesState => ({ update: null, updateReady: false, updatable: false });
 
 export interface UpdatesActions {
   /** Quietly, at start and every hour while open: the app asks at most once a day. */

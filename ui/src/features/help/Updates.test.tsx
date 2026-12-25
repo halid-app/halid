@@ -12,11 +12,11 @@ import { d, press, s, settle } from '../../test/edit';
 const dialog = () => document.querySelector('[data-component="UpdateDialog"]');
 const toast = () => document.querySelector('[data-component="UpdateToast"]');
 
-async function start(update?: string) {
+async function start(update?: string, keyless = false) {
   recorded.updateChecks.length = 0;
   recorded.downloads.length = 0;
   recorded.installs.length = 0;
-  await startSession(() => createMockBackend({ update }));
+  await startSession(() => createMockBackend({ update, keyless }));
   render(<App />);
   await settle();
 }
@@ -133,7 +133,7 @@ describe('updates', () => {
   });
 
   it('a build without the update key says so', async () => {
-    await start();
+    await start(undefined, true);
     await act(async () => runCommand('updates.check'));
     await settle();
     expect(s().status).toBe('This build of Halid has no updates: it was built without the update key');
@@ -228,5 +228,29 @@ describe('the first start’s welcome asks about new versions', () => {
     await act(async () => runCommand('welcome.open'));
     await settle();
     expect(answers()).toEqual(['Yes, tell me true', 'No, thanks false']);
+  });
+});
+
+describe('a build without the update key asks nothing about updates', () => {
+  const prefs = () => document.querySelector('[data-component="PreferencesSheet"]')?.textContent ?? '';
+  const newVersions = () => document.querySelector('[role="radiogroup"][aria-label="New versions"]');
+
+  it('its welcome leaves out New versions', async () => {
+    await startSession(() => createMockBackend({ fresh: true, keyless: true }));
+    render(<App />);
+    await settle();
+    expect(s().overlay).toBe('welcome');
+    expect(newVersions()).toBeNull();
+  });
+
+  it.each([
+    ['its Preferences leave out Updates', true],
+    ['a build with the key shows them', false],
+  ])('%s', async (_, keyless) => {
+    await start(undefined, keyless);
+    await act(async () => runCommand('prefs.open'));
+    await settle();
+    expect(prefs()).toContain('DISPLAY & PREVIEW');
+    expect(prefs().includes('Check for updates')).toBe(!keyless);
   });
 });

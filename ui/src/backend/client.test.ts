@@ -21,7 +21,7 @@ const platform: Platform = {
   quit: async () => {},
   onQuitRequested: () => () => {},
   log: () => {},
-  appInfo: async () => ({ version: 'test', os: 'test', logPath: null }),
+  appInfo: async () => ({ version: 'test', os: 'test', logPath: null, updates: false }),
   checkUpdate: async () => ({ type: 'notSetUp' }),
   downloadUpdate: async () => {},
   installUpdate: async () => {},
