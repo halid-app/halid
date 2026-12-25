@@ -75,10 +75,12 @@ export interface PreferenceInput {
   /** The commands whose keys in the preset are the user's. */
   keysChanged: readonly string[];
   setups: number;
+  /** The build can update (NFR-DIST-02); without its key, nothing here asks. */
+  updatable: boolean;
 }
 
 export function preferenceRows(
-  { specs, values, preview, keysChanged, setups }: PreferenceInput,
+  { specs, values, preview, keysChanged, setups, updatable }: PreferenceInput,
   act: PreferenceActions,
 ): Row[] {
   const setting = settingRows(specs, () => values, act.set);
@@ -163,14 +165,18 @@ export function preferenceRows(
       true,
     ),
     // NFR-DIST-02, NFR-PRIV-01.
-    group('UPDATES'),
-    ...setting('checkUpdates'),
-    note(
-      'checkUpdatesNote',
-      '',
-      'Off, Halid makes no network requests. Help checks now, whenever you ask.',
-      'tertiary',
-      true,
-    ),
+    ...(updatable
+      ? [
+          group('UPDATES'),
+          ...setting('checkUpdates'),
+          note(
+            'checkUpdatesNote',
+            '',
+            'Off, Halid makes no network requests. Help checks now, whenever you ask.',
+            'tertiary',
+            true,
+          ),
+        ]
+      : []),
   ];
 }

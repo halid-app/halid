@@ -3,7 +3,12 @@ import { diagnosticsText } from './diagnostics';
 
 describe('Copy diagnostics (FR-HELP-05)', () => {
   it('names the version, the OS, the GPU and its self-test, the camera and the log', () => {
-    const info = { version: '0.1.0', os: 'macos aarch64', logPath: '/Users/eva/Library/Logs/halid/halid.log' };
+    const info = {
+      version: '0.1.0',
+      os: 'macos aarch64',
+      logPath: '/Users/eva/Library/Logs/halid/halid.log',
+      updates: true,
+    };
     const preview = {
       gpu: true,
       fallback: false,

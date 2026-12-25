@@ -86,7 +86,7 @@ fn due(last: Option<u64>, now: u64) -> bool {
     last.is_none_or(|last| now.saturating_sub(last) >= DAY)
 }
 
-fn set_up<R: Runtime>(app: &AppHandle<R>) -> bool {
+pub fn set_up<R: Runtime>(app: &AppHandle<R>) -> bool {
     let updater = app.config().plugins.0.get("updater");
     updater
         .and_then(|u| u.get("pubkey"))

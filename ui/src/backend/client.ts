@@ -41,6 +41,8 @@ export interface AppInfo {
   /** "macos aarch64" */
   os: string;
   logPath: string | null;
+  /** It has the updater's key (NFR-DIST-02); one built from source has none, and never looks. */
+  updates: boolean;
 }
 
 export interface FolderPicker {

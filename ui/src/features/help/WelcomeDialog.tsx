@@ -58,6 +58,7 @@ function NewVersions({ open }: { open: boolean }) {
 export function WelcomeDialog() {
   const open = useApp((s) => s.overlay === 'welcome');
   const rows = usePreferenceRows().filter((r) => PRESET_ROWS.has(r.key));
+  const updatable = useApp((s) => s.updatable);
   return (
     <SheetDialog
       overlay="welcome"
@@ -95,7 +96,7 @@ export function WelcomeDialog() {
         <Point title="A FLAT-FIELD HELPS">
           One frame of just your light, shot once for each setup, evens out the lens and the light towards the corners.
         </Point>
-        <NewVersions open={open} />
+        {updatable && <NewVersions open={open} />}
         <Point title="OFFLINE">Everything runs on this computer. Nothing is sent anywhere unless you send it.</Point>
       </div>
       <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-5.5 py-3">

@@ -99,11 +99,9 @@ export async function startSession(make?: () => Promise<Backend>) {
       },
     });
   resetUi();
-  // The welcome on a first start (FR-HELP-01); what's new after an update (NFR-DIST-02).
-  const version = await b.platform.appInfo().then(
-    (info) => info.version,
-    () => '',
-  );
+  // The welcome on a first start (FR-HELP-01), asking about updates if the build can update; what's new after an update (NFR-DIST-02).
+  const { version, updates } = await b.platform.appInfo().catch(() => ({ version: '', updates: false }));
+  useApp.setState({ updatable: updates });
   if (!useApp.getState().welcomeIfFirst(version) && version) useApp.getState().whatsNewIfUpdated(version);
   // A newer release, when Check for updates is on (NFR-DIST-02).
   watchForUpdates(() => useApp.getState().lookForUpdates());
