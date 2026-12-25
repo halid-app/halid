@@ -275,7 +275,7 @@ fn scan_exif_of(meta: rawler::decoders::RawMetadata) -> halid_core::model::ScanE
 /// None without a time; a rational over 0, or a value of 0, isn't one.
 fn exposure_of(e: &rawler::exif::Exif) -> Option<halid_core::model::Exposure> {
     let value = |r: rawler::formats::tiff::Rational| {
-        (r.n != 0 && r.d != 0).then(|| r.n as f32 / r.d as f32)
+        (r.n != 0 && r.d != 0).then_some(r.n as f32 / r.d as f32)
     };
     let iso = e
         .iso_speed_ratings
