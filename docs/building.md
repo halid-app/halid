@@ -55,8 +55,9 @@ only.
 `nix/package.nix`, SPEC NFR-DIST-04), into `result/`. Cargo's packages come
 from `Cargo.lock`, but the UI's are fetched once as a whole and checked
 against `pnpmDeps.hash` in `nix/package.nix`. A change to
-`ui/pnpm-lock.yaml` changes that hash: set it to `""`, run `nix build`, and
-put the hash it reports in its place. `nix flake update` moves the pinned
+`ui/pnpm-lock.yaml` changes that hash, and CI's Nix job fails until it's
+updated: set it to `""`, run `nix build`, and put the hash it reports in
+its place. `nix flake update` moves the pinned
 nixpkgs (`flake.lock`).
 
 ### Commands

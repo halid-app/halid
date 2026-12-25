@@ -16,6 +16,7 @@
 #     keeps working there.
 #   - The Rust tests on macOS (Apple silicon and Intel) and Windows, as
 #     SPEC §12 asks of every change.
+#   - The Nix flake builds the app (`nix build`, SPEC NFR-DIST-04).
 #   - SPEC.md: an issue only in a full link (AGENTS.md).
 
 name: CI
@@ -180,6 +181,16 @@ jobs:
       - name: Unused code
         run: pnpm run knip
         working-directory: ui
+
+  nix:
+    name: Nix (flake build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      # Fails on a stale pnpmDeps.hash after ui/pnpm-lock.yaml changes (docs/building.md, "Nix").
+      - run: nix build -L .#halid
 
   desktop:
     # No custom job name: the default reads "desktop (macOS arm64, …)".
