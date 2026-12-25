@@ -49,6 +49,16 @@ On Debian and Ubuntu, install
 distributions need the same libraries under their own names. CI runs on Ubuntu
 only.
 
+### Nix
+
+`nix build` builds the app as the flake installs it (`flake.nix`,
+`nix/package.nix`, SPEC NFR-DIST-04), into `result/`. Cargo's packages come
+from `Cargo.lock`, but the UI's are fetched once as a whole and checked
+against `pnpmDeps.hash` in `nix/package.nix`. A change to
+`ui/pnpm-lock.yaml` changes that hash: set it to `""`, run `nix build`, and
+put the hash it reports in its place. `nix flake update` moves the pinned
+nixpkgs (`flake.lock`).
+
 ### Commands
 
 The commands are in the [justfile](../justfile), and `just` lists them. To

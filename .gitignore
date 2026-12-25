@@ -15,3 +15,6 @@ build/
 
 # Impeccable's critiques and hook cache (the design plugin), in whichever folder it ran.
 .impeccable/
+
+# Nix: nix build's output.
+/result

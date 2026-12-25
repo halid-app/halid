@@ -123,6 +123,16 @@ Or download `Halid_<version>_universal.dmg` and drag Halid to Applications.
 **Linux** (x86-64). Download the `.AppImage` and make it executable, or install the `.deb`. Either needs WebKitGTK
 4.1.
 
+**NixOS and Nix** (x86-64 Linux). Halid's repository is a flake that builds Halid from source:
+
+```sh
+nix profile install github:halid-app/halid      # or try it once: nix run github:halid-app/halid
+```
+
+On NixOS, add `inputs.halid.url = "github:halid-app/halid";` to your system's flake, and
+`halid.packages.${pkgs.system}.default` to `environment.systemPackages`. Nix keeps this Halid up to date
+(`nix profile upgrade halid`), so it doesn't offer updates of its own.
+
 <details>
 <summary><b>Your computer warns you the first time?</b></summary>
 
