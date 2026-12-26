@@ -45,11 +45,15 @@ export function commitField(el: HTMLInputElement) {
   else el.value = c.text;
 }
 
-function typeValue() {
+// A key typed on the control begins the value; without one, the value is selected to type over.
+function typeValue(text?: string) {
   const id = focusedId();
   const input = id ? document.querySelector<HTMLInputElement>(`[data-ctl-input="${cssEscape(id)}"]`) : null;
-  input?.focus();
-  input?.select();
+  if (!input) return;
+  input.focus();
+  if (text === undefined) return input.select();
+  input.value = text;
+  input.setSelectionRange(text.length, text.length);
 }
 
 /** The controls in `root` that take focus now. */
@@ -86,6 +90,14 @@ export const controlCommands = defineCommands({
       if (c.disabled) return;
       if (c.kind.type === 'range') return typeValue();
       c.change(round('increase'));
+    },
+  },
+  'control.type': {
+    title: 'Type a value',
+    run: (a: { text: string }) => {
+      const c = focused();
+      if (c?.kind.type !== 'range') return 'pass';
+      if (!c.disabled) typeValue(a.text);
     },
   },
   'control.next': {

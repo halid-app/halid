@@ -11,7 +11,7 @@ import { hasColour } from './mode';
 const s = () => useApp.getState();
 
 /** Round, as the keys turn and flip: 270° → 0°. */
-const cycle = (control: 'rotate' | 'flip', direction: Direction) =>
+const cycle = (control: 'rotate' | 'flip' | 'levels', direction: Direction) =>
   void s().control(control, { type: 'cycle', direction });
 
 /** How far Alt+arrows pan, in pixels: a step, and with Shift. */
@@ -74,6 +74,8 @@ export const viewCommands = defineCommands({
   'edit.rotateLeft': { title: 'Rotate 90° left', run: () => cycle('rotate', 'decrease') },
   'edit.rotateRight': { title: 'Rotate 90° right', run: () => cycle('rotate', 'increase') },
   'edit.flip': { title: 'Flip horizontal', run: () => cycle('flip', 'increase') },
+  // Auto ↔ Locked at the levels in use (FR-LVL-03).
+  'edit.lockLevels': { title: 'Lock the levels, or back to Auto', run: () => cycle('levels', 'increase') },
   // For a roll loaded the other way (FR-GEO-03): the frames flipped by hand keep how they look.
   'edit.flipScan': { title: 'Flip the whole scan', run: () => void s().flipScan() },
   // For a roll loaded upside down (FR-GEO-12): every frame turns, its own turns on top.

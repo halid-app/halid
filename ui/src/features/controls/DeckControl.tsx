@@ -24,7 +24,7 @@ function RangeControl({ c }: { c: ControlModel }) {
         disabled={c.disabled}
         onSet={(value, drag) => c.change({ type: 'set', value }, drag)}
         onReset={() => c.change({ type: 'reset' })}
-        title={`Double-click to reset · ${keys.adjust} adjust · ${keys.reset} default`}
+        title={`Double-click to reset · ${keys.adjust} adjust · ${keys.type} type a value · ${keys.reset} default`}
       />
       <input
         // A new value from the backend shows; what's typed stays until then.
@@ -54,7 +54,7 @@ function NumberControl({ c }: { c: ControlModel }) {
     <div
       data-component="NumberControl"
       data-ctl={c.id}
-      data-key-scope="controls"
+      data-key-scope="controlNumber"
       tabIndex={c.disabled ? -1 : 0}
       role="spinbutton"
       aria-label={c.label}

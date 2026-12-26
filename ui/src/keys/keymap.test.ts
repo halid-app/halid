@@ -239,6 +239,8 @@ describe('shortcut sheet', () => {
       [['⌫'], 'Reset frame to auto'],
       [['='], "Copy previous frame's steps"],
       [['G'], 'Pick neutral…'],
+      [['⇧', 'B'], 'Sample the film base…'],
+      [['A'], 'Lock the levels, or back to Auto'],
     ]);
     expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame  ·  in Edit, then the next']);
     expect(accept.rows.slice(1)).toEqual(V6_SHEET[1].rows.slice(1));
@@ -288,6 +290,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['⌫'], 'Reset frame to auto'],
       [['='], "Copy previous frame's steps"],
       [['G'], 'Pick neutral…'],
+      [['⇧', 'B'], 'Sample the film base…'],
+      [['A'], 'Lock the levels, or back to Auto'],
     ],
   },
   {
@@ -385,6 +389,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['↑', '↓'], 'Adjust the focused control'],
       [['⇧', '↑', '↓'], 'Coarse steps'],
       [['↵'], 'Next option · type a value (sliders)'],
+      [['0', '…', '9'], 'Type a value into a slider'],
       [['⇧', '↵'], 'Previous option'],
       [['⌫'], 'Reset the control to its default'],
       [['Esc'], 'Focus back to the image'],
@@ -396,6 +401,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
     rows: [
       [['C'], 'Crop mode'],
       [['⇧', 'C'], 'Edit the frame’s corners…'],
+      [['Alt', 'C'], 'Detect the frame again'],
       [['[', ']'], 'Rotate 90° left / right'],
       [['H'], 'Flip horizontally'],
       [['⇧', 'H'], 'Flip the whole scan'],

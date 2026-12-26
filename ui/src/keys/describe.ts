@@ -121,7 +121,7 @@ export function controlKeys() {
   return {
     move: keyLabel('control.focusNext', at),
     adjust: keysText(['control.increase', 'control.decrease'], { scopes: at }),
-    type: keyLabel('control.enter', at),
+    type: keysText(['control.type'], { scopes: ['controlNumber'], range: true }),
     reset: keyLabel('control.reset', at),
     coarse: modifierCap(COARSE),
   };
