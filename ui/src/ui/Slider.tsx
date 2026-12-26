@@ -64,7 +64,7 @@ export function Slider({
       ref={track}
       data-component="Slider"
       data-ctl={id}
-      data-key-scope="controls"
+      data-key-scope="controlNumber"
       tabIndex={disabled ? -1 : 0}
       role="slider"
       aria-label={label}

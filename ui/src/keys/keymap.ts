@@ -117,7 +117,29 @@ const FRAME_EDITS: readonly Binding[] = [
   bind('edit', 'H', 'edit.flip'),
   bind('edit', 'Shift+H', 'edit.flipScan'),
   bind('edit', 'Shift+]', 'edit.turnScan'),
+  // B is the surround's.
+  bind('edit', 'Shift+B', 'edit.sampleBase'),
+  bind('edit', 'A', 'edit.lockLevels'),
+  bind('edit', 'Alt+C', 'edit.detectAgain'),
 ];
+
+/** A focused slider's or number's keys that start typing its value, and what each types; the keypad's too (FR-KEY-07). */
+const TYPED: readonly (readonly [key: string, text: string, hint: boolean])[] = [
+  ...Array.from({ length: 10 }, (_, i) => [String(i), String(i), true] as const),
+  // Where the top row's digits need Shift (AZERTY).
+  ...Array.from({ length: 10 }, (_, i) => [`Shift+${i}`, String(i), false] as const),
+  ['.', '.', false],
+  ['-', '-', false],
+  ...Array.from({ length: 10 }, (_, i) => [`Num${i}`, String(i), false] as const),
+  ['NumDecimal', '.', false],
+  ['NumSubtract', '-', false],
+];
+
+const typing = (): Binding[] =>
+  TYPED.map(([keys, text, hint]) => {
+    const b = bind('controlNumber', keys, 'control.type', { text });
+    return hint ? b : quiet(b);
+  });
 
 const REVIEW: readonly Binding[] = [
   bind('review', 'h', 'frame.previous'),
@@ -167,6 +189,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   quiet(bind('controls', 'Delete', 'control.reset')),
   bind('controls', 'Tab', 'control.focusNext'),
   bind('controls', 'Shift+Tab', 'control.focusPrevious'),
+  ...typing(),
   bind('controlLeave', 'Esc', 'control.leave'),
 
   // Esc is the text field's own.

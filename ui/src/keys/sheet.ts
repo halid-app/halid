@@ -67,6 +67,8 @@ export function shortcutSheet(): SheetGroup[] {
         titled('frame.reset'),
         titled('frame.copyPrevious'),
         titled('edit.pickNeutral'),
+        titled('edit.sampleBase'),
+        titled('edit.lockLevels'),
       ],
     },
     {
@@ -181,6 +183,7 @@ export function shortcutSheet(): SheetGroup[] {
           label: 'Coarse steps',
         },
         titled('control.enter'),
+        row(['control.type'], 'Type a value into a slider', { range: true }),
         titled('control.previous'),
         titled('control.reset'),
         row(['control.leave'], 'Focus back to the image'),
@@ -192,6 +195,7 @@ export function shortcutSheet(): SheetGroup[] {
       rows: [
         titled('edit.crop'),
         titled('edit.corners'),
+        titled('edit.detectAgain'),
         row(['edit.rotateLeft', 'edit.rotateRight'], 'Rotate 90° left / right'),
         row(['edit.flip'], 'Flip horizontally'),
         titled('edit.flipScan'),

@@ -99,14 +99,14 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
       };
       return [
         group(allFrames(input.frames), true),
-        ...(spec ? [controlRow(settingControl(spec, shown, baseMode))] : []),
+        ...(spec ? [controlRow(settingControl(spec, shown, baseMode, { keys: keyLabel('edit.sampleBase') }))] : []),
         ...(sampling
           ? [
               note(
                 'sampling',
                 '',
                 [
-                  'Sampling — click or drag on the unexposed film edge, then press ',
+                  'Sampling — click or drag on the unexposed film edge, or move the patch with the arrows, then press ',
                   key('mode.apply'),
                   ' to use it. ',
                   key('mode.cancel'),
@@ -131,7 +131,14 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
               {
                 type: 'buttons' as const,
                 key: 'resample',
-                buttons: [{ id: 'sampleAgain', label: 'Sample again…', run: () => act.startMode('base') }],
+                buttons: [
+                  {
+                    id: 'sampleAgain',
+                    label: 'Sample again…',
+                    keys: keyLabel('edit.sampleBase'),
+                    run: () => act.startMode('base'),
+                  },
+                ],
               },
             ]
           : []),
@@ -148,7 +155,7 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
       const linked = bw || frame.controls.fineTuneLinked !== false;
       return [
         group('1 · AUTO LEVELS · THIS FRAME'),
-        ...setting('levels'),
+        ...setting('levels', { keys: keyLabel('edit.lockLevels') }),
         note(
           'inUse',
           locked ? 'Locked at' : 'Now',
@@ -218,7 +225,12 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
               keys: keyLabel('edit.corners'),
               run: () => act.startMode('corners'),
             },
-            { id: 'detectAgain', label: 'Detect frame again', run: act.detectAgain },
+            {
+              id: 'detectAgain',
+              label: 'Detect frame again',
+              keys: keyLabel('edit.detectAgain'),
+              run: act.detectAgain,
+            },
           ],
         },
         // FR-GEO-11: placed corners teach the frames detection wasn't sure of.

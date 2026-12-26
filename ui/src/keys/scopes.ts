@@ -12,7 +12,8 @@ const FOCUS_SCOPES = [
   // The roll page's inline rename: its own ↵ and Esc, inside the text field's.
   'rename',
   'textInput',
-  // A focused control's: `controls` brings the other two (BROUGHT).
+  // A focused control's: `controls` brings the other two, and a slider's or a number's `controlNumber` all three (BROUGHT).
+  'controlNumber',
   'controls',
   'controlOptions',
   'controlLeave',
@@ -126,7 +127,10 @@ function onScreen(st: StateFor): readonly Scope[] {
 /** A control's ↵, Space, ⇧↵ and Esc are an open mode's (SPEC §7.4), unless a dialog over it has the keys. */
 const controlKeys = (st: StateFor) => !!st.overlay || !modeOpen(st);
 
-const BROUGHT: Partial<Record<Scope, readonly Scope[]>> = { controls: ['controlOptions', 'controlLeave'] };
+const BROUGHT: Partial<Record<Scope, readonly Scope[]>> = {
+  controls: ['controlOptions', 'controlLeave'],
+  controlNumber: ['controls', 'controlOptions', 'controlLeave'],
+};
 
 const IN_PLAY: Partial<Record<Scope, (st: StateFor) => boolean>> = {
   selection: (st) => !!st.selection,
