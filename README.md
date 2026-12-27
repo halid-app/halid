@@ -10,7 +10,7 @@
 ![macOS, Windows and Linux](https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-555)
 [![Free and open source](https://img.shields.io/badge/free%20%26%20open%20source-MIT%20or%20Apache--2.0-3c7d8f)](#license)
 
-[**Download**](#install) · [How it works](#how-it-works) · [User guide](docs/guide/README.md) · [What's new](CHANGELOG.md)
+[**Download**](#install) · [How it works](#how-it-works) · [User guide](https://gethalid.com/guides/) · [What's new](CHANGELOG.md) · [gethalid.com](https://gethalid.com)
 
 <!--
   Screenshot slot (hero): Review, a whole colour roll as film strips, the window about 1600 × 1000.
@@ -93,21 +93,21 @@ No account, no cloud, no tracking. Halid works offline, and only looks for updat
 ## How it works
 
 1. **Photograph your negatives** with a digital camera and a macro lens, over an even light. One extra shot of the
-   light alone, the *flat-field*, evens out the corners; the [flat-field guide](docs/guide/flat-field.md) shows how.
+   light alone, the *flat-field*, evens out the corners; the [flat-field guide](https://gethalid.com/guides/flat-field/) shows how.
 2. **Import the folder** (`Ctrl+I`, or drop it on the window), and say what film it was.
 3. **Go through the roll.** `Enter` accepts a frame. `W` and `S` make it darker or lighter; `U` `J`, `I` `K` and `O` `L`
    add or take away cyan, magenta and yellow.
 4. **Export** (`Ctrl+E`), into a folder next to the RAW files or one you choose.
 
 Halid converts **colour and black-and-white negatives**, from the RAW files of Canon, Nikon, Sony, Fujifilm, Olympus,
-Panasonic, Pentax and DNG cameras ([is my camera supported?](docs/cameras.md)). Slide film isn't supported yet.
+Panasonic, Pentax and DNG cameras ([is my camera supported?](https://gethalid.com/guides/cameras/)). Slide film isn't supported yet.
 
-The [user guide](docs/guide/first-roll.md) walks you through your first roll.
+The [user guide](https://gethalid.com/guides/first-roll/) walks you through your first roll.
 
 ## Install
 
-Halid is free, for macOS, Windows and Linux. Download it from the
-[latest release](https://github.com/halid-app/halid/releases/latest).
+Halid is free, for macOS, Windows and Linux. Download it from [gethalid.com](https://gethalid.com/download/), which
+shows how to open it the first time, or from the [latest release](https://github.com/halid-app/halid/releases/latest).
 
 **macOS 13 or later** (Apple silicon and Intel). Paste this into Terminal. It downloads Halid, checks it's the real
 thing, and puts it in Applications:
