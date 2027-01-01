@@ -26,7 +26,7 @@ serde_json.workspace = true
 # fc://'s paths and values; already in the app through url and tauri.
 percent-encoding = "2.3"
 # The real-app tests' hooks, behind `e2e` only.
-tauri-plugin-wdio = { version = "1.4", optional = true }
+tauri-plugin-wdio = { version = "2.0", optional = true }
 
 # In the app, as macOS's WKWebView has no WebDriver; Windows uses msedgedriver.
 [target.'cfg(not(windows))'.dependencies]
