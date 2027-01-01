@@ -274,8 +274,8 @@ importers:
         specifier: ^9.33.1
         version: 9.33.1
       '@wdio/tauri-plugin':
-        specifier: ^1.5.1
-        version: 1.5.1(supports-color@8.1.1)(tsx@4.23.15)
+        specifier: ^2.0.0
+        version: 2.0.0(@tauri-apps/api@2.12.5)(@wdio/logger@9.33.1)(@wdio/types@9.33.1)(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@9.33.1(supports-color@8.1.1))
       '@wdio/tauri-service':
         specifier: ^1.5.1
         version: 1.5.1(expect-webdriverio@7.0.1)(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@9.33.1(supports-color@8.1.1))
@@ -1981,9 +1981,6 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@tauri-apps/api@2.12.1':
-    resolution: {integrity: sha512-DeyFHa3wynpyoqTDikDEDGTJIq4LQ5USfolQGRmGIWT6JMADyxZBTDa5cAdT3tDg73rUXufPaCwN7aXBos4OnQ==}
-
   '@tauri-apps/api@2.12.5':
     resolution: {integrity: sha512-G9QIMt5fzED+aS4QhVK3w1HWLKpLIwH/MnpCr9z1ugGEHnS2ORmqrLkc0uALOjRK4qXJy+4Yiw8LDl/KicC1Hg==}
 
@@ -2065,9 +2062,6 @@ packages:
 
   '@tauri-apps/plugin-dialog@2.8.4':
     resolution: {integrity: sha512-+6ZOiXenOaxXwb8qCbBPdT2jX2cFPaVVHGIskrpmJLpmWj+qKRTD6X/z9x7hTdSQn7NedcoXCkWGej4a7dC4lw==}
-
-  '@tauri-apps/plugin-log@2.10.1':
-    resolution: {integrity: sha512-QYgxDunUZP+Cd3ev+8ItOc3Q6uUFkEhRHdTolxUtlC/8SGsc5IyVjGgFclprkAx736HUCUYfh2vqUr3qwNfTTw==}
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -2342,9 +2336,25 @@ packages:
     resolution: {integrity: sha512-KGOmgaicHqDkqj+s2bxXsRsb27IzW6carlyTu1xcrJI34yUbC0v14F8mbhuZcewW+mt2xhmC17yITwAbNa8PKw==}
     engines: {node: '>=18.20.0'}
 
+  '@wdio/native-spy@2.0.0':
+    resolution: {integrity: sha512-Agt6kFPRyClZMceBvokRFjuFYwHOindgxMEUxfP2ilhwbsd4OBYQ7czsUXjuJZv5Dwvv5rzP4u2QyKRMx/jtSw==}
+    engines: {node: '>=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1'}
+
   '@wdio/native-types@2.6.1':
     resolution: {integrity: sha512-Rm5chX+MrRhVgJYcYdcX/yyTZaLjxvi0w/fnSgPaDT16gMIntXlk22K2x3hwEdaUonOKepZyhh4jr9ZgRz7UaQ==}
     engines: {node: '>=18.20.0'}
+
+  '@wdio/native-types@3.0.0':
+    resolution: {integrity: sha512-Ddxld/PCAEOD9pwwyXkThYTu6lqK+a8F0r1dlRHTTQgIgat6RF7XZx8r6aCfyQw5CXSJbosrdovIoInFm8IKuw==}
+    engines: {node: '>=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1'}
+    peerDependencies:
+      '@wdio/types': ^9.33.0 || ^10.2.0
+      webdriverio: ^9.33.0 || ^10.2.0
+    peerDependenciesMeta:
+      '@wdio/types':
+        optional: true
+      webdriverio:
+        optional: true
 
   '@wdio/native-utils@2.8.1':
     resolution: {integrity: sha512-QbmZjGkLUC2bmUJSzyqsHM11HND1D7tkxHFssUV1Kmx43+oPAeHHVR0NSZu2hMzSNrDZMBAmNYycR+3X8rqWcA==}
@@ -2353,6 +2363,21 @@ packages:
       tsx: ^4.22.4
     peerDependenciesMeta:
       tsx:
+        optional: true
+
+  '@wdio/native-utils@3.0.0':
+    resolution: {integrity: sha512-gq3H8hal0+nVOmMXF+cBsxcbRWK0eKslX2JCh4dxjHRYBNGgQe0p8vehFHjg7t3zzDrvowvg5GPCVMN6TUy2dQ==}
+    engines: {node: '>=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1'}
+    peerDependencies:
+      '@wdio/logger': ^9.33.0 || ^10.2.0
+      tsx: ^4.22.4
+      webdriverio: ^9.33.0 || ^10.2.0
+    peerDependenciesMeta:
+      '@wdio/logger':
+        optional: true
+      tsx:
+        optional: true
+      webdriverio:
         optional: true
 
   '@wdio/protocols@9.33.1':
@@ -2385,9 +2410,11 @@ packages:
     resolution: {integrity: sha512-f07dihcw5sHMIGxpI4CMQ4WlV1u7G98of+omL/4aRIqwY2d/ILTuXXwcBgs6zBMxKsB7Cp6OWDI+J7L4vDMI/A==}
     engines: {node: '>=18.20.8 <19 || >=20.20.2 <21 || >=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1'}
 
-  '@wdio/tauri-plugin@1.5.1':
-    resolution: {integrity: sha512-EShrPuHMjjxYT3lq8EjB8wlUVeMsIdKPhfH4nIvznUoZtrQ1oYyW5tiJ1EBBBXm2Epm71eXHkFDN8UH098dYQQ==}
-    engines: {node: '>=18.20.0'}
+  '@wdio/tauri-plugin@2.0.0':
+    resolution: {integrity: sha512-PlhiVze8EIJX7hHMRiIg1fG6m8f6ftY2aPYbCV+/KiLDRuPk8PEWPPPvlCNpVh4zHdCnr3WUrG3CU0MBKrWq3Q==}
+    engines: {node: '>=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1'}
+    peerDependencies:
+      '@tauri-apps/api': ^2.10.0
 
   '@wdio/tauri-service@1.5.1':
     resolution: {integrity: sha512-nfzJU2x7bxvIXtYo+yvrX4Xwuba8h5hXOlJ0IyHanGg0ELavY/2UfyxygJDTcSGO+pCQMdC9JJEyMvaS50AtZQ==}
@@ -6737,8 +6764,6 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
-  '@tauri-apps/api@2.12.1': {}
-
   '@tauri-apps/api@2.12.5': {}
 
   '@tauri-apps/cli-darwin-arm64@2.12.6':
@@ -6789,10 +6814,6 @@ snapshots:
       '@tauri-apps/cli-win32-x64-msvc': 2.12.6
 
   '@tauri-apps/plugin-dialog@2.8.4':
-    dependencies:
-      '@tauri-apps/api': 2.12.5
-
-  '@tauri-apps/plugin-log@2.10.1':
     dependencies:
       '@tauri-apps/api': 2.12.5
 
@@ -7180,7 +7201,16 @@ snapshots:
 
   '@wdio/native-spy@1.4.1': {}
 
+  '@wdio/native-spy@2.0.0': {}
+
   '@wdio/native-types@2.6.1': {}
+
+  '@wdio/native-types@3.0.0(@wdio/types@9.33.1)(webdriverio@9.33.1(supports-color@8.1.1))':
+    dependencies:
+      '@wdio/native-spy': 2.0.0
+    optionalDependencies:
+      '@wdio/types': 9.33.1
+      webdriverio: 9.33.1(supports-color@8.1.1)
 
   '@wdio/native-utils@2.8.1(supports-color@8.1.1)(tsx@4.23.15)':
     dependencies:
@@ -7194,6 +7224,23 @@ snapshots:
     optionalDependencies:
       tsx: 4.23.15
     transitivePeerDependencies:
+      - supports-color
+
+  '@wdio/native-utils@3.0.0(@wdio/logger@9.33.1)(@wdio/types@9.33.1)(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@9.33.1(supports-color@8.1.1))':
+    dependencies:
+      '@wdio/native-types': 3.0.0(@wdio/types@9.33.1)(webdriverio@9.33.1(supports-color@8.1.1))
+      debug: 4.4.3(supports-color@8.1.1)
+      esbuild: 0.28.2
+      find-up-simple: 1.0.1
+      json5: 2.2.3
+      smol-toml: 1.9.1
+      yaml: 2.9.1
+    optionalDependencies:
+      '@wdio/logger': 9.33.1
+      tsx: 4.23.15
+      webdriverio: 9.33.1(supports-color@8.1.1)
+    transitivePeerDependencies:
+      - '@wdio/types'
       - supports-color
 
   '@wdio/protocols@9.33.1': {}
@@ -7255,15 +7302,17 @@ snapshots:
       easy-table: 1.2.0
       pretty-ms: 9.3.1
 
-  '@wdio/tauri-plugin@1.5.1(supports-color@8.1.1)(tsx@4.23.15)':
+  '@wdio/tauri-plugin@2.0.0(@tauri-apps/api@2.12.5)(@wdio/logger@9.33.1)(@wdio/types@9.33.1)(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@9.33.1(supports-color@8.1.1))':
     dependencies:
-      '@tauri-apps/api': 2.12.1
-      '@tauri-apps/plugin-log': 2.10.1
-      '@wdio/native-spy': 1.4.1
-      '@wdio/native-utils': 2.8.1(supports-color@8.1.1)(tsx@4.23.15)
+      '@tauri-apps/api': 2.12.5
+      '@wdio/native-spy': 2.0.0
+      '@wdio/native-utils': 3.0.0(@wdio/logger@9.33.1)(@wdio/types@9.33.1)(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@9.33.1(supports-color@8.1.1))
     transitivePeerDependencies:
+      - '@wdio/logger'
+      - '@wdio/types'
       - supports-color
       - tsx
+      - webdriverio
 
   '@wdio/tauri-service@1.5.1(expect-webdriverio@7.0.1)(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@9.33.1(supports-color@8.1.1))':
     dependencies:
