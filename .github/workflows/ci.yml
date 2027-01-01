@@ -59,7 +59,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: ./.github/actions/webkitgtk
       # Checks the download's checksum. Its release pins nextest's version too.
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.91.8
         with:
           tool: cargo-nextest
       - name: Format
@@ -200,7 +200,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # Checks the download's checksum. Its release pins nextest's version too.
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.91.8
         with:
           tool: cargo-nextest
       - name: Tests
